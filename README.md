@@ -1,21 +1,132 @@
-# V-TV Pro Studio v3.0 — Bộ Thiết Kế Đa Cửa Sổ & Tiện Ích Android TV / Mobile
+# QUANGLN TV (`v4.1.0`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
 
-## Cách mở xem nhanh (Chạy Offline 100%)
-1. Giải nén file `android_tv_pro_design_v3.zip`.
-2. Nhấp đúp mở file **`index.html`** bằng trình duyệt (Chrome, Edge, Cốc Cốc, Firefox...). Không cần cài đặt server hay kết nối Internet.
+[![Release APK](https://img.shields.io/github/v/release/JackTeacher/quangln-tv?label=Release&color=06B6D4)](https://github.com/JackTeacher/quangln-tv/releases/latest)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](https://github.com/JackTeacher/quangln-tv/releases/latest)
+[![Media3](https://img.shields.io/badge/Media3%20ExoPlayer-1.5.1-8B5CF6)](https://developer.android.com/media/media3)
+[![Kotlin](https://img.shields.io/badge/Kotlin%20%2B%20Compose-Material%203%20%26%20TV-7F52FF)](https://developer.android.com/jetpack/compose)
 
-## Cấu trúc thư mục
-- `index.html`: Giao diện tương tác Studio v3.0 hoàn chỉnh.
-- `css/styles.css`: Hệ thống thiết kế Dark Mode (Slate-950 / Slate-900 / Cyan / Indigo) + hệ thống cửa sổ nổi kéo-thả.
-- `js/data.js`: Dữ liệu 18 kênh mẫu, lịch EPG, 4 bộ Preset đa cửa sổ và dữ liệu thời tiết.
-- `js/player.js`: Lõi mô phỏng phát sóng trực tiếp Canvas 25fps đa ô + xuất ảnh chụp màn hình PNG thật.
-- `js/app.js`: Logic điều khiển 4 chế độ thiết bị, 4 bố cục chia màn hình, 6 cửa sổ tiện ích nổi, DVR, Failover, Speedtest, PIN `1234`.
-- `docs/DESIGN_SYSTEM.md` & `docs/FEATURE_MATRIX.md`: Tài liệu quy chuẩn UI/UX & ánh xạ sang Android Media3.
-- `docs/compose_blueprint/`: Code khung Kotlin Jetpack Compose (`Theme.kt`, `MultiWindowState.kt`).
-- `sample_data/channels.sample.json`: Mẫu schema JSON đồng bộ từ GitHub Actions.
+**QUANGLN TV** (`com.quangln.tv`, tác giả **Lương Ngọc Quảng**) là ứng dụng xem truyền hình trực tuyến IPTV, trung tâm bóng đá, và kho phim VOD dành riêng cho **Android Mobile / Tablet** (`mobile`) và **Android TV / TV Box** (`tv`).
 
-## Các tính năng nổi bật nên thử ngay
-- **Chia đa màn hình:** Bấm `1 Ô`, `2 Ô`, `1+2 Ô`, `4 Ô (2×2)` trên thanh trên cùng hoặc vào tab **Đa khung** để nạp nhanh Preset.
-- **6 cửa sổ tiện ích nổi (kéo thả tự do như OS):** Bấm các biểu tượng ở nửa dưới thanh bên trái (`PiP Nổi`, `Tín hiệu`, `DVR Ghi`, `Lịch Âm`, `Ghi chú`, `Remote`).
-- **Chụp ảnh PNG thật:** Bấm biểu tượng 📷 trên khung video → vào tab **Kho lưu** để xem và tải ảnh PNG về máy.
-- **Test Auto-Failover:** Bấm `⚡ Test Failover` trên thanh trên cùng hoặc trên từng ô video để xem Watchdog tự chuyển nguồn dự phòng và ghi log chẩn đoán.
+- **Tải bản cài đặt APK mới nhất (TV & Mobile)**: [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest)
+- **Kiểm tra phiên bản OTA (`version.json`)**: https://jackteacher.github.io/quangln-tv/version.json
+- **Danh sách kênh đồng bộ (`channels.json`)**: https://jackteacher.github.io/quangln-tv/channels.json
+
+---
+
+## 1. Tính năng nổi bật
+
+### Truyền hình trực tuyến IPTV (565+ kênh)
+- **Kho kênh phong phú**: `565` kênh tích hợp sẵn trong [`channels_seed.json`](android-app/app/src/main/assets/channels_seed.json) gồm đầy đủ `13` kênh **VTV**, `50` kênh **Địa phương** các tỉnh thành, **HTV**, **Thể thao** (bao gồm `2` kênh Pickleball 24/7), **Tin tức**, **Thiếu nhi**, **Khoa học**, **Quốc tế**, cùng nhóm **Giải trí 16+** (`31` kênh có gắn nhãn `16+` và tự động ẩn trong hồ sơ Trẻ em).
+- **Logo & nhận diện rõ nét**: Hỗ trợ tải và cache SVG/PNG (`Coil`), tự tạo huy hiệu viết tắt theo màu thương hiệu khi thiếu logo.
+- **Mở rộng nguồn linh hoạt**: Hỗ trợ nhập thêm playlist `M3U / M3U8` từ URL, tự thêm kênh cá nhân (tên, nhóm, URL, `Referer`, `User-Agent`, tag ISP), đồng bộ từ CDN / GitHub Pages, quét kiểm tra kênh sống (`Channel Health`) và tự đẩy kênh lỗi xuống cuối danh sách.
+
+### Lõi phát Media3 ExoPlayer, Smart Multi-ISP & GPU Upscaler
+- **Media3 ExoPlayer 1.5.1 + Fail-Fast Auto-Failover**: Hỗ trợ `HLS`, `MPEG-TS`, `MP4 / MKV / WebM` và dự phòng `YouTube Live` (`androidyoutubeplayer`). Tự động chuyển sang nguồn dự phòng theo thời gian timeout tùy chỉnh (`2s–10s`) khi luồng lỗi hoặc đứng hình.
+- **Smart Multi-ISP Router**: Nhận diện loại mạng (`Wi-Fi`, `5G/Cellular`, `VPN`, `VNPT`, `FPT`, `Viettel`), tối ưu thứ tự chọn nguồn, bật chế độ tiết kiệm dữ liệu trên 5G và tự khớp tần số quét `50Hz / 100Hz` cho luồng thể thao/thời sự 50fps.
+- **GPU Video Upscaler (OpenGL ES 3.0 — `Media3 GlEffect`)**: Hỗ trợ 5 chế độ: `Tự động` (chấm điểm màn hình 4K/1080p, RAM, nhiệt độ thiết bị), `Tắt`, `Tăng nét CAS`, `FSR 1080p (EASU + RCAS)` và `FSR 4K`, kèm thanh chỉnh độ sắc nét `20%–100%` và cơ chế tự hạ mức nếu rớt khung hình.
+- **Tiện ích khi xem**: Đa màn hình **Multi-View** (`1 Ô`, `2 Ô`, `1+2 Ô`, `4 Ô 2×2` trên Mobile với 4 bộ Preset), **Picture-in-Picture (PiP)**, **Chỉ nghe âm thanh (Audio-Only)**, **Ghi hình DVR cục bộ**, **Chụp ảnh màn hình PNG**, tùy chỉnh **Tỷ lệ khung hình** (`Vừa màn`, `Phóng kín`, `Zoom 16:9`, `4:3`) và **Giới hạn độ phân giải** theo từng kênh.
+
+### Kho Phim VOD Đa Nguồn API & Bảo Mật Riêng 6 Chữ Số
+- **Đa nguồn phim**: Tích hợp sẵn kho phim công cộng miễn phí **Archive.org** và cho phép thêm / chuyển đổi nhanh qua lại nhiều nguồn **MacCMS / JSON API** tùy chỉnh (`Quản lý API` & nút `Đổi nhanh API` 1 chạm).
+- **Lớp khóa mật khẩu riêng 6 chữ số**:
+  - Độc lập hoàn toàn với mã PIN Trẻ em 4 số; yêu cầu nhập đúng mật khẩu **6 chữ số** trước khi tải danh sách/API phim.
+  - Tự động khóa lại khi khởi động lại ứng dụng, khi đổi hồ sơ hoặc khi bấm **Khóa Kho Phim ngay**.
+  - Cho phép đổi mật khẩu 6 số và bật/tắt khóa (cần xác nhận mật khẩu hiện tại) ngay trong Kho Phim hoặc mục Cài đặt.
+- **Bộ điều khiển phát phim VOD chuyên biệt**:
+  - **Lùi 10 giây** (`-10s`) / **Tua tới 10 giây** (`+10s`)
+  - **Tạm dừng / Phát tiếp** & tự phát lại từ đầu khi hết phim
+  - **Chỉnh tốc độ phát 6 mức**: `0.5x`, `0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x` (tự trả về `1.0x` khi quay lại kênh TV trực tiếp)
+  - Thanh kéo tua tiến trình kèm thời gian hiện tại / tổng thời lượng phim; trên TV có thanh điều khiển D-Pad và hỗ trợ tua nhanh trực tiếp bằng `◀ / ▶`.
+
+### Trung tâm Bóng đá (Football Hub)
+- Theo dõi lịch thi đấu, kết quả trực tiếp / sắp diễn ra và bảng xếp hạng của nhiều giải đấu qua ESPN Web API (`Ngoại Hạng Anh`, `Champions League`, `La Liga`, `Serie A`, `Bundesliga`, `Ligue 1`, `V.League / Đội tuyển`, v.v.), gợi ý mở nhanh kênh thể thao đang phát.
+
+### Lịch phát sóng EPG, Lịch Âm & Thời tiết
+- **EPG Đang phát & Sắp phát**: Hiển thị tiến độ chương trình hiện tại, thời gian còn lại và chương trình khung giờ kế tiếp ngay trên Hero Banner Trang chủ, Mini Drawer, Kho kênh và OSD.
+- **Nhắc lịch & Hẹn giờ tắt**: Đặt nhắc giờ phát sóng (tự chuyển kênh khi đến giờ) và hẹn giờ tắt tự động (`Sleep Timer` `15p / 30p / 60p`).
+- **Tiện ích Việt Nam**: Lịch Âm Việt Nam chính xác theo ngày, dự báo thời tiết tự định vị khu vực (`Open-Meteo` / GPS mạng), ghi chú nhanh, đo tốc độ mạng (`Speedtest`).
+
+### Quản lý Đa Hồ sơ & Bảo vệ Trẻ em
+- **Hồ sơ người dùng**: Tạo và chỉnh sửa hồ sơ theo 4 chế độ: **Tiêu chuẩn**, **Cao tuổi** (chữ lớn, giao diện tối giản, ưu tiên VTV & Địa phương), **Trẻ em** (chỉ mở kênh Thiếu nhi/Giáo dục, ẩn kênh `16+` & khóa nguồn VOD ngoài), và **Khách**.
+- **An toàn trẻ em**: Tách riêng mã PIN cho từng hồ sơ, giới hạn thời lượng xem mỗi ngày (`Daily Quota`), thiết lập giờ đi ngủ (`Bedtime Curfew`), và khóa kênh riêng lẻ bằng PIN phụ huynh.
+
+### Giao diện Android TV (10-foot), Điều khiển Điện thoại & OTA
+- **Thiết kế Android TV chuyên dụng**: Thanh điều hướng dọc bên trái tự thu gọn/mở rộng, lưới kênh 2 khung, tìm kiếm giọng nói tiếng Việt (`vi-VN`), bấm số `0–9` trên remote chuyển kênh nhanh, **Bàn phím ảo** (có chế độ nhập URL cho nguồn API VOD).
+- **Kết nối Điện thoại → TV qua Wi-Fi (`LAN Companion`)**: Quét **mã QR** hoặc dò TV trên mạng LAN để dùng điện thoại làm điều khiển từ xa (D-Pad, bàn phím, chuyển kênh), **Cast (phát) kênh đang xem từ điện thoại lên TV**, và đồng bộ danh sách Yêu thích / Hồ sơ / PIN.
+- **Cập nhật OTA trực tiếp trong app**: Kiểm tra phiên bản mới từ GitHub Pages (`version.json`), tải file `.apk` ngay trong ứng dụng với thanh tiến trình `%` và tự mở trình cài đặt gói qua `FileProvider` (`REQUEST_INSTALL_PACKAGES`).
+
+---
+
+## 2. Mật khẩu mặc định & Điều khiển Remote Android TV
+
+### Mật khẩu mặc định
+| Mục bảo mật | Độ dài | Mặc định | Nơi thay đổi |
+| :--- | :---: | :---: | :--- |
+| **PIN Phụ huynh / Khóa Trẻ em** | 4 số | `1234` | Mobile: **Cài đặt → Bảo vệ Khóa Trẻ em (PIN)** |
+| **Mật khẩu Kho Phim VOD** | 6 số | `000000` | TV/Mobile: **Cài đặt → Bảo mật Kho Phim VOD** hoặc **Khóa / MK** trong Kho Phim |
+
+### Phím tắt Remote Android TV
+- **Khi xem Truyền hình trực tiếp (Live TV)**:
+  - `▲ / ▼` hoặc `CH+ / CH-`: Chuyển kênh trước / sau
+  - `◀ / OK`: Mở bảng chọn kênh nhanh (**Mini Drawer**)
+  - `▶`: Mở thanh công cụ nhanh (**Bottom Action Bar**)
+  - `0 – 9`: Nhập số thứ tự kênh để chuyển nhanh
+  - `MENU` / `M`: Mở Cài đặt nhanh
+  - `INFO` / `I`: Bật/tắt bảng thông số kỹ thuật (**Stats for Nerds**)
+  - `MIC` / `SEARCH`: Tìm kênh bằng giọng nói (`vi-VN`)
+  - `BACK`: Quay về Trang chủ
+- **Khi phát phim Kho Phim VOD**:
+  - `◀ / ▶`: Lùi 10 giây / Tua tới 10 giây (khi thanh điều khiển đang ẩn) hoặc di chuyển giữa các nút `-10s`, `Tạm dừng/Tiếp tục`, `+10s`, `Tốc độ`, `Kho Phim`
+  - `OK` / `Play-Pause`: Tạm dừng / Tiếp tục phát (hoặc hiện thanh điều khiển)
+  - `▲ / ▼`: Hiện (hoặc `▲` để ẩn) thanh điều khiển VOD
+  - `BACK`: Quay về Kho Phim VOD
+
+---
+
+## 3. Cấu trúc dự án
+
+```text
+QUANGLN TV/
+├── android-app/                      # Mã nguồn ứng dụng Android (Kotlin + Jetpack Compose)
+│   ├── app/
+│   │   ├── build.gradle.kts          # Cấu hình 2 flavors: mobile & tv (compileSdk 35, minSdk 26)
+│   │   ├── proguard-rules.pro        # Quy tắc R8 giữ nguyên ViewModels & models
+│   │   └── src/
+│   │       ├── main/                 # Lõi dùng chung: Media3, GPU Upscaler, Router, VOD, OTA, DataStore
+│   │       ├── tv/                   # Giao diện Android TV (Leanback, D-Pad overlays, VOD keyboard)
+│   │       └── mobile/               # Giao diện Android Mobile & Tablet (Portrait/Landscape/PiP)
+├── pipeline/                         # Script Python & cấu hình đồng bộ playlist/EPG
+│   ├── build_playlist.py             # Thu thập & kiểm tra luồng kênh sống
+│   └── dist/                         # Dữ liệu xuất lên GitHub Pages (channels.json, version.json)
+├── .github/workflows/
+│   ├── update-channels.yml           # Tự động cập nhật channels.json lên GitHub Pages mỗi 4 giờ
+│   └── release-apk.yml               # Tự build APK Mobile/TV Release, tạo Release & cập nhật Pages OTA
+├── docs/                             # Tài liệu thiết kế hệ thống & Jetpack Compose blueprint
+└── index.html                        # Bản xem trước Studio Web tương tác (offline HTML/CSS/JS)
+```
+
+---
+
+## 4. Hướng dẫn tự Build & Phát hành OTA qua GitHub
+
+### Yêu cầu môi trường cục bộ
+- **JDK 21**
+- **Android SDK** (`compileSdk = 35`, `minSdk = 26`)
+
+### Lệnh build APK cục bộ (Windows PowerShell)
+```powershell
+cd android-app
+.\gradlew.bat assembleMobileDebug assembleTvDebug assembleMobileRelease assembleTvRelease lintMobileDebug lintTvDebug --max-workers=2 --console=plain
+```
+Các file APK xuất ra nằm tại `android-app/app/build/outputs/apk/{mobile|tv}/{debug|release}/`.
+
+### Phát hành bản cập nhật mới lên GitHub OTA
+1. Tăng `versionCode` và `versionName` trong `android-app/app/build.gradle.kts`.
+2. *(Khuyên dùng)* Cấu hình 4 Secrets trong **Settings → Secrets and variables → Actions** để mọi bản Release dùng chung một chữ ký cố định (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
+3. Bật **Settings → Pages → Source: GitHub Actions**.
+4. Commit thay đổi, gắn tag theo định dạng `v*` và đẩy lên GitHub:
+   ```powershell
+   git tag v4.2.0
+   git push origin v4.2.0
+   ```
+   Workflow [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) sẽ tự động build 2 file APK Release, đính kèm vào **GitHub Releases**, và cập nhật `version.json` trên **GitHub Pages** để các thiết bị TV/Mobile kiểm tra và cài đặt OTA ngay trong ứng dụng.
