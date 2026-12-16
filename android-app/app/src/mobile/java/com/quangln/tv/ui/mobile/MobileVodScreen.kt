@@ -85,9 +85,11 @@ import coil.request.ImageRequest
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
+import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.QuanglnViewModel
+import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 
 @Composable
@@ -120,6 +122,7 @@ fun MobileVodScreen(
     var searchInput by remember(state.keyword) { mutableStateOf(state.keyword) }
     var showSourceDialog by remember { mutableStateOf(false) }
     var showSecurityDialog by remember { mutableStateOf(false) }
+    var activeEmbedRequest by remember { mutableStateOf<VodEmbedRequest?>(null) }
 
     LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked) {
         if (!isVodLocked) {
@@ -480,7 +483,12 @@ fun MobileVodScreen(
                                     Button(
                                         onClick = {
                                             vodViewModel.closeDetail()
-                                            onPlayChannel(picked.toPlaybackChannel(ep))
+                                            if (ep.isEmbed) {
+                                                viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                                                activeEmbedRequest = VodEmbedRequest(picked, ep)
+                                            } else {
+                                                onPlayChannel(picked.toPlaybackChannel(ep))
+                                            }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = vodAccent, contentColor = Color.White),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -576,7 +584,7 @@ fun MobileVodScreen(
                     }
 
                     HorizontalDivider(color = colors.borderSubtle)
-                    Text("Thêm nguồn API phim mới (MacCMS / JSON)", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    Text("Thêm nguồn API phim mới (MacCMS / KKPhim / Nguồn C)", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
 
                     OutlinedTextField(
                         value = newName,
@@ -594,7 +602,7 @@ fun MobileVodScreen(
                     OutlinedTextField(
                         value = newUrl,
                         onValueChange = { newUrl = it },
-                        label = { Text("URL API (https://.../api.php/provide/vod/)") },
+                        label = { Text("URL API (phim.nguonc.com/api, phimapi.com, .../provide/vod/)") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = vodAccent,
@@ -635,6 +643,18 @@ fun MobileVodScreen(
             vodLockEnabled = settings.vodLockEnabled,
             accent = vodAccent,
             onDismiss = { showSecurityDialog = false }
+        )
+    }
+
+    activeEmbedRequest?.let { req ->
+        VodEmbedPlayerOverlay(
+            request = req,
+            isTv = false,
+            onSwitchToExoPlayer = { ch ->
+                activeEmbedRequest = null
+                onPlayChannel(ch)
+            },
+            onClose = { activeEmbedRequest = null }
         )
     }
 }

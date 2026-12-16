@@ -6,12 +6,16 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 
 class VodRepository {
+
+    private val protocolCache = ConcurrentHashMap<String, CustomVodProtocol>()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -144,6 +148,460 @@ class VodRepository {
                 episodes = episodes
             )
         }
+    }
+
+    suspend fun fetchCustomCategories(baseUrl: String): Result<List<VodCategory>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = normalizeBaseUrl(baseUrl)
+            when (resolveProtocol(clean)) {
+                CustomVodProtocol.MACCMS -> fetchMacCmsCategories(clean).getOrThrow()
+                CustomVodProtocol.KKPHIM_REST -> fetchKkPhimCategories(normalizeKkPhimRoot(clean))
+                CustomVodProtocol.NGUONC_REST -> NGUONC_CATEGORIES
+            }
+        }
+    }
+
+    suspend fun fetchCustomList(
+        baseUrl: String,
+        page: Int,
+        categoryId: String?,
+        keyword: String
+    ): Result<VodPage> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = normalizeBaseUrl(baseUrl)
+            when (resolveProtocol(clean)) {
+                CustomVodProtocol.MACCMS -> fetchMacCmsList(clean, page, categoryId, keyword).getOrThrow()
+                CustomVodProtocol.KKPHIM_REST -> fetchKkPhimList(normalizeKkPhimRoot(clean), page, categoryId, keyword)
+                CustomVodProtocol.NGUONC_REST -> fetchNguonCList(normalizeNguonCApiBase(clean), page, categoryId, keyword)
+            }
+        }
+    }
+
+    suspend fun fetchCustomDetail(baseUrl: String, item: VodItem): Result<VodItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = normalizeBaseUrl(baseUrl)
+            when (resolveProtocol(clean)) {
+                CustomVodProtocol.MACCMS -> fetchMacCmsDetail(clean, item).getOrThrow()
+                CustomVodProtocol.KKPHIM_REST -> fetchKkPhimDetail(normalizeKkPhimRoot(clean), item)
+                CustomVodProtocol.NGUONC_REST -> fetchNguonCDetail(normalizeNguonCApiBase(clean), item)
+            }
+        }
+    }
+
+    private fun resolveProtocol(cleanBase: String): CustomVodProtocol {
+        protocolCache[cleanBase]?.let { return it }
+        val lower = cleanBase.lowercase(Locale.US)
+        val detected = when {
+            "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> CustomVodProtocol.MACCMS
+            "nguonc" in lower || "/api/films" in lower || "/api/film" in lower -> CustomVodProtocol.NGUONC_REST
+            "phimapi.com" in lower || "ophim" in lower || "/danh-sach/" in lower || "/v1/api" in lower ->
+                CustomVodProtocol.KKPHIM_REST
+            else -> probeRemoteProtocol(cleanBase)
+        }
+        protocolCache[cleanBase] = detected
+        return detected
+    }
+
+    private fun probeRemoteProtocol(cleanBase: String): CustomVodProtocol {
+        val baseProbe = runCatching { executeGet(cleanBase, cleanBase) }.getOrNull()?.trim().orEmpty()
+        if (baseProbe.startsWith("{")) {
+            val root = runCatching { JSONObject(baseProbe) }.getOrNull()
+            if (root != null) {
+                val epText = root.optJSONArray("endpoints")?.toString().orEmpty()
+                if ("/api/films" in epText || (root.has("paginate") && root.has("items"))) {
+                    return CustomVodProtocol.NGUONC_REST
+                }
+                if (root.has("list") || root.has("class")) {
+                    return CustomVodProtocol.MACCMS
+                }
+                if (root.has("items") || root.optJSONObject("data")?.has("items") == true) {
+                    return CustomVodProtocol.KKPHIM_REST
+                }
+            }
+        }
+        val origin = extractOrigin(cleanBase)
+        val kkProbe = runCatching { executeGet("$origin/danh-sach/phim-moi-cap-nhat?page=1", origin) }.getOrNull()?.trim().orEmpty()
+        if (kkProbe.startsWith("{")) {
+            val root = runCatching { JSONObject(kkProbe) }.getOrNull()
+            if (root != null && (root.has("items") || root.optJSONObject("data")?.has("items") == true)) {
+                return CustomVodProtocol.KKPHIM_REST
+            }
+        }
+        val ncProbe = runCatching { executeGet("$origin/api/films/phim-moi-cap-nhat?page=1", origin) }.getOrNull()?.trim().orEmpty()
+        if (ncProbe.startsWith("{")) {
+            val root = runCatching { JSONObject(ncProbe) }.getOrNull()
+            if (root != null && root.has("items") && root.has("paginate")) {
+                return CustomVodProtocol.NGUONC_REST
+            }
+        }
+        return CustomVodProtocol.MACCMS
+    }
+
+    private fun normalizeKkPhimRoot(raw: String): String {
+        val clean = normalizeBaseUrl(raw)
+        return clean.replace(Regex("/(v1/api|danh-sach|the-loai|phim|tim-kiem)(/.*)?$"), "")
+            .trimEnd('/')
+    }
+
+    private fun fetchKkPhimCategories(root: String): List<VodCategory> {
+        val base = listOf(
+            VodCategory("all", "Mới cập nhật"),
+            VodCategory("list:phim-le", "Phim Lẻ"),
+            VodCategory("list:phim-bo", "Phim Bộ"),
+            VodCategory("list:hoat-hinh", "Hoạt Hình"),
+            VodCategory("list:tv-shows", "TV Shows")
+        )
+        val genreCats = runCatching {
+            val body = executeGet("$root/the-loai", root).trim()
+            val arr = when {
+                body.startsWith("[") -> JSONArray(body)
+                body.startsWith("{") -> {
+                    val obj = JSONObject(body)
+                    obj.optJSONObject("data")?.optJSONArray("items") ?: obj.optJSONArray("items")
+                }
+                else -> null
+            } ?: return@runCatching emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val slug = optCleanString(item, "slug")
+                    val name = optCleanString(item, "name")
+                    if (slug.isNotBlank() && name.isNotBlank()) {
+                        add(VodCategory(id = "genre:$slug", name = name))
+                    }
+                    if (size >= 16) break
+                }
+            }
+        }.getOrDefault(emptyList())
+        return (base + genreCats).distinctBy { it.id }
+    }
+
+    private fun fetchKkPhimList(
+        root: String,
+        page: Int,
+        categoryId: String?,
+        keyword: String
+    ): VodPage {
+        val safePage = page.coerceAtLeast(1)
+        val kw = keyword.trim()
+        val cat = categoryId?.trim().orEmpty()
+        val body = when {
+            kw.isNotEmpty() ->
+                executeGet("$root/v1/api/tim-kiem?keyword=${encodeQuery(kw)}&page=$safePage&limit=24", root)
+            cat.startsWith("list:") -> {
+                val slug = cat.removePrefix("list:")
+                executeGet("$root/v1/api/danh-sach/${encodePathSegment(slug)}?page=$safePage&limit=24", root)
+            }
+            cat.startsWith("genre:") -> {
+                val slug = cat.removePrefix("genre:")
+                executeGet("$root/v1/api/the-loai/${encodePathSegment(slug)}?page=$safePage&limit=24", root)
+            }
+            else -> runCatching {
+                executeGet("$root/danh-sach/phim-moi-cap-nhat?page=$safePage", root)
+            }.getOrElse {
+                executeGet("$root/v1/api/danh-sach/phim-moi-cap-nhat?page=$safePage", root)
+            }
+        }
+
+        val json = JSONObject(body)
+        val dataObj = json.optJSONObject("data")
+        val itemsArr = json.optJSONArray("items") ?: dataObj?.optJSONArray("items") ?: JSONArray()
+        val cdnBase = optCleanString(dataObj, "APP_DOMAIN_CDN_IMAGE")
+            .ifBlank { optCleanString(json, "pathImage") }
+        val pagObj = json.optJSONObject("pagination")
+            ?: dataObj?.optJSONObject("params")?.optJSONObject("pagination")
+            ?: dataObj?.optJSONObject("pagination")
+
+        val items = buildList {
+            for (i in 0 until itemsArr.length()) {
+                val obj = itemsArr.optJSONObject(i) ?: continue
+                val slug = optCleanString(obj, "slug").ifBlank { optCleanString(obj, "_id") }
+                if (slug.isBlank()) continue
+                val title = optCleanString(obj, "name")
+                    .ifBlank { optCleanString(obj, "origin_name") }
+                    .ifBlank { slug }
+                val rawPic = optCleanString(obj, "poster_url").ifBlank { optCleanString(obj, "thumb_url") }
+                val poster = resolveImageUrl(rawPic, cdnBase)
+                val year = optCleanString(obj, "year")
+                val remarks = listOf(
+                    optCleanString(obj, "episode_current"),
+                    optCleanString(obj, "quality"),
+                    optCleanString(obj, "lang")
+                ).filter { it.isNotBlank() }.distinct().joinToString(" • ")
+                val area = joinNamedObjects(obj.optJSONArray("country"))
+                val catName = joinNamedObjects(obj.optJSONArray("category"))
+                add(
+                    VodItem(
+                        id = slug,
+                        sourceMode = VodSourceMode.CUSTOM_MACCMS,
+                        title = title,
+                        posterUrl = poster,
+                        year = year,
+                        area = area,
+                        categoryName = catName,
+                        remarks = remarks,
+                        description = cleanHtmlText(optCleanString(obj, "content")),
+                        episodes = emptyList(),
+                        referer = root
+                    )
+                )
+            }
+        }
+
+        val curPage = pagObj?.optInt("currentPage", safePage)?.takeIf { it > 0 } ?: safePage
+        val totalItems = pagObj?.optInt("totalItems", items.size) ?: items.size
+        val perPage = pagObj?.optInt("totalItemsPerPage", 24)?.takeIf { it > 0 } ?: 24
+        val totalPages = pagObj?.optInt("totalPages", 0)?.takeIf { it > 0 }
+            ?: ceil(totalItems.toDouble() / perPage).toInt().coerceAtLeast(1)
+
+        return VodPage(
+            items = items,
+            page = curPage,
+            pageCount = totalPages,
+            total = totalItems
+        )
+    }
+
+    private fun fetchKkPhimDetail(root: String, item: VodItem): VodItem {
+        val slug = encodePathSegment(item.id)
+        val body = runCatching { executeGet("$root/phim/$slug", root) }
+            .getOrElse { executeGet("$root/v1/api/phim/$slug", root) }
+        val json = JSONObject(body)
+        val dataObj = json.optJSONObject("data")
+        val movie = json.optJSONObject("movie") ?: dataObj?.optJSONObject("item")
+        val epsArr = json.optJSONArray("episodes") ?: movie?.optJSONArray("episodes") ?: JSONArray()
+        val cdnBase = optCleanString(dataObj, "APP_DOMAIN_CDN_IMAGE")
+
+        val parsedEpisodes = buildList {
+            val multiServer = epsArr.length() > 1
+            for (i in 0 until epsArr.length()) {
+                val srv = epsArr.optJSONObject(i) ?: continue
+                val srvPrefix = optCleanString(srv, "server_name").substringBefore("(").trim().take(18)
+                val dataList = srv.optJSONArray("server_data") ?: srv.optJSONArray("items") ?: continue
+                for (j in 0 until dataList.length()) {
+                    val ep = dataList.optJSONObject(j) ?: continue
+                    val rawName = optCleanString(ep, "name").ifBlank { "Tập ${j + 1}" }
+                    val baseLabel = if (multiServer && srvPrefix.isNotBlank()) "[$srvPrefix] $rawName" else rawName
+                    val m3u8 = optCleanString(ep, "link_m3u8").ifBlank { optCleanString(ep, "m3u8") }
+                    val embed = optCleanString(ep, "link_embed").ifBlank { optCleanString(ep, "embed") }
+                    when {
+                        m3u8.startsWith("http://") || m3u8.startsWith("https://") ->
+                            add(VodEpisode(label = baseLabel, url = m3u8, streamType = "hls"))
+                        embed.startsWith("http://") || embed.startsWith("https://") ->
+                            add(VodEpisode(label = "$baseLabel (Web)", url = embed, streamType = "embed"))
+                    }
+                }
+            }
+        }.distinctBy { it.url }
+
+        val rawPoster = optCleanString(movie, "poster_url").ifBlank { optCleanString(movie, "thumb_url") }
+        val enrichedPoster = resolveImageUrl(rawPoster, cdnBase).ifBlank { item.posterUrl }
+        val enrichedDesc = cleanHtmlText(optCleanString(movie, "content")).ifBlank { item.description }
+        val enrichedYear = optCleanString(movie, "year").ifBlank { item.year }
+        val enrichedArea = joinNamedObjects(movie?.optJSONArray("country")).ifBlank { item.area }
+        val enrichedCat = joinNamedObjects(movie?.optJSONArray("category")).ifBlank { item.categoryName }
+        val enrichedRemarks = listOf(
+            optCleanString(movie, "episode_current"),
+            optCleanString(movie, "quality"),
+            optCleanString(movie, "lang")
+        ).filter { it.isNotBlank() }.distinct().joinToString(" • ").ifBlank { item.remarks }
+
+        return item.copy(
+            title = optCleanString(movie, "name").ifBlank { item.title },
+            posterUrl = enrichedPoster,
+            year = enrichedYear,
+            area = enrichedArea,
+            categoryName = enrichedCat,
+            remarks = enrichedRemarks,
+            description = enrichedDesc,
+            episodes = parsedEpisodes,
+            referer = root
+        )
+    }
+
+    private fun normalizeNguonCApiBase(raw: String): String {
+        val clean = normalizeBaseUrl(raw)
+            .replace(Regex("/(films|film)(/.*)?$"), "")
+            .trimEnd('/')
+        return if (clean.endsWith("/api")) clean else "$clean/api"
+    }
+
+    private fun fetchNguonCList(
+        apiBase: String,
+        page: Int,
+        categoryId: String?,
+        keyword: String
+    ): VodPage {
+        val safePage = page.coerceAtLeast(1)
+        val kw = keyword.trim()
+        val cat = categoryId?.trim().orEmpty()
+        val url = when {
+            kw.isNotEmpty() ->
+                "$apiBase/films/search?keyword=${encodeQuery(kw)}&page=$safePage"
+            cat.startsWith("list:") ->
+                "$apiBase/films/danh-sach/${encodePathSegment(cat.removePrefix("list:"))}?page=$safePage"
+            cat.startsWith("genre:") ->
+                "$apiBase/films/the-loai/${encodePathSegment(cat.removePrefix("genre:"))}?page=$safePage"
+            cat.startsWith("lang:") ->
+                "$apiBase/films/ngon-ngu/${encodePathSegment(cat.removePrefix("lang:"))}?page=$safePage"
+            else ->
+                "$apiBase/films/phim-moi-cap-nhat?page=$safePage"
+        }
+
+        val root = JSONObject(executeGet(url, apiBase))
+        val itemsArr = root.optJSONArray("items") ?: JSONArray()
+        val pagObj = root.optJSONObject("paginate")
+
+        val items = buildList {
+            for (i in 0 until itemsArr.length()) {
+                val obj = itemsArr.optJSONObject(i) ?: continue
+                val slug = optCleanString(obj, "slug").ifBlank { optCleanString(obj, "id") }
+                if (slug.isBlank()) continue
+                val title = optCleanString(obj, "name")
+                    .ifBlank { optCleanString(obj, "original_name") }
+                    .ifBlank { slug }
+                val poster = optCleanString(obj, "thumb_url").ifBlank { optCleanString(obj, "poster_url") }
+                val remarks = listOf(
+                    optCleanString(obj, "current_episode"),
+                    optCleanString(obj, "quality"),
+                    optCleanString(obj, "language")
+                ).filter { it.isNotBlank() }.distinct().joinToString(" • ")
+                add(
+                    VodItem(
+                        id = slug,
+                        sourceMode = VodSourceMode.CUSTOM_MACCMS,
+                        title = title,
+                        posterUrl = poster,
+                        year = optCleanString(obj, "year"),
+                        area = "",
+                        categoryName = "",
+                        remarks = remarks,
+                        description = cleanHtmlText(optCleanString(obj, "description")),
+                        episodes = emptyList(),
+                        referer = apiBase
+                    )
+                )
+            }
+        }
+
+        val curPage = pagObj?.optInt("current_page", safePage)?.takeIf { it > 0 } ?: safePage
+        val totalPages = pagObj?.optInt("total_page", 1)?.takeIf { it > 0 } ?: 1
+        val totalItems = pagObj?.optInt("total_items", items.size) ?: items.size
+
+        return VodPage(
+            items = items,
+            page = curPage,
+            pageCount = totalPages,
+            total = totalItems
+        )
+    }
+
+    private fun fetchNguonCDetail(apiBase: String, item: VodItem): VodItem {
+        val body = executeGet("$apiBase/film/${encodePathSegment(item.id)}", apiBase)
+        val root = JSONObject(body)
+        val movie = root.optJSONObject("movie") ?: error("Không tìm thấy chi tiết phim")
+        val epsArr = movie.optJSONArray("episodes") ?: JSONArray()
+
+        val parsedEpisodes = buildList {
+            val multiServer = epsArr.length() > 1
+            for (i in 0 until epsArr.length()) {
+                val srv = epsArr.optJSONObject(i) ?: continue
+                val srvPrefix = optCleanString(srv, "server_name").take(18)
+                val itemsArr = srv.optJSONArray("items") ?: srv.optJSONArray("server_data") ?: continue
+                for (j in 0 until itemsArr.length()) {
+                    val ep = itemsArr.optJSONObject(j) ?: continue
+                    val rawName = optCleanString(ep, "name").ifBlank { "Tập ${j + 1}" }
+                    val baseLabel = if (multiServer && srvPrefix.isNotBlank()) "[$srvPrefix] $rawName" else rawName
+                    val m3u8 = optCleanString(ep, "m3u8").ifBlank { optCleanString(ep, "link_m3u8") }
+                    val embed = optCleanString(ep, "embed").ifBlank { optCleanString(ep, "link_embed") }
+                    when {
+                        m3u8.startsWith("http://") || m3u8.startsWith("https://") ->
+                            add(VodEpisode(label = baseLabel, url = m3u8, streamType = "hls"))
+                        embed.startsWith("http://") || embed.startsWith("https://") ->
+                            add(VodEpisode(label = "$baseLabel (Web)", url = embed, streamType = "embed"))
+                    }
+                }
+            }
+        }.distinctBy { it.url }
+
+        val enrichedCats = extractNguonCCategories(movie.optJSONObject("category"))
+        val enrichedRemarks = listOf(
+            optCleanString(movie, "current_episode"),
+            optCleanString(movie, "quality"),
+            optCleanString(movie, "language")
+        ).filter { it.isNotBlank() }.distinct().joinToString(" • ").ifBlank { item.remarks }
+
+        return item.copy(
+            title = optCleanString(movie, "name").ifBlank { item.title },
+            posterUrl = optCleanString(movie, "thumb_url")
+                .ifBlank { optCleanString(movie, "poster_url") }
+                .ifBlank { item.posterUrl },
+            year = optCleanString(movie, "year").ifBlank { item.year },
+            categoryName = enrichedCats.ifBlank { item.categoryName },
+            remarks = enrichedRemarks,
+            description = cleanHtmlText(optCleanString(movie, "description")).ifBlank { item.description },
+            episodes = parsedEpisodes,
+            referer = apiBase
+        )
+    }
+
+    private fun extractNguonCCategories(catObj: JSONObject?): String {
+        if (catObj == null) return ""
+        val names = mutableListOf<String>()
+        val keys = catObj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val entry = catObj.optJSONObject(k) ?: continue
+            val listArr = entry.optJSONArray("list") ?: continue
+            for (i in 0 until listArr.length()) {
+                val item = listArr.optJSONObject(i) ?: continue
+                val n = optCleanString(item, "name")
+                if (n.isNotBlank()) names.add(n)
+            }
+        }
+        return names.distinct().take(4).joinToString(", ")
+    }
+
+    private fun joinNamedObjects(arr: JSONArray?): String {
+        if (arr == null || arr.length() == 0) return ""
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val n = optCleanString(obj, "name")
+                if (n.isNotBlank()) add(n)
+            }
+        }.take(4).joinToString(", ")
+    }
+
+    private fun resolveImageUrl(raw: String, cdnBase: String): String {
+        val clean = raw.trim()
+        if (clean.isBlank()) return ""
+        if (clean.startsWith("http://") || clean.startsWith("https://")) return clean
+        val base = cdnBase.trim().trimEnd('/')
+        return if (base.startsWith("http")) "$base/${clean.trimStart('/')}" else ""
+    }
+
+    private fun optCleanString(obj: JSONObject?, key: String): String {
+        if (obj == null || obj.isNull(key)) return ""
+        return obj.optString(key).trim().let { if (it.equals("null", ignoreCase = true)) "" else it }
+    }
+
+    private fun extractOrigin(cleanUrl: String): String {
+        return runCatching {
+            val uri = URI(cleanUrl)
+            val portPart = if (uri.port > 0) ":${uri.port}" else ""
+            "${uri.scheme}://${uri.host}$portPart"
+        }.getOrElse {
+            cleanUrl.substringBefore("/", cleanUrl)
+        }
+    }
+
+    private fun normalizeBaseUrl(raw: String): String {
+        val clean = raw.trim()
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+            error("URL API phải bắt đầu bằng http:// hoặc https://")
+        }
+        return clean.trimEnd('&', '?', '/')
     }
 
     suspend fun fetchMacCmsCategories(baseUrl: String): Result<List<VodCategory>> = withContext(Dispatchers.IO) {
@@ -367,5 +825,20 @@ class VodRepository {
     companion object {
         private const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+        private val NGUONC_CATEGORIES: List<VodCategory> = listOf(
+            VodCategory("all", "Mới cập nhật"),
+            VodCategory("list:phim-le", "Phim Lẻ"),
+            VodCategory("list:phim-bo", "Phim Bộ"),
+            VodCategory("list:tv-shows", "TV Shows"),
+            VodCategory("genre:hoat-hinh", "Hoạt Hình"),
+            VodCategory("lang:vietsub", "Vietsub"),
+            VodCategory("lang:thuyet-minh", "Thuyết Minh"),
+            VodCategory("lang:long-tieng", "Lồng Tiếng"),
+            VodCategory("genre:hanh-dong", "Hành Động"),
+            VodCategory("genre:tinh-cam", "Tình Cảm"),
+            VodCategory("genre:kinh-di", "Kinh Dị"),
+            VodCategory("genre:khoa-hoc-vien-tuong", "Viễn Tưởng")
+        )
     }
 }

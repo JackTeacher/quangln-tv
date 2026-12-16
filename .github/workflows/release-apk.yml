@@ -108,15 +108,18 @@ jobs:
             android-app/app/build/outputs/apk/tv/release/app-tv-release.apk
 
       - name: Configure GitHub Pages
+        if: github.ref == 'refs/heads/main'
         uses: actions/configure-pages@v5
 
       - name: Upload pipeline/dist to GitHub Pages
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: pipeline/dist
 
   deploy-pages:
     needs: build-and-release
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

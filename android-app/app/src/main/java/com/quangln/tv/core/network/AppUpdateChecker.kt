@@ -34,6 +34,9 @@ data class OtaDownloadState(
 )
 
 object AppUpdateChecker {
+    private const val FALLBACK_VERSION_JSON_URL =
+        "https://raw.githubusercontent.com/JackTeacher/quangln-tv/main/pipeline/dist/version.json"
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -52,30 +55,48 @@ object AppUpdateChecker {
             require(trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
                 "URL version.json không hợp lệ"
             }
-            val sep = if ('?' in trimmed) '&' else '?'
-            val bustUrl = "${trimmed}${sep}ts=${System.currentTimeMillis() / 60_000L}"
-            val req = Request.Builder()
-                .url(bustUrl)
-                .header("User-Agent", "QUANGLN-TV/4.1")
-                .header("Cache-Control", "no-cache")
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                val raw = resp.body?.string().orEmpty()
-                val info = json.decodeFromString<AppVersionInfo>(raw)
-                val targetUrl = if (isTvFlavor) {
-                    info.tvApkUrl.ifBlank { info.mobileApkUrl }
-                } else {
-                    info.mobileApkUrl.ifBlank { info.tvApkUrl }
+            val candidates = buildList {
+                add(trimmed)
+                if (trimmed.contains("jackteacher.github.io/quangln-tv", ignoreCase = true) ||
+                    trimmed.contains("quangln.github.io/quangln-tv", ignoreCase = true)
+                ) {
+                    add(FALLBACK_VERSION_JSON_URL)
                 }
-                UpdateCheckResult(
-                    hasUpdate = info.versionCode > currentVersionCode,
-                    latestVersionName = info.versionName,
-                    latestVersionCode = info.versionCode,
-                    downloadUrl = targetUrl,
-                    releaseNotes = info.releaseNotes
-                )
+            }.distinct()
+
+            var lastError: Throwable? = null
+            for (candidate in candidates) {
+                val attempt = runCatching {
+                    val sep = if ('?' in candidate) '&' else '?'
+                    val bustUrl = "${candidate}${sep}ts=${System.currentTimeMillis() / 60_000L}"
+                    val req = Request.Builder()
+                        .url(bustUrl)
+                        .header("User-Agent", "QUANGLN-TV/4.1")
+                        .header("Cache-Control", "no-cache")
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                        val raw = resp.body?.string().orEmpty()
+                        val info = json.decodeFromString<AppVersionInfo>(raw)
+                        val targetUrl = if (isTvFlavor) {
+                            info.tvApkUrl.ifBlank { info.mobileApkUrl }
+                        } else {
+                            info.mobileApkUrl.ifBlank { info.tvApkUrl }
+                        }
+                        UpdateCheckResult(
+                            hasUpdate = info.versionCode > currentVersionCode,
+                            latestVersionName = info.versionName,
+                            latestVersionCode = info.versionCode,
+                            downloadUrl = targetUrl,
+                            releaseNotes = info.releaseNotes
+                        )
+                    }
+                }
+                val result = attempt.getOrNull()
+                if (result != null) return@runCatching result
+                lastError = attempt.exceptionOrNull()
             }
+            throw (lastError ?: IllegalStateException("Không thể kiểm tra cập nhật"))
         }
     }
 

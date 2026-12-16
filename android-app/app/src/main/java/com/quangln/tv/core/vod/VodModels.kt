@@ -8,12 +8,18 @@ const val BUILTIN_ARCHIVE_ID = "archive_default"
 
 enum class VodSourceMode(val id: String, val label: String) {
     ARCHIVE_ORG("archive", "Kho công cộng (Archive.org)"),
-    CUSTOM_MACCMS("custom", "API tùy chỉnh (MacCMS)");
+    CUSTOM_MACCMS("custom", "API tùy chỉnh (MacCMS / REST)");
 
     companion object {
         fun fromId(id: String): VodSourceMode =
             entries.firstOrNull { it.id == id } ?: ARCHIVE_ORG
     }
+}
+
+enum class CustomVodProtocol {
+    MACCMS,
+    KKPHIM_REST,
+    NGUONC_REST
 }
 
 @Serializable
@@ -52,6 +58,14 @@ data class VodEpisode(
     val label: String,
     val url: String,
     val streamType: String = "hls"
+) {
+    val isEmbed: Boolean
+        get() = streamType == "embed"
+}
+
+data class VodEmbedRequest(
+    val item: VodItem,
+    val episode: VodEpisode
 )
 
 data class VodItem(
@@ -72,8 +86,9 @@ data class VodItem(
             .filter { it.isNotBlank() }
             .joinToString(" • ")
 
-    fun toPlaybackChannel(episode: VodEpisode): Channel {
+    fun toPlaybackChannel(episode: VodEpisode, overrideReferer: String? = null): Channel {
         val safeTitle = if (episodes.size > 1) "$title - ${episode.label}" else title
+        val effectiveReferer = overrideReferer ?: referer
         return Channel(
             id = "vod_${id.take(40)}",
             name = safeTitle,
@@ -88,7 +103,7 @@ data class VodItem(
                     type = episode.streamType,
                     label = episode.label,
                     url = episode.url,
-                    headers = if (referer.isNotBlank()) mapOf("Referer" to referer) else emptyMap()
+                    headers = if (effectiveReferer.isNotBlank()) mapOf("Referer" to effectiveReferer) else emptyMap()
                 )
             )
         )

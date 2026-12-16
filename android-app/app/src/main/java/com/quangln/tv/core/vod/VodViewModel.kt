@@ -100,7 +100,7 @@ class VodViewModel(
         catJob?.cancel()
         if (targetMode == VodSourceMode.CUSTOM_MACCMS) {
             catJob = viewModelScope.launch {
-                repository.fetchMacCmsCategories(targetSource.baseUrl).onSuccess { cats ->
+                repository.fetchCustomCategories(targetSource.baseUrl).onSuccess { cats ->
                     if (cats.size > 1 && _state.value.activeSourceId == targetSource.id) {
                         _state.value = _state.value.copy(categories = cats)
                     }
@@ -123,7 +123,7 @@ class VodViewModel(
                 VodSourceMode.ARCHIVE_ORG ->
                     repository.fetchArchiveList(1, activeCat, s.keyword, s.kidsOnly)
                 VodSourceMode.CUSTOM_MACCMS ->
-                    repository.fetchMacCmsList(s.customApiUrl, 1, s.selectedCategoryId, s.keyword)
+                    repository.fetchCustomList(s.customApiUrl, 1, s.selectedCategoryId, s.keyword)
             }
             result.onSuccess { page ->
                 val updatedCats = if (page.dynamicCategories.size > 1 && _state.value.categories.size <= 1) {
@@ -162,7 +162,7 @@ class VodViewModel(
                 VodSourceMode.ARCHIVE_ORG ->
                     repository.fetchArchiveList(s.page + 1, activeCat, s.keyword, s.kidsOnly)
                 VodSourceMode.CUSTOM_MACCMS ->
-                    repository.fetchMacCmsList(s.customApiUrl, s.page + 1, s.selectedCategoryId, s.keyword)
+                    repository.fetchCustomList(s.customApiUrl, s.page + 1, s.selectedCategoryId, s.keyword)
             }
             result.onSuccess { page ->
                 val merged = (_state.value.items + page.items).distinctBy { it.id }
@@ -215,7 +215,7 @@ class VodViewModel(
         detailJob = viewModelScope.launch {
             val result = when (item.sourceMode) {
                 VodSourceMode.ARCHIVE_ORG -> repository.fetchArchiveDetail(item)
-                VodSourceMode.CUSTOM_MACCMS -> repository.fetchMacCmsDetail(s.customApiUrl, item)
+                VodSourceMode.CUSTOM_MACCMS -> repository.fetchCustomDetail(s.customApiUrl, item)
             }
             result.onSuccess { full ->
                 _state.value = _state.value.copy(

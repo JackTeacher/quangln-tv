@@ -65,9 +65,11 @@ import coil.request.ImageRequest
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
+import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.QuanglnViewModel
+import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 
@@ -105,6 +107,7 @@ fun TvVodOverlay(
     var newSourceName by remember { mutableStateOf("") }
     var newSourceUrl by remember { mutableStateOf("") }
     var vodSecurityFlow by remember { mutableStateOf<String?>(null) }
+    var activeEmbedRequest by remember { mutableStateOf<VodEmbedRequest?>(null) }
 
     val topFocus = remember { FocusRequester() }
     val detailFirstFocus = remember { FocusRequester() }
@@ -123,6 +126,10 @@ fun TvVodOverlay(
     DisposableEffect(vodViewModel, onClose) {
         onRegisterBackInterceptor {
             when {
+                activeEmbedRequest != null -> {
+                    activeEmbedRequest = null
+                    true
+                }
                 isVodLocked -> {
                     onClose()
                     true
@@ -481,7 +488,12 @@ fun TvVodOverlay(
                                             modifier = if (idx == 0) Modifier.fillMaxWidth().focusRequester(detailFirstFocus) else Modifier.fillMaxWidth(),
                                             onClick = {
                                                 vodViewModel.closeDetail()
-                                                onPlayChannel(picked.toPlaybackChannel(ep))
+                                                if (ep.isEmbed) {
+                                                    viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                                                    activeEmbedRequest = VodEmbedRequest(picked, ep)
+                                                } else {
+                                                    onPlayChannel(picked.toPlaybackChannel(ep))
+                                                }
                                             }
                                         )
                                     }
@@ -567,7 +579,7 @@ fun TvVodOverlay(
 
                         HorizontalDivider(color = colors.borderSubtle)
                         Text(
-                            text = "+ Thêm nguồn API mới (MacCMS / JSON) — Nhấn OK vào ô để mở bàn phím",
+                            text = "+ Thêm nguồn API mới (MacCMS / KKPhim / Nguồn C) — Nhấn OK vào ô để mở bàn phím",
                             color = vodAccent,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold
@@ -585,7 +597,7 @@ fun TvVodOverlay(
                                 onClick = { sourceKeyboardField = "name" }
                             )
                             TvVodFieldTrigger(
-                                label = "URL API (https://.../api.php/provide/vod/)",
+                                label = "URL API (phim.nguonc.com/api, phimapi.com, .../provide/vod/)",
                                 value = newSourceUrl,
                                 placeholder = "Nhấn OK để nhập URL...",
                                 accent = vodAccent,
@@ -643,8 +655,8 @@ fun TvVodOverlay(
                     lastEditedSourceField = field
                     sourceKeyboardField = null
                 },
-                title = if (isUrlField) "Nhập URL API MacCMS / JSON" else "Nhập tên nguồn API phim",
-                placeholder = if (isUrlField) "https://.../api.php/provide/vod/" else "Ví dụ: Nguồn Phim 1...",
+                title = if (isUrlField) "Nhập URL API phim (MacCMS / REST)" else "Nhập tên nguồn API phim",
+                placeholder = if (isUrlField) "https://phim.nguonc.com/api" else "Ví dụ: Nguồn C, KKPhim...",
                 maxLength = if (isUrlField) 180 else 32,
                 urlMode = isUrlField
             )
@@ -675,6 +687,19 @@ fun TvVodOverlay(
                 onDismiss = { vodSecurityFlow = null },
                 showLockNowAction = true,
                 onLockNow = { viewModel.lockVodNow() }
+            )
+        }
+
+        // FULLSCREEN WEBVIEW EMBED PLAYER (NGUONC / LINK_EMBED FALLBACK)
+        activeEmbedRequest?.let { req ->
+            VodEmbedPlayerOverlay(
+                request = req,
+                isTv = true,
+                onSwitchToExoPlayer = { ch ->
+                    activeEmbedRequest = null
+                    onPlayChannel(ch)
+                },
+                onClose = { activeEmbedRequest = null }
             )
         }
     }
