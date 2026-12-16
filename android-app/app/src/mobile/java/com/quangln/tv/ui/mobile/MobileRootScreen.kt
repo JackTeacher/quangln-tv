@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
@@ -85,6 +86,7 @@ private data class MobileTab(val label: String, val icon: ImageVector)
 private val mobileTabs = listOf(
     MobileTab("Trang chủ", Icons.Rounded.Home),
     MobileTab("TV", Icons.Rounded.LiveTv),
+    MobileTab("Phim", Icons.Rounded.Movie),
     MobileTab("Yêu thích", Icons.Rounded.Favorite),
     MobileTab("Tiện ích", Icons.Rounded.Bolt),
     MobileTab("Cài đặt", Icons.Rounded.Person)
@@ -109,7 +111,7 @@ fun MobileRootScreen(
     var isFullscreenVideo by rememberSaveable { mutableStateOf(false) }
     var openSearchOnLive by remember { mutableStateOf(false) }
     var showFootballHub by rememberSaveable { mutableStateOf(false) }
-    var showVod by rememberSaveable { mutableStateOf(false) }
+    var isVodFullOverlayOpen by remember { mutableStateOf(false) }
 
     val uiState by viewModel.coordinator.uiState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -175,11 +177,13 @@ fun MobileRootScreen(
         if (selectedTab == 1) {
             viewModel.ensureChannelPlayingIfNeeded()
         }
+        if (selectedTab != 2) {
+            isVodFullOverlayOpen = false
+        }
     }
 
-    BackHandler(enabled = showVod || showFootballHub || isFullscreenVideo || selectedTab != 0) {
+    BackHandler(enabled = showFootballHub || isFullscreenVideo || selectedTab != 0) {
         when {
-            showVod -> showVod = false
             showFootballHub -> showFootballHub = false
             isFullscreenVideo -> {
                 isFullscreenVideo = false
@@ -194,19 +198,7 @@ fun MobileRootScreen(
             .fillMaxSize()
             .background(colors.background950)
     ) {
-        if (showVod) {
-            val lazyVodVm = remember { getVodViewModel() }
-            MobileVodScreen(
-                viewModel = viewModel,
-                vodViewModel = lazyVodVm,
-                onPlayChannel = { ch ->
-                    showVod = false
-                    viewModel.selectChannel(ch, 0)
-                    selectedTab = 1
-                },
-                onBack = { showVod = false }
-            )
-        } else if (showFootballHub) {
+        if (showFootballHub) {
             MobileFootballScreen(
                 viewModel = viewModel,
                 onWatchChannel = { ch ->
@@ -232,49 +224,62 @@ fun MobileRootScreen(
                         openSearchOnLive = true
                         selectedTab = 1
                     },
-                    onOpenFavorites = { selectedTab = 2 },
-                    onOpenUtilities = { selectedTab = 3 },
+                    onOpenFavorites = { selectedTab = 3 },
+                    onOpenUtilities = { selectedTab = 4 },
                     onOpenFootball = { showFootballHub = true },
-                    onOpenVod = { showVod = true }
+                    onOpenVod = { selectedTab = 2 }
                 )
                 1 -> MobileLiveScreen(
-                viewModel = viewModel,
-                isFullscreen = effectiveFullscreen,
-                isInPipMode = isInPipMode,
-                initialShowSearch = openSearchOnLive,
-                onConsumeInitialSearch = { openSearchOnLive = false },
-                onBackToHome = { selectedTab = 0 },
-                onEnterPip = onEnterPip,
-                onToggleFullscreen = { next ->
-                    isFullscreenVideo = next
-                    activity?.requestedOrientation = if (next) {
-                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    } else {
-                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                },
-                onOpenUtilitiesTab = { selectedTab = 3 }
-            )
-            2 -> MobileFavoritesScreen(
-                viewModel = viewModel,
-                onWatchChannel = { ch ->
-                    viewModel.selectChannel(ch, 0)
-                    selectedTab = 1
+                    viewModel = viewModel,
+                    isFullscreen = effectiveFullscreen,
+                    isInPipMode = isInPipMode,
+                    initialShowSearch = openSearchOnLive,
+                    onConsumeInitialSearch = { openSearchOnLive = false },
+                    onBackToHome = { selectedTab = 0 },
+                    onEnterPip = onEnterPip,
+                    onToggleFullscreen = { next ->
+                        isFullscreenVideo = next
+                        activity?.requestedOrientation = if (next) {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        } else {
+                            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        }
+                    },
+                    onOpenUtilitiesTab = { selectedTab = 4 }
+                )
+                2 -> {
+                    val lazyVodVm = remember { getVodViewModel() }
+                    MobileVodScreen(
+                        viewModel = viewModel,
+                        vodViewModel = lazyVodVm,
+                        onPlayChannel = { ch ->
+                            viewModel.selectChannel(ch, 0)
+                            selectedTab = 1
+                        },
+                        onBack = { selectedTab = 0 },
+                        onOverlayVisibilityChanged = { isVodFullOverlayOpen = it }
+                    )
                 }
-            )
-            3 -> MobileUtilitiesScreen(
-                viewModel = viewModel,
-                onOpenPlayer = { selectedTab = 1 }
-            )
-            else -> MobileSettingsScreen(
-                viewModel = viewModel,
-                onChannelAdded = { selectedTab = 1 }
-            )
-        }
+                3 -> MobileFavoritesScreen(
+                    viewModel = viewModel,
+                    onWatchChannel = { ch ->
+                        viewModel.selectChannel(ch, 0)
+                        selectedTab = 1
+                    }
+                )
+                4 -> MobileUtilitiesScreen(
+                    viewModel = viewModel,
+                    onOpenPlayer = { selectedTab = 1 }
+                )
+                else -> MobileSettingsScreen(
+                    viewModel = viewModel,
+                    onChannelAdded = { selectedTab = 1 }
+                )
+            }
         }
 
         // FLOATING MINI-PLAYER + FLOATING CAPSULE BOTTOM NAVIGATION BAR
-        if (!effectiveFullscreen && !showFootballHub && !showVod) {
+        if (!effectiveFullscreen && !showFootballHub && !isVodFullOverlayOpen) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -285,7 +290,7 @@ fun MobileRootScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val miniChannel = activeSlot?.channel
-                if (selectedTab in listOf(2, 3, 4) && miniChannel != null) {
+                if (selectedTab in listOf(3, 4, 5) && miniChannel != null) {
                     Surface(
                         color = colors.surface900.copy(alpha = 0.96f),
                         shape = RoundedCornerShape(16.dp),
@@ -377,8 +382,8 @@ fun MobileRootScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         mobileTabs.forEachIndexed { index, tab ->
@@ -389,26 +394,26 @@ fun MobileRootScreen(
                                     .background(if (selected) colors.navActivePill else Color.Transparent)
                                     .clickable { selectedTab = index }
                                     .padding(
-                                        horizontal = if (selected) 13.dp else 10.dp,
-                                        vertical = 9.dp
+                                        horizontal = if (selected) 11.dp else 8.dp,
+                                        vertical = 8.dp
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = tab.icon,
                                         contentDescription = tab.label,
                                         tint = if (selected) colors.navActiveContent else colors.textSecondary,
-                                        modifier = Modifier.size(21.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                     if (selected) {
                                         Text(
                                             text = tab.label,
                                             color = colors.navActiveContent,
-                                            fontSize = 12.5.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             softWrap = false,

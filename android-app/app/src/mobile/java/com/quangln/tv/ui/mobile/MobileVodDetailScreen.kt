@@ -1,0 +1,694 @@
+package com.quangln.tv.ui.mobile
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.quangln.tv.core.vod.VodEpisode
+import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.ui.theme.LocalQuanglnColors
+
+private data class VodEpisodeDisplay(
+    val episode: VodEpisode,
+    val shortLabel: String
+)
+
+private data class VodEpisodeServerGroup(
+    val serverName: String,
+    val episodes: List<VodEpisodeDisplay>
+)
+
+private val SERVER_PREFIX_REGEX = Regex("^\\[([^\\]]+)]\\s*(.+)$")
+
+@Composable
+fun MobileVodDetailScreen(
+    item: VodItem,
+    detailLoading: Boolean,
+    detailError: String?,
+    activeSourceLabel: String,
+    relatedItems: List<VodItem>,
+    accent: Color,
+    onPlayEpisode: (VodEpisode) -> Unit,
+    onSelectRelated: (VodItem) -> Unit,
+    onReloadDetail: () -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val epCols = if (configuration.screenWidthDp >= 640) 6 else 4
+
+    BackHandler { onBack() }
+
+    val serverGroups = remember(item.id, item.episodes) {
+        groupVodEpisodesByServer(item.episodes)
+    }
+    var selectedServerIdx by remember(item.id) { mutableIntStateOf(0) }
+    val safeServerIdx = selectedServerIdx.coerceIn(0, (serverGroups.size - 1).coerceAtLeast(0))
+    val activeServer = serverGroups.getOrNull(safeServerIdx)
+    val firstPlayable = activeServer?.episodes?.firstOrNull()?.episode ?: item.episodes.firstOrNull()
+
+    var selectedDetailTab by remember(item.id) { mutableIntStateOf(0) }
+    val relatedList = remember(relatedItems, item.id) {
+        relatedItems.filter { it.id != item.id }.take(15)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background950)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 28.dp)
+        ) {
+            item(key = "detail_backdrop") {
+                MobileVodDetailBackdrop(
+                    item = item,
+                    activeSourceLabel = activeSourceLabel,
+                    accent = accent,
+                    canPlay = firstPlayable != null,
+                    onPlayMain = { firstPlayable?.let(onPlayEpisode) },
+                    onBack = onBack
+                )
+            }
+
+            item(key = "detail_meta") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = item.title,
+                        color = colors.textPrimary,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 26.sp
+                    )
+
+                    val modeBadge = when {
+                        item.episodes.isEmpty() -> "VOD"
+                        item.episodes.all { it.isEmbed } -> "WebView"
+                        item.episodes.any { it.streamType == "hls" } -> "HLS • HD"
+                        else -> "MP4"
+                    }
+                    val metaTags = remember(item, modeBadge) {
+                        buildList {
+                            add(modeBadge to true)
+                            if (item.year.isNotBlank()) add(item.year to false)
+                            if (item.area.isNotBlank()) add(item.area to false)
+                            if (item.remarks.isNotBlank()) add(item.remarks to false)
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(metaTags) { idx, (label, isHighlight) ->
+                            Surface(
+                                color = if (isHighlight) accent else colors.surface800,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, if (isHighlight) accent else colors.borderSubtle)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isHighlight) Color.White else colors.textPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isHighlight) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (item.categoryName.isNotBlank()) {
+                        Text(
+                            text = item.categoryName,
+                            color = colors.textSecondary,
+                            fontSize = 12.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { firstPlayable?.let(onPlayEpisode) },
+                            enabled = firstPlayable != null,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accent,
+                                contentColor = Color.White,
+                                disabledContainerColor = colors.surface800,
+                                disabledContentColor = colors.textSecondary
+                            ),
+                            modifier = Modifier.weight(1f).height(42.dp)
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            val firstLbl = activeServer?.episodes?.firstOrNull()?.shortLabel
+                            Text(
+                                text = when {
+                                    detailLoading -> "Đang tải tập..."
+                                    firstLbl != null && item.episodes.size > 1 -> "Xem tập $firstLbl"
+                                    firstLbl != null -> "Xem ngay"
+                                    else -> "Chưa có nguồn phát"
+                                },
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Surface(
+                            onClick = {
+                                val shareText = buildString {
+                                    append(item.title)
+                                    if (item.year.isNotBlank()) append(" (${item.year})")
+                                    if (item.displayMeta.isNotBlank()) append("\n${item.displayMeta}")
+                                }
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Chia sẻ phim"))
+                            },
+                            color = colors.surface800,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, colors.borderSubtle),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Share, contentDescription = "Chia sẻ", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+
+                        Surface(
+                            onClick = onReloadDetail,
+                            color = colors.surface800,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, colors.borderSubtle),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Tải lại", tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "detail_tabs") {
+                val tabLabels = listOf(
+                    if (item.episodes.isNotEmpty()) "Tập phim (${item.episodes.size})" else "Tập phim",
+                    "Thông tin",
+                    "Liên quan (${relatedList.size})"
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(tabLabels) { idx, label ->
+                        val active = idx == selectedDetailTab
+                        Surface(
+                            onClick = { selectedDetailTab = idx },
+                            color = if (active) Color.White else colors.surface800,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, if (active) Color.White else colors.borderSubtle)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) Color(0xFF0B1120) else colors.textSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            when (selectedDetailTab) {
+                0 -> {
+                    if (detailLoading) {
+                        item(key = "ep_loading") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(color = accent, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                                Text("Đang lấy danh sách tập...", color = colors.textSecondary, fontSize = 13.sp)
+                            }
+                        }
+                    } else if (detailError != null && item.episodes.isEmpty()) {
+                        item(key = "ep_error") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(detailError, color = colors.warning, fontSize = 13.sp)
+                                OutlinedButton(onClick = onReloadDetail) {
+                                    Text("Thử tải lại", color = accent)
+                                }
+                            }
+                        }
+                    } else if (serverGroups.isEmpty()) {
+                        item(key = "ep_empty") {
+                            Text(
+                                text = "Phim hiện chưa có tập phát khả dụng.",
+                                color = colors.textSecondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
+                            )
+                        }
+                    } else {
+                        if (serverGroups.size > 1) {
+                            item(key = "ep_servers") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    itemsIndexed(serverGroups) { idx, grp ->
+                                        val active = idx == safeServerIdx
+                                        Surface(
+                                            onClick = { selectedServerIdx = idx },
+                                            color = if (active) accent.copy(alpha = 0.22f) else colors.surface900,
+                                            shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+                                        ) {
+                                            Text(
+                                                text = "${grp.serverName} (${grp.episodes.size})",
+                                                color = if (active) accent else colors.textSecondary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val activeEpisodes = activeServer?.episodes.orEmpty()
+                        val rows = activeEpisodes.chunked(epCols)
+                        itemsIndexed(rows, key = { rIdx, _ -> "ep_row_${safeServerIdx}_$rIdx" }) { rIdx, rowEps ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowEps.forEachIndexed { cIdx, epDisp ->
+                                    val isFirst = rIdx == 0 && cIdx == 0
+                                    Surface(
+                                        onClick = { onPlayEpisode(epDisp.episode) },
+                                        color = if (isFirst) accent.copy(alpha = 0.20f) else colors.surface800,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (isFirst) accent else colors.borderSubtle),
+                                        modifier = Modifier.weight(1f).height(42.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                            Text(
+                                                text = epDisp.shortLabel,
+                                                color = if (isFirst) accent else colors.textPrimary,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                repeat(epCols - rowEps.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    item(key = "info_body") {
+                        MobileVodDetailInfoSection(
+                            item = item,
+                            activeSourceLabel = activeSourceLabel
+                        )
+                    }
+                }
+
+                else -> {
+                    if (relatedList.isEmpty()) {
+                        item(key = "related_empty") {
+                            Text(
+                                text = "Chưa có phim liên quan trong danh sách hiện tại.",
+                                color = colors.textSecondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
+                            )
+                        }
+                    } else {
+                        items(relatedList, key = { "rel_${it.id}" }) { rel ->
+                            MobileVodRelatedRow(
+                                item = rel,
+                                accent = accent,
+                                onClick = { onSelectRelated(rel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileVodDetailBackdrop(
+    item: VodItem,
+    activeSourceLabel: String,
+    accent: Color,
+    canPlay: Boolean,
+    onPlayMain: () -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .background(colors.surface900)
+    ) {
+        if (item.posterUrl.isNotBlank()) {
+            val req = remember(item.posterUrl, item.referer, context) {
+                ImageRequest.Builder(context)
+                    .data(item.posterUrl)
+                    .apply { if (item.referer.isNotBlank()) addHeader("Referer", item.referer) }
+                    .crossfade(true)
+                    .build()
+            }
+            AsyncImage(
+                model = req,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(48.dp))
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0x99020617),
+                            Color(0x26020617),
+                            colors.background950
+                        )
+                    )
+                )
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                onClick = onBack,
+                color = Color.Black.copy(alpha = 0.56f),
+                shape = CircleShape,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            Surface(
+                color = Color.Black.copy(alpha = 0.56f),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+            ) {
+                Text(
+                    text = activeSourceLabel,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        if (canPlay) {
+            Surface(
+                onClick = onPlayMain,
+                color = accent,
+                shape = CircleShape,
+                shadowElevation = 8.dp,
+                border = BorderStroke(2.dp, Color.White.copy(alpha = 0.85f)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(56.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát phim", tint = Color.White, modifier = Modifier.size(32.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileVodDetailInfoSection(
+    item: VodItem,
+    activeSourceLabel: String
+) {
+    val colors = LocalQuanglnColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Nội dung phim", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = item.description.ifBlank { "Chưa có mô tả chi tiết cho phim này." },
+                    color = colors.textSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            }
+        }
+
+        Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val infoRows = listOf(
+                    "Năm phát hành" to item.year.ifBlank { "Đang cập nhật" },
+                    "Quốc gia" to item.area.ifBlank { "Đang cập nhật" },
+                    "Thể loại" to item.categoryName.ifBlank { "Đang cập nhật" },
+                    "Trạng thái" to item.remarks.ifBlank { "Đang cập nhật" },
+                    "Tổng số tập / luồng" to "${item.episodes.size}",
+                    "Nguồn API" to activeSourceLabel
+                )
+                infoRows.forEachIndexed { idx, (k, v) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(k, color = colors.textSecondary, fontSize = 12.5.sp, modifier = Modifier.weight(0.38f))
+                        Text(v, color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.62f))
+                    }
+                    if (idx < infoRows.lastIndex) {
+                        HorizontalDivider(color = colors.borderSubtle.copy(alpha = 0.5f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileVodRelatedRow(
+    item: VodItem,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 128.dp, height = 74.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surface800)
+        ) {
+            if (item.posterUrl.isNotBlank()) {
+                val req = remember(item.posterUrl, item.referer, context) {
+                    ImageRequest.Builder(context)
+                        .data(item.posterUrl)
+                        .apply { if (item.referer.isNotBlank()) addHeader("Referer", item.referer) }
+                        .crossfade(true)
+                        .build()
+                }
+                AsyncImage(
+                    model = req,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+                }
+            }
+            val badge = item.year.ifBlank { item.remarks }
+            if (badge.isNotBlank()) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(5.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                ) {
+                    Text(
+                        text = badge.take(10),
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = item.title,
+                color = colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.displayMeta.isNotBlank()) {
+                Text(
+                    text = item.displayMeta,
+                    color = colors.textSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+private fun groupVodEpisodesByServer(episodes: List<VodEpisode>): List<VodEpisodeServerGroup> {
+    if (episodes.isEmpty()) return emptyList()
+    val grouped = LinkedHashMap<String, MutableList<VodEpisodeDisplay>>()
+    episodes.forEach { ep ->
+        val m = SERVER_PREFIX_REGEX.matchEntire(ep.label.trim())
+        val serverName = m?.groupValues?.getOrNull(1)?.trim()?.ifBlank { "Mặc định" } ?: "Mặc định"
+        val rawEp = m?.groupValues?.getOrNull(2)?.trim() ?: ep.label.trim()
+        val shortLbl = rawEp.removeSuffix(" (Web)").trim().ifBlank { rawEp }
+        grouped.getOrPut(serverName) { mutableListOf() }.add(VodEpisodeDisplay(ep, shortLbl))
+    }
+    return grouped.map { (srv, list) -> VodEpisodeServerGroup(srv, list) }
+}
