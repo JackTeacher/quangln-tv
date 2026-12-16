@@ -70,7 +70,15 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface as TvSurface
 import com.quangln.tv.BuildConfig
+import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.ChannelHealth
+import com.quangln.tv.core.data.EpgProgram
 import com.quangln.tv.core.data.KidsLockReason
+import com.quangln.tv.core.data.UserSettings
+import com.quangln.tv.core.data.WeatherInfo
+import com.quangln.tv.core.network.NetworkProfile
+import com.quangln.tv.core.network.OtaDownloadState
+import com.quangln.tv.core.network.UpdateCheckResult
 import com.quangln.tv.core.player.SlotPlaybackState
 import com.quangln.tv.core.player.formatMediaTime
 import com.quangln.tv.core.player.formatPlaybackSpeed
@@ -632,297 +640,51 @@ fun TvRootScreen(
 
         // 3. Fullscreen Cinema Player HUD matching Screenshot 1 (Bottom Scrim + Red Progress + Glass Pills)
         if (showChannelOsd && overlayMode == TvOverlayMode.NONE && activeChannel != null) {
-            val idx1Based = allChannels.indexOfFirst { it.id == activeChannel.id }.let { if (it >= 0) it + 1 else 1 }
-            val osdEpg = remember(epgTimeline, activeChannel.id, showChannelOsd) {
-                resolveTvEpgSnapshot(epgTimeline[activeChannel.id], activeChannel.group, System.currentTimeMillis())
-            }
-            val lunar = remember { LunarCalendarUtil.getTodayLunar() }
-            val nowClock = remember(activeChannel.id, showChannelOsd) {
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            }
-            val liveRed = Color(0xFFEF4444)
-            val vodAccent = Color(0xFF8B5CF6)
-            val progressFrac = remember(activeSlotState.positionMs, activeSlotState.durationMs, activeSlotState.isAtLiveEdge, isVodPlayback) {
-                val dur = activeSlotState.durationMs
-                val pos = activeSlotState.positionMs
-                when {
-                    isVodPlayback && dur > 0L -> (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-                    isVodPlayback -> 0f
-                    dur > 0L && !activeSlotState.isAtLiveEdge -> (pos.toFloat() / dur.toFloat()).coerceIn(0.02f, 1f)
-                    else -> 1f
-                }
-            }
-            val elapsedSec = (activeSlotState.positionMs / 1000L).toInt()
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color(0xA6020617),
-                                Color(0xF0020617)
-                            )
-                        )
-                    )
-                    .padding(start = 42.dp, end = 42.dp, top = 40.dp, bottom = 28.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = if (isVodPlayback) activeChannel.name else "%02d • %s".format(idx1Based, activeChannel.name),
-                                color = Color.White,
-                                fontSize = if (settings.seniorMode) 28.sp else 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val qualityLabel = activeSlotState.realQualityBadge.ifBlank { activeChannel.quality }
-                            val upscalePart = activeSlotState.upscaleBadge.let { if (it.isNotBlank()) " • $it" else "" }
-                            val subtitleText = if (isVodPlayback) {
-                                val pausedTag = if (activeSlotState.isPaused) " • Đang tạm dừng" else ""
-                                "Kho Phim VOD • $qualityLabel$upscalePart • Tốc độ ${formatPlaybackSpeed(activeSlotState.playbackSpeed)}$pausedTag"
-                            } else if (settings.seniorMode) {
-                                "${activeChannel.group} • $qualityLabel$upscalePart • Đang phát: ${osdEpg.nowTitle}"
-                            } else {
-                                "${activeChannel.group} • $qualityLabel$upscalePart • ${networkProfile.summaryLabel} • Đang phát: ${osdEpg.nowTitle}"
-                            }
-                            Text(
-                                text = subtitleText,
-                                color = Color(0xFFCBD5E1),
-                                fontSize = if (settings.seniorMode) 16.sp else 13.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier.padding(start = 16.dp)
-                        ) {
-                            Text(
-                                text = nowClock,
-                                color = if (isVodPlayback) vodAccent else colors.accent,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                text = "Âm lịch ${lunar.day}/${lunar.month} • ${liveWeather.cityName} ${liveWeather.tempDisplay}",
-                                color = Color(0xFFFBBF24),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 360.dp)
-                            )
-                        }
-                    }
-
-                    // Progress bar row (VOD timeline vs Live edge)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = if (isVodPlayback) {
-                                formatMediaTime(activeSlotState.positionMs)
-                            } else {
-                                "%02d:%02d".format(elapsedSec / 60, elapsedSec % 60)
-                            },
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(16.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            val barColor = if (isVodPlayback) vodAccent else liveRed
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(if (isVodPlayback) 4.dp else 3.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color.White.copy(alpha = 0.28f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(progressFrac)
-                                        .fillMaxHeight()
-                                        .background(barColor)
-                                )
-                            }
-                            if (!isVodPlayback || progressFrac >= 0.99f) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .size(14.dp)
-                                        .clip(CircleShape)
-                                        .background(barColor)
-                                        .border(2.dp, Color.White, CircleShape)
-                                )
-                            }
-                        }
-
-                        if (isVodPlayback) {
-                            Text(
-                                text = if (activeSlotState.durationMs > 0L) {
-                                    formatMediaTime(activeSlotState.durationMs)
-                                } else {
-                                    "VOD"
-                                },
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(liveRed)
-                                )
-                                Text(
-                                    text = "Trực tiếp",
-                                    color = Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-
-                    if (isVodPlayback) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onPreviewKeyEvent { ev ->
-                                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
-                                        showChannelOsd = false
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                },
-                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TvFocusButton(
-                                label = "⏪ -10s",
-                                onClick = {
-                                    activeController.seekRelative(-10_000L)
-                                    vodActionHint = "⏪ Lùi 10 giây"
-                                    vodHudInteractionTick++
-                                }
-                            )
-                            TvFocusButton(
-                                label = if (activeSlotState.isPaused) "▶ Tiếp tục" else "⏸ Tạm dừng",
-                                selected = true,
-                                modifier = Modifier.focusRequester(vodPlayPauseFocus),
-                                onClick = {
-                                    val nextPaused = !activeSlotState.isPaused
-                                    activeController.togglePlayPause()
-                                    vodActionHint = if (nextPaused) "⏸ Tạm dừng" else "▶ Tiếp tục"
-                                    vodHudInteractionTick++
-                                }
-                            )
-                            TvFocusButton(
-                                label = "⏩ +10s",
-                                onClick = {
-                                    activeController.seekRelative(10_000L)
-                                    vodActionHint = "⏩ Tua 10 giây"
-                                    vodHudInteractionTick++
-                                }
-                            )
-                            TvFocusButton(
-                                label = "Tốc độ: ${formatPlaybackSpeed(activeSlotState.playbackSpeed)}",
-                                onClick = {
-                                    val next = activeController.cyclePlaybackSpeed()
-                                    vodActionHint = "Tốc độ phát: ${formatPlaybackSpeed(next)}"
-                                    vodHudInteractionTick++
-                                }
-                            )
-                            TvFocusButton(
-                                label = "Kho Phim",
-                                onClick = { overlayMode = TvOverlayMode.VOD }
-                            )
-                        }
-
-                        Text(
-                            text = "◀/▶ Chọn nút hoặc tua ±10s • OK Tạm dừng/Xác nhận • ▲ Ẩn thanh điều khiển • BACK Về Kho Phim",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
-                        )
-                    } else {
-                        // 4 Frosted-glass remote hint pills (non-focus-stealing so D-Pad shortcuts stay live)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TvRemoteHintPill(Icons.Rounded.Home, "BACK Trang chủ") {
-                                overlayMode = TvOverlayMode.HOME
-                            }
-                            TvRemoteHintPill(Icons.Rounded.GridView, "◀/OK Chọn kênh") {
-                                returnOverlayMode = TvOverlayMode.NONE
-                                overlayMode = TvOverlayMode.MINI_DRAWER
-                            }
-                            TvRemoteHintPill(Icons.Rounded.Mic, "MIC Giọng nói") {
-                                onLaunchVoiceSearch()
-                            }
-                            TvRemoteHintPill(Icons.Rounded.History, "▶ Nguồn & Tiện ích") {
-                                returnOverlayMode = TvOverlayMode.NONE
-                                overlayMode = TvOverlayMode.QUICK_MENU
-                            }
-                            TvRemoteHintPill(Icons.Rounded.Settings, "MENU Cài đặt") {
-                                returnOverlayMode = TvOverlayMode.NONE
-                                overlayMode = TvOverlayMode.SETTINGS_OVERLAY
-                            }
-                        }
-
-                        Text(
-                            text = "▲▼ Đổi kênh • Phím 0-9 Nhập số kênh • INFO Nerds",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.CenterHorizontally)
-                        )
-                    }
-                }
-            }
+            TvPlayerOsdOverlay(
+                activeChannel = activeChannel,
+                activeSlotState = activeSlotState,
+                allChannels = allChannels,
+                epgTimeline = epgTimeline,
+                settings = settings,
+                networkProfile = networkProfile,
+                liveWeather = liveWeather,
+                isVodPlayback = isVodPlayback,
+                showChannelOsd = showChannelOsd,
+                vodPlayPauseFocus = vodPlayPauseFocus,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                onSeekRelative = { deltaMs, hint ->
+                    activeController.seekRelative(deltaMs)
+                    vodActionHint = hint
+                    vodHudInteractionTick++
+                },
+                onTogglePlayPause = {
+                    val nextPaused = !activeSlotState.isPaused
+                    activeController.togglePlayPause()
+                    vodActionHint = if (nextPaused) "⏸ Tạm dừng" else "▶ Tiếp tục"
+                    vodHudInteractionTick++
+                },
+                onCycleSpeed = {
+                    val next = activeController.cyclePlaybackSpeed()
+                    vodActionHint = "Tốc độ phát: ${formatPlaybackSpeed(next)}"
+                    vodHudInteractionTick++
+                },
+                onOpenHome = { overlayMode = TvOverlayMode.HOME },
+                onOpenMiniDrawer = {
+                    returnOverlayMode = TvOverlayMode.NONE
+                    overlayMode = TvOverlayMode.MINI_DRAWER
+                },
+                onLaunchVoiceSearch = onLaunchVoiceSearch,
+                onOpenQuickMenu = {
+                    returnOverlayMode = TvOverlayMode.NONE
+                    overlayMode = TvOverlayMode.QUICK_MENU
+                },
+                onOpenSettings = {
+                    returnOverlayMode = TvOverlayMode.NONE
+                    overlayMode = TvOverlayMode.SETTINGS_OVERLAY
+                },
+                onOpenVod = { overlayMode = TvOverlayMode.VOD },
+                onHideOsd = { showChannelOsd = false }
+            )
         }
 
         // 4. Android TV Profile Picker Overlay
@@ -1011,231 +773,23 @@ fun TvRootScreen(
 
         // 5a. Translucent Left-Edge Mini Channel Drawer (video stays brightly visible behind)
         if (overlayMode == TvOverlayMode.MINI_DRAWER) {
-            val miniListState = rememberLazyListState()
-            val miniTargetFocusIdx = remember(filteredChannels, activeChannel?.id) {
-                filteredChannels.indexOfFirst { it.id == activeChannel?.id }.takeIf { it >= 0 } ?: 0
-            }
-            LaunchedEffect(filteredChannels, miniTargetFocusIdx, focusRestoreTick) {
-                if (filteredChannels.isNotEmpty()) {
-                    miniListState.scrollToItem(miniTargetFocusIdx)
-                    delay(90)
-                    runCatching { miniDrawerFirstFocus.requestFocus() }
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                colors.background950.copy(alpha = 0.84f),
-                                colors.background950.copy(alpha = 0.42f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            ) {
-                M3Surface(
-                    color = colors.surface900.copy(alpha = 0.88f),
-                    shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp),
-                    border = BorderStroke(1.dp, colors.borderSubtle),
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .width(372.dp)
-                        .fillMaxHeight()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 22.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = selectedGroup,
-                                    color = colors.textPrimary,
-                                    fontSize = if (settings.seniorMode) 18.sp else 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${filteredChannels.size} kênh • Chọn nhanh",
-                                    color = colors.textSecondary,
-                                    fontSize = if (settings.seniorMode) 13.sp else 11.5.sp
-                                )
-                            }
-                            TvFocusButton(
-                                label = "Kho kênh ▶",
-                                onClick = { overlayMode = TvOverlayMode.CHANNEL_DRAWER }
-                            )
-                        }
-
-                        LazyColumn(
-                            state = miniListState,
-                            verticalArrangement = Arrangement.spacedBy(7.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            itemsIndexed(filteredChannels, key = { _, ch -> "mini_${ch.id}" }) { index, ch ->
-                                val isPlaying = ch.id == activeChannel?.id
-                                val brandColor = parseChannelBrandColor(ch.color, colors.accent)
-                                val epg = remember(epgTimeline, ch.id, miniEpgNowMs) {
-                                    resolveTvEpgSnapshot(epgTimeline[ch.id], ch.group, miniEpgNowMs)
-                                }
-                                val mod = if (index == miniTargetFocusIdx) {
-                                    Modifier.fillMaxWidth().focusRequester(miniDrawerFirstFocus)
-                                } else {
-                                    Modifier.fillMaxWidth()
-                                }
-                                TvSurface(
-                                    onClick = {
-                                        viewModel.selectChannel(ch)
-                                        showChannelOsd = true
-                                        overlayMode = TvOverlayMode.NONE
-                                    },
-                                    modifier = mod,
-                                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-                                    glow = rememberBrandFocusGlow(brandColor),
-                                    border = ClickableSurfaceDefaults.border(
-                                        border = Border(
-                                            BorderStroke(
-                                                if (isPlaying) 1.5.dp else 1.dp,
-                                                if (isPlaying) colors.accent else colors.borderSubtle
-                                            ),
-                                            shape = RoundedCornerShape(12.dp)
-                                        ),
-                                        focusedBorder = Border(
-                                            BorderStroke(2.5.dp, colors.accent),
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                    ),
-                                    colors = ClickableSurfaceDefaults.colors(
-                                        containerColor = if (isPlaying) colors.accent.copy(alpha = 0.18f) else colors.surface800.copy(alpha = 0.85f),
-                                        focusedContainerColor = colors.surface800
-                                    ),
-                                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp))
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Text(
-                                                text = "%02d".format(index + 1),
-                                                color = if (isPlaying) colors.accent else colors.textSecondary,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = if (settings.seniorMode) 14.sp else 12.sp
-                                            )
-                                            ChannelLogoBadge(channel = ch, width = 44.dp, height = 30.dp, cornerRadius = 7.dp)
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = ch.name,
-                                                    color = if (isPlaying) colors.accent else colors.textPrimary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = if (settings.seniorMode) 16.sp else 13.5.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (!settings.seniorMode) {
-                                                    Text(
-                                                        text = "${ch.group} • ${ch.quality}",
-                                                        color = colors.textSecondary,
-                                                        fontSize = 11.sp,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                TvChannelHealthDot(health = channelHealthMap[ch.id])
-                                                if (isPlaying) {
-                                                    LivePulseDot(isLive = true, modifier = Modifier.size(7.dp))
-                                                }
-                                            }
-                                        }
-
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(colors.success)
-                                                )
-                                                Text(
-                                                    text = epg.nowTitle,
-                                                    color = colors.textPrimary,
-                                                    fontSize = if (settings.seniorMode) 12.5.sp else 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                if (epg.remainingMinutes != null) {
-                                                    Text(
-                                                        text = "Còn ${epg.remainingMinutes}p",
-                                                        color = colors.accent,
-                                                        fontSize = 9.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                }
-                                            }
-                                            EpgProgressBar(
-                                                progress = epg.progress,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                            if (!settings.seniorMode) {
-                                                Text(
-                                                    text = if (epg.nextStart.isNotEmpty()) {
-                                                        "Sắp phát ${epg.nextStart} • ${epg.nextTitle}"
-                                                    } else {
-                                                        "Sắp phát • ${epg.nextTitle}"
-                                                    },
-                                                    color = colors.textSecondary,
-                                                    fontSize = 10.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        TvFocusButton(
-                            label = "Mở Kho kênh đầy đủ (◀/OK)",
-                            onClick = { overlayMode = TvOverlayMode.CHANNEL_DRAWER },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
+            TvMiniChannelDrawer(
+                filteredChannels = filteredChannels,
+                activeChannelId = activeChannel?.id,
+                selectedGroup = selectedGroup,
+                seniorMode = settings.seniorMode,
+                epgTimeline = epgTimeline,
+                miniEpgNowMs = miniEpgNowMs,
+                channelHealthMap = channelHealthMap,
+                firstFocusRequester = miniDrawerFirstFocus,
+                focusRestoreTick = focusRestoreTick,
+                onSelectChannel = { ch ->
+                    viewModel.selectChannel(ch)
+                    showChannelOsd = true
+                    overlayMode = TvOverlayMode.NONE
+                },
+                onOpenFullGuide = { overlayMode = TvOverlayMode.CHANNEL_DRAWER }
+            )
         }
 
         // 5b. Dual-Pane Channel Guide Drawer
@@ -1343,117 +897,13 @@ fun TvRootScreen(
 
         // 9b. Startup Auto-Update Notification Modal
         if (pendingStartupUpdate != null && overlayMode != TvOverlayMode.PROFILE_PICKER) {
-            val updateBtnFocus = remember { FocusRequester() }
-            LaunchedEffect(pendingStartupUpdate.latestVersionCode) {
-                delay(100)
-                runCatching { updateBtnFocus.requestFocus() }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.background950.copy(alpha = 0.84f))
-                    .onPreviewKeyEvent { ev ->
-                        if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Back || ev.key == Key.Escape)) {
-                            viewModel.dismissUpdatePrompt()
-                            true
-                        } else {
-                            false
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                M3Surface(
-                    color = colors.surface900,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(2.dp, colors.accent),
-                    modifier = Modifier.widthIn(min = 440.dp, max = 560.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SystemUpdate,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text(
-                                text = "Có bản cập nhật mới v${pendingStartupUpdate.latestVersionName}!",
-                                color = colors.textPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        Text(
-                            text = "Đang dùng: v${BuildConfig.VERSION_NAME} → Bản mới: v${pendingStartupUpdate.latestVersionName}",
-                            color = colors.accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (pendingStartupUpdate.releaseNotes.isNotBlank()) {
-                            Text(
-                                text = pendingStartupUpdate.releaseNotes,
-                                color = colors.textSecondary,
-                                fontSize = 12.5.sp
-                            )
-                        }
-                        if (otaDownload.isDownloading) {
-                            LinearProgressIndicator(
-                                progress = { (otaDownload.progressPercent / 100f).coerceIn(0f, 1f) },
-                                color = colors.accent,
-                                trackColor = colors.surface800,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(
-                                text = "Đang tải bản cập nhật: ${otaDownload.progressPercent}%",
-                                color = colors.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        otaDownload.error?.let { err ->
-                            Text(
-                                text = "Lỗi tải OTA: $err",
-                                color = colors.danger,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            TvFocusButton(
-                                label = when {
-                                    otaDownload.downloadedFilePath != null -> "Cài đặt ngay"
-                                    otaDownload.isDownloading -> "Đang tải ${otaDownload.progressPercent}%..."
-                                    else -> "Cập nhật ngay"
-                                },
-                                selected = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .focusRequester(updateBtnFocus),
-                                onClick = {
-                                    when {
-                                        otaDownload.downloadedFilePath != null -> viewModel.installDownloadedOtaApk()
-                                        otaDownload.isDownloading -> Unit
-                                        else -> viewModel.downloadAndInstallOtaUpdate()
-                                    }
-                                }
-                            )
-                            TvFocusButton(
-                                label = "Để sau",
-                                modifier = Modifier.weight(0.75f),
-                                onClick = { viewModel.dismissUpdatePrompt() }
-                            )
-                        }
-                    }
-                }
-            }
+            TvStartupUpdateModal(
+                update = pendingStartupUpdate,
+                otaDownload = otaDownload,
+                onDownload = { viewModel.downloadAndInstallOtaUpdate() },
+                onInstall = { viewModel.installDownloadedOtaApk() },
+                onDismiss = { viewModel.dismissUpdatePrompt() }
+            )
         }
 
         // 10. Top-Center Toast
@@ -1514,5 +964,651 @@ private fun TvRemoteHintPill(
 private fun appendDigit(digit: String, current: String, update: (String) -> Unit) {
     if (current.length < 3) {
         update(current + digit)
+    }
+}
+
+@Composable
+private fun TvPlayerOsdOverlay(
+    activeChannel: Channel,
+    activeSlotState: SlotPlaybackState,
+    allChannels: List<Channel>,
+    epgTimeline: Map<String, List<EpgProgram>>,
+    settings: UserSettings,
+    networkProfile: NetworkProfile,
+    liveWeather: WeatherInfo,
+    isVodPlayback: Boolean,
+    showChannelOsd: Boolean,
+    vodPlayPauseFocus: FocusRequester,
+    modifier: Modifier = Modifier,
+    onSeekRelative: (Long, String) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    onOpenHome: () -> Unit,
+    onOpenMiniDrawer: () -> Unit,
+    onLaunchVoiceSearch: () -> Unit,
+    onOpenQuickMenu: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenVod: () -> Unit,
+    onHideOsd: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val idx1Based = allChannels.indexOfFirst { it.id == activeChannel.id }.let { if (it >= 0) it + 1 else 1 }
+    val osdEpg = remember(epgTimeline, activeChannel.id, showChannelOsd) {
+        resolveTvEpgSnapshot(epgTimeline[activeChannel.id], activeChannel.group, System.currentTimeMillis())
+    }
+    val lunar = remember { LunarCalendarUtil.getTodayLunar() }
+    val nowClock = remember(activeChannel.id, showChannelOsd) {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    }
+    val liveRed = Color(0xFFEF4444)
+    val vodAccent = Color(0xFF8B5CF6)
+    val progressFrac = remember(activeSlotState.positionMs, activeSlotState.durationMs, activeSlotState.isAtLiveEdge, isVodPlayback) {
+        val dur = activeSlotState.durationMs
+        val pos = activeSlotState.positionMs
+        when {
+            isVodPlayback && dur > 0L -> (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+            isVodPlayback -> 0f
+            dur > 0L && !activeSlotState.isAtLiveEdge -> (pos.toFloat() / dur.toFloat()).coerceIn(0.02f, 1f)
+            else -> 1f
+        }
+    }
+    val elapsedSec = (activeSlotState.positionMs / 1000L).toInt()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Transparent,
+                        Color(0xA6020617),
+                        Color(0xF0020617)
+                    )
+                )
+            )
+            .padding(start = 42.dp, end = 42.dp, top = 40.dp, bottom = 28.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (isVodPlayback) activeChannel.name else "%02d • %s".format(idx1Based, activeChannel.name),
+                        color = Color.White,
+                        fontSize = if (settings.seniorMode) 28.sp else 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val qualityLabel = activeSlotState.realQualityBadge.ifBlank { activeChannel.quality }
+                    val upscalePart = activeSlotState.upscaleBadge.let { if (it.isNotBlank()) " • $it" else "" }
+                    val subtitleText = if (isVodPlayback) {
+                        val pausedTag = if (activeSlotState.isPaused) " • Đang tạm dừng" else ""
+                        "Kho Phim VOD • $qualityLabel$upscalePart • Tốc độ ${formatPlaybackSpeed(activeSlotState.playbackSpeed)}$pausedTag"
+                    } else if (settings.seniorMode) {
+                        "${activeChannel.group} • $qualityLabel$upscalePart • Đang phát: ${osdEpg.nowTitle}"
+                    } else {
+                        "${activeChannel.group} • $qualityLabel$upscalePart • ${networkProfile.summaryLabel} • Đang phát: ${osdEpg.nowTitle}"
+                    }
+                    Text(
+                        text = subtitleText,
+                        color = Color(0xFFCBD5E1),
+                        fontSize = if (settings.seniorMode) 16.sp else 13.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.padding(start = 16.dp)
+                ) {
+                    Text(
+                        text = nowClock,
+                        color = if (isVodPlayback) vodAccent else colors.accent,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "Âm lịch ${lunar.day}/${lunar.month} • ${liveWeather.cityName} ${liveWeather.tempDisplay}",
+                        color = Color(0xFFFBBF24),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 360.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = if (isVodPlayback) {
+                        formatMediaTime(activeSlotState.positionMs)
+                    } else {
+                        "%02d:%02d".format(elapsedSec / 60, elapsedSec % 60)
+                    },
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(16.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    val barColor = if (isVodPlayback) vodAccent else liveRed
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isVodPlayback) 4.dp else 3.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.28f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progressFrac)
+                                .fillMaxHeight()
+                                .background(barColor)
+                        )
+                    }
+                    if (!isVodPlayback || progressFrac >= 0.99f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(barColor)
+                                .border(2.dp, Color.White, CircleShape)
+                        )
+                    }
+                }
+
+                if (isVodPlayback) {
+                    Text(
+                        text = if (activeSlotState.durationMs > 0L) {
+                            formatMediaTime(activeSlotState.durationMs)
+                        } else {
+                            "VOD"
+                        },
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(liveRed)
+                        )
+                        Text(
+                            text = "Trực tiếp",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            if (isVodPlayback) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
+                                onHideOsd()
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TvFocusButton(
+                        label = "⏪ -10s",
+                        onClick = { onSeekRelative(-10_000L, "⏪ Lùi 10 giây") }
+                    )
+                    TvFocusButton(
+                        label = if (activeSlotState.isPaused) "▶ Tiếp tục" else "⏸ Tạm dừng",
+                        selected = true,
+                        modifier = Modifier.focusRequester(vodPlayPauseFocus),
+                        onClick = onTogglePlayPause
+                    )
+                    TvFocusButton(
+                        label = "⏩ +10s",
+                        onClick = { onSeekRelative(10_000L, "⏩ Tua 10 giây") }
+                    )
+                    TvFocusButton(
+                        label = "Tốc độ: ${formatPlaybackSpeed(activeSlotState.playbackSpeed)}",
+                        onClick = onCycleSpeed
+                    )
+                    TvFocusButton(
+                        label = "Kho Phim",
+                        onClick = onOpenVod
+                    )
+                }
+
+                Text(
+                    text = "◀/▶ Chọn nút hoặc tua ±10s • OK Tạm dừng/Xác nhận • ▲ Ẩn thanh điều khiển • BACK Về Kho Phim",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TvRemoteHintPill(Icons.Rounded.Home, "BACK Trang chủ", onOpenHome)
+                    TvRemoteHintPill(Icons.Rounded.GridView, "◀/OK Chọn kênh", onOpenMiniDrawer)
+                    TvRemoteHintPill(Icons.Rounded.Mic, "MIC Giọng nói", onLaunchVoiceSearch)
+                    TvRemoteHintPill(Icons.Rounded.History, "▶ Nguồn & Tiện ích", onOpenQuickMenu)
+                    TvRemoteHintPill(Icons.Rounded.Settings, "MENU Cài đặt", onOpenSettings)
+                }
+
+                Text(
+                    text = "▲▼ Đổi kênh • Phím 0-9 Nhập số kênh • INFO Nerds",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvMiniChannelDrawer(
+    filteredChannels: List<Channel>,
+    activeChannelId: String?,
+    selectedGroup: String,
+    seniorMode: Boolean,
+    epgTimeline: Map<String, List<EpgProgram>>,
+    miniEpgNowMs: Long,
+    channelHealthMap: Map<String, ChannelHealth>,
+    firstFocusRequester: FocusRequester,
+    focusRestoreTick: Int,
+    onSelectChannel: (Channel) -> Unit,
+    onOpenFullGuide: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val miniListState = rememberLazyListState()
+    val miniTargetFocusIdx = remember(filteredChannels, activeChannelId) {
+        filteredChannels.indexOfFirst { it.id == activeChannelId }.takeIf { it >= 0 } ?: 0
+    }
+    LaunchedEffect(filteredChannels, miniTargetFocusIdx, focusRestoreTick) {
+        if (filteredChannels.isNotEmpty()) {
+            miniListState.scrollToItem(miniTargetFocusIdx)
+            delay(90)
+            runCatching { firstFocusRequester.requestFocus() }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        colors.background950.copy(alpha = 0.84f),
+                        colors.background950.copy(alpha = 0.42f),
+                        Color.Transparent
+                    )
+                )
+            )
+    ) {
+        M3Surface(
+            color = colors.surface900.copy(alpha = 0.88f),
+            shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp),
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .width(372.dp)
+                .fillMaxHeight()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedGroup,
+                            color = colors.textPrimary,
+                            fontSize = if (seniorMode) 18.sp else 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${filteredChannels.size} kênh • Chọn nhanh",
+                            color = colors.textSecondary,
+                            fontSize = if (seniorMode) 13.sp else 11.5.sp
+                        )
+                    }
+                    TvFocusButton(
+                        label = "Kho kênh ▶",
+                        onClick = onOpenFullGuide
+                    )
+                }
+
+                LazyColumn(
+                    state = miniListState,
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    itemsIndexed(filteredChannels, key = { _, ch -> "mini_${ch.id}" }) { index, ch ->
+                        val isPlaying = ch.id == activeChannelId
+                        val brandColor = parseChannelBrandColor(ch.color, colors.accent)
+                        val epg = remember(epgTimeline, ch.id, miniEpgNowMs) {
+                            resolveTvEpgSnapshot(epgTimeline[ch.id], ch.group, miniEpgNowMs)
+                        }
+                        val mod = if (index == miniTargetFocusIdx) {
+                            Modifier.fillMaxWidth().focusRequester(firstFocusRequester)
+                        } else {
+                            Modifier.fillMaxWidth()
+                        }
+                        TvSurface(
+                            onClick = { onSelectChannel(ch) },
+                            modifier = mod,
+                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+                            glow = rememberBrandFocusGlow(brandColor),
+                            border = ClickableSurfaceDefaults.border(
+                                border = Border(
+                                    BorderStroke(
+                                        if (isPlaying) 1.5.dp else 1.dp,
+                                        if (isPlaying) colors.accent else colors.borderSubtle
+                                    ),
+                                    shape = RoundedCornerShape(12.dp)
+                                ),
+                                focusedBorder = Border(
+                                    BorderStroke(2.5.dp, colors.accent),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                            ),
+                            colors = ClickableSurfaceDefaults.colors(
+                                containerColor = if (isPlaying) colors.accent.copy(alpha = 0.18f) else colors.surface800.copy(alpha = 0.85f),
+                                focusedContainerColor = colors.surface800
+                            ),
+                            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "%02d".format(index + 1),
+                                        color = if (isPlaying) colors.accent else colors.textSecondary,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = if (seniorMode) 14.sp else 12.sp
+                                    )
+                                    ChannelLogoBadge(channel = ch, width = 44.dp, height = 30.dp, cornerRadius = 7.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = ch.name,
+                                            color = if (isPlaying) colors.accent else colors.textPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (seniorMode) 16.sp else 13.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (!seniorMode) {
+                                            Text(
+                                                text = "${ch.group} • ${ch.quality}",
+                                                color = colors.textSecondary,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        TvChannelHealthDot(health = channelHealthMap[ch.id])
+                                        if (isPlaying) {
+                                            LivePulseDot(isLive = true, modifier = Modifier.size(7.dp))
+                                        }
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.success)
+                                        )
+                                        Text(
+                                            text = epg.nowTitle,
+                                            color = colors.textPrimary,
+                                            fontSize = if (seniorMode) 12.5.sp else 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (epg.remainingMinutes != null) {
+                                            Text(
+                                                text = "Còn ${epg.remainingMinutes}p",
+                                                color = colors.accent,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                    EpgProgressBar(
+                                        progress = epg.progress,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    if (!seniorMode) {
+                                        Text(
+                                            text = if (epg.nextStart.isNotEmpty()) {
+                                                "Sắp phát ${epg.nextStart} • ${epg.nextTitle}"
+                                            } else {
+                                                "Sắp phát • ${epg.nextTitle}"
+                                            },
+                                            color = colors.textSecondary,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                TvFocusButton(
+                    label = "Mở Kho kênh đầy đủ (◀/OK)",
+                    onClick = onOpenFullGuide,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvStartupUpdateModal(
+    update: UpdateCheckResult,
+    otaDownload: OtaDownloadState,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val updateBtnFocus = remember { FocusRequester() }
+    LaunchedEffect(update.latestVersionCode) {
+        delay(100)
+        runCatching { updateBtnFocus.requestFocus() }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background950.copy(alpha = 0.84f))
+            .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Back || ev.key == Key.Escape)) {
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        M3Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(2.dp, colors.accent),
+            modifier = Modifier.widthIn(min = 440.dp, max = 560.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = "Có bản cập nhật mới v${update.latestVersionName}!",
+                        color = colors.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Text(
+                    text = "Đang dùng: v${BuildConfig.VERSION_NAME} → Bản mới: v${update.latestVersionName}",
+                    color = colors.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (update.releaseNotes.isNotBlank()) {
+                    Text(
+                        text = update.releaseNotes,
+                        color = colors.textSecondary,
+                        fontSize = 12.5.sp
+                    )
+                }
+                if (otaDownload.isDownloading) {
+                    LinearProgressIndicator(
+                        progress = { (otaDownload.progressPercent / 100f).coerceIn(0f, 1f) },
+                        color = colors.accent,
+                        trackColor = colors.surface800,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "Đang tải bản cập nhật: ${otaDownload.progressPercent}%",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                otaDownload.error?.let { err ->
+                    Text(
+                        text = "Lỗi tải OTA: $err",
+                        color = colors.danger,
+                        fontSize = 12.sp
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TvFocusButton(
+                        label = when {
+                            otaDownload.downloadedFilePath != null -> "Cài đặt ngay"
+                            otaDownload.isDownloading -> "Đang tải ${otaDownload.progressPercent}%..."
+                            else -> "Cập nhật ngay"
+                        },
+                        selected = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(updateBtnFocus),
+                        onClick = {
+                            when {
+                                otaDownload.downloadedFilePath != null -> onInstall()
+                                otaDownload.isDownloading -> Unit
+                                else -> onDownload()
+                            }
+                        }
+                    )
+                    TvFocusButton(
+                        label = "Để sau",
+                        modifier = Modifier.weight(0.75f),
+                        onClick = onDismiss
+                    )
+                }
+            }
+        }
     }
 }
