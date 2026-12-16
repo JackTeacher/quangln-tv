@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -37,17 +39,29 @@ android {
     }
 
     signingConfigs {
-        val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() } ?: "release.keystore"
+        val localKeystoreProps = Properties().apply {
+            val propsFile = rootProject.file("keystore.properties")
+            if (propsFile.exists()) {
+                propsFile.inputStream().use { stream -> load(stream) }
+            }
+        }
+        val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+            ?: localKeystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+            ?: "release.keystore"
         val keystoreFile = file(keystorePath)
-        val storePasswordEnv = System.getenv("ANDROID_KEYSTORE_PASSWORD").orEmpty()
-        val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS").orEmpty()
-        val keyPasswordEnv = System.getenv("ANDROID_KEY_PASSWORD").orEmpty().ifBlank { storePasswordEnv }
-        if (keystoreFile.exists() && storePasswordEnv.isNotBlank() && keyAliasEnv.isNotBlank()) {
+        val storePasswordVal = System.getenv("ANDROID_KEYSTORE_PASSWORD").orEmpty()
+            .ifBlank { localKeystoreProps.getProperty("storePassword").orEmpty() }
+        val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS").orEmpty()
+            .ifBlank { localKeystoreProps.getProperty("keyAlias").orEmpty() }
+        val keyPasswordVal = System.getenv("ANDROID_KEY_PASSWORD").orEmpty()
+            .ifBlank { localKeystoreProps.getProperty("keyPassword").orEmpty() }
+            .ifBlank { storePasswordVal }
+        if (keystoreFile.exists() && storePasswordVal.isNotBlank() && keyAliasVal.isNotBlank()) {
             create("release") {
                 storeFile = keystoreFile
-                storePassword = storePasswordEnv
-                keyAlias = keyAliasEnv
-                keyPassword = keyPasswordEnv
+                storePassword = storePasswordVal
+                keyAlias = keyAliasVal
+                keyPassword = keyPasswordVal
             }
         }
     }

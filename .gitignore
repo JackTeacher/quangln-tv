@@ -12,6 +12,8 @@ android-app/local.properties
 # Signing keystores (keep private, provide via CI Secrets)
 *.jks
 *.keystore
+keystore.properties
+*PRIVATE*.txt
 
 # JVM crash & heap dumps
 hs_err_*.log
