@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-publish:
+  build-playlist:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -34,7 +34,7 @@ jobs:
 
       - name: Validate channels.json and version.json
         run: |
-          python -c "
+          python3 - <<'EOF'
           import json
           with open('pipeline/dist/channels.json', encoding='utf-8') as f:
               data = json.load(f)
@@ -43,11 +43,8 @@ jobs:
           with open('pipeline/dist/version.json', encoding='utf-8') as f:
               ver = json.load(f)
           assert int(ver['versionCode']) >= 1 and ver['versionName'], 'Invalid version.json'
-          print(f'Validated {len(channels)} channels and version {ver[\"versionName\"]} ({ver[\"versionCode\"]})')
-          "
-
-      - name: Sync seed channels to Android assets
-        run: cp pipeline/dist/channels.json android-app/app/src/main/assets/channels_seed.json
+          print(f'Validated {len(channels)} channels and version {ver["versionName"]} ({ver["versionCode"]})')
+          EOF
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -57,14 +54,13 @@ jobs:
         with:
           path: pipeline/dist
 
+  deploy-pages:
+    needs: build-playlist
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-      - name: Publish to Cloudflare Pages (Optional)
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy pipeline/dist --project-name=quangln-tv-channels

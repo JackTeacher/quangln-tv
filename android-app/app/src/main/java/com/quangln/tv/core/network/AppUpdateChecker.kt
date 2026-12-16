@@ -52,9 +52,12 @@ object AppUpdateChecker {
             require(trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
                 "URL version.json không hợp lệ"
             }
+            val sep = if ('?' in trimmed) '&' else '?'
+            val bustUrl = "${trimmed}${sep}ts=${System.currentTimeMillis() / 60_000L}"
             val req = Request.Builder()
-                .url(trimmed)
+                .url(bustUrl)
                 .header("User-Agent", "QUANGLN-TV/4.1")
+                .header("Cache-Control", "no-cache")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("HTTP ${resp.code}")

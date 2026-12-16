@@ -159,6 +159,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     val otaDownloadState: StateFlow<OtaDownloadState> = _otaDownloadState.asStateFlow()
     private var otaDownloadJob: Job? = null
 
+    private val _updatePromptDismissed = MutableStateFlow(false)
+    val updatePromptDismissed: StateFlow<Boolean> = _updatePromptDismissed.asStateFlow()
+
     private val _tvCompanionUrl = MutableStateFlow<String?>(null)
     val tvCompanionUrl: StateFlow<String?> = _tvCompanionUrl.asStateFlow()
 
@@ -420,6 +423,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             refreshWeather(showFeedback = false)
         }
         loadChannelsAndRefresh()
+        viewModelScope.launch {
+            delay(2500L)
+            checkForAppUpdates(showNoUpdateToast = false)
+        }
     }
 
     private fun loadChannelsAndRefresh() {
@@ -1157,6 +1164,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             ).onSuccess { res ->
                 _updateCheckResult.value = res
                 if (res.hasUpdate) {
+                    if (showNoUpdateToast) {
+                        _updatePromptDismissed.value = false
+                    }
                     showToast("Có bản mới v${res.latestVersionName}!")
                 } else if (showNoUpdateToast) {
                     showToast("Đang dùng bản mới nhất (${BuildConfig.VERSION_NAME})")
@@ -1166,6 +1176,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             }
             _isCheckingUpdate.value = false
         }
+    }
+
+    fun dismissUpdatePrompt() {
+        _updatePromptDismissed.value = true
     }
 
     fun downloadAndInstallOtaUpdate() {

@@ -32,12 +32,14 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TimerOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.BuildConfig
 import com.quangln.tv.core.data.KidsLockReason
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.ChannelLogoBadge
@@ -115,6 +118,9 @@ fun MobileRootScreen(
     val toastMsg by viewModel.toastMessage.collectAsStateWithLifecycle()
     val kidsLockReason by viewModel.kidsLockReason.collectAsStateWithLifecycle()
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
+    val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
+    val otaDownload by viewModel.otaDownloadState.collectAsStateWithLifecycle()
+    val updatePromptDismissed by viewModel.updatePromptDismissed.collectAsStateWithLifecycle()
     var showKidsPinUnlockDialog by remember { mutableStateOf(false) }
 
     val activeSlot = uiState.slotStates.firstOrNull()
@@ -537,6 +543,99 @@ fun MobileRootScreen(
             dismissButton = {
                 TextButton(onClick = { showKidsPinUnlockDialog = false }) {
                     Text("Hủy", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+
+    val startupUpdate = updateCheckResult?.takeIf {
+        it.hasUpdate && it.downloadUrl.isNotBlank() && !updatePromptDismissed && !isInPipMode
+    }
+    if (startupUpdate != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdatePrompt() },
+            containerColor = colors.surface900,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "Có bản mới v${startupUpdate.latestVersionName}",
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME}",
+                        color = colors.accent,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (startupUpdate.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = startupUpdate.releaseNotes,
+                            color = colors.textSecondary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    if (otaDownload.isDownloading) {
+                        LinearProgressIndicator(
+                            progress = { (otaDownload.progressPercent / 100f).coerceIn(0f, 1f) },
+                            color = colors.accent,
+                            trackColor = colors.surface800,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "Đang tải APK: ${otaDownload.progressPercent}%",
+                            color = colors.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    otaDownload.error?.let { err ->
+                        Text(
+                            text = "Lỗi tải OTA: $err",
+                            color = colors.danger,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (otaDownload.downloadedFilePath != null) {
+                            viewModel.installDownloadedOtaApk()
+                        } else {
+                            viewModel.downloadAndInstallOtaUpdate()
+                        }
+                    },
+                    enabled = !otaDownload.isDownloading,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                ) {
+                    Text(
+                        text = when {
+                            otaDownload.downloadedFilePath != null -> "Cài đặt ngay"
+                            otaDownload.isDownloading -> "Đang tải ${otaDownload.progressPercent}%..."
+                            else -> "Cập nhật ngay"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissUpdatePrompt() }) {
+                    Text("Để sau", color = colors.textSecondary)
                 }
             }
         )

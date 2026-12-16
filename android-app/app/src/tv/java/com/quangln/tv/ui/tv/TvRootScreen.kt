@@ -31,7 +31,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +69,7 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface as TvSurface
+import com.quangln.tv.BuildConfig
 import com.quangln.tv.core.data.KidsLockReason
 import com.quangln.tv.core.player.SlotPlaybackState
 import com.quangln.tv.core.player.formatMediaTime
@@ -124,6 +127,9 @@ fun TvRootScreen(
     val kidsLockReason by viewModel.kidsLockReason.collectAsStateWithLifecycle()
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val epgTimeline by viewModel.epgTimeline.collectAsStateWithLifecycle()
+    val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
+    val otaDownload by viewModel.otaDownloadState.collectAsStateWithLifecycle()
+    val updatePromptDismissed by viewModel.updatePromptDismissed.collectAsStateWithLifecycle()
 
     var overlayMode by remember {
         mutableStateOf(
@@ -213,10 +219,16 @@ fun TvRootScreen(
         }
     }
 
+    val pendingStartupUpdate = updateCheckResult?.takeIf {
+        it.hasUpdate && it.downloadUrl.isNotBlank() && !updatePromptDismissed
+    }
+    val showStartupUpdateModal = pendingStartupUpdate != null && overlayMode != TvOverlayMode.PROFILE_PICKER
+
     val isFullscreenPlayerInputActive =
         overlayMode == TvOverlayMode.NONE &&
             pendingLocked == null &&
             kidsLockReason == KidsLockReason.NONE &&
+            !showStartupUpdateModal &&
             !(isVodPlayback && showChannelOsd)
     var rootHasFocus by remember { mutableStateOf(false) }
     var focusRestoreTick by remember { mutableIntStateOf(0) }
@@ -225,6 +237,7 @@ fun TvRootScreen(
         when {
             kidsLockReason != KidsLockReason.NONE && overlayMode != TvOverlayMode.PROFILE_PICKER -> Unit
             pendingLocked != null -> viewModel.dismissPinModal()
+            showStartupUpdateModal -> viewModel.dismissUpdatePrompt()
             overlayMode == TvOverlayMode.PROFILE_PICKER -> {
                 if (profileBackInterceptor?.invoke() != true) {
                     onRequestExitApp()
@@ -1328,7 +1341,122 @@ fun TvRootScreen(
             )
         }
 
-        // 9. Top-Center Toast
+        // 9b. Startup Auto-Update Notification Modal
+        if (pendingStartupUpdate != null && overlayMode != TvOverlayMode.PROFILE_PICKER) {
+            val updateBtnFocus = remember { FocusRequester() }
+            LaunchedEffect(pendingStartupUpdate.latestVersionCode) {
+                delay(100)
+                runCatching { updateBtnFocus.requestFocus() }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.background950.copy(alpha = 0.84f))
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Back || ev.key == Key.Escape)) {
+                            viewModel.dismissUpdatePrompt()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                M3Surface(
+                    color = colors.surface900,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(2.dp, colors.accent),
+                    modifier = Modifier.widthIn(min = 440.dp, max = 560.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                text = "Có bản cập nhật mới v${pendingStartupUpdate.latestVersionName}!",
+                                color = colors.textPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Text(
+                            text = "Đang dùng: v${BuildConfig.VERSION_NAME} → Bản mới: v${pendingStartupUpdate.latestVersionName}",
+                            color = colors.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (pendingStartupUpdate.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = pendingStartupUpdate.releaseNotes,
+                                color = colors.textSecondary,
+                                fontSize = 12.5.sp
+                            )
+                        }
+                        if (otaDownload.isDownloading) {
+                            LinearProgressIndicator(
+                                progress = { (otaDownload.progressPercent / 100f).coerceIn(0f, 1f) },
+                                color = colors.accent,
+                                trackColor = colors.surface800,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Đang tải bản cập nhật: ${otaDownload.progressPercent}%",
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        otaDownload.error?.let { err ->
+                            Text(
+                                text = "Lỗi tải OTA: $err",
+                                color = colors.danger,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            TvFocusButton(
+                                label = when {
+                                    otaDownload.downloadedFilePath != null -> "Cài đặt ngay"
+                                    otaDownload.isDownloading -> "Đang tải ${otaDownload.progressPercent}%..."
+                                    else -> "Cập nhật ngay"
+                                },
+                                selected = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(updateBtnFocus),
+                                onClick = {
+                                    when {
+                                        otaDownload.downloadedFilePath != null -> viewModel.installDownloadedOtaApk()
+                                        otaDownload.isDownloading -> Unit
+                                        else -> viewModel.downloadAndInstallOtaUpdate()
+                                    }
+                                }
+                            )
+                            TvFocusButton(
+                                label = "Để sau",
+                                modifier = Modifier.weight(0.75f),
+                                onClick = { viewModel.dismissUpdatePrompt() }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10. Top-Center Toast
         toastMsg?.let { msg ->
             M3Surface(
                 modifier = Modifier
