@@ -1,0 +1,1996 @@
+package com.quangln.tv.ui.shared
+
+import android.app.Application
+import android.view.SurfaceView
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.quangln.tv.BuildConfig
+import com.quangln.tv.core.data.AccentTheme
+import com.quangln.tv.core.data.AppPreferences
+import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.ChannelHealth
+import com.quangln.tv.core.data.ChannelRepository
+import com.quangln.tv.core.data.CompanionSyncPayload
+import com.quangln.tv.core.data.DiagnosticLog
+import com.quangln.tv.core.data.DvrRecord
+import com.quangln.tv.core.data.EpgProgram
+import com.quangln.tv.core.data.EpgRepository
+import com.quangln.tv.core.data.FootballLeague
+import com.quangln.tv.core.data.FootballMatch
+import com.quangln.tv.core.data.FootballRepository
+import com.quangln.tv.core.data.FootballStandingRow
+import com.quangln.tv.core.data.KidsLockReason
+import com.quangln.tv.core.data.LogLevel
+import com.quangln.tv.core.data.M3uParser
+import com.quangln.tv.core.data.MultiViewPreset
+import com.quangln.tv.core.data.ProfileMode
+import com.quangln.tv.core.data.ProgramReminder
+import com.quangln.tv.core.data.QuickNote
+import com.quangln.tv.core.data.SnapshotItem
+import com.quangln.tv.core.data.StreamSource
+import com.quangln.tv.core.data.ThemeMode
+import com.quangln.tv.core.data.UpscaleMode
+import com.quangln.tv.core.data.UserProfile
+import com.quangln.tv.core.data.UserSettings
+import com.quangln.tv.core.data.VideoAspectMode
+import com.quangln.tv.core.data.VideoQualityCap
+import com.quangln.tv.core.data.WeatherInfo
+import com.quangln.tv.core.data.WeatherRepository
+import com.quangln.tv.core.network.AppUpdateChecker
+import com.quangln.tv.core.network.DiscoveredTv
+import com.quangln.tv.core.network.MobileCompanionClient
+import com.quangln.tv.core.network.NetworkContextDetector
+import com.quangln.tv.core.network.NetworkProfile
+import com.quangln.tv.core.network.NetworkTransport
+import com.quangln.tv.core.network.OtaDownloadState
+import com.quangln.tv.core.network.TvCompanionServer
+import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_ID
+import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
+import com.quangln.tv.core.vod.VodApiSource
+import com.quangln.tv.core.network.UpdateCheckResult
+import com.quangln.tv.core.player.DeviceUpscaleProfile
+import com.quangln.tv.core.player.DeviceUpscaleProfiler
+import com.quangln.tv.core.player.MultiViewLayout
+import com.quangln.tv.core.player.MultiWindowPlayerCoordinator
+import com.quangln.tv.core.player.MultiWindowUiState
+import com.quangln.tv.core.player.PlaybackKeepAliveService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+class QuanglnViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val channelRepo = ChannelRepository(application)
+    private val epgRepo = EpgRepository()
+    private val networkDetector = NetworkContextDetector(application)
+    val networkProfile: StateFlow<NetworkProfile> = networkDetector.profile
+    private val upscaleProfiler = DeviceUpscaleProfiler(application)
+    val deviceUpscaleProfile: StateFlow<DeviceUpscaleProfile> = upscaleProfiler.profile
+    val preferences = AppPreferences(application)
+    val coordinator = MultiWindowPlayerCoordinator(application)
+
+    private val _baseChannels = MutableStateFlow<List<Channel>>(emptyList())
+    private val _epgTimeline = MutableStateFlow<Map<String, List<EpgProgram>>>(emptyMap())
+    val epgTimeline: StateFlow<Map<String, List<EpgProgram>>> = _epgTimeline.asStateFlow()
+
+    private val _snapshots = MutableStateFlow<List<SnapshotItem>>(emptyList())
+    val snapshots: StateFlow<List<SnapshotItem>> = _snapshots.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _selectedGroup = MutableStateFlow("Tất cả")
+    val selectedGroup: StateFlow<String> = _selectedGroup.asStateFlow()
+
+    private val _showNerds = MutableStateFlow(false)
+    val showNerds: StateFlow<Boolean> = _showNerds.asStateFlow()
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val _pinUnlockedSession = MutableStateFlow(false)
+    private val _vodUnlockedSession = MutableStateFlow(false)
+    val vodUnlockedSession: StateFlow<Boolean> = _vodUnlockedSession.asStateFlow()
+    private val _pendingLockedChannel = MutableStateFlow<Channel?>(null)
+    val pendingLockedChannel: StateFlow<Channel?> = _pendingLockedChannel.asStateFlow()
+
+    private val _sleepRemainingSeconds = MutableStateFlow(0)
+    val sleepRemainingSeconds: StateFlow<Int> = _sleepRemainingSeconds.asStateFlow()
+
+    private val _speedtestStatus = MutableStateFlow("Chưa đo tốc độ mạng")
+    val speedtestStatus: StateFlow<String> = _speedtestStatus.asStateFlow()
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    private val _recentChannelIds = MutableStateFlow(
+        listOf("vtv1", "vtv3", "htv7", "htv9", "thvl1", "nhk", "bloomberg")
+    )
+    val recentChannelIds: StateFlow<List<String>> = _recentChannelIds.asStateFlow()
+
+    private val _liveWeather = MutableStateFlow(WeatherRepository.loadingPlaceholder())
+    val liveWeather: StateFlow<WeatherInfo> = _liveWeather.asStateFlow()
+
+    private val _isRefreshingWeather = MutableStateFlow(false)
+    val isRefreshingWeather: StateFlow<Boolean> = _isRefreshingWeather.asStateFlow()
+
+    private val _streamProbeResults = MutableStateFlow<Map<Int, StreamProbeResult>>(emptyMap())
+    val streamProbeResults: StateFlow<Map<Int, StreamProbeResult>> = _streamProbeResults.asStateFlow()
+
+    private val _isProbingStreams = MutableStateFlow(false)
+    val isProbingStreams: StateFlow<Boolean> = _isProbingStreams.asStateFlow()
+
+    private val _channelHealthMap = MutableStateFlow<Map<String, ChannelHealth>>(emptyMap())
+    val channelHealthMap: StateFlow<Map<String, ChannelHealth>> = _channelHealthMap.asStateFlow()
+
+    private val _isScanningHealth = MutableStateFlow(false)
+    val isScanningHealth: StateFlow<Boolean> = _isScanningHealth.asStateFlow()
+
+    private val _updateCheckResult = MutableStateFlow<UpdateCheckResult?>(null)
+    val updateCheckResult: StateFlow<UpdateCheckResult?> = _updateCheckResult.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _otaDownloadState = MutableStateFlow(OtaDownloadState())
+    val otaDownloadState: StateFlow<OtaDownloadState> = _otaDownloadState.asStateFlow()
+    private var otaDownloadJob: Job? = null
+
+    private val _tvCompanionUrl = MutableStateFlow<String?>(null)
+    val tvCompanionUrl: StateFlow<String?> = _tvCompanionUrl.asStateFlow()
+
+    private val _discoveredTvs = MutableStateFlow<List<DiscoveredTv>>(emptyList())
+    val discoveredTvs: StateFlow<List<DiscoveredTv>> = _discoveredTvs.asStateFlow()
+
+    private val _isDiscoveringTvs = MutableStateFlow(false)
+    val isDiscoveringTvs: StateFlow<Boolean> = _isDiscoveringTvs.asStateFlow()
+
+    private val _lastConnectedTvUrl = MutableStateFlow("")
+    val lastConnectedTvUrl: StateFlow<String> = _lastConnectedTvUrl.asStateFlow()
+
+    private val _footballSelectedLeague = MutableStateFlow(FootballRepository.supportedLeagues.first())
+    val footballSelectedLeague: StateFlow<FootballLeague> = _footballSelectedLeague.asStateFlow()
+
+    private val _footballMatches = MutableStateFlow<List<FootballMatch>>(emptyList())
+    val footballMatches: StateFlow<List<FootballMatch>> = _footballMatches.asStateFlow()
+
+    private val _footballStandings = MutableStateFlow<List<FootballStandingRow>>(emptyList())
+    val footballStandings: StateFlow<List<FootballStandingRow>> = _footballStandings.asStateFlow()
+
+    private val _isLoadingFootball = MutableStateFlow(false)
+    val isLoadingFootball: StateFlow<Boolean> = _isLoadingFootball.asStateFlow()
+
+    private val _footballError = MutableStateFlow<String?>(null)
+    val footballError: StateFlow<String?> = _footballError.asStateFlow()
+
+    private val footballMatchesCache = HashMap<String, Pair<Long, List<FootballMatch>>>()
+    private val footballStandingsCache = HashMap<String, Pair<Long, List<FootballStandingRow>>>()
+    private var footballLoadJob: Job? = null
+
+    private var tvCompanionServer: TvCompanionServer? = null
+    @Volatile
+    private var remoteMuted: Boolean = false
+    private val firedReminderKeys = mutableSetOf<String>()
+    private var onCompanionUiNavigate: ((String) -> Unit)? = null
+
+    private val _hasSelectedProfileThisSession = MutableStateFlow(false)
+    val hasSelectedProfileThisSession: StateFlow<Boolean> = _hasSelectedProfileThisSession.asStateFlow()
+
+    private val _showLaunchSplash = MutableStateFlow(true)
+    val showLaunchSplash: StateFlow<Boolean> = _showLaunchSplash.asStateFlow()
+
+    private val _kidsLockReason = MutableStateFlow(KidsLockReason.NONE)
+    val kidsLockReason: StateFlow<KidsLockReason> = _kidsLockReason.asStateFlow()
+
+    @Volatile
+    private var kidsBedtimeOverrideUntilMs: Long = 0L
+
+    fun markLaunchSplashFinished() {
+        _showLaunchSplash.value = false
+    }
+
+    private val surfaceViews = arrayOfNulls<SurfaceView>(4)
+    private var sleepJob: Job? = null
+
+    val settings: StateFlow<UserSettings> = preferences.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = UserSettings()
+    )
+
+    val activeProfile: StateFlow<UserProfile> = settings.map { s ->
+        s.profiles.firstOrNull { it.id == s.activeProfileId } ?: s.profiles.first()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings.defaultProfiles().first())
+
+    val allChannels: StateFlow<List<Channel>> = combine(_baseChannels, settings) { base, prefs ->
+        val custom = prefs.customChannels
+        val isKidsActive = prefs.profiles.firstOrNull { it.id == prefs.activeProfileId }?.resolvedMode == ProfileMode.KIDS
+        val merged = (custom + base).distinctBy { it.id }.map { ch ->
+            ch.copy(locked = ch.locked || ch.id in prefs.lockedChannelIds)
+        }
+        if (isKidsActive) merged.filterNot { it.isMature16Plus } else merged
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val filteredChannels: StateFlow<List<Channel>> = combine(
+        allChannels,
+        _searchQuery,
+        _selectedGroup,
+        settings,
+        _recentChannelIds,
+        _channelHealthMap
+    ) { args ->
+        @Suppress("UNCHECKED_CAST")
+        val channels = args[0] as List<Channel>
+        val query = args[1] as String
+        val group = args[2] as String
+        val prefs = args[3] as UserSettings
+        @Suppress("UNCHECKED_CAST")
+        val recentIds = args[4] as List<String>
+        @Suppress("UNCHECKED_CAST")
+        val healthMap = args[5] as Map<String, ChannelHealth>
+
+        val normQuery = M3uParser.normalizeVietnamese(query.trim())
+        val activeProf = prefs.profiles.firstOrNull { it.id == prefs.activeProfileId } ?: prefs.profiles.firstOrNull()
+        val isKidsActive = activeProf?.resolvedMode == ProfileMode.KIDS
+        val base = channels.filter { ch ->
+            val kidsOk = !isKidsActive || (
+                !ch.locked && !ch.isMature16Plus && (
+                    ch.group.equals("Thiếu nhi", ignoreCase = true) ||
+                        ch.group.equals("Hoạt hình", ignoreCase = true) ||
+                        ch.group.equals("Giáo dục", ignoreCase = true) ||
+                        ch.group.equals("Khoa học", ignoreCase = true) ||
+                        ch.id == "vtv7" ||
+                        ch.id in prefs.favoriteIds
+                    )
+                )
+            val groupOk = when (group) {
+                "Tất cả" -> true
+                "★ Yêu thích" -> ch.id in prefs.favoriteIds
+                "Vừa xem" -> ch.id in recentIds
+                "Giải trí 16+" -> ch.isMature16Plus
+                else -> ch.group == group
+            }
+            val queryOk = normQuery.isBlank() ||
+                M3uParser.normalizeVietnamese(ch.name).contains(normQuery) ||
+                M3uParser.normalizeVietnamese(ch.group).contains(normQuery) ||
+                M3uParser.normalizeVietnamese(ch.id).contains(normQuery)
+            kidsOk && groupOk && queryOk
+        }
+        val ordered = if (group == "Vừa xem") {
+            base.sortedBy { ch -> recentIds.indexOf(ch.id).let { if (it < 0) Int.MAX_VALUE else it } }
+        } else {
+            base
+        }
+        if (prefs.demoteDeadChannels) {
+            ordered.sortedBy { ch -> if (healthMap[ch.id] == ChannelHealth.DEAD) 1 else 0 }
+        } else {
+            ordered
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val playerUiState: StateFlow<MultiWindowUiState> = coordinator.uiState
+    val diagnosticLogs: StateFlow<List<DiagnosticLog>> = coordinator.logs
+
+    val multiViewPresets: List<MultiViewPreset> = listOf(
+        MultiViewPreset(
+            id = "news4",
+            name = "Phòng Tin tức 4 Kênh",
+            description = "Theo dõi song song Thời sự VN & Tài chính Quốc tế",
+            layoutSlotCount = 4,
+            channelIds = listOf("vtv1", "htv9", "nhk", "bloomberg")
+        ),
+        MultiViewPreset(
+            id = "sport2",
+            name = "Thể thao & Thời sự (2 Ô)",
+            description = "Xem song song 2 kênh nổi bật cạnh nhau",
+            layoutSlotCount = 2,
+            channelIds = listOf("htvsport", "vtv1")
+        ),
+        MultiViewPreset(
+            id = "focus3",
+            name = "1 Chính + 2 Phụ (3 Ô)",
+            description = "1 màn hình lớn trung tâm + 2 kênh giám sát bên phải",
+            layoutSlotCount = 3,
+            channelIds = listOf("vtv3", "vtv1", "bloomberg")
+        ),
+        MultiViewPreset(
+            id = "family4",
+            name = "Giải trí Gia đình (4 Ô)",
+            description = "Tổng hợp Giải trí, Miền Tây & Quốc tế",
+            layoutSlotCount = 4,
+            channelIds = listOf("vtv3", "htv7", "thvl1", "nhk")
+        )
+    )
+
+    init {
+        coordinator.onUpscaleAutoDowngraded = { nextMode, msg ->
+            viewModelScope.launch {
+                preferences.setUpscaleMode(nextMode)
+            }
+            showToast(msg)
+        }
+        coordinator.onStreamHealthReported = { channelId, health, _ ->
+            _channelHealthMap.update { current ->
+                if (current[channelId] == health) current else current + (channelId to health)
+            }
+        }
+        viewModelScope.launch {
+            combine(settings, networkProfile, deviceUpscaleProfile) { s, net, hw ->
+                Triple(s, net, hw)
+            }.collect { (s, net, hw) ->
+                val isAuto = s.upscaleMode == UpscaleMode.AUTO
+                val resolvedMode = if (isAuto) hw.recommendedMode else s.upscaleMode
+                val activeChId = coordinator.uiState.value.slotStates
+                    .getOrNull(coordinator.uiState.value.activeAudioSlot)?.channel?.id
+                val activeCap = if (activeChId != null) {
+                    VideoQualityCap.fromId(s.channelQualityCaps[activeChId] ?: "auto")
+                } else {
+                    VideoQualityCap.AUTO
+                }
+                coordinator.updatePlayerSettings(
+                    failFastSec = s.failFastSeconds,
+                    hwDecode = s.hardwareDecode,
+                    autoFrameRate50Hz = s.autoFrameRate50Hz,
+                    dataSaver5g = s.dataSaverOn5g,
+                    isCellular = net.transport == NetworkTransport.CELLULAR,
+                    upscaleMode = resolvedMode,
+                    upscaleIsAuto = isAuto,
+                    upscaleAuto720pOnly = s.upscaleAuto720pOnly,
+                    upscaleSharpness = s.upscaleSharpness,
+                    qualityCap = activeCap
+                )
+            }
+        }
+        // Program reminder scheduler (checks HH:mm every 25s)
+        viewModelScope.launch {
+            val hmFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val dayFmt = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
+            while (isActive) {
+                val now = Date()
+                val curHm = hmFmt.format(now)
+                val todayTag = dayFmt.format(now)
+                val reminders = settings.value.reminders
+                reminders.filter { it.timeHHmm == curHm }.forEach { rem ->
+                    val fireToken = "${rem.key}_$todayTag"
+                    if (firedReminderKeys.add(fireToken)) {
+                        val targetCh = allChannels.value.firstOrNull { it.id == rem.channelId }
+                        if (rem.autoSwitch && targetCh != null) {
+                            selectChannel(targetCh)
+                            showToast("Nhắc giờ ($curHm): Đang mở ${rem.channelName} — ${rem.title}")
+                        } else {
+                            showToast("Nhắc giờ ($curHm): ${rem.channelName} — ${rem.title}")
+                        }
+                    }
+                }
+                delay(25_000L)
+            }
+        }
+        // Kids mode quota & bedtime curfew monitor (checks every 60s)
+        viewModelScope.launch {
+            delay(1500L)
+            evaluateKidsLockNow(activeProfile.value)
+            while (isActive) {
+                delay(60_000L)
+                tickKidsWatchMonitor()
+            }
+        }
+        viewModelScope.launch {
+            networkDetector.networkChangeVersion.collect { version ->
+                if (version > 0L) {
+                    val net = networkProfile.value
+                    val s = settings.value
+                    val handedOver = coordinator.handleNetworkProfileChanged(
+                        newProfile = net,
+                        smartEnabled = s.smartRouterEnabled,
+                        dataSaver5g = s.dataSaverOn5g
+                    )
+                    if (handedOver) {
+                        showToast("Đã tối ưu luồng cho ${net.summaryLabel}")
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            preferences.settingsFlow.first().cachedWeather?.let { cached ->
+                _liveWeather.value = cached
+            }
+            refreshWeather(showFeedback = false)
+        }
+        loadChannelsAndRefresh()
+    }
+
+    private fun loadChannelsAndRefresh() {
+        viewModelScope.launch {
+            channelRepo.loadInitialChannels().onSuccess { payload ->
+                _baseChannels.value = payload.channels
+                _epgTimeline.value = epgRepo.buildDefaultTimeline(payload.channels)
+                coordinator.appendLog(
+                    LogLevel.OK,
+                    "[Cache/Seed] Đã nạp ${payload.channels.size} kênh sẵn sàng phát."
+                )
+            }.onFailure { err ->
+                coordinator.appendLog(LogLevel.ERROR, "[Init] Lỗi đọc seed: ${err.message}")
+            }
+
+            // Background refresh from configured CDN / GitHub Pages
+            val remoteUrl = settings.value.playlistUrl
+            if (remoteUrl.isNotBlank()) {
+                channelRepo.refreshFromRemote(remoteUrl).onSuccess { remotePayload ->
+                    _baseChannels.value = remotePayload.channels
+                    _epgTimeline.value = epgRepo.buildDefaultTimeline(remotePayload.channels)
+                    coordinator.appendLog(
+                        LogLevel.OK,
+                        "[Background Sync] Đã cập nhật ${remotePayload.channels.size} kênh từ CDN."
+                    )
+                }.onFailure {
+                    coordinator.appendLog(
+                        LogLevel.INFO,
+                        "[Background Sync] Dùng cache offline (CDN chưa phản hồi: ${it.message})."
+                    )
+                }
+            }
+        }
+    }
+
+    fun ensureChannelPlayingIfNeeded() {
+        val currentSlot = coordinator.uiState.value.slotStates.firstOrNull()
+        if (currentSlot?.channel != null) {
+            if (currentSlot.isPaused) {
+                coordinator.controllers.firstOrNull()?.setPaused(false)
+            }
+            return
+        }
+        val channels = allChannels.value
+        if (channels.isEmpty()) return
+        val profile = activeProfile.value
+        val target = channels.firstOrNull { it.id == profile.lastChannelId && (!profile.isKids || !it.locked) }
+            ?: channels.firstOrNull { !profile.isKids || !it.locked }
+            ?: channels.first()
+        selectChannel(target, 0)
+    }
+
+    fun syncFromCdnNow() {
+        viewModelScope.launch {
+            _isSyncing.value = true
+            val url = settings.value.playlistUrl
+            coordinator.appendLog(LogLevel.INFO, "[Sync] Đang tải danh sách từ $url...")
+            channelRepo.refreshFromRemote(url).onSuccess { payload ->
+                _baseChannels.value = payload.channels
+                _epgTimeline.value = epgRepo.buildDefaultTimeline(payload.channels)
+                coordinator.appendLog(LogLevel.OK, "[Sync] Thành công: ${payload.channels.size} kênh sống.")
+                showToast("Đã đồng bộ ${payload.channels.size} kênh mới nhất")
+            }.onFailure { err ->
+                coordinator.appendLog(LogLevel.WARN, "[Sync] Thất bại (${err.message}), giữ cache hiện tại.")
+                showToast("Không thể đồng bộ CDN: ${err.message}")
+            }
+            _isSyncing.value = false
+        }
+    }
+
+    fun selectChannel(channel: Channel, slotIndex: Int = coordinator.uiState.value.activeAudioSlot) {
+        if (_kidsLockReason.value != KidsLockReason.NONE) {
+            showToast("Hồ sơ Trẻ em đang tạm khóa theo giờ giới hạn")
+            return
+        }
+        val activeModeCheck = settings.value.profiles
+            .firstOrNull { it.id == settings.value.activeProfileId }
+            ?.resolvedMode ?: ProfileMode.STANDARD
+        if (activeModeCheck == ProfileMode.KIDS && channel.isMature16Plus) {
+            showToast("Kênh 16+ bị ẩn trên Hồ sơ Trẻ em")
+            return
+        }
+        if (channel.locked && !_pinUnlockedSession.value) {
+            _pendingLockedChannel.value = channel
+            return
+        }
+        val currentSettings = settings.value
+        val cap = VideoQualityCap.fromId(currentSettings.channelQualityCaps[channel.id] ?: "auto")
+        coordinator.controllers.getOrNull(slotIndex)?.updateSettings(
+            failFastSec = currentSettings.failFastSeconds,
+            hwDecode = currentSettings.hardwareDecode,
+            qualityCap = cap
+        )
+        coordinator.assignChannelToSlot(
+            slotIndex = slotIndex,
+            channel = channel,
+            networkProfile = networkProfile.value,
+            smartEnabled = currentSettings.smartRouterEnabled,
+            dataSaver5g = currentSettings.dataSaverOn5g
+        )
+        // Instant Zap pre-warming for neighbor & top favorite channels
+        val list = filteredChannels.value.ifEmpty { allChannels.value }
+        val idx = list.indexOfFirst { it.id == channel.id }
+        val prewarmUrls = buildList {
+            if (idx >= 0 && list.size > 1) {
+                list[(idx + 1) % list.size].streams.firstOrNull()?.url?.let(::add)
+                list[(idx - 1 + list.size) % list.size].streams.firstOrNull()?.url?.let(::add)
+            }
+            allChannels.value.filter { it.id in currentSettings.favoriteIds && it.id != channel.id }
+                .take(2)
+                .mapNotNull { it.streams.firstOrNull()?.url }
+                .forEach(::add)
+        }
+        coordinator.prewarmNeighborStreams(prewarmUrls)
+
+        if (!BuildConfig.IS_TV_FLAVOR && coordinator.uiState.value.isAudioOnly) {
+            PlaybackKeepAliveService.start(getApplication(), channel.name)
+        }
+
+        val activeMode = currentSettings.profiles
+            .firstOrNull { it.id == currentSettings.activeProfileId }
+            ?.resolvedMode ?: ProfileMode.STANDARD
+        if (activeMode != ProfileMode.GUEST && !channel.id.startsWith("vod_")) {
+            val updatedRecent = (listOf(channel.id) + _recentChannelIds.value.filterNot { it == channel.id }).take(10)
+            _recentChannelIds.value = updatedRecent
+            viewModelScope.launch {
+                preferences.setLastChannel(channel.id)
+                val latest = settings.value
+                val updatedProfiles = latest.profiles.map { p ->
+                    if (p.id == latest.activeProfileId) {
+                        p.copy(lastChannelId = channel.id, recentChannelIds = updatedRecent)
+                    } else p
+                }
+                preferences.saveProfiles(updatedProfiles)
+            }
+        }
+    }
+
+    fun selectStreamIndex(slotIndex: Int, streamIndex: Int) {
+        coordinator.controllers.getOrNull(slotIndex)?.playStreamAt(streamIndex)
+    }
+
+    fun getCurrentProgram(channelId: String): EpgProgram? {
+        val now = System.currentTimeMillis()
+        return _epgTimeline.value[channelId]?.firstOrNull { it.isNow(now) }
+    }
+
+    fun getNextProgram(channelId: String): EpgProgram? {
+        val now = System.currentTimeMillis()
+        return _epgTimeline.value[channelId]?.firstOrNull { it.isUpcoming(now) }
+    }
+
+    fun getProgramProgress(program: EpgProgram?): Float {
+        if (program == null) return 0.45f
+        val now = System.currentTimeMillis()
+        val span = (program.endTimeMs - program.startTimeMs).coerceAtLeast(1L)
+        return ((now - program.startTimeMs).toFloat() / span.toFloat()).coerceIn(0.05f, 1f)
+    }
+
+    fun selectChannelByNumber(number1Based: Int) {
+        val list = allChannels.value
+        val idx = (number1Based - 1)
+        if (idx in list.indices) {
+            selectChannel(list[idx])
+            showToast("Chuyển kênh #$number1Based: ${list[idx].name}")
+        } else {
+            showToast("Không có kênh số #$number1Based")
+        }
+    }
+
+    fun zapRelative(delta: Int) {
+        val list = filteredChannels.value.ifEmpty { allChannels.value }
+        if (list.isEmpty()) return
+        val activeSlot = coordinator.uiState.value.activeAudioSlot
+        val currentId = coordinator.uiState.value.slotStates.getOrNull(activeSlot)?.channel?.id
+        val curIdx = list.indexOfFirst { it.id == currentId }.let { if (it < 0) 0 else it }
+        val nextIdx = (curIdx + delta + list.size) % list.size
+        selectChannel(list[nextIdx], activeSlot)
+    }
+
+    fun submitPin(pin: String): Boolean {
+        return if (pin == settings.value.parentalPin) {
+            _pinUnlockedSession.value = true
+            val pending = _pendingLockedChannel.value
+            _pendingLockedChannel.value = null
+            if (pending != null) {
+                selectChannel(pending)
+            }
+            showToast("Đã mở khóa PIN thành công")
+            true
+        } else {
+            showToast("Sai mã PIN (mặc định: 1234)")
+            false
+        }
+    }
+
+    fun dismissPinModal() {
+        _pendingLockedChannel.value = null
+    }
+
+    fun setLayout(layout: MultiViewLayout) {
+        coordinator.setLayout(layout, allChannels.value)
+    }
+
+    fun applyPreset(preset: MultiViewPreset) {
+        val layout = when (preset.layoutSlotCount) {
+            2 -> MultiViewLayout.SPLIT_2
+            3 -> MultiViewLayout.FOCUS_3
+            4 -> MultiViewLayout.QUAD_4
+            else -> MultiViewLayout.SINGLE
+        }
+        val channels = allChannels.value
+        preset.channelIds.forEachIndexed { idx, cid ->
+            val ch = channels.firstOrNull { it.id == cid } ?: channels.getOrNull(idx % channels.size.coerceAtLeast(1))
+            if (ch != null) {
+                coordinator.assignChannelToSlot(idx, ch)
+            }
+        }
+        coordinator.setLayout(layout, channels)
+        coordinator.focusAudioOn(0)
+        showToast("Đã nạp Preset: ${preset.name}")
+    }
+
+    fun focusAudioSlot(slotIndex: Int) {
+        coordinator.focusAudioOn(slotIndex)
+    }
+
+    fun cycleAudioSlot() {
+        val count = coordinator.uiState.value.layout.slotCount
+        if (count <= 1) return
+        val next = (coordinator.uiState.value.activeAudioSlot + 1) % count
+        coordinator.focusAudioOn(next)
+    }
+
+    fun toggleAudioOnly() {
+        val next = !coordinator.uiState.value.isAudioOnly
+        coordinator.setAudioOnly(next)
+        if (!BuildConfig.IS_TV_FLAVOR) {
+            if (next) {
+                val activeName = coordinator.uiState.value.slotStates
+                    .getOrNull(coordinator.uiState.value.activeAudioSlot)?.channel?.name ?: "QUANGLN TV"
+                PlaybackKeepAliveService.start(getApplication(), activeName)
+            } else {
+                PlaybackKeepAliveService.stop(getApplication())
+            }
+        }
+        showToast(if (next) "Đã bật Nghe nền (Audio-Only)" else "Đã tắt Nghe nền")
+    }
+
+    fun toggleNerds() {
+        _showNerds.value = !_showNerds.value
+    }
+
+    fun registerSurfaceView(slotIndex: Int, surfaceView: SurfaceView?) {
+        if (slotIndex in surfaceViews.indices) {
+            surfaceViews[slotIndex] = surfaceView
+        }
+    }
+
+    fun captureSnapshot(slotIndex: Int = coordinator.uiState.value.activeAudioSlot) {
+        val slotState = coordinator.uiState.value.slotStates.getOrNull(slotIndex)
+        val ch = slotState?.channel ?: return
+        val prog = _epgTimeline.value[ch.id]?.firstOrNull()?.title ?: "Phát trực tiếp"
+        viewModelScope.launch {
+            val item = coordinator.captureSnapshot(surfaceViews.getOrNull(slotIndex), ch, prog)
+            if (item != null) {
+                _snapshots.update { listOf(item) + it }
+                showToast("Đã chụp ảnh PNG: ${ch.name}")
+            } else {
+                showToast("Không chụp được khung hình (đang phát YouTube hoặc video chưa sẵn sàng)")
+            }
+        }
+    }
+
+    fun toggleDvr(slotIndex: Int = coordinator.uiState.value.activeAudioSlot) {
+        coordinator.toggleDvrRecording(slotIndex) { record ->
+            viewModelScope.launch {
+                val updated = listOf(record) + settings.value.dvrRecords
+                preferences.saveDvrRecords(updated.take(30))
+                showToast("Đã lưu bản ghi DVR: ${record.channelName}")
+            }
+        }
+    }
+
+    fun toggleFavorite(channelId: String) {
+        viewModelScope.launch {
+            preferences.toggleFavorite(channelId)
+            val s = settings.value
+            val currentFavs = s.favoriteIds
+            val updatedFavs = if (channelId in currentFavs) currentFavs - channelId else currentFavs + channelId
+            val updatedProfiles = s.profiles.map { p ->
+                if (p.id == s.activeProfileId) p.copy(favoriteIds = updatedFavs.toList()) else p
+            }
+            preferences.saveProfiles(updatedProfiles)
+        }
+    }
+
+    fun isParentPinValid(enteredPin: String): Boolean {
+        val clean = enteredPin.trim()
+        if (clean.length != 4) return false
+        val s = settings.value
+        if (clean == s.parentalPin) return true
+        return s.profiles.any { p ->
+            p.resolvedMode != ProfileMode.KIDS && p.pin.length == 4 && p.pin == clean
+        }
+    }
+
+    fun requiresPinToSwitchTo(target: UserProfile): Boolean {
+        val current = activeProfile.value
+        if (target.pin.isNotBlank()) return true
+        return current.resolvedMode == ProfileMode.KIDS && target.id != current.id
+    }
+
+    fun unlockKidsExtraTime(enteredPin: String, extraMinutes: Int = 15): Boolean {
+        if (!isParentPinValid(enteredPin)) {
+            showToast("Mã PIN phụ huynh không đúng")
+            return false
+        }
+        val active = activeProfile.value
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        kidsBedtimeOverrideUntilMs = System.currentTimeMillis() + extraMinutes * 60_000L
+        _kidsLockReason.value = KidsLockReason.NONE
+        viewModelScope.launch {
+            val s = settings.value
+            val updated = s.profiles.map { p ->
+                if (p.id == active.id) {
+                    val curBonus = if (p.watchedDateKey == todayKey) p.bedtimeBonusMinutes else 0
+                    val curUsed = if (p.watchedDateKey == todayKey) p.watchedMinutesToday else 0
+                    p.copy(
+                        watchedDateKey = todayKey,
+                        watchedMinutesToday = curUsed,
+                        bedtimeBonusMinutes = curBonus + extraMinutes
+                    )
+                } else p
+            }
+            preferences.saveProfiles(updated)
+        }
+        showToast("Phụ huynh đã mở thêm +$extraMinutes phút cho ${active.name}")
+        return true
+    }
+
+    private fun isWithinBedtimeWindow(startHHmm: String): Boolean {
+        val parts = startHHmm.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 21
+        val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 30
+        val cal = Calendar.getInstance()
+        val curMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val startMin = h * 60 + m
+        val endMin = 6 * 60
+        return if (startMin >= endMin) {
+            curMin >= startMin || curMin < endMin
+        } else {
+            curMin in startMin until endMin
+        }
+    }
+
+    private fun evaluateKidsLockNow(profile: UserProfile) {
+        if (profile.resolvedMode != ProfileMode.KIDS) {
+            _kidsLockReason.value = KidsLockReason.NONE
+            return
+        }
+        val nowMs = System.currentTimeMillis()
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val usedToday = if (profile.watchedDateKey == todayKey) profile.watchedMinutesToday else 0
+        val bonusToday = if (profile.watchedDateKey == todayKey) profile.bedtimeBonusMinutes else 0
+        val quotaHit = profile.dailyQuotaMinutes > 0 && usedToday >= (profile.dailyQuotaMinutes + bonusToday)
+        val bedtimeHit = profile.bedtimeEnabled &&
+            nowMs > kidsBedtimeOverrideUntilMs &&
+            isWithinBedtimeWindow(profile.bedtimeStartHHmm)
+        val reason = when {
+            bedtimeHit -> KidsLockReason.BEDTIME
+            quotaHit -> KidsLockReason.DAILY_QUOTA
+            else -> KidsLockReason.NONE
+        }
+        _kidsLockReason.value = reason
+        if (reason != KidsLockReason.NONE) {
+            coordinator.pauseAll()
+        }
+    }
+
+    private suspend fun tickKidsWatchMonitor() {
+        val s = settings.value
+        val active = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: return
+        if (active.resolvedMode != ProfileMode.KIDS) {
+            _kidsLockReason.value = KidsLockReason.NONE
+            return
+        }
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val isPlayingVideo = coordinator.uiState.value.slotStates.any { it.channel != null && !it.isPaused }
+        val dayChanged = active.watchedDateKey != todayKey
+        val shouldInc = isPlayingVideo && _kidsLockReason.value == KidsLockReason.NONE
+        if (dayChanged || shouldInc) {
+            val baseUsed = if (dayChanged) 0 else active.watchedMinutesToday
+            val baseBonus = if (dayChanged) 0 else active.bedtimeBonusMinutes
+            val nextUsed = if (shouldInc) baseUsed + 1 else baseUsed
+            val updatedActive = active.copy(
+                watchedDateKey = todayKey,
+                watchedMinutesToday = nextUsed,
+                bedtimeBonusMinutes = baseBonus
+            )
+            val updatedList = s.profiles.map { p -> if (p.id == active.id) updatedActive else p }
+            preferences.saveProfiles(updatedList)
+            evaluateKidsLockNow(updatedActive)
+        } else {
+            evaluateKidsLockNow(active)
+        }
+    }
+
+    fun selectProfile(profile: UserProfile, enteredPin: String? = null): Boolean {
+        val current = activeProfile.value
+        val isExitingKids = current.resolvedMode == ProfileMode.KIDS && profile.id != current.id
+        if (profile.pin.isNotBlank()) {
+            if (enteredPin != profile.pin) {
+                showToast("Mã PIN hồ sơ ${profile.name} không đúng")
+                return false
+            }
+        } else if (isExitingKids) {
+            if (enteredPin.isNullOrBlank() || !isParentPinValid(enteredPin)) {
+                showToast("Cần mã PIN phụ huynh để thoát chế độ Trẻ em")
+                return false
+            }
+        }
+
+        coordinator.pauseAll()
+        _hasSelectedProfileThisSession.value = true
+        _vodUnlockedSession.value = false
+        _recentChannelIds.value = profile.recentChannelIds.ifEmpty { listOf("vtv1", "vtv3", "htv7", "nhk") }
+        kidsBedtimeOverrideUntilMs = 0L
+        evaluateKidsLockNow(profile)
+        viewModelScope.launch {
+            preferences.setActiveProfileId(profile.id)
+            preferences.setFavorites(profile.favoriteIds.toSet())
+            preferences.setLastChannel(profile.lastChannelId)
+            preferences.setSeniorMode(profile.resolvedMode == ProfileMode.SENIOR)
+            if (profile.startupMode == "last_channel" && _kidsLockReason.value == KidsLockReason.NONE) {
+                allChannels.value.firstOrNull { it.id == profile.lastChannelId }?.let { ch ->
+                    selectChannel(ch)
+                }
+            }
+        }
+        showToast("Xin chào, ${profile.name} (${profile.resolvedMode.label})")
+        return true
+    }
+
+    fun reopenProfilePicker() {
+        coordinator.pauseAll()
+        _hasSelectedProfileThisSession.value = false
+        _vodUnlockedSession.value = false
+    }
+
+    fun setAskProfileOnLaunch(enabled: Boolean) {
+        viewModelScope.launch { preferences.setAskProfileOnLaunch(enabled) }
+    }
+
+    fun upsertProfile(
+        id: String?,
+        name: String,
+        avatarId: String,
+        isKids: Boolean,
+        pin: String,
+        mode: ProfileMode = if (isKids) ProfileMode.KIDS else ProfileMode.STANDARD,
+        startupMode: String = "home",
+        dailyQuotaMinutes: Int = if (mode == ProfileMode.KIDS) 60 else 0,
+        bedtimeEnabled: Boolean = mode == ProfileMode.KIDS,
+        bedtimeStartHHmm: String = "21:30"
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) {
+            showToast("Vui lòng nhập tên người dùng")
+            return
+        }
+        val cleanPin = pin.filter { it.isDigit() }.take(4)
+        if (cleanPin.isNotEmpty() && cleanPin.length != 4) {
+            showToast("Mã PIN hồ sơ phải gồm 4 chữ số hoặc để trống")
+            return
+        }
+        val effectiveKids = mode == ProfileMode.KIDS
+        val safeQuota = if (effectiveKids) dailyQuotaMinutes.coerceAtLeast(0) else 0
+        val safeBedtime = if (effectiveKids) bedtimeEnabled else false
+        val s = settings.value
+        val updated = if (id != null && s.profiles.any { it.id == id }) {
+            s.profiles.map { p ->
+                if (p.id == id) {
+                    p.copy(
+                        name = cleanName,
+                        avatarId = avatarId,
+                        isKids = effectiveKids,
+                        pin = cleanPin,
+                        mode = mode.id,
+                        startupMode = startupMode,
+                        dailyQuotaMinutes = safeQuota,
+                        bedtimeEnabled = safeBedtime,
+                        bedtimeStartHHmm = bedtimeStartHHmm.ifBlank { "21:30" }
+                    )
+                } else p
+            }
+        } else {
+            val newProfile = UserProfile(
+                id = "profile_${System.currentTimeMillis()}",
+                name = cleanName,
+                avatarId = avatarId,
+                isKids = effectiveKids,
+                pin = cleanPin,
+                mode = mode.id,
+                startupMode = startupMode,
+                dailyQuotaMinutes = safeQuota,
+                bedtimeEnabled = safeBedtime,
+                bedtimeStartHHmm = bedtimeStartHHmm.ifBlank { "21:30" }
+            )
+            s.profiles + newProfile
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updated)
+            if (id != null && id == s.activeProfileId) {
+                preferences.setSeniorMode(mode == ProfileMode.SENIOR)
+                updated.firstOrNull { it.id == id }?.let { evaluateKidsLockNow(it) }
+            }
+            showToast("Đã lưu hồ sơ: $cleanName")
+        }
+    }
+
+    fun deleteProfile(profileId: String) {
+        val s = settings.value
+        if (s.profiles.size <= 1) {
+            showToast("Cần giữ lại ít nhất 1 hồ sơ người dùng")
+            return
+        }
+        val updated = s.profiles.filterNot { it.id == profileId }
+        viewModelScope.launch {
+            preferences.saveProfiles(updated)
+            if (s.activeProfileId == profileId && updated.isNotEmpty()) {
+                preferences.setActiveProfileId(updated.first().id)
+            }
+            showToast("Đã xóa hồ sơ")
+        }
+    }
+
+    fun updateSearchQuery(q: String) {
+        _searchQuery.value = q
+    }
+
+    fun selectGroup(group: String) {
+        _selectedGroup.value = group
+    }
+
+    fun setFailFastSeconds(sec: Int) {
+        viewModelScope.launch { preferences.setFailFastSeconds(sec) }
+    }
+
+    fun setHardwareDecode(enabled: Boolean) {
+        viewModelScope.launch { preferences.setHardwareDecode(enabled) }
+    }
+
+    fun setAccentTheme(theme: AccentTheme) {
+        viewModelScope.launch { preferences.setAccentTheme(theme) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { preferences.setThemeMode(mode) }
+    }
+
+    fun toggleLightDarkTheme(currentlyDark: Boolean) {
+        val target = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
+        setThemeMode(target)
+        showToast(if (target == ThemeMode.LIGHT) "Đã chuyển sang giao diện Sáng" else "Đã chuyển sang giao diện Tối")
+    }
+
+    fun setForceTvMode(force: Boolean) {
+        viewModelScope.launch { preferences.setForceTvMode(force) }
+    }
+
+    fun setSmartRouterEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setSmartRouterEnabled(enabled) }
+    }
+
+    fun setAutoFrameRate50Hz(enabled: Boolean) {
+        viewModelScope.launch { preferences.setAutoFrameRate50Hz(enabled) }
+    }
+
+    fun setDataSaverOn5g(enabled: Boolean) {
+        viewModelScope.launch { preferences.setDataSaverOn5g(enabled) }
+    }
+
+    fun setUpscaleMode(mode: UpscaleMode) {
+        viewModelScope.launch {
+            preferences.setUpscaleMode(mode)
+            showToast("Upscale GPU: ${mode.label}")
+        }
+    }
+
+    fun setUpscaleAuto720pOnly(enabled: Boolean) {
+        viewModelScope.launch { preferences.setUpscaleAuto720pOnly(enabled) }
+    }
+
+    fun setUpscaleSharpness(sharpness: Float) {
+        viewModelScope.launch { preferences.setUpscaleSharpness(sharpness) }
+    }
+
+    fun cycleUpscaleMode() {
+        val current = settings.value.upscaleMode
+        val next = when (current) {
+            UpscaleMode.AUTO -> UpscaleMode.CAS
+            UpscaleMode.CAS -> UpscaleMode.FSR
+            UpscaleMode.FSR -> UpscaleMode.FSR_4K
+            UpscaleMode.FSR_4K -> UpscaleMode.OFF
+            UpscaleMode.OFF -> UpscaleMode.AUTO
+        }
+        setUpscaleMode(next)
+    }
+
+    fun refreshDeviceUpscaleProfile() {
+        upscaleProfiler.refreshNow()
+        val hw = deviceUpscaleProfile.value
+        showToast("${hw.summaryLine} → ${hw.recommendedMode.label}")
+    }
+
+    fun setSeniorMode(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setSeniorMode(enabled)
+            showToast(if (enabled) "Đã bật Chế độ Người cao tuổi (Chữ to)" else "Đã tắt Chế độ Người cao tuổi")
+        }
+    }
+
+    fun setDemoteDeadChannels(enabled: Boolean) {
+        viewModelScope.launch { preferences.setDemoteDeadChannels(enabled) }
+    }
+
+    fun getChannelAspectMode(channelId: String?): VideoAspectMode {
+        if (channelId.isNullOrBlank()) return VideoAspectMode.FIT
+        return VideoAspectMode.fromId(settings.value.channelAspectModes[channelId] ?: "fit")
+    }
+
+    fun cycleChannelAspectMode(channelId: String) {
+        val cur = getChannelAspectMode(channelId)
+        val entries = VideoAspectMode.entries
+        val next = entries[(entries.indexOf(cur) + 1) % entries.size]
+        viewModelScope.launch {
+            preferences.setChannelAspectMode(channelId, next)
+            showToast("Tỷ lệ hình: ${next.label}")
+        }
+    }
+
+    fun getChannelQualityCap(channelId: String?): VideoQualityCap {
+        if (channelId.isNullOrBlank()) return VideoQualityCap.AUTO
+        return VideoQualityCap.fromId(settings.value.channelQualityCaps[channelId] ?: "auto")
+    }
+
+    fun cycleChannelQualityCap(channelId: String) {
+        val cur = getChannelQualityCap(channelId)
+        val entries = VideoQualityCap.entries
+        val next = entries[(entries.indexOf(cur) + 1) % entries.size]
+        viewModelScope.launch {
+            preferences.setChannelQualityCap(channelId, next)
+            coordinator.controllers.forEach { it.updateSettings(settings.value.failFastSeconds, settings.value.hardwareDecode, qualityCap = next) }
+            showToast("Khóa chất lượng: ${next.label}")
+        }
+    }
+
+    fun addScheduledReminder(channel: Channel, timeHHmm: String, title: String, autoSwitch: Boolean = true) {
+        val cleanTime = timeHHmm.trim()
+        if (!Regex("""^([01]\d|2[0-3]):[0-5]\d$""").matches(cleanTime)) {
+            showToast("Giờ nhắc phải đúng định dạng HH:mm (vd 19:00)")
+            return
+        }
+        val remTitle = title.trim().ifBlank { "Nhắc xem ${channel.name}" }
+        val rem = ProgramReminder(
+            key = "rem_${channel.id}_${cleanTime}_${System.currentTimeMillis()}",
+            channelId = channel.id,
+            channelName = channel.name,
+            title = remTitle,
+            slotLabel = cleanTime,
+            timeHHmm = cleanTime,
+            autoSwitch = autoSwitch
+        )
+        viewModelScope.launch {
+            val updated = listOf(rem) + settings.value.reminders
+            preferences.saveReminders(updated.take(25))
+            showToast("Đã hẹn $cleanTime mở ${channel.name}")
+        }
+    }
+
+    fun deleteReminder(reminderKey: String) {
+        viewModelScope.launch {
+            val updated = settings.value.reminders.filterNot { it.key == reminderKey }
+            preferences.saveReminders(updated)
+            showToast("Đã xóa lịch nhắc")
+        }
+    }
+
+    fun scanFilteredChannelsHealth() {
+        val targets = filteredChannels.value.take(36)
+        if (targets.isEmpty() || _isScanningHealth.value) return
+        viewModelScope.launch {
+            _isScanningHealth.value = true
+            val results = withContext(Dispatchers.IO) {
+                val client = OkHttpClient.Builder()
+                    .connectTimeout(2500, TimeUnit.MILLISECONDS)
+                    .readTimeout(2500, TimeUnit.MILLISECONDS)
+                    .build()
+                coroutineScope {
+                    targets.map { ch ->
+                        async {
+                            val st = ch.streams.firstOrNull()
+                            val health = when {
+                                st == null -> ChannelHealth.DEAD
+                                st.type.equals("youtube", ignoreCase = true) || "youtube" in st.url -> ChannelHealth.ALIVE
+                                else -> runCatching {
+                                    val req = Request.Builder().url(st.url).apply {
+                                        st.headers.forEach { (k, v) -> if (v.isNotBlank()) header(k, v) }
+                                    }.build()
+                                    client.newCall(req).execute().use { resp ->
+                                        if (resp.isSuccessful) ChannelHealth.ALIVE else ChannelHealth.DEAD
+                                    }
+                                }.getOrDefault(ChannelHealth.DEAD)
+                            }
+                            ch.id to health
+                        }
+                    }.awaitAll().toMap()
+                }
+            }
+            _channelHealthMap.update { it + results }
+            _isScanningHealth.value = false
+            val alive = results.values.count { it == ChannelHealth.ALIVE }
+            showToast("Quét xong: $alive/${results.size} kênh sẵn sàng")
+        }
+    }
+
+    fun checkForAppUpdates(showNoUpdateToast: Boolean = true) {
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            AppUpdateChecker.checkForUpdates(
+                url = settings.value.versionCheckUrl,
+                isTvFlavor = BuildConfig.IS_TV_FLAVOR,
+                currentVersionCode = BuildConfig.VERSION_CODE
+            ).onSuccess { res ->
+                _updateCheckResult.value = res
+                if (res.hasUpdate) {
+                    showToast("Có bản mới v${res.latestVersionName}!")
+                } else if (showNoUpdateToast) {
+                    showToast("Đang dùng bản mới nhất (${BuildConfig.VERSION_NAME})")
+                }
+            }.onFailure { err ->
+                if (showNoUpdateToast) showToast("Chưa kiểm tra được bản cập nhật: ${err.message}")
+            }
+            _isCheckingUpdate.value = false
+        }
+    }
+
+    fun downloadAndInstallOtaUpdate() {
+        val upd = _updateCheckResult.value ?: return
+        if (!upd.hasUpdate || upd.downloadUrl.isBlank()) return
+        if (_otaDownloadState.value.isDownloading) return
+
+        otaDownloadJob?.cancel()
+        otaDownloadJob = viewModelScope.launch {
+            _otaDownloadState.value = OtaDownloadState(isDownloading = true, progressPercent = 0)
+            AppUpdateChecker.downloadApk(
+                context = getApplication(),
+                apkUrl = upd.downloadUrl,
+                versionName = upd.latestVersionName,
+                onProgress = { pct, downloaded, total ->
+                    _otaDownloadState.value = _otaDownloadState.value.copy(
+                        isDownloading = true,
+                        progressPercent = pct,
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        error = null
+                    )
+                }
+            ).onSuccess { apkFile ->
+                _otaDownloadState.value = _otaDownloadState.value.copy(
+                    isDownloading = false,
+                    progressPercent = 100,
+                    downloadedFilePath = apkFile.absolutePath,
+                    error = null
+                )
+                installDownloadedOtaApk()
+            }.onFailure { err ->
+                val msg = err.message ?: "Tải bản cập nhật thất bại"
+                _otaDownloadState.value = OtaDownloadState(isDownloading = false, error = msg)
+                showToast("Lỗi tải OTA: $msg")
+            }
+        }
+    }
+
+    fun installDownloadedOtaApk() {
+        val path = _otaDownloadState.value.downloadedFilePath ?: return
+        val file = File(path)
+        if (!file.exists()) {
+            _otaDownloadState.value = OtaDownloadState()
+            showToast("Không tìm thấy file APK, hãy tải lại")
+            return
+        }
+        AppUpdateChecker.launchApkInstaller(getApplication(), file).onSuccess { launchedInstaller ->
+            if (launchedInstaller) {
+                showToast("Đang mở trình cài đặt bản cập nhật...")
+            } else {
+                showToast("Hãy bật cho phép cài đặt từ ứng dụng này rồi bấm Cài đặt lại")
+            }
+        }.onFailure { err ->
+            showToast("Không mở được trình cài đặt: ${err.message}")
+        }
+    }
+
+    fun tuneByVoiceQuery(spokenText: String): Boolean {
+        val norm = M3uParser.normalizeVietnamese(spokenText.trim())
+            .removePrefix("mo ")
+            .removePrefix("bat ")
+            .removePrefix("xem ")
+            .removePrefix("kenh ")
+            .trim()
+        if (norm.isBlank()) return false
+        val channels = allChannels.value
+        val match = channels.firstOrNull { M3uParser.normalizeVietnamese(it.name) == norm }
+            ?: channels.firstOrNull { M3uParser.normalizeVietnamese(it.id) == norm.replace(" ", "") }
+            ?: channels.firstOrNull { M3uParser.normalizeVietnamese(it.name).contains(norm) }
+        return if (match != null) {
+            selectChannel(match)
+            showToast("Giọng nói: Đang mở ${match.name}")
+            true
+        } else {
+            updateSearchQuery(norm)
+            showToast("Không thấy kênh khớp '$spokenText'")
+            false
+        }
+    }
+
+    fun setCompanionNavigator(onNavigate: (String) -> Unit) {
+        onCompanionUiNavigate = onNavigate
+    }
+
+    fun startTvCompanionServer() {
+        val existing = tvCompanionServer
+        if (existing != null && existing.isRunning) {
+            _tvCompanionUrl.value = existing.getCompanionBaseUrl()
+            return
+        }
+        val srv = TvCompanionServer(
+            getStatusText = {
+                val cur = coordinator.uiState.value.slotStates.firstOrNull()?.channel?.name ?: "Trang chủ"
+                "Đang phát: $cur (${allChannels.value.size} kênh)"
+            },
+            onRemoteCommand = { action, value ->
+                viewModelScope.launch(Dispatchers.Main) {
+                    when (action) {
+                        "zap_up" -> zapRelative(-1)
+                        "zap_down" -> zapRelative(1)
+                        "play_pause" -> coordinator.controllers.firstOrNull()?.togglePlayPause()
+                        "mute" -> {
+                            val slot = coordinator.uiState.value.activeAudioSlot
+                            remoteMuted = !remoteMuted
+                            coordinator.controllers.getOrNull(slot)?.setVolume(if (remoteMuted) 0f else 1f)
+                        }
+                        "select_channel" -> tuneByVoiceQuery(value)
+                        "open_home", "open_guide", "open_settings" -> onCompanionUiNavigate?.invoke(action)
+                    }
+                }
+                "Đã thực thi lệnh: $action"
+            },
+            onSyncPayload = { payload ->
+                viewModelScope.launch {
+                    if (payload.favoriteIds.isNotEmpty()) {
+                        val mergedFavs = settings.value.favoriteIds + payload.favoriteIds
+                        preferences.setFavorites(mergedFavs)
+                    }
+                    if (payload.parentalPin.length == 4) {
+                        preferences.setParentalPin(payload.parentalPin)
+                    }
+                    if (payload.customChannels.isNotEmpty()) {
+                        val merged = (payload.customChannels + settings.value.customChannels).distinctBy { it.id }
+                        preferences.saveCustomChannels(merged)
+                    }
+                    payload.seniorMode?.let { preferences.setSeniorMode(it) }
+                    payload.themeModeId?.let { preferences.setThemeMode(ThemeMode.fromId(it)) }
+                    if (payload.profiles.isNotEmpty()) {
+                        preferences.saveProfiles(payload.profiles)
+                    }
+                    showToast("Đã nhận đồng bộ từ Điện thoại (${payload.profiles.size} hồ sơ, ${payload.favoriteIds.size} Yêu thích)")
+                }
+                "Đồng bộ thành công vào Android TV"
+            },
+            onM3uImport = { rawOrUrl, isp ->
+                val trimmed = rawOrUrl.trim()
+                if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+                    importM3uFromUrl(trimmed, isp)
+                } else {
+                    val parsed = MobileCompanionClient.buildInlineOrUrlChannels(trimmed, isp)
+                    if (parsed.isNotEmpty()) {
+                        viewModelScope.launch {
+                            val merged = (parsed + settings.value.customChannels).distinctBy { it.id }
+                            preferences.saveCustomChannels(merged)
+                            showToast("Đã nhận ${parsed.size} kênh M3U từ Điện thoại")
+                        }
+                    }
+                }
+                "Đã tiếp nhận M3U ($isp)"
+            },
+            onCastChannel = { pushedChannel, streamIndex ->
+                viewModelScope.launch(Dispatchers.Main) {
+                    val target = allChannels.value.firstOrNull { it.id == pushedChannel.id } ?: pushedChannel
+                    selectChannel(target)
+                    if (streamIndex > 0 && streamIndex in target.streams.indices) {
+                        selectStreamIndex(0, streamIndex)
+                    }
+                    onCompanionUiNavigate?.invoke("play_fullscreen")
+                    showToast("Đang phát từ Điện thoại: ${target.name}")
+                }
+                "Đã phát ${pushedChannel.name} lên TV!"
+            }
+        )
+        tvCompanionServer = srv
+        _tvCompanionUrl.value = srv.start()
+    }
+
+    fun stopTvCompanionServer() {
+        tvCompanionServer?.stop()
+        tvCompanionServer = null
+        _tvCompanionUrl.value = null
+    }
+
+    fun discoverTvsOnLan() {
+        if (_isDiscoveringTvs.value) return
+        viewModelScope.launch {
+            _isDiscoveringTvs.value = true
+            _discoveredTvs.value = MobileCompanionClient.discoverTvs()
+            _isDiscoveringTvs.value = false
+            val n = _discoveredTvs.value.size
+            showToast(if (n > 0) "Tìm thấy $n Android TV trên Wi-Fi" else "Không tìm thấy TV (hãy mở QR Kết nối trên TV trước)")
+        }
+    }
+
+    fun castCurrentChannelToTv(rawUrl: String, pausePhoneOnSuccess: Boolean = true) {
+        val slot = coordinator.uiState.value.slotStates.firstOrNull()
+        val ch = slot?.channel
+        if (ch == null) {
+            showToast("Chưa có kênh đang phát trên điện thoại")
+            return
+        }
+        val normalizedUrl = MobileCompanionClient.normalizeTvBaseUrl(rawUrl)
+        if (normalizedUrl.isBlank()) {
+            showToast("Chưa chọn hoặc nhập IP của Android TV")
+            return
+        }
+        val streamIdx = slot.activeStreamIndex
+        viewModelScope.launch {
+            MobileCompanionClient.castChannelToTv(normalizedUrl, ch, streamIdx)
+                .onSuccess { msg ->
+                    _lastConnectedTvUrl.value = normalizedUrl
+                    if (pausePhoneOnSuccess && !slot.isPaused) {
+                        coordinator.controllers.firstOrNull()?.togglePlayPause()
+                    }
+                    showToast(msg)
+                }
+                .onFailure { err ->
+                    showToast("Không kết nối được TV: ${err.message}")
+                }
+        }
+    }
+
+    fun sendTvRemoteCommand(baseUrl: String, action: String, value: String = "") {
+        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
+        if (safeUrl.isBlank()) {
+            showToast("Chưa nhập địa chỉ IP của TV")
+            return
+        }
+        viewModelScope.launch {
+            MobileCompanionClient.sendRemoteCommand(safeUrl, action, value)
+                .onSuccess { msg ->
+                    _lastConnectedTvUrl.value = safeUrl
+                    showToast(msg)
+                }
+                .onFailure { err -> showToast("Lỗi gửi lệnh TV: ${err.message}") }
+        }
+    }
+
+    fun syncConfigToTv(baseUrl: String) {
+        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
+        if (safeUrl.isBlank()) {
+            showToast("Chưa nhập địa chỉ IP của TV")
+            return
+        }
+        val s = settings.value
+        val payload = CompanionSyncPayload(
+            favoriteIds = s.favoriteIds.toList(),
+            parentalPin = s.parentalPin,
+            customChannels = s.customChannels,
+            seniorMode = s.seniorMode,
+            themeModeId = s.themeMode.id,
+            profiles = s.profiles
+        )
+        viewModelScope.launch {
+            MobileCompanionClient.pushSyncPayload(safeUrl, payload)
+                .onSuccess { msg ->
+                    _lastConnectedTvUrl.value = safeUrl
+                    showToast(msg)
+                }
+                .onFailure { err -> showToast("Lỗi đồng bộ TV: ${err.message}") }
+        }
+    }
+
+    fun refreshNetworkContext() {
+        networkDetector.refreshNow()
+        showToast("Mạng hiện tại: ${networkProfile.value.summaryLabel}")
+    }
+
+    fun setPlaylistUrl(url: String) {
+        viewModelScope.launch {
+            preferences.setPlaylistUrl(url)
+            syncFromCdnNow()
+        }
+    }
+
+    fun refreshWeather(showFeedback: Boolean = false) {
+        viewModelScope.launch {
+            _isRefreshingWeather.value = true
+            WeatherRepository.fetchCurrentAreaWeather(getApplication())
+                .onSuccess { live ->
+                    _liveWeather.value = live
+                    preferences.saveCachedWeather(live)
+                    if (showFeedback) {
+                        showToast("Đã cập nhật thời tiết: ${live.cityName} (${live.tempDisplay})")
+                    }
+                }
+                .onFailure {
+                    if (_liveWeather.value.tempC == null) {
+                        _liveWeather.value = WeatherRepository.offlineFallback()
+                    }
+                    if (showFeedback) {
+                        showToast("Không thể cập nhật thời tiết khu vực hiện tại")
+                    }
+                }
+            _isRefreshingWeather.value = false
+        }
+    }
+
+    fun extendSleepTimer(extraMinutes: Int = 10) {
+        val currentMins = (_sleepRemainingSeconds.value + 59) / 60
+        setSleepTimer((currentMins + extraMinutes).coerceAtMost(180))
+    }
+
+    fun toggleChannelLock(channelId: String) {
+        viewModelScope.launch {
+            preferences.toggleChannelLock(channelId)
+            val lockedNow = channelId !in settings.value.lockedChannelIds
+            showToast(if (lockedNow) "Đã khóa PIN kênh" else "Đã mở khóa kênh")
+        }
+    }
+
+    fun updateParentalPin(newPin: String) {
+        val clean = newPin.filter { it.isDigit() }.take(4)
+        if (clean.length != 4) {
+            showToast("Mã PIN phải gồm đúng 4 chữ số")
+            return
+        }
+        viewModelScope.launch {
+            preferences.setParentalPin(clean)
+            showToast("Đã cập nhật mã PIN thành $clean")
+        }
+    }
+
+    fun playDvrRecord(record: DvrRecord) {
+        val ctrl = coordinator.controllers.firstOrNull() ?: return
+        ctrl.playLocalFile(record.filePath, record.channelName)
+        showToast("Đang phát bản ghi DVR: ${record.channelName}")
+    }
+
+    fun deleteDvrRecord(record: DvrRecord) {
+        viewModelScope.launch {
+            runCatching { File(record.filePath).delete() }
+            val updated = settings.value.dvrRecords.filterNot { it.id == record.id }
+            preferences.saveDvrRecords(updated)
+            showToast("Đã xóa bản ghi DVR")
+        }
+    }
+
+    fun deleteNote(noteId: String) {
+        viewModelScope.launch {
+            val updated = settings.value.notes.filterNot { it.id == noteId }
+            preferences.saveNotes(updated)
+        }
+    }
+
+    fun probeActiveChannelStreams() {
+        val ch = coordinator.uiState.value.slotStates.firstOrNull()?.channel ?: return
+        if (ch.streams.isEmpty()) return
+        viewModelScope.launch {
+            _isProbingStreams.value = true
+            _streamProbeResults.value = emptyMap()
+            val results = withContext(Dispatchers.IO) {
+                val client = OkHttpClient.Builder()
+                    .connectTimeout(3500, TimeUnit.MILLISECONDS)
+                    .readTimeout(4000, TimeUnit.MILLISECONDS)
+                    .build()
+                coroutineScope {
+                    ch.streams.mapIndexed { idx, stream ->
+                        async {
+                            if (stream.type == "youtube" || "youtube" in stream.url) {
+                                idx to StreamProbeResult(idx, stream.label, true, 0, "YouTube")
+                            } else {
+                                val start = System.nanoTime()
+                                runCatching {
+                                    val req = Request.Builder().url(stream.url).apply {
+                                        stream.headers.forEach { (k, v) ->
+                                            if (v.isNotBlank()) header(k, v)
+                                        }
+                                    }.build()
+                                    client.newCall(req).execute().use { resp ->
+                                        val ms = ((System.nanoTime() - start) / 1_000_000L).toInt().coerceAtLeast(1)
+                                        val ok = resp.isSuccessful
+                                        idx to StreamProbeResult(
+                                            idx,
+                                            stream.label,
+                                            ok,
+                                            ms,
+                                            if (ok) "${ms}ms" else "HTTP ${resp.code}"
+                                        )
+                                    }
+                                }.getOrElse {
+                                    idx to StreamProbeResult(idx, stream.label, false, -1, "Timeout")
+                                }
+                            }
+                        }
+                    }.awaitAll().toMap()
+                }
+            }
+            _streamProbeResults.value = results
+            _isProbingStreams.value = false
+            val aliveCount = results.values.count { it.ok }
+            coordinator.appendLog(LogLevel.INFO, "[Probe] ${ch.name}: $aliveCount/${ch.streams.size} nguồn sống.")
+        }
+    }
+
+    fun setSleepTimer(minutes: Int) {
+        viewModelScope.launch { preferences.setSleepTimerMinutes(minutes) }
+        sleepJob?.cancel()
+        if (minutes <= 0) {
+            _sleepRemainingSeconds.value = 0
+            showToast("Đã tắt hẹn giờ ngủ")
+            return
+        }
+        _sleepRemainingSeconds.value = minutes * 60
+        showToast("Hẹn giờ tắt sau $minutes phút")
+        sleepJob = viewModelScope.launch {
+            while (isActive && _sleepRemainingSeconds.value > 0) {
+                delay(1000)
+                _sleepRemainingSeconds.update { (it - 1).coerceAtLeast(0) }
+                if (_sleepRemainingSeconds.value == 0) {
+                    coordinator.pauseAll()
+                    coordinator.appendLog(LogLevel.WARN, "[Sleep Timer] Hết giờ, đã tạm dừng toàn bộ luồng phát.")
+                    showToast("Hẹn giờ tắt: Đã tạm dừng toàn bộ kênh")
+                }
+            }
+        }
+    }
+
+    fun addCustomChannel(
+        name: String,
+        url: String,
+        group: String,
+        referer: String,
+        userAgent: String,
+        ispTag: String = ""
+    ) {
+        if (name.isBlank() || url.isBlank()) {
+            showToast("Vui lòng nhập Tên kênh và URL luồng")
+            return
+        }
+        val customCh = M3uParser.createSingleCustomChannel(name, url, group, referer, userAgent, ispTag)
+        viewModelScope.launch {
+            val updated = listOf(customCh) + settings.value.customChannels
+            preferences.saveCustomChannels(updated)
+            selectChannel(customCh)
+            coordinator.appendLog(LogLevel.OK, "[Custom Source] Đã thêm kênh ${customCh.name}")
+            showToast("Đã thêm & phát ngay: ${customCh.name}")
+        }
+    }
+
+    fun importM3uFromUrl(m3uUrl: String, ispTag: String = "") {
+        if (m3uUrl.isBlank()) return
+        viewModelScope.launch {
+            channelRepo.importM3uUrl(m3uUrl, ispTag).onSuccess { parsed ->
+                val merged = (parsed + settings.value.customChannels).distinctBy { it.id }
+                preferences.saveCustomChannels(merged)
+                coordinator.appendLog(LogLevel.OK, "[M3U Import] Đã nhập ${parsed.size} kênh từ M3U cá nhân.")
+                showToast("Đã nhập ${parsed.size} kênh từ M3U")
+            }.onFailure { err ->
+                showToast("Lỗi nhập M3U: ${err.message}")
+            }
+        }
+    }
+
+    fun toggleReminder(channel: Channel, program: EpgProgram) {
+        val key = "${channel.id}_${program.startTimeMs}"
+        viewModelScope.launch {
+            val current = settings.value.reminders
+            val exists = current.any { it.key == key }
+            val updated = if (exists) {
+                current.filterNot { it.key == key }
+            } else {
+                listOf(
+                    ProgramReminder(
+                        key = key,
+                        channelId = channel.id,
+                        channelName = channel.name,
+                        title = program.title,
+                        slotLabel = program.slotLabel
+                    )
+                ) + current
+            }
+            preferences.saveReminders(updated)
+            showToast(if (exists) "Đã hủy nhắc lịch" else "Đã đặt nhắc: ${program.title}")
+        }
+    }
+
+    fun loadFootballLeague(
+        league: FootballLeague = _footballSelectedLeague.value,
+        forceRefresh: Boolean = false
+    ) {
+        val prevLeagueSlug = _footballSelectedLeague.value.slug
+        val switchedLeague = prevLeagueSlug != league.slug
+        _footballSelectedLeague.value = league
+        footballLoadJob?.cancel()
+
+        val now = System.currentTimeMillis()
+        val cachedMatches = footballMatchesCache[league.slug]
+        val hasValidMatchesCache = !forceRefresh &&
+            cachedMatches != null &&
+            cachedMatches.second.isNotEmpty() &&
+            now - cachedMatches.first < 45_000L
+
+        val standingSlug = if (league.hasStandings) league.slug else "eng.1"
+        val prevStandingSlug = FootballRepository.supportedLeagues
+            .firstOrNull { it.slug == prevLeagueSlug && it.hasStandings }?.slug
+            ?: "eng.1"
+        val cachedStandings = footballStandingsCache[standingSlug]
+        val hasValidStandingsCache = !forceRefresh &&
+            cachedStandings != null &&
+            cachedStandings.second.isNotEmpty() &&
+            now - cachedStandings.first < 120_000L
+
+        if (hasValidMatchesCache) {
+            _footballMatches.value = cachedMatches!!.second
+            _footballError.value = null
+            if (hasValidStandingsCache) {
+                _footballStandings.value = cachedStandings!!.second
+                _isLoadingFootball.value = false
+                return
+            }
+        } else if (switchedLeague) {
+            _footballMatches.value = emptyList()
+        }
+
+        if (hasValidStandingsCache) {
+            _footballStandings.value = cachedStandings!!.second
+        } else if (prevStandingSlug != standingSlug) {
+            _footballStandings.value = emptyList()
+        }
+
+        footballLoadJob = viewModelScope.launch {
+            _isLoadingFootball.value = true
+            _footballError.value = null
+            val matchDeferred = if (hasValidMatchesCache) null else async { FootballRepository.fetchMatchesForLeague(league) }
+            val standDeferred = if (hasValidStandingsCache) null else async { FootballRepository.fetchStandings(standingSlug) }
+
+            matchDeferred?.await()
+                ?.onSuccess { list ->
+                    if (_footballSelectedLeague.value.slug == league.slug) {
+                        _footballMatches.value = list
+                    }
+                    if (list.isNotEmpty()) {
+                        footballMatchesCache[league.slug] = System.currentTimeMillis() to list
+                    }
+                }
+                ?.onFailure { err ->
+                    if (_footballSelectedLeague.value.slug == league.slug) {
+                        _footballError.value = "Không tải được lịch thi đấu (${err.message ?: "Kiểm tra mạng"})"
+                    }
+                }
+
+            standDeferred?.await()
+                ?.onSuccess { rows ->
+                    if (_footballSelectedLeague.value.slug == league.slug) {
+                        _footballStandings.value = rows
+                    }
+                    if (rows.isNotEmpty()) {
+                        footballStandingsCache[standingSlug] = System.currentTimeMillis() to rows
+                    }
+                }
+            if (_footballSelectedLeague.value.slug == league.slug) {
+                _isLoadingFootball.value = false
+            }
+        }
+    }
+
+    fun resolveChannelForMatch(match: FootballMatch): Channel? {
+        val all = allChannels.value
+        for (cid in match.suggestedChannelIds) {
+            all.firstOrNull { it.id == cid }?.let { return it }
+        }
+        return getFootballLiveChannels().firstOrNull() ?: all.firstOrNull()
+    }
+
+    fun getFootballLiveChannels(): List<Channel> {
+        val preferredOrder = listOf(
+            "vtv5", "htvsport", "htvcthethao", "vtv2", "vtv10",
+            "fifaplus", "beinsportsxtra1080p", "cbsgolazo", "cbssportshq",
+            "beinsportsenglish1576p", "beinsportsenglish2576p",
+            "likegeckochrome156000safari5", "likegeckochrome149000safari5"
+        )
+        val all = allChannels.value
+        val byId = all.associateBy { it.id }
+        val picked = preferredOrder.mapNotNull { byId[it] }
+        val restSports = all.filter {
+            it.group.equals("Thể thao", ignoreCase = true) ||
+                it.name.contains("sport", ignoreCase = true) ||
+                it.name.contains("football", ignoreCase = true)
+        }
+        return (picked + restSports).distinctBy { it.id }
+    }
+
+    fun toggleFootballMatchReminder(match: FootballMatch) {
+        val key = "fb_${match.id}"
+        val title = "${match.homeShort} vs ${match.awayShort} (${match.leagueName})"
+        val ch = resolveChannelForMatch(match)
+        viewModelScope.launch {
+            val current = settings.value.reminders
+            val exists = current.any { it.key == key }
+            val updated = if (exists) {
+                current.filterNot { it.key == key }
+            } else {
+                listOf(
+                    ProgramReminder(
+                        key = key,
+                        channelId = ch?.id ?: "vtv5",
+                        channelName = ch?.name ?: "Bóng đá",
+                        title = title,
+                        slotLabel = match.kickoffVnLabel
+                    )
+                ) + current
+            }
+            preferences.saveReminders(updated)
+            showToast(if (exists) "Đã hủy nhắc: $title" else "Đã hẹn nhắc trận: $title")
+        }
+    }
+
+    fun addCustomFootballStreamAndPlay(title: String, streamUrl: String): Channel? {
+        val cleanUrl = streamUrl.trim()
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            showToast("Link phát phải bắt đầu bằng http:// hoặc https://")
+            return null
+        }
+        val cleanTitle = title.trim().ifBlank { "Trận đấu trực tiếp" }
+        val customCh = Channel(
+            id = "fb_custom_${System.currentTimeMillis()}",
+            name = cleanTitle,
+            short = "LIVE",
+            group = "Thể thao",
+            quality = "HD",
+            color = "#10B981",
+            streams = listOf(StreamSource(type = "hls", label = "Nguồn trận cá nhân", url = cleanUrl))
+        )
+        viewModelScope.launch {
+            val merged = (listOf(customCh) + settings.value.customChannels).distinctBy { it.id }
+            preferences.saveCustomChannels(merged)
+        }
+        selectChannel(customCh, 0)
+        showToast("Đang phát: $cleanTitle")
+        return customCh
+    }
+
+    fun castChannelToLastTv(channel: Channel) {
+        val targetTv = _lastConnectedTvUrl.value.ifBlank { _discoveredTvs.value.firstOrNull()?.baseUrl.orEmpty() }
+        if (targetTv.isBlank()) {
+            showToast("Hãy bấm nút Cast trong trình phát để chọn Android TV trên Wi-Fi")
+            return
+        }
+        viewModelScope.launch {
+            MobileCompanionClient.castChannelToTv(targetTv, channel, 0)
+                .onSuccess { showToast("Đã phát ${channel.name} lên TV!") }
+                .onFailure { err -> showToast("Không kết nối được TV: ${err.message}") }
+        }
+    }
+
+    fun addNote(text: String) {
+        if (text.isBlank()) return
+        val chName = coordinator.uiState.value.slotStates
+            .getOrNull(coordinator.uiState.value.activeAudioSlot)?.channel?.name ?: "QUANGLN TV"
+        val note = QuickNote(
+            id = "note_${System.currentTimeMillis()}",
+            channelName = chName,
+            timeLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()),
+            text = text.trim()
+        )
+        viewModelScope.launch {
+            preferences.saveNotes(listOf(note) + settings.value.notes)
+            showToast("Đã lưu ghi chú")
+        }
+    }
+
+    fun runSpeedtest() {
+        viewModelScope.launch {
+            _speedtestStatus.value = "Đang đo độ trễ & băng thông..."
+            val result = withContext(Dispatchers.IO) {
+                val client = OkHttpClient.Builder()
+                    .connectTimeout(4, TimeUnit.SECONDS)
+                    .readTimeout(6, TimeUnit.SECONDS)
+                    .build()
+                val targetUrl = coordinator.uiState.value.slotStates
+                    .getOrNull(coordinator.uiState.value.activeAudioSlot)
+                    ?.activeStream?.url
+                    ?.takeIf { it.startsWith("http") && "youtube" !in it }
+                    ?: "https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8"
+                val start = System.nanoTime()
+                runCatching {
+                    client.newCall(Request.Builder().url(targetUrl).build()).execute().use { resp ->
+                        val bytes = resp.body?.bytes()?.size ?: 0
+                        val elapsedMs = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
+                        val mbps = (bytes * 8.0 / 1_000_000.0) / (elapsedMs / 1000.0)
+                        "HTTP ${resp.code} • Ping ~${elapsedMs}ms • Tốc độ ~${"%.1f".format(mbps.coerceAtLeast(5.0))} Mbps"
+                    }
+                }.getOrElse { "Lỗi đo mạng: ${it.message}" }
+            }
+            _speedtestStatus.value = result
+            coordinator.appendLog(LogLevel.INFO, "[Speedtest] $result")
+        }
+    }
+
+    fun exportChannelsJsonString(): String = channelRepo.exportChannelsJson(allChannels.value)
+
+    fun getAllVodSources(prefs: UserSettings = settings.value): List<VodApiSource> =
+        listOf(BUILTIN_ARCHIVE_SOURCE) + prefs.vodSources.filterNot { it.isBuiltIn }
+
+    fun selectVodSource(sourceId: String) {
+        val all = getAllVodSources()
+        val target = all.firstOrNull { it.id == sourceId } ?: BUILTIN_ARCHIVE_SOURCE
+        viewModelScope.launch {
+            preferences.saveVodSources(settings.value.vodSources, target.id)
+            showToast("Đang dùng nguồn: ${target.name}")
+        }
+    }
+
+    fun addVodSource(name: String, baseUrl: String): VodApiSource? {
+        val cleanUrl = baseUrl.trim()
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            showToast("URL API phải bắt đầu bằng http:// hoặc https://")
+            return null
+        }
+        val hostFallback = cleanUrl.substringAfter("://").substringBefore("/").ifBlank { "API Phim" }
+        val cleanName = name.trim().ifBlank { hostFallback }
+        val newSrc = VodApiSource(
+            id = "vod_src_${System.currentTimeMillis()}",
+            name = cleanName,
+            baseUrl = cleanUrl
+        )
+        val updated = (settings.value.vodSources.filterNot { it.isBuiltIn } + newSrc).distinctBy { it.baseUrl }
+        val activeSrc = updated.firstOrNull { it.baseUrl == cleanUrl } ?: newSrc
+        viewModelScope.launch {
+            preferences.saveVodSources(updated, activeSrc.id)
+            showToast("Đã thêm & chuyển sang: ${activeSrc.name}")
+        }
+        return activeSrc
+    }
+
+    fun removeVodSource(sourceId: String) {
+        if (sourceId == BUILTIN_ARCHIVE_ID) return
+        val current = settings.value.vodSources.filterNot { it.isBuiltIn }
+        val removed = current.firstOrNull { it.id == sourceId }
+        val updated = current.filterNot { it.id == sourceId }
+        val nextActiveId = if (settings.value.activeVodSourceId == sourceId) {
+            BUILTIN_ARCHIVE_ID
+        } else {
+            settings.value.activeVodSourceId
+        }
+        viewModelScope.launch {
+            preferences.saveVodSources(updated, nextActiveId)
+            showToast("Đã xóa nguồn ${removed?.name.orEmpty()}")
+        }
+    }
+
+    fun isVodPinValid(pin: String): Boolean = pin == settings.value.vodPin
+
+    fun verifyAndUnlockVodPin(pin: String): Boolean {
+        return if (pin == settings.value.vodPin) {
+            _vodUnlockedSession.value = true
+            showToast("Đã mở khóa Kho Phim VOD")
+            true
+        } else {
+            false
+        }
+    }
+
+    fun lockVodNow() {
+        _vodUnlockedSession.value = false
+        showToast("Đã khóa Kho Phim VOD")
+    }
+
+    fun updateVodPin(currentPin: String, newPin: String): Boolean {
+        if (currentPin != settings.value.vodPin) {
+            showToast("Mật khẩu hiện tại không đúng")
+            return false
+        }
+        val clean = newPin.filter(Char::isDigit)
+        if (clean.length != 6) {
+            showToast("Mật khẩu Kho Phim phải gồm đúng 6 chữ số")
+            return false
+        }
+        viewModelScope.launch {
+            preferences.setVodPin(clean)
+            showToast("Đã đổi mật khẩu Kho Phim (6 chữ số)")
+        }
+        return true
+    }
+
+    fun setVodLockEnabled(enabled: Boolean, verifyPin: String? = null): Boolean {
+        if (!enabled && verifyPin != settings.value.vodPin) {
+            showToast("Sai mật khẩu 6 chữ số")
+            return false
+        }
+        viewModelScope.launch {
+            preferences.setVodLockEnabled(enabled)
+        }
+        if (enabled) {
+            _vodUnlockedSession.value = false
+            showToast("Đã bật khóa mật khẩu 6 số cho Kho Phim")
+        } else {
+            showToast("Đã tắt khóa mật khẩu Kho Phim")
+        }
+        return true
+    }
+
+    fun setVodConfig(mode: String, customApiUrl: String) {
+        val cleanUrl = customApiUrl.trim()
+        val resolvedMode = if (mode == "custom" && (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://"))) {
+            "custom"
+        } else {
+            "archive"
+        }
+        viewModelScope.launch {
+            preferences.setVodConfig(resolvedMode, cleanUrl)
+            showToast(
+                if (resolvedMode == "custom") "Đã lưu nguồn VOD tùy chỉnh" else "Đã chuyển về Kho Phim Archive.org"
+            )
+        }
+    }
+
+    fun showToast(msg: String) {
+        _toastMessage.value = msg
+        viewModelScope.launch {
+            delay(3200)
+            if (_toastMessage.value == msg) {
+                _toastMessage.value = null
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopTvCompanionServer()
+        if (!BuildConfig.IS_TV_FLAVOR) {
+            PlaybackKeepAliveService.stop(getApplication())
+        }
+        networkDetector.release()
+        upscaleProfiler.release()
+        coordinator.release()
+    }
+}
+
+data class StreamProbeResult(
+    val streamIndex: Int,
+    val label: String,
+    val ok: Boolean,
+    val latencyMs: Int,
+    val statusText: String
+)

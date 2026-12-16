@@ -1,0 +1,997 @@
+package com.quangln.tv.ui.mobile
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Sensors
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.quangln.tv.ui.shared.LunarCalendarUtil
+import com.quangln.tv.ui.shared.QuanglnViewModel
+import com.quangln.tv.ui.theme.LocalQuanglnColors
+
+@Composable
+fun MobileUtilitiesScreen(
+    viewModel: QuanglnViewModel,
+    onOpenPlayer: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val liveWeather by viewModel.liveWeather.collectAsStateWithLifecycle()
+    val isRefreshingWeather by viewModel.isRefreshingWeather.collectAsStateWithLifecycle()
+    val sleepRemaining by viewModel.sleepRemainingSeconds.collectAsStateWithLifecycle()
+    val uiState by viewModel.coordinator.uiState.collectAsStateWithLifecycle()
+    val speedtestStatus by viewModel.speedtestStatus.collectAsStateWithLifecycle()
+    val probeResults by viewModel.streamProbeResults.collectAsStateWithLifecycle()
+    val isProbing by viewModel.isProbingStreams.collectAsStateWithLifecycle()
+    val snapshots by viewModel.snapshots.collectAsStateWithLifecycle()
+    val discoveredTvs by viewModel.discoveredTvs.collectAsStateWithLifecycle()
+    val isDiscoveringTvs by viewModel.isDiscoveringTvs.collectAsStateWithLifecycle()
+    val lastConnectedTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
+    val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
+
+    val lunar = remember { LunarCalendarUtil.getTodayLunar() }
+    val activeSlot = uiState.slotStates.firstOrNull()
+    val activeChannel = activeSlot?.channel
+    var noteInput by remember { mutableStateOf("") }
+    var reminderTimeInput by remember { mutableStateOf("19:00") }
+    var reminderTitleInput by remember { mutableStateOf("") }
+    var tvAddressInput by remember { mutableStateOf(lastConnectedTvUrl) }
+    var remoteChannelQuery by remember { mutableStateOf("") }
+    var hasCoarseLocation by remember(context) {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCoarseLocation = granted
+        if (granted) {
+            viewModel.refreshWeather(showFeedback = true)
+        } else {
+            viewModel.showToast("Vẫn tự động cập nhật thời tiết qua khu vực mạng")
+            viewModel.refreshWeather(showFeedback = false)
+        }
+    }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background950)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .widthIn(max = 860.dp)
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(
+                start = 14.dp,
+                end = 14.dp,
+                top = 8.dp,
+                bottom = 148.dp + navBarBottom
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Trung Tâm Tiện Ích",
+                        color = colors.textPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Thời tiết thực • Hẹn giờ ngủ • Đo nguồn phát • DVR & PNG",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    onClick = { viewModel.toggleLightDarkTheme(colors.isDark) },
+                    color = colors.surface900,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, colors.borderSubtle)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (colors.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = "Đổi Sáng/Tối",
+                            tint = colors.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (colors.isDark) "Sáng" else "Tối",
+                            color = colors.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+
+        // LIVE WEATHER & LUNAR CALENDAR CARD
+        item {
+            Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = colors.warning, modifier = Modifier.size(19.dp))
+                            Text(
+                                text = "Thời tiết thực & Lịch Âm",
+                                color = colors.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.refreshWeather(showFeedback = true) },
+                            enabled = !isRefreshingWeather,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Làm mới thời tiết",
+                                tint = colors.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = liveWeather.cityName,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val feelsText = liveWeather.feelsLikeC?.let { " • Cảm giác ${it}°C" }.orEmpty()
+                            Text(
+                                text = "${liveWeather.description}$feelsText",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val metricsText = buildString {
+                                liveWeather.humidityPercent?.let { append("Độ ẩm $it% • ") }
+                                liveWeather.windKmh?.let { append("Gió $it km/h • ") }
+                                append(liveWeather.aqiLabel)
+                            }
+                            Text(
+                                text = metricsText,
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = liveWeather.tempDisplay,
+                            color = colors.accent,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    Surface(
+                        color = colors.surface800,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Rounded.NightsStay, contentDescription = null, tint = colors.warning, modifier = Modifier.size(15.dp))
+                                Text(
+                                    text = "Âm lịch hôm nay: ${lunar.day}/${lunar.month}${if (lunar.isLeap) " (Nhuận)" else ""} năm ${lunar.canChiYear}",
+                                    color = colors.warning,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Text(
+                                text = "Giờ Hoàng Đạo: ${lunar.hoangDaoHours}",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = colors.surface800,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MyLocation,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Tự động theo khu vực hiện tại",
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    if (hasCoarseLocation) {
+                                        viewModel.refreshWeather(showFeedback = true)
+                                    } else {
+                                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    }
+                                },
+                                enabled = !isRefreshingWeather,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = when {
+                                        isRefreshingWeather -> "Đang định vị..."
+                                        hasCoarseLocation -> "Cập nhật vị trí"
+                                        else -> "Định vị GPS"
+                                    },
+                                    color = colors.accent,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // SLEEP TIMER & AUDIO-ONLY RADIO MODE
+        item {
+            Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = colors.warning, modifier = Modifier.size(18.dp))
+                            Text("Hẹn giờ Ngủ & Nghe Radio nền", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        if (sleepRemaining > 0) {
+                            val mm = sleepRemaining / 60
+                            val ss = sleepRemaining % 60
+                            Text(
+                                text = "%02d:%02d".format(mm, ss),
+                                color = colors.warning,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Tắt", 15 to "15p", 30 to "30p", 45 to "45p", 60 to "60p", 90 to "90p").forEach { (mins, lbl) ->
+                            val sel = settings.sleepTimerMinutes == mins && (mins == 0 || sleepRemaining > 0)
+                            Surface(
+                                onClick = { viewModel.setSleepTimer(mins) },
+                                color = if (sel) colors.accent else colors.surface800,
+                                shape = RoundedCornerShape(9.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = lbl,
+                                    color = if (sel) colors.onAccent else colors.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .padding(vertical = 8.dp)
+                                        .fillMaxWidth(),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+
+                    if (sleepRemaining > 0) {
+                        OutlinedButton(
+                            onClick = { viewModel.extendSleepTimer(10) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Gia hạn thêm +10 phút", color = colors.warning, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    Surface(color = colors.surface800, shape = RoundedCornerShape(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Headphones, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                                Column {
+                                    Text("Nghe nền không hình (Audio-Only)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("Tiết kiệm pin khi nghe thời sự & radio", color = colors.textSecondary, fontSize = 11.sp)
+                                }
+                            }
+                            Switch(
+                                checked = uiState.isAudioOnly,
+                                onCheckedChange = { viewModel.toggleAudioOnly() },
+                                colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // SPEEDTEST & LIVE STREAM HEALTH PROBE
+        item {
+            Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Text("Kiểm tra Mạng & Nguồn kênh", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { viewModel.runSpeedtest() },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Đo tốc độ", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.probeActiveChannelStreams() },
+                            enabled = !isProbing && activeChannel != null,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Sensors, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (isProbing) "Đang kiểm tra..." else "Đo nguồn kênh",
+                                color = colors.accent,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = speedtestStatus,
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+
+                    if (activeChannel != null) {
+                        Text(
+                            text = "Kênh đang chọn: ${activeChannel.name} (${activeChannel.streams.size} luồng)",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp
+                        )
+                        probeResults.values.sortedBy { it.streamIndex }.forEach { res ->
+                            Surface(color = colors.surface800, shape = RoundedCornerShape(9.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "#${res.streamIndex + 1} ${res.label}",
+                                        color = colors.textPrimary,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = res.statusText,
+                                        color = if (res.ok) colors.success else colors.danger,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // DVR RECORDINGS (PLAYABLE IN EXOPLAYER) + SNAPSHOT GALLERY
+        item {
+            Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.FiberManualRecord, contentDescription = null, tint = colors.danger, modifier = Modifier.size(16.dp))
+                        Text("Bản ghi DVR (${settings.dvrRecords.size})", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.toggleDvr(0) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.FiberManualRecord, contentDescription = null, tint = colors.danger, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (activeSlot?.isRecording == true) "Dừng DVR" else "Ghi DVR",
+                                color = colors.danger,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.captureSnapshot(0) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Chụp PNG",
+                                color = colors.accent,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (settings.dvrRecords.isEmpty()) {
+                        Text(
+                            text = "Chưa có bản ghi DVR. Nhấn Ghi DVR để lưu luồng MPEG-TS trực tiếp về máy và phát lại offline.",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        settings.dvrRecords.forEach { rec ->
+                            Surface(color = colors.surface800, shape = RoundedCornerShape(10.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${rec.channelName} • ${rec.title}",
+                                            color = colors.textPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${rec.createdAt} • ${rec.sizeBytes / 1024} KB",
+                                            color = colors.textSecondary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.playDvrRecord(rec)
+                                            onOpenPlayer()
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát DVR", tint = colors.accent)
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.deleteDvrRecord(rec) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa", tint = colors.danger)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (snapshots.isNotEmpty()) {
+                        Text("Ảnh chụp PNG (${snapshots.size})", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(snapshots, key = { it.id }) { snap ->
+                                Surface(color = colors.surface800, shape = RoundedCornerShape(10.dp)) {
+                                    Column(modifier = Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        AsyncImage(
+                                            model = snap.filePathOrUri,
+                                            contentDescription = snap.channelName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(width = 140.dp, height = 78.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                        )
+                                        Text(
+                                            text = snap.channelName,
+                                            color = colors.textPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.5.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                        Text(
+                                            text = snap.createdAt,
+                                            color = colors.textSecondary,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // QUICK NOTES
+        item {
+            Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Text("Ghi chú nhanh khi xem TV (${settings.notes.size})", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = noteInput,
+                            onValueChange = { noteInput = it },
+                            placeholder = { Text("Ghi nhanh công thức, tỷ số, số điện thoại...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.accent,
+                                unfocusedBorderColor = colors.borderSubtle,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary,
+                                focusedPlaceholderColor = colors.textSecondary,
+                                unfocusedPlaceholderColor = colors.textSecondary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                viewModel.addNote(noteInput)
+                                noteInput = ""
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                        ) {
+                            Text("Lưu", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    settings.notes.forEach { note ->
+                        Surface(color = colors.surface800, shape = RoundedCornerShape(9.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${note.channelName} • ${note.timeLabel}", color = colors.accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(note.text, color = colors.textPrimary, fontSize = 12.5.sp)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.deleteNote(note.id) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa ghi chú", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // PROGRAM REMINDERS
+        item {
+            val targetCh = activeChannel ?: allChannels.firstOrNull()
+            Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Alarm, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Text("Nhắc giờ phát sóng (${settings.reminders.size})", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                    Text(
+                        text = "Kênh hẹn giờ: ${targetCh?.name ?: "VTV1 HD"} • Tự mở đúng giờ hàng ngày",
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = reminderTimeInput,
+                            onValueChange = { if (it.length <= 5) reminderTimeInput = it },
+                            placeholder = { Text("19:00") },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.accent,
+                                unfocusedBorderColor = colors.borderSubtle,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary
+                            ),
+                            modifier = Modifier.width(88.dp)
+                        )
+                        OutlinedTextField(
+                            value = reminderTitleInput,
+                            onValueChange = { reminderTitleInput = it },
+                            placeholder = { Text("Thời sự / Bóng đá...") },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.accent,
+                                unfocusedBorderColor = colors.borderSubtle,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                if (targetCh != null) {
+                                    viewModel.addScheduledReminder(targetCh, reminderTimeInput, reminderTitleInput, autoSwitch = true)
+                                    reminderTitleInput = ""
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                        ) {
+                            Text("Hẹn", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    settings.reminders.forEach { rem ->
+                        Surface(color = colors.surface800, shape = RoundedCornerShape(9.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${rem.slotLabel} • ${rem.channelName}", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(rem.title, color = colors.textPrimary, fontSize = 12.5.sp)
+                                }
+                                IconButton(
+                                    onClick = { viewModel.deleteReminder(rem.key) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa", tint = colors.danger, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // COMPANION REMOTE & WIFI QR SYNC TO ANDROID TV
+        item {
+            Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.CastConnected, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                            Text("Remote & Đồng bộ sang Android TV", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.discoverTvsOnLan() },
+                            enabled = !isDiscoveringTvs
+                        ) {
+                            Text(if (isDiscoveringTvs) "Đang tìm..." else "Tìm TV Wi-Fi", color = colors.accent, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    if (discoveredTvs.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(discoveredTvs, key = { it.baseUrl }) { tv ->
+                                val selected = tvAddressInput == tv.baseUrl
+                                Surface(
+                                    onClick = { tvAddressInput = tv.baseUrl },
+                                    color = if (selected) colors.accent else colors.surface800,
+                                    shape = RoundedCornerShape(9.dp),
+                                    border = BorderStroke(1.dp, if (selected) colors.accent else colors.borderSubtle)
+                                ) {
+                                    Text(
+                                        text = "${tv.name} (${tv.ip})",
+                                        color = if (selected) colors.onAccent else colors.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.5.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = tvAddressInput,
+                        onValueChange = { tvAddressInput = it },
+                        placeholder = { Text("http://192.168.1.x:8788 (hoặc bấm Tìm TV Wi-Fi)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.accent,
+                            unfocusedBorderColor = colors.borderSubtle,
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (activeChannel != null) {
+                        Button(
+                            onClick = { viewModel.castCurrentChannelToTv(tvAddressInput, pausePhoneOnSuccess = true) },
+                            enabled = tvAddressInput.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.CastConnected, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Phát kênh đang xem lên TV (${activeChannel.name})",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { viewModel.sendTvRemoteCommand(tvAddressInput, "zap_up") },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Kênh trước", fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
+                        OutlinedButton(
+                            onClick = { viewModel.sendTvRemoteCommand(tvAddressInput, "zap_down") },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Kênh sau", fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
+                        OutlinedButton(
+                            onClick = { viewModel.sendTvRemoteCommand(tvAddressInput, "play_pause") },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Phát/Dừng", fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = remoteChannelQuery,
+                            onValueChange = { remoteChannelQuery = it },
+                            placeholder = { Text("Gõ tên kênh mở trên TV...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.accent,
+                                unfocusedBorderColor = colors.borderSubtle,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { viewModel.sendTvRemoteCommand(tvAddressInput, "select_channel", remoteChannelQuery) },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                        ) {
+                            Text("Mở trên TV", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    Button(
+                        onClick = { viewModel.syncConfigToTv(tvAddressInput) },
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentSecondary, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Đồng bộ Yêu thích, PIN & M3U sang TV", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}

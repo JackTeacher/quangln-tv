@@ -1,0 +1,506 @@
+package com.quangln.tv.core.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_ID
+import com.quangln.tv.core.vod.VodApiSource
+
+private val Context.quanglnDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "quangln_tv_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
+
+data class UserSettings(
+    val favoriteIds: Set<String> = setOf("vtv1", "vtv3", "htvsport", "htv7", "nhk"),
+    val lastChannelId: String = "vtv1",
+    val failFastSeconds: Int = 4,
+    val hardwareDecode: Boolean = true,
+    val sleepTimerMinutes: Int = 0,
+    val accentTheme: AccentTheme = AccentTheme.CYAN,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val parentalPin: String = "1234",
+    val lockedChannelIds: Set<String> = emptySet(),
+    val forceTvMode: Boolean = false,
+    val playlistUrl: String = DEFAULT_PLAYLIST_URL,
+    val cachedWeather: WeatherInfo? = null,
+    val customChannels: List<Channel> = emptyList(),
+    val notes: List<QuickNote> = emptyList(),
+    val reminders: List<ProgramReminder> = emptyList(),
+    val dvrRecords: List<DvrRecord> = emptyList(),
+    val profiles: List<UserProfile> = defaultProfiles(),
+    val activeProfileId: String = "profile_default",
+    val askProfileOnLaunch: Boolean = true,
+    val smartRouterEnabled: Boolean = true,
+    val autoFrameRate50Hz: Boolean = true,
+    val dataSaverOn5g: Boolean = false,
+    val upscaleMode: UpscaleMode = UpscaleMode.AUTO,
+    val upscaleAuto720pOnly: Boolean = true,
+    val upscaleSharpness: Float = 0.65f,
+    val seniorMode: Boolean = false,
+    val demoteDeadChannels: Boolean = true,
+    val channelAspectModes: Map<String, String> = emptyMap(),
+    val channelQualityCaps: Map<String, String> = emptyMap(),
+    val versionCheckUrl: String = DEFAULT_VERSION_CHECK_URL,
+    val vodSourceMode: String = "archive",
+    val customVodApiUrl: String = "",
+    val vodSources: List<VodApiSource> = emptyList(),
+    val activeVodSourceId: String = BUILTIN_ARCHIVE_ID,
+    val vodLockEnabled: Boolean = true,
+    val vodPin: String = "000000"
+) {
+    companion object {
+        const val DEFAULT_PLAYLIST_URL =
+            "https://jackteacher.github.io/quangln-tv/channels.json"
+        const val DEFAULT_VERSION_CHECK_URL =
+            "https://jackteacher.github.io/quangln-tv/version.json"
+        const val LEGACY_PLAYLIST_URL =
+            "https://quangln.github.io/quangln-tv/channels.json"
+        const val LEGACY_VERSION_CHECK_URL =
+            "https://quangln.github.io/quangln-tv/version.json"
+
+        fun defaultProfiles(): List<UserProfile> = listOf(
+            UserProfile(
+                id = "profile_default",
+                name = "Người Dùng",
+                avatarId = "brand",
+                isKids = false,
+                pin = "",
+                favoriteIds = listOf("vtv1", "vtv3", "htvsport", "htv7", "nhk"),
+                recentChannelIds = listOf("vtv1", "vtv3", "htv7", "htv9", "thvl1", "nhk"),
+                lastChannelId = "vtv1"
+            ),
+            UserProfile(
+                id = "profile_quang",
+                name = "Quang LN",
+                avatarId = "shiba",
+                isKids = false,
+                pin = "",
+                favoriteIds = listOf("vtv1", "vtv2", "vtv3", "bloomberg", "nhk"),
+                recentChannelIds = listOf("vtv1", "bloomberg", "nhk", "vtv3"),
+                lastChannelId = "vtv1"
+            ),
+            UserProfile(
+                id = "profile_kids",
+                name = "Trẻ em",
+                avatarId = "girl",
+                isKids = true,
+                pin = "",
+                favoriteIds = listOf("vtv7", "vtv5", "htv7"),
+                recentChannelIds = listOf("vtv7", "vtv5", "htv7"),
+                lastChannelId = "vtv7",
+                mode = ProfileMode.KIDS.id,
+                dailyQuotaMinutes = 60,
+                bedtimeEnabled = true,
+                bedtimeStartHHmm = "21:30"
+            ),
+            UserProfile(
+                id = "profile_family",
+                name = "Gia đình",
+                avatarId = "grandpa",
+                isKids = false,
+                pin = "",
+                favoriteIds = listOf("vtv1", "vtv2", "thvl1", "htv9"),
+                recentChannelIds = listOf("vtv1", "vtv2", "thvl1", "htv9"),
+                lastChannelId = "vtv1"
+            ),
+            UserProfile(
+                id = "profile_guest",
+                name = "Khách",
+                avatarId = "boy",
+                isKids = false,
+                pin = "",
+                favoriteIds = listOf("vtv1", "vtv3", "nhk"),
+                recentChannelIds = listOf("vtv1", "vtv3", "nhk"),
+                lastChannelId = "vtv1",
+                mode = ProfileMode.GUEST.id
+            )
+        )
+    }
+}
+
+class AppPreferences(private val context: Context) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private object Keys {
+        val FAVORITES = stringSetPreferencesKey("favorite_ids")
+        val LAST_CHANNEL = stringPreferencesKey("last_channel_id")
+        val FAIL_FAST_SEC = intPreferencesKey("fail_fast_seconds")
+        val HW_DECODE = booleanPreferencesKey("hardware_decode")
+        val SLEEP_MINUTES = intPreferencesKey("sleep_timer_minutes")
+        val ACCENT_THEME = stringPreferencesKey("accent_theme")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PARENTAL_PIN = stringPreferencesKey("parental_pin")
+        val LOCKED_CHANNELS = stringSetPreferencesKey("locked_channel_ids")
+        val FORCE_TV_MODE = booleanPreferencesKey("force_tv_mode")
+        val PLAYLIST_URL = stringPreferencesKey("playlist_url")
+        val CACHED_WEATHER_JSON = stringPreferencesKey("cached_weather_json")
+        val CUSTOM_CHANNELS = stringPreferencesKey("custom_channels_json")
+        val NOTES = stringPreferencesKey("quick_notes_json")
+        val REMINDERS = stringPreferencesKey("reminders_json")
+        val DVR_RECORDS = stringPreferencesKey("dvr_records_json")
+        val PROFILES_JSON = stringPreferencesKey("user_profiles_json")
+        val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
+        val ASK_PROFILE_ON_LAUNCH = booleanPreferencesKey("ask_profile_on_launch")
+        val SMART_ROUTER_ENABLED = booleanPreferencesKey("smart_router_enabled")
+        val AUTO_FRAME_RATE_50HZ = booleanPreferencesKey("auto_frame_rate_50hz")
+        val DATA_SAVER_5G = booleanPreferencesKey("data_saver_5g")
+        val UPSCALE_MODE = stringPreferencesKey("upscale_mode")
+        val UPSCALE_AUTO_720P = booleanPreferencesKey("upscale_auto_720p")
+        val UPSCALE_SHARPNESS = floatPreferencesKey("upscale_sharpness")
+        val SENIOR_MODE = booleanPreferencesKey("senior_mode")
+        val DEMOTE_DEAD_CHANNELS = booleanPreferencesKey("demote_dead_channels")
+        val CHANNEL_ASPECT_MODES = stringPreferencesKey("channel_aspect_modes_json")
+        val CHANNEL_QUALITY_CAPS = stringPreferencesKey("channel_quality_caps_json")
+        val VERSION_CHECK_URL = stringPreferencesKey("version_check_url")
+        val VOD_SOURCE_MODE = stringPreferencesKey("vod_source_mode")
+        val CUSTOM_VOD_API_URL = stringPreferencesKey("custom_vod_api_url")
+        val VOD_SOURCES_JSON = stringPreferencesKey("vod_sources_json")
+        val ACTIVE_VOD_SOURCE_ID = stringPreferencesKey("active_vod_source_id")
+        val VOD_LOCK_ENABLED = booleanPreferencesKey("vod_lock_enabled")
+        val VOD_PIN = stringPreferencesKey("vod_pin_6")
+    }
+
+    val settingsFlow: Flow<UserSettings> = context.quanglnDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { prefs ->
+            runCatching {
+                val legacyVodMode = prefs[Keys.VOD_SOURCE_MODE] ?: "archive"
+                val legacyVodUrl = prefs[Keys.CUSTOM_VOD_API_URL] ?: ""
+                val decodedVodSources = decodeList<VodApiSource>(prefs[Keys.VOD_SOURCES_JSON])
+                val resolvedVodSources = if (decodedVodSources.isEmpty() && legacyVodUrl.isNotBlank()) {
+                    listOf(VodApiSource(id = "vod_legacy", name = "API tùy chỉnh", baseUrl = legacyVodUrl, modeId = "custom"))
+                } else {
+                    decodedVodSources
+                }
+                val resolvedActiveVodId = prefs[Keys.ACTIVE_VOD_SOURCE_ID] ?: if (
+                    legacyVodMode == "custom" && resolvedVodSources.isNotEmpty()
+                ) {
+                    resolvedVodSources.first().id
+                } else {
+                    BUILTIN_ARCHIVE_ID
+                }
+                val rawVodPin = prefs[Keys.VOD_PIN].orEmpty().filter(Char::isDigit)
+                val resolvedVodPin = if (rawVodPin.length == 6) rawVodPin else "000000"
+                val storedPlaylist = prefs[Keys.PLAYLIST_URL]
+                val resolvedPlaylistUrl = if (storedPlaylist.isNullOrBlank() || storedPlaylist == UserSettings.LEGACY_PLAYLIST_URL) {
+                    UserSettings.DEFAULT_PLAYLIST_URL
+                } else {
+                    storedPlaylist
+                }
+                val storedVersionUrl = prefs[Keys.VERSION_CHECK_URL]
+                val resolvedVersionCheckUrl = if (storedVersionUrl.isNullOrBlank() || storedVersionUrl == UserSettings.LEGACY_VERSION_CHECK_URL) {
+                    UserSettings.DEFAULT_VERSION_CHECK_URL
+                } else {
+                    storedVersionUrl
+                }
+
+                UserSettings(
+                    favoriteIds = prefs[Keys.FAVORITES] ?: setOf("vtv1", "vtv3", "htvsport", "htv7", "nhk"),
+                    lastChannelId = prefs[Keys.LAST_CHANNEL] ?: "vtv1",
+                    failFastSeconds = (prefs[Keys.FAIL_FAST_SEC] ?: 4).coerceIn(2, 10),
+                    hardwareDecode = prefs[Keys.HW_DECODE] ?: true,
+                    sleepTimerMinutes = prefs[Keys.SLEEP_MINUTES] ?: 0,
+                    accentTheme = AccentTheme.fromId(prefs[Keys.ACCENT_THEME] ?: "cyan"),
+                    themeMode = ThemeMode.fromId(prefs[Keys.THEME_MODE] ?: "dark"),
+                    parentalPin = prefs[Keys.PARENTAL_PIN] ?: "1234",
+                    lockedChannelIds = prefs[Keys.LOCKED_CHANNELS] ?: emptySet(),
+                    forceTvMode = prefs[Keys.FORCE_TV_MODE] ?: false,
+                    playlistUrl = resolvedPlaylistUrl,
+                    cachedWeather = prefs[Keys.CACHED_WEATHER_JSON]?.let { raw ->
+                        runCatching { json.decodeFromString<WeatherInfo>(raw) }.getOrNull()
+                    },
+                    customChannels = decodeList(prefs[Keys.CUSTOM_CHANNELS]),
+                    notes = decodeList(prefs[Keys.NOTES]),
+                    reminders = decodeList(prefs[Keys.REMINDERS]),
+                    dvrRecords = decodeList(prefs[Keys.DVR_RECORDS]),
+                    profiles = decodeList<UserProfile>(prefs[Keys.PROFILES_JSON]).ifEmpty { UserSettings.defaultProfiles() },
+                    activeProfileId = prefs[Keys.ACTIVE_PROFILE_ID] ?: "profile_default",
+                    askProfileOnLaunch = prefs[Keys.ASK_PROFILE_ON_LAUNCH] ?: true,
+                    smartRouterEnabled = prefs[Keys.SMART_ROUTER_ENABLED] ?: true,
+                    autoFrameRate50Hz = prefs[Keys.AUTO_FRAME_RATE_50HZ] ?: true,
+                    dataSaverOn5g = prefs[Keys.DATA_SAVER_5G] ?: false,
+                    upscaleMode = UpscaleMode.fromId(prefs[Keys.UPSCALE_MODE] ?: "auto"),
+                    upscaleAuto720pOnly = prefs[Keys.UPSCALE_AUTO_720P] ?: true,
+                    upscaleSharpness = (prefs[Keys.UPSCALE_SHARPNESS] ?: 0.65f).coerceIn(0.2f, 1.0f),
+                    seniorMode = prefs[Keys.SENIOR_MODE] ?: false,
+                    demoteDeadChannels = prefs[Keys.DEMOTE_DEAD_CHANNELS] ?: true,
+                    channelAspectModes = decodeMap(prefs[Keys.CHANNEL_ASPECT_MODES]),
+                    channelQualityCaps = decodeMap(prefs[Keys.CHANNEL_QUALITY_CAPS]),
+                    versionCheckUrl = resolvedVersionCheckUrl,
+                    vodSourceMode = legacyVodMode,
+                    customVodApiUrl = legacyVodUrl,
+                    vodSources = resolvedVodSources,
+                    activeVodSourceId = resolvedActiveVodId,
+                    vodLockEnabled = prefs[Keys.VOD_LOCK_ENABLED] ?: true,
+                    vodPin = resolvedVodPin
+                )
+            }.getOrElse { UserSettings() }
+        }
+
+    suspend fun toggleFavorite(channelId: String) {
+        context.quanglnDataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITES] ?: setOf("vtv1", "vtv3", "htvsport", "htv7", "nhk")
+            prefs[Keys.FAVORITES] = if (channelId in current) current - channelId else current + channelId
+        }
+    }
+
+    suspend fun setLastChannel(channelId: String) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.LAST_CHANNEL] = channelId
+        }
+    }
+
+    suspend fun setFailFastSeconds(seconds: Int) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.FAIL_FAST_SEC] = seconds.coerceIn(2, 10)
+        }
+    }
+
+    suspend fun setHardwareDecode(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.HW_DECODE] = enabled
+        }
+    }
+
+    suspend fun setSleepTimerMinutes(minutes: Int) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.SLEEP_MINUTES] = minutes.coerceAtLeast(0)
+        }
+    }
+
+    suspend fun setAccentTheme(theme: AccentTheme) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.ACCENT_THEME] = theme.id
+        }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.id
+        }
+    }
+
+    suspend fun setParentalPin(pin: String) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.PARENTAL_PIN] = pin
+        }
+    }
+
+    suspend fun toggleChannelLock(channelId: String) {
+        context.quanglnDataStore.edit { prefs ->
+            val current = prefs[Keys.LOCKED_CHANNELS] ?: emptySet()
+            prefs[Keys.LOCKED_CHANNELS] = if (channelId in current) current - channelId else current + channelId
+        }
+    }
+
+    suspend fun setForceTvMode(force: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.FORCE_TV_MODE] = force
+        }
+    }
+
+    suspend fun setPlaylistUrl(url: String) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.PLAYLIST_URL] = url.trim()
+        }
+    }
+
+    suspend fun saveCachedWeather(info: WeatherInfo) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.CACHED_WEATHER_JSON] = json.encodeToString(info)
+        }
+    }
+
+    suspend fun saveCustomChannels(channels: List<Channel>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(channels)
+        }
+    }
+
+    suspend fun saveNotes(notes: List<QuickNote>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.NOTES] = json.encodeToString(notes)
+        }
+    }
+
+    suspend fun saveReminders(reminders: List<ProgramReminder>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.REMINDERS] = json.encodeToString(reminders)
+        }
+    }
+
+    suspend fun saveDvrRecords(records: List<DvrRecord>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.DVR_RECORDS] = json.encodeToString(records)
+        }
+    }
+
+    suspend fun saveProfiles(profiles: List<UserProfile>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.PROFILES_JSON] = json.encodeToString(profiles)
+        }
+    }
+
+    suspend fun setActiveProfileId(profileId: String) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_PROFILE_ID] = profileId
+        }
+    }
+
+    suspend fun setAskProfileOnLaunch(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.ASK_PROFILE_ON_LAUNCH] = enabled
+        }
+    }
+
+    suspend fun setSmartRouterEnabled(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.SMART_ROUTER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAutoFrameRate50Hz(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.AUTO_FRAME_RATE_50HZ] = enabled
+        }
+    }
+
+    suspend fun setDataSaverOn5g(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.DATA_SAVER_5G] = enabled
+        }
+    }
+
+    suspend fun setUpscaleMode(mode: UpscaleMode) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.UPSCALE_MODE] = mode.id
+        }
+    }
+
+    suspend fun setUpscaleAuto720pOnly(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.UPSCALE_AUTO_720P] = enabled
+        }
+    }
+
+    suspend fun setUpscaleSharpness(sharpness: Float) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.UPSCALE_SHARPNESS] = sharpness.coerceIn(0.2f, 1.0f)
+        }
+    }
+
+    suspend fun setFavorites(ids: Set<String>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.FAVORITES] = ids
+        }
+    }
+
+    suspend fun setSeniorMode(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.SENIOR_MODE] = enabled
+        }
+    }
+
+    suspend fun setDemoteDeadChannels(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.DEMOTE_DEAD_CHANNELS] = enabled
+        }
+    }
+
+    suspend fun setChannelAspectMode(channelId: String, mode: VideoAspectMode) {
+        context.quanglnDataStore.edit { prefs ->
+            val map = decodeMap(prefs[Keys.CHANNEL_ASPECT_MODES]).toMutableMap()
+            if (mode == VideoAspectMode.FIT) map.remove(channelId) else map[channelId] = mode.id
+            prefs[Keys.CHANNEL_ASPECT_MODES] = json.encodeToString(map)
+        }
+    }
+
+    suspend fun setChannelQualityCap(channelId: String, cap: VideoQualityCap) {
+        context.quanglnDataStore.edit { prefs ->
+            val map = decodeMap(prefs[Keys.CHANNEL_QUALITY_CAPS]).toMutableMap()
+            if (cap == VideoQualityCap.AUTO) map.remove(channelId) else map[channelId] = cap.id
+            prefs[Keys.CHANNEL_QUALITY_CAPS] = json.encodeToString(map)
+        }
+    }
+
+    suspend fun setVodConfig(mode: String, customApiUrl: String) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.VOD_SOURCE_MODE] = mode.trim().ifBlank { "archive" }
+            prefs[Keys.CUSTOM_VOD_API_URL] = customApiUrl.trim()
+        }
+    }
+
+    suspend fun saveVodSources(sources: List<VodApiSource>, activeId: String) {
+        context.quanglnDataStore.edit { prefs ->
+            val cleaned = sources.filterNot { it.isBuiltIn }.distinctBy { it.id }
+            prefs[Keys.VOD_SOURCES_JSON] = json.encodeToString(cleaned)
+            val resolvedId = if (activeId == BUILTIN_ARCHIVE_ID || cleaned.any { it.id == activeId }) {
+                activeId
+            } else {
+                BUILTIN_ARCHIVE_ID
+            }
+            prefs[Keys.ACTIVE_VOD_SOURCE_ID] = resolvedId
+            val activeSrc = cleaned.firstOrNull { it.id == resolvedId }
+            prefs[Keys.VOD_SOURCE_MODE] = if (activeSrc != null) "custom" else "archive"
+            prefs[Keys.CUSTOM_VOD_API_URL] = activeSrc?.baseUrl.orEmpty()
+        }
+    }
+
+    suspend fun setActiveVodSource(activeId: String) {
+        context.quanglnDataStore.edit { prefs ->
+            val current = decodeList<VodApiSource>(prefs[Keys.VOD_SOURCES_JSON])
+            val resolvedId = if (activeId == BUILTIN_ARCHIVE_ID || current.any { it.id == activeId }) {
+                activeId
+            } else {
+                BUILTIN_ARCHIVE_ID
+            }
+            prefs[Keys.ACTIVE_VOD_SOURCE_ID] = resolvedId
+            val activeSrc = current.firstOrNull { it.id == resolvedId }
+            prefs[Keys.VOD_SOURCE_MODE] = if (activeSrc != null) "custom" else "archive"
+            prefs[Keys.CUSTOM_VOD_API_URL] = activeSrc?.baseUrl.orEmpty()
+        }
+    }
+
+    suspend fun setVodPin(pin: String) {
+        val clean = pin.filter(Char::isDigit)
+        if (clean.length != 6) return
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.VOD_PIN] = clean
+        }
+    }
+
+    suspend fun setVodLockEnabled(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.VOD_LOCK_ENABLED] = enabled
+        }
+    }
+
+    private inline fun <reified T> decodeList(raw: String?): List<T> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString<List<T>>(raw) }.getOrDefault(emptyList())
+    }
+
+    private fun decodeMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+    }
+}

@@ -1,0 +1,211 @@
+{
+  "youtube_fallbacks": [
+    {
+      "channel_id": "vtv1",
+      "label": "YouTube Live (VTV24)",
+      "url": "https://www.youtube.com/@vtv24/live",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv10",
+      "label": "YouTube Live (VTV10 / VTV Cần Thơ)",
+      "url": "https://www.youtube.com/@vtvcantho/live",
+      "headers": {}
+    },
+    {
+      "channel_id": "htv7",
+      "label": "YouTube Live (HTV Entertainment)",
+      "url": "https://www.youtube.com/@HTVEntertainment/live",
+      "headers": {}
+    },
+    {
+      "channel_id": "htv9",
+      "label": "YouTube Live (HTV Tin Tức)",
+      "url": "https://www.youtube.com/@HTVTintuc/live",
+      "headers": {}
+    },
+    {
+      "channel_id": "htvsport",
+      "label": "YouTube Live (HTV Sports)",
+      "url": "https://www.youtube.com/@HTVSports/live",
+      "headers": {}
+    },
+    {
+      "channel_id": "thvl1",
+      "label": "YouTube Live (THVL Tổng Hợp)",
+      "url": "https://www.youtube.com/@THVLTongHop/live",
+      "headers": {}
+    },
+    {
+      "channel_id": "antv",
+      "label": "YouTube Live (ANTV)",
+      "url": "https://www.youtube.com/@antvtruyenhinhcongan/live",
+      "headers": {}
+    },
+    {
+      "channel_id": "bloomberg",
+      "label": "YouTube Live (Bloomberg)",
+      "url": "https://www.youtube.com/@markets/live",
+      "headers": {}
+    }
+  ],
+  "curated_hls": [
+    {
+      "channel_id": "vtv1",
+      "label": "VTVgo CDN (VTV1)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv1/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv2",
+      "label": "VTVgo CDN (VTV2)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv2/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv3",
+      "label": "VTVgo CDN (VTV3)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv3/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv4",
+      "label": "VTVgo CDN (VTV4)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv4/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv5",
+      "label": "VTVgo CDN (VTV5)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv5/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv5tnb",
+      "label": "VTVgo CDN (VTV5 Tây Nam Bộ)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv5tnb/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv5tn",
+      "label": "VTVgo CDN (VTV5 Tây Nguyên)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv5tn/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv6",
+      "label": "VTVgo CDN (VTV6)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv6/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv6",
+      "label": "125HVT Mirror (VTV6)",
+      "url": "http://125hvt.ddns.net:21585/vtv6/playlist.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv7",
+      "label": "VTVgo CDN (VTV7)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv7/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv8",
+      "label": "VTVgo CDN (VTV8)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv8/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv9",
+      "label": "VTVgo CDN (VTV9)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv9/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vtv10",
+      "label": "Dethich CDN (VTV10)",
+      "url": "https://dethich.pw/vtv10/index.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vietnamtoday",
+      "label": "VTVgo CDN (Vietnam Today)",
+      "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vietnamtoday/master.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "vietnamtoday",
+      "label": "Amagi Global HLS (Vietnam Today)",
+      "url": "https://amagi-live.ondemandkorea.com/amgplt0456.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "nhk",
+      "label": "NHK World Official HLS",
+      "url": "https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "dw",
+      "label": "DW English Official HLS",
+      "url": "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "france24",
+      "label": "France 24 English HLS",
+      "url": "https://live.france24.com/hls/live/2037218/F24_EN_HI_HLS/master_5000.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "aljazeera",
+      "label": "Al Jazeera English HLS",
+      "url": "https://live-hls-web-aje.getaj.net/AJE/index.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "thanhhoa",
+      "label": "Báo & PTTH Thanh Hóa (Official)",
+      "url": "https://baothanhhoa.vn/ptth/tv-m3u8",
+      "headers": {
+        "Referer": "https://baothanhhoa.vn/ptth/truc-tuyen"
+      }
+    },
+    {
+      "channel_id": "dienbien",
+      "label": "Đài PTTH Điện Biên (Official)",
+      "url": "https://live.mediatech.vn/live/2855dfeccb7f49a41a2b0441b3bfeda413c/playlist.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "dienbien",
+      "label": "Điện Biên TV (Mirror 2)",
+      "url": "https://stream.langsontv.vn/live/2855dfeccb7f49a41a2b0441b3bfeda413c/playlist.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "tuyenquang",
+      "label": "Đài PTTH Tuyên Quang (Official)",
+      "url": "https://live.mediatech.vn/live/2858e0e3ef3174443ae90f26ba4a8f0643f/playlist.m3u8",
+      "headers": {}
+    },
+    {
+      "channel_id": "tuyenquang",
+      "label": "Tuyên Quang TV (Dự phòng)",
+      "url": "https://live.mediatech.vn/live/2858e0e3ef3174443ae90f26ba4a8f0643f/chunklist.m3u8",
+      "headers": {}
+    }
+  ],
+  "isp_local_templates": [
+    {
+      "enabled": false,
+      "isp": "VNPT/Viettel/FPT",
+      "note": "Đặt enabled: true và điền link multicast/unicast nội mạng ISP của bạn nếu xem trên mạng nhà",
+      "channel_id": "vtv1",
+      "label": "ISP Nội mạng HD",
+      "url": "http://192.168.1.1:4022/udp/225.1.1.1:30120",
+      "headers": {}
+    }
+  ]
+}

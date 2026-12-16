@@ -1,0 +1,70 @@
+name: Update QUANGLN TV Channels
+
+on:
+  schedule:
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pipeline dependencies
+        run: python -m pip install --upgrade pip && pip install -r pipeline/requirements.txt
+
+      - name: Build and probe live channels.json
+        run: python pipeline/build_playlist.py
+
+      - name: Validate channels.json and version.json
+        run: |
+          python -c "
+          import json
+          with open('pipeline/dist/channels.json', encoding='utf-8') as f:
+              data = json.load(f)
+          channels = data.get('channels', [])
+          assert len(channels) >= 30, f'Expected >= 30 channels, got {len(channels)}'
+          with open('pipeline/dist/version.json', encoding='utf-8') as f:
+              ver = json.load(f)
+          assert int(ver['versionCode']) >= 1 and ver['versionName'], 'Invalid version.json'
+          print(f'Validated {len(channels)} channels and version {ver[\"versionName\"]} ({ver[\"versionCode\"]})')
+          "
+
+      - name: Sync seed channels to Android assets
+        run: cp pipeline/dist/channels.json android-app/app/src/main/assets/channels_seed.json
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload dist artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pipeline/dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Publish to Cloudflare Pages (Optional)
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy pipeline/dist --project-name=quangln-tv-channels

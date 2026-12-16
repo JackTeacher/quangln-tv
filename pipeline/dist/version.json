@@ -1,0 +1,7 @@
+{
+  "versionCode": 5,
+  "versionName": "4.1.0",
+  "releaseNotes": "v4.1.0: Kho Phim VOD đa API + khóa mật khẩu riêng 6 số + tua ±10s/tạm dừng/tốc độ 0.5x–2.0x, bàn phím ảo URL TV, nâng cấp OTA tải & cài trực tiếp.",
+  "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
+  "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk"
+}

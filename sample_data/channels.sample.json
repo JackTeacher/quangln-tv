@@ -1,0 +1,51 @@
+{
+  "updated_at": "2026-12-06T06:30:00Z",
+  "schema_version": "3.0",
+  "pipeline": "github-actions-aiohttp-validator",
+  "channels": [
+    {
+      "id": "vtv1",
+      "name": "VTV1 HD",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV1.vn",
+      "streams": [
+        {
+          "type": "hls",
+          "url": "https://cdn-live.vtv.example/vtv1/index.m3u8",
+          "headers": {
+            "Referer": "https://vtvgo.vn/"
+          },
+          "latency_ms": 42
+        },
+        {
+          "type": "youtube",
+          "url": "https://www.youtube.com/@vtv24/live",
+          "headers": {},
+          "latency_ms": 68
+        }
+      ]
+    },
+    {
+      "id": "htvsport",
+      "name": "HTV Thể Thao 4K",
+      "group": "Thể thao",
+      "quality": "4K",
+      "epg_id": "HTVSport.vn",
+      "streams": [
+        {
+          "type": "hls",
+          "url": "https://live.htv.example/sport4k/index.m3u8",
+          "headers": {},
+          "latency_ms": 26
+        },
+        {
+          "type": "youtube",
+          "url": "https://www.youtube.com/@htvsports/live",
+          "headers": {},
+          "latency_ms": 65
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,666 @@
+{
+  "channels": {
+    "vtv1": {
+      "name": "VTV1 HD",
+      "short": "VTV1",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV1.vn",
+      "color": "#DC2626",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/VTV1_logo_07-09-2026.png/500px-VTV1_logo_07-09-2026.png",
+      "priority": 1,
+      "aliases": [
+        "vtv 1",
+        "vtv1",
+        "vtv1 hd",
+        "vtv1 fhd",
+        "vtv 1 hd",
+        "vtv1.vn",
+        "vtv1hd",
+        "vtv1 vn"
+      ]
+    },
+    "vtv2": {
+      "name": "VTV2 HD",
+      "short": "VTV2",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV2.vn",
+      "color": "#16A34A",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/VTV2_logo_07-09-2026.png/500px-VTV2_logo_07-09-2026.png",
+      "priority": 2,
+      "aliases": [
+        "vtv 2",
+        "vtv2",
+        "vtv2 hd",
+        "vtv 2 hd",
+        "vtv2.vn",
+        "vtv2hd",
+        "vtv2 vn"
+      ]
+    },
+    "vtv3": {
+      "name": "VTV3 HD",
+      "short": "VTV3",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV3.vn",
+      "color": "#2563EB",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d8/VTV3_logo_07-09-2026.png/500px-VTV3_logo_07-09-2026.png",
+      "priority": 3,
+      "aliases": [
+        "vtv 3",
+        "vtv3",
+        "vtv3 hd",
+        "vtv 3 hd",
+        "vtv3.vn",
+        "vtv3hd",
+        "vtv3 vn"
+      ]
+    },
+    "vtv4": {
+      "name": "VTV4 HD",
+      "short": "VTV4",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV4.vn",
+      "color": "#0EA5E9",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cd/VTV4_logo_2026.png",
+      "priority": 4,
+      "aliases": [
+        "vtv 4",
+        "vtv4",
+        "vtv4 hd",
+        "vtv4.vn",
+        "vtv4hd",
+        "vtv4 vn"
+      ]
+    },
+    "vtv5": {
+      "name": "VTV5 HD",
+      "short": "VTV5",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV5.vn",
+      "color": "#14B8A6",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4c/VTV5_logo_2025.png",
+      "priority": 5,
+      "aliases": [
+        "vtv 5",
+        "vtv5",
+        "vtv5 hd",
+        "vtv5.vn",
+        "vtv5hd",
+        "vtv5 vn"
+      ]
+    },
+    "vtv5tnb": {
+      "name": "VTV5 Tây Nam Bộ HD",
+      "short": "VTV5 TNB",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV5TayNamBo.vn",
+      "color": "#0D9488",
+      "logo": "https://i.postimg.cc/CnffRWV7/VTV5-TNB.png",
+      "priority": 6,
+      "aliases": [
+        "vtv5 tay nam bo",
+        "vtv 5 tay nam bo",
+        "vtv5 tay nam bo hd",
+        "vtv5 tnb",
+        "vtv5tnb",
+        "vtv5hdtnb",
+        "vtv5taynambo",
+        "vtv5taynambo vn",
+        "vtv5tnb.vn"
+      ]
+    },
+    "vtv5tn": {
+      "name": "VTV5 Tây Nguyên HD",
+      "short": "VTV5 TN",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV5TayNguyen.vn",
+      "color": "#059669",
+      "logo": "https://i.postimg.cc/PPYwTsyr/VTV5-TN.png",
+      "priority": 7,
+      "aliases": [
+        "vtv5 tay nguyen",
+        "vtv 5 tay nguyen",
+        "vtv5 tay nguyen hd",
+        "vtv5 tn",
+        "vtv5tn",
+        "vtv5hdtn",
+        "vtv5taynguyen",
+        "vtv5taynguyen vn",
+        "vtv5tn.vn"
+      ]
+    },
+    "vtv6": {
+      "name": "VTV6 HD",
+      "short": "VTV6",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV6.vn",
+      "color": "#E11D48",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4e/VTV6_new_logo_2026.webp",
+      "priority": 8,
+      "aliases": [
+        "vtv 6",
+        "vtv6",
+        "vtv6 hd",
+        "vtv 6 hd",
+        "vtv6hd",
+        "vtv6.vn",
+        "vtv6 vn"
+      ]
+    },
+    "vtv7": {
+      "name": "VTV7 HD",
+      "short": "VTV7",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV7.vn",
+      "color": "#F59E0B",
+      "logo": "https://i.ibb.co/Q3twkrbY/IMG-2681.webp",
+      "priority": 9,
+      "aliases": [
+        "vtv 7",
+        "vtv7",
+        "vtv7 hd",
+        "vtv7.vn",
+        "vtv7hd",
+        "vtv7 vn"
+      ]
+    },
+    "vtv8": {
+      "name": "VTV8 HD",
+      "short": "VTV8",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV8.vn",
+      "color": "#0284C7",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/f/f2/VTV8_logo_2026.png",
+      "priority": 10,
+      "aliases": [
+        "vtv 8",
+        "vtv8",
+        "vtv8 hd",
+        "vtv8.vn",
+        "vtv8hd",
+        "vtv8 vn"
+      ]
+    },
+    "vtv9": {
+      "name": "VTV9 HD",
+      "short": "VTV9",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV9.vn",
+      "color": "#7C3AED",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/3/3b/VTV9_logo_2026.png",
+      "priority": 11,
+      "aliases": [
+        "vtv 9",
+        "vtv9",
+        "vtv9 hd",
+        "vtv9.vn",
+        "vtv9hd",
+        "vtv9 vn"
+      ]
+    },
+    "vtv10": {
+      "name": "VTV10 HD (VTV Cần Thơ)",
+      "short": "VTV10",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VTV10.vn",
+      "color": "#0891B2",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/VTV10_logo_2026.png/960px-VTV10_logo_2026.png",
+      "priority": 12,
+      "aliases": [
+        "vtv 10",
+        "vtv10",
+        "vtv10 hd",
+        "vtv 10 hd",
+        "vtv10hd",
+        "vtv10.vn",
+        "vtv10 vn",
+        "vtv can tho",
+        "vtv cantho",
+        "vtvcantho",
+        "vtv can tho hd",
+        "vtvcantho.vn"
+      ]
+    },
+    "vietnamtoday": {
+      "name": "Vietnam Today HD",
+      "short": "VNToday",
+      "group": "Quốc gia",
+      "quality": "1080p",
+      "epg_id": "VietnamToday.vn",
+      "color": "#B91C1C",
+      "logo": "https://i.imgur.com/xW9rY7s.png",
+      "priority": 13,
+      "aliases": [
+        "vietnam today",
+        "vietnam today hd",
+        "vietnamtoday",
+        "vietnamtoday.vn",
+        "vietnamtoday vn",
+        "vn today",
+        "vntoday"
+      ]
+    },
+    "htv7": {
+      "name": "HTV7 HD",
+      "short": "HTV7",
+      "group": "Giải trí",
+      "quality": "1080p",
+      "epg_id": "HTV7.vn",
+      "color": "#9333EA",
+      "priority": 14,
+      "aliases": [
+        "htv 7",
+        "htv7",
+        "htv7 hd",
+        "htv 7 hd",
+        "htv7.vn"
+      ],
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c0/HTV7_logo.webp"
+    },
+    "htv9": {
+      "name": "HTV9 Tin tức",
+      "short": "HTV9",
+      "group": "Địa phương",
+      "quality": "1080p",
+      "epg_id": "HTV9.vn",
+      "color": "#DB2777",
+      "priority": 15,
+      "aliases": [
+        "htv 9",
+        "htv9",
+        "htv9 hd",
+        "htv 9 hd",
+        "htv9.vn"
+      ],
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/b/bf/HTV9_logo.webp"
+    },
+    "htvsport": {
+      "name": "HTV Thể Thao",
+      "short": "HTVTT",
+      "group": "Thể thao",
+      "quality": "1080p",
+      "epg_id": "HTVSport.vn",
+      "color": "#EA580C",
+      "logo": "https://upload.wikimedia.org/wikipedia/vi/3/3f/HTV_THETHAO_2014.png",
+      "priority": 16,
+      "aliases": [
+        "htv the thao",
+        "htv sport",
+        "htvsport",
+        "htv the thao hd"
+      ]
+    },
+    "thvl1": {
+      "name": "THVL1 HD",
+      "short": "THVL1",
+      "group": "Địa phương",
+      "quality": "1080p",
+      "epg_id": "THVL1.vn",
+      "color": "#0284C7",
+      "priority": 17,
+      "aliases": [
+        "thvl 1",
+        "thvl1",
+        "thvl1 hd",
+        "vinh long 1",
+        "thvl1.vn"
+      ]
+    },
+    "thvl2": {
+      "name": "THVL2 HD",
+      "short": "THVL2",
+      "group": "Địa phương",
+      "quality": "1080p",
+      "epg_id": "THVL2.vn",
+      "color": "#0369A1",
+      "priority": 18,
+      "aliases": [
+        "thvl 2",
+        "thvl2",
+        "thvl2 hd",
+        "vinh long 2",
+        "thvl2.vn"
+      ]
+    },
+    "antv": {
+      "name": "ANTV An ninh",
+      "short": "ANTV",
+      "group": "Tin tức",
+      "quality": "1080p",
+      "epg_id": "ANTV.vn",
+      "color": "#B91C1C",
+      "priority": 19,
+      "aliases": [
+        "antv",
+        "an ninh tv",
+        "truyen hinh cong an nhan dan",
+        "antv hd"
+      ]
+    },
+    "qpvn": {
+      "name": "QPVN Quốc phòng",
+      "short": "QPVN",
+      "group": "Tin tức",
+      "quality": "1080p",
+      "epg_id": "QPVN.vn",
+      "color": "#15803D",
+      "priority": 20,
+      "aliases": [
+        "qpvn",
+        "quoc phong viet nam",
+        "qpvn hd",
+        "qpvn.vn"
+      ]
+    },
+    "vovtv": {
+      "name": "VOV TV",
+      "short": "VOV",
+      "group": "Tin tức",
+      "quality": "720p",
+      "epg_id": "VOVTV.vn",
+      "color": "#0369A1",
+      "logo": "https://i.imgur.com/8n3L1zX.png",
+      "priority": 21,
+      "aliases": [
+        "vov tv",
+        "vovtv",
+        "vov",
+        "truyen hinh vov"
+      ]
+    },
+    "hanoi1": {
+      "name": "Hà Nội 1 HD",
+      "short": "HN1",
+      "group": "Địa phương",
+      "quality": "1080p",
+      "epg_id": "Hanoi1.vn",
+      "color": "#2563EB",
+      "priority": 22,
+      "aliases": [
+        "ha noi 1",
+        "ha noi 1 hd",
+        "hanoi 1",
+        "hanoi1",
+        "hanoitv 1",
+        "hanoitv1",
+        "hanoi tv1",
+        "hanoitv1 720p",
+        "htv1 ha noi",
+        "h1"
+      ],
+      "logo": "https://i.imgur.com/Je3K25E.png"
+    },
+    "angiang1": {
+      "name": "An Giang 1",
+      "short": "ANGI",
+      "group": "Địa phương",
+      "quality": "720p",
+      "epg_id": "AnGiang1.vn",
+      "color": "#16A34A",
+      "priority": 34,
+      "aliases": [
+        "an giang 1",
+        "an giang tv 1",
+        "an giang tv 1 576p",
+        "angiang1",
+        "atv1"
+      ],
+      "logo": "https://i.imgur.com/mgp6RAU.png"
+    },
+    "gialai": {
+      "name": "Gia Lai",
+      "short": "GIALA",
+      "group": "Địa phương",
+      "quality": "720p",
+      "epg_id": "GiaLai.vn",
+      "color": "#EA580C",
+      "priority": 35,
+      "aliases": [
+        "gia lai",
+        "gia lai tv",
+        "gia lai tv 720p",
+        "thgl",
+        "gtv"
+      ],
+      "logo": "https://i.postimg.cc/FFMtPpTv/Gialai.png"
+    },
+    "tayninh": {
+      "name": "Tây Ninh",
+      "short": "TAYNI",
+      "group": "Địa phương",
+      "quality": "720p",
+      "epg_id": "TayNinh.vn",
+      "color": "#9333EA",
+      "priority": 36,
+      "aliases": [
+        "tay ninh",
+        "tay ninh tv",
+        "tay ninh tv 720p",
+        "ttv11"
+      ],
+      "logo": "https://i.imgur.com/HFm3hbC.png"
+    },
+    "thanhhoa": {
+      "name": "Thanh Hóa",
+      "short": "TTV",
+      "group": "Địa phương",
+      "quality": "720p",
+      "epg_id": "ThanhHoa.vn",
+      "color": "#DC2626",
+      "priority": 37,
+      "aliases": [
+        "thanh hoa",
+        "thanh hoá",
+        "thanh hoa tv",
+        "truyen hinh thanh hoa",
+        "ttv thanh hoa"
+      ],
+      "logo": "https://i.imgur.com/UwTCbZ5.png"
+    },
+    "dienbien": {
+      "name": "Điện Biên",
+      "short": "ĐTV",
+      "group": "Địa phương",
+      "quality": "1080p",
+      "epg_id": "DienBien.vn",
+      "color": "#0284C7",
+      "priority": 38,
+      "aliases": [
+        "dien bien",
+        "dien bien tv",
+        "truyen hinh dien bien",
+        "dtv dien bien"
+      ],
+      "logo": "https://i.imgur.com/hMDRDxN.png"
+    },
+    "tuyenquang": {
+      "name": "Tuyên Quang",
+      "short": "TTV",
+      "group": "Địa phương",
+      "quality": "720p",
+      "epg_id": "TuyenQuang.vn",
+      "color": "#16A34A",
+      "priority": 39,
+      "aliases": [
+        "tuyen quang",
+        "tuyen quang tv",
+        "truyen hinh tuyen quang",
+        "ttv tuyen quang"
+      ],
+      "logo": "https://i.imgur.com/Pfq3ix9.png"
+    },
+    "nhk": {
+      "name": "NHK World Japan",
+      "short": "NHK",
+      "group": "Quốc tế",
+      "quality": "1080p",
+      "epg_id": "NHKWorld.jp",
+      "color": "#0F766E",
+      "priority": 24,
+      "aliases": [
+        "nhk world",
+        "nhk world japan",
+        "nhk world-japan",
+        "nhk"
+      ]
+    },
+    "dw": {
+      "name": "DW English",
+      "short": "DW",
+      "group": "Quốc tế",
+      "quality": "1080p",
+      "epg_id": "DW.de",
+      "color": "#1D4ED8",
+      "priority": 25,
+      "aliases": [
+        "dw english",
+        "dw",
+        "deutsche welle"
+      ]
+    },
+    "france24": {
+      "name": "France 24 English",
+      "short": "F24",
+      "group": "Quốc tế",
+      "quality": "1080p",
+      "epg_id": "France24.fr",
+      "color": "#0284C7",
+      "priority": 26,
+      "aliases": [
+        "france 24 english",
+        "france 24",
+        "france24"
+      ]
+    },
+    "aljazeera": {
+      "name": "Al Jazeera English",
+      "short": "AJE",
+      "group": "Quốc tế",
+      "quality": "1080p",
+      "epg_id": "AlJazeera.qa",
+      "color": "#D97706",
+      "logo": "https://upload.wikimedia.org/wikipedia/en/thumb/f/f2/Aljazeera_eng.svg/500px-Aljazeera_eng.svg.png",
+      "priority": 27,
+      "aliases": [
+        "al jazeera english",
+        "al jazeera",
+        "aljazeera"
+      ]
+    },
+    "bloomberg": {
+      "name": "Bloomberg TV+",
+      "short": "BBG",
+      "group": "Quốc tế",
+      "quality": "1080p",
+      "epg_id": "Bloomberg.us",
+      "color": "#4F46E5",
+      "priority": 28,
+      "aliases": [
+        "bloomberg",
+        "bloomberg tv",
+        "bloomberg television",
+        "bloomberg originals"
+      ]
+    },
+    "cnn": {
+      "name": "CNN International",
+      "short": "CNN",
+      "group": "Quốc tế",
+      "quality": "1080p",
+      "epg_id": "CNN.us",
+      "color": "#DC2626",
+      "priority": 29,
+      "aliases": [
+        "cnn",
+        "cnn international",
+        "cnn news"
+      ]
+    },
+    "bbc": {
+      "name": "BBC World News",
+      "short": "BBC",
+      "group": "Quốc tế",
+      "quality": "1080p",
+      "epg_id": "BBCWorld.uk",
+      "color": "#991B1B",
+      "priority": 30,
+      "aliases": [
+        "bbc news",
+        "bbc world news",
+        "bbc world"
+      ]
+    }
+  },
+  "group_mapping": {
+    "national": "Quốc gia",
+    "quoc gia": "Quốc gia",
+    "vtv": "Quốc gia",
+    "entertainment": "Giải trí",
+    "giai tri": "Giải trí",
+    "sports": "Thể thao",
+    "sport": "Thể thao",
+    "the thao": "Thể thao",
+    "news": "Tin tức",
+    "tin tuc": "Tin tức",
+    "local": "Địa phương",
+    "dia phuong": "Địa phương",
+    "regional": "Địa phương",
+    "kids": "Thiếu nhi",
+    "thieu nhi": "Thiếu nhi",
+    "documentary": "Khoa học",
+    "science": "Khoa học",
+    "khoa hoc": "Khoa học",
+    "movies": "Phim truyện",
+    "cinema": "Phim truyện",
+    "phim": "Phim truyện",
+    "international": "Quốc tế",
+    "quoc te": "Quốc tế",
+    "general": "Tổng hợp",
+    "undefined": "Tổng hợp",
+    "other": "Tổng hợp",
+    "misc": "Tổng hợp",
+    "lifestyle": "Đời sống",
+    "culture": "Văn hóa",
+    "shop": "Mua sắm",
+    "shopping": "Mua sắm",
+    "religious": "Tôn giáo",
+    "religion": "Tôn giáo",
+    "education": "Giáo dục",
+    "series": "Phim bộ",
+    "cooking": "Ẩm thực",
+    "food": "Ẩm thực",
+    "family": "Gia đình",
+    "business": "Kinh tế",
+    "finance": "Kinh tế",
+    "music": "Âm nhạc",
+    "am nhac": "Âm nhạc",
+    "outdoor": "Khám phá",
+    "nature": "Khám phá",
+    "travel": "Du lịch",
+    "animation": "Hoạt hình",
+    "cartoon": "Hoạt hình",
+    "comedy": "Hài kịch",
+    "classic": "Kinh điển",
+    "weather": "Thời tiết",
+    "auto": "Xe cộ",
+    "legislative": "Chính luận",
+    "relax": "Thư giãn",
+    "health": "Sức khỏe",
+    "tech": "Công nghệ",
+    "technology": "Công nghệ",
+    "custom": "Cá nhân",
+    "iptv m3u": "Cá nhân"
+  }
+}

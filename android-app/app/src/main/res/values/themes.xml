@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.QuanglnTv" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/slate_950</item>
+        <item name="android:statusBarColor">@color/slate_950</item>
+        <item name="android:navigationBarColor">@color/slate_950</item>
+    </style>
+
+    <color name="slate_950">#020617</color>
+</resources>

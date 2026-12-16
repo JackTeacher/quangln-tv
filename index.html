@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>V-TV Pro Studio v3.0 — Thiết kế Đa Cửa Sổ & Tiện Ích Android TV / Mobile</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body data-device="desktop" data-accent="cyan">
+
+  <!-- ================= STUDIO TOP CONTROL BAR ================= -->
+  <header class="studio-topbar">
+    <div class="brand-wrap">
+      <div class="brand-logo">TV</div>
+      <div>
+        <div class="brand-title">V-TV Pro Studio <span style="color:var(--accent)">v3.0</span></div>
+        <div class="brand-sub">Multi-Window UI Kit • Android / TV / Tablet</div>
+      </div>
+    </div>
+
+    <!-- Device Mode Switcher -->
+    <div class="toolbar-group" title="Chuyển đổi khung thiết bị">
+      <button class="tb-btn active" data-device-btn="desktop">🖥 Studio</button>
+      <button class="tb-btn" data-device-btn="tablet">📱 Tablet</button>
+      <button class="tb-btn" data-device-btn="phone">📲 Điện thoại</button>
+      <button class="tb-btn" data-device-btn="tv">📺 Android TV</button>
+    </div>
+
+    <!-- Multi-Window Video Layouts -->
+    <div class="toolbar-group" title="Chia cửa sổ xem nhiều kênh cùng lúc">
+      <button class="tb-btn active" data-layout-btn="1">1 Ô</button>
+      <button class="tb-btn" data-layout-btn="2">2 Ô</button>
+      <button class="tb-btn" data-layout-btn="3">1+2 Ô</button>
+      <button class="tb-btn" data-layout-btn="4">4 Ô (2×2)</button>
+    </div>
+
+    <!-- Quick Utility Scenarios -->
+    <div class="toolbar-group">
+      <button class="tb-btn danger-soft" id="btnQuickFailover">⚡ Test Failover</button>
+      <button class="tb-btn accent-soft" id="btnQuickNerds">📊 Nerds</button>
+      <button class="tb-btn accent-soft" id="btnQuickAudioOnly">🎧 Nghe nền</button>
+      <span class="status-pill" id="sleepBadge" style="display:none;color:#fbbf24;border-color:rgba(251,191,36,0.4)"></span>
+    </div>
+  </header>
+
+  <!-- ================= MAIN WORKSPACE ================= -->
+  <div class="workspace-shell">
+
+    <!-- Left Navigation + Floating Window Utility Dock -->
+    <aside class="side-rail">
+      <!-- 5 Primary App Views -->
+      <button class="rail-btn active" data-view="live" title="Xem Truyền hình Trực tiếp">
+        <span>📺</span><span>Live TV</span>
+      </button>
+      <button class="rail-btn" data-view="multiview" title="Studio cấu hình Đa cửa sổ">
+        <span>⊞</span><span>Đa khung</span>
+      </button>
+      <button class="rail-btn" data-view="epg" title="Lịch phát sóng & Xem lại">
+        <span>🗓</span><span>Lịch EPG</span>
+      </button>
+      <button class="rail-btn" data-view="vault" title="Yêu thích, Ghi hình DVR, Ảnh chụp">
+        <span>⭐</span><span>Kho lưu</span>
+      </button>
+      <button class="rail-btn" data-view="settings" title="Cài đặt Media3 & Nguồn phát">
+        <span>⚙</span><span>Hệ thống</span>
+      </button>
+
+      <div class="rail-divider"></div>
+
+      <!-- 6 Floating OS-Style Utility Windows -->
+      <button class="rail-btn" data-toggle-win="win-pip" title="Mở Cửa sổ nổi PiP (Phím P)">
+        <span>🗗</span><span>PiP Nổi</span>
+      </button>
+      <button class="rail-btn" data-toggle-win="win-telemetry" title="Giám sát Tín hiệu, Ping & Speedtest">
+        <span>📡</span><span>Tín hiệu</span>
+      </button>
+      <button class="rail-btn" data-toggle-win="win-dvr" title="Ghi hình DVR & Hẹn giờ">
+        <span>🔴</span><span>DVR Ghi</span>
+      </button>
+      <button class="rail-btn" data-toggle-win="win-ambient" title="Lịch Âm & Thời tiết">
+        <span>🌙</span><span>Lịch Âm</span>
+      </button>
+      <button class="rail-btn" data-toggle-win="win-notes" title="Ghi chú & Chụp ảnh nhanh">
+        <span>📝</span><span>Ghi chú</span>
+      </button>
+      <button class="rail-btn" data-toggle-win="win-remote" title="Remote D-Pad Android TV (Phím R)">
+        <span>🎮</span><span>Remote</span>
+      </button>
+    </aside>
+
+    <!-- Main Device Stage -->
+    <main class="main-stage">
+      <div class="device-stage-wrap">
+        <div class="app-viewport">
+
+          <!-- ========== VIEW 1: LIVE TV & MULTI-WINDOW PLAYER ========== -->
+          <section class="view-panel active" id="view-live">
+            <div class="desktop-split-layout">
+              <div class="player-stage-col">
+                <div class="video-grid layout-1" id="videoGrid"></div>
+                <div class="player-status-bar">
+                  <div class="now-playing-meta">
+                    <div class="ch-avatar" id="nowAvatar">VTV1</div>
+                    <div style="min-width:0">
+                      <div class="now-playing-title" id="nowTitle">VTV1 HD</div>
+                      <div class="now-playing-sub" id="nowSub">Đang tải thông tin luồng...</div>
+                    </div>
+                  </div>
+                  <div class="ctrl-cluster">
+                    <button class="icon-btn" id="btnSwapAudio" title="Chuyển âm thanh sang ô kế tiếp">🔊 Đổi ô nghe</button>
+                    <button class="icon-btn" data-toggle-win="win-pip">🗗 Thu PiP</button>
+                    <button class="icon-btn" data-toggle-win="win-telemetry">📡 Đo mạng</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right/Bottom Channel Drawer -->
+              <div class="channel-drawer-col">
+                <div class="drawer-header">
+                  <div style="display:flex;gap:6px;align-items:center">
+                    <div class="search-box" style="flex:1">
+                      <span style="color:var(--text-400)">🔍</span>
+                      <input type="text" id="searchInput" placeholder="Tìm kênh, chương trình (không dấu)..." />
+                    </div>
+                    <button class="icon-btn" id="btnListMode" title="Đổi dạng Lưới / Danh sách">⊞ Lưới</button>
+                  </div>
+                  <div class="chip-scroll" id="groupChips"></div>
+                </div>
+                <div class="channel-list-scroll" id="channelList"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== VIEW 2: MULTI-VIEW STUDIO ========== -->
+          <section class="view-panel" id="view-multiview">
+            <div class="page-scroll">
+              <div class="section-header">
+                <div>
+                  <div class="section-title">Studio Đa Cửa Sổ (Multi-View Preset & Bố cục)</div>
+                  <div class="section-sub">Xem đồng thời 1, 2, 3 hoặc 4 kênh trên cùng màn hình — tùy chỉnh độc lập từng luồng & âm thanh</div>
+                </div>
+                <div class="ctrl-cluster">
+                  <button class="btn-outline" data-layout-btn="1">1 Màn hình</button>
+                  <button class="btn-outline" data-layout-btn="2">2 Cửa sổ</button>
+                  <button class="btn-outline" data-layout-btn="3">1 Chính + 2 Phụ</button>
+                  <button class="btn-primary" data-layout-btn="4">4 Cửa sổ (2×2)</button>
+                </div>
+              </div>
+
+              <div class="grid-2" id="presetGrid"></div>
+
+              <div class="section-header" style="margin-top:6px">
+                <div>
+                  <div class="section-title">Gán kênh chi tiết cho từng cửa sổ</div>
+                  <div class="section-sub">Thay đổi trực tiếp kênh hiển thị ở mỗi ô trong lưới Multi-View</div>
+                </div>
+              </div>
+              <div class="grid-2" id="slotAssignGrid"></div>
+            </div>
+          </section>
+
+          <!-- ========== VIEW 3: EPG TIMELINE ========== -->
+          <section class="view-panel" id="view-epg">
+            <div class="page-scroll">
+              <div class="section-header">
+                <div>
+                  <div class="section-title">Lịch Phát Sóng EPG (XMLTV Timeline)</div>
+                  <div class="section-sub">Hỗ trợ Xem lại (Catch-up) cho chương trình đã phát và Đặt nhắc lịch cho chương trình sắp chiếu</div>
+                </div>
+                <span class="status-pill"><span class="dot-live"></span> Khung giờ hiện tại: 13:00 - 14:30</span>
+              </div>
+              <div class="epg-timeline-wrap" id="epgTimeline"></div>
+            </div>
+          </section>
+
+          <!-- ========== VIEW 4: PERSONAL VAULT ========== -->
+          <section class="view-panel" id="view-vault">
+            <div class="page-scroll">
+              <div class="section-header">
+                <div>
+                  <div class="section-title">Kho Cá Nhân (Yêu thích • Ghi hình DVR • Ảnh chụp PNG • Lịch nhắc)</div>
+                  <div class="section-sub">Quản lý tập trung mọi nội dung bạn đã lưu hoặc chụp trực tiếp từ trình phát</div>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="card-panel">
+                  <div class="section-title" style="font-size:14px;margin-bottom:10px">★ Kênh Yêu thích</div>
+                  <div style="display:flex;flex-direction:column;gap:8px" id="vaultFavList"></div>
+                </div>
+                <div class="card-panel">
+                  <div class="section-title" style="font-size:14px;margin-bottom:10px">🔴 Bản ghi hình DVR</div>
+                  <div id="vaultDvrList"></div>
+                  <div class="section-title" style="font-size:14px;margin:14px 0 8px">🔔 Lịch nhắc chương trình</div>
+                  <div id="vaultRemList"></div>
+                </div>
+              </div>
+              <div class="card-panel">
+                <div class="section-title" style="font-size:14px;margin-bottom:10px">📷 Thư viện Ảnh chụp Màn hình (PNG tải về thật)</div>
+                <div class="grid-3" id="vaultSnapGrid"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== VIEW 5: SYSTEM & MEDIA3 SETTINGS ========== -->
+          <section class="view-panel" id="view-settings">
+            <div class="page-scroll">
+              <div class="section-header">
+                <div>
+                  <div class="section-title">Hệ thống, Pipeline JSON & Lõi AndroidX Media3</div>
+                  <div class="section-sub">Tinh chỉnh Auto-Failover, thêm link M3U8 kèm Custom Headers và sao lưu cấu hình</div>
+                </div>
+                <div class="ctrl-cluster">
+                  <button class="btn-outline" id="btnSyncPipeline">🔄 Đồng bộ CDN</button>
+                  <button class="btn-primary" id="btnExportJson">⬇ Xuất channels.json</button>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <!-- Media3 Engine Settings -->
+                <div class="card-panel">
+                  <div class="section-title" style="font-size:14px;margin-bottom:8px">⚙ Tinh chỉnh Media3 ExoPlayer</div>
+                  <div class="setting-row">
+                    <div>
+                      <div style="font-weight:600">Ngưỡng Fail-Fast Timeout</div>
+                      <div style="font-size:11px;color:var(--text-400)">Tự chuyển nguồn dự phòng nếu quá hạn: <strong id="failFastVal" style="color:var(--accent)">4 giây</strong></div>
+                    </div>
+                    <input type="range" id="failFastRange" min="2" max="10" value="4" style="width:120px" />
+                  </div>
+                  <div class="setting-row">
+                    <div>
+                      <div style="font-weight:600">Giải mã phần cứng (Hardware GPU)</div>
+                      <div style="font-size:11px;color:var(--text-400)">Giảm tải CPU & tiết kiệm pin cho 4K60</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="hwDecodeToggle" checked /><span class="slider"></span></label>
+                  </div>
+                  <div class="setting-row">
+                    <div>
+                      <div style="font-weight:600">Hẹn giờ tắt tự động (Sleep Timer)</div>
+                      <div style="font-size:11px;color:var(--text-400)">Tự động tạm dừng toàn bộ luồng khi hết giờ</div>
+                    </div>
+                    <select class="select-field" id="sleepSelect">
+                      <option value="0">Tắt</option>
+                      <option value="1">1 phút (Demo nhanh)</option>
+                      <option value="15">15 phút</option>
+                      <option value="30">30 phút</option>
+                      <option value="60">60 phút</option>
+                    </select>
+                  </div>
+                  <div class="setting-row">
+                    <div>
+                      <div style="font-weight:600">Tông màu nhấn (Dark Mode Theme)</div>
+                      <div style="font-size:11px;color:var(--text-400)">Nền Slate-950 chuẩn OLED</div>
+                    </div>
+                    <div class="ctrl-cluster">
+                      <button class="icon-btn" data-accent-pick="cyan" style="color:#22d3ee">Cyan</button>
+                      <button class="icon-btn" data-accent-pick="indigo" style="color:#818cf8">Indigo</button>
+                      <button class="icon-btn" data-accent-pick="emerald" style="color:#34d399">Emerald</button>
+                      <button class="icon-btn" data-accent-pick="amber" style="color:#fbbf24">Amber</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Add Custom M3U8 Source -->
+                <div class="card-panel">
+                  <div class="section-title" style="font-size:14px;margin-bottom:8px">➕ Thêm nguồn M3U8 / YouTube tùy chỉnh</div>
+                  <div class="form-group">
+                    <label class="form-label">Tên kênh hiển thị</label>
+                    <input class="input-field" id="customName" placeholder="VD: Kênh Bóng đá Dự phòng HD" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">URL Luồng (.m3u8 hoặc YouTube Live)</label>
+                    <input class="input-field" id="customUrl" placeholder="https://example.com/live/index.m3u8" />
+                  </div>
+                  <div class="grid-2" style="gap:8px">
+                    <div class="form-group">
+                      <label class="form-label">Nhóm kênh</label>
+                      <input class="input-field" id="customGroup" value="Cá nhân" />
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Custom Referer Header</label>
+                      <input class="input-field" id="customReferer" placeholder="https://origin.example/" />
+                    </div>
+                  </div>
+                  <button class="btn-primary" id="btnAddCustomCh" style="width:100%">➕ Thêm vào danh sách & Phát ngay</button>
+                </div>
+              </div>
+
+              <!-- Live Diagnostic Console -->
+              <div class="card-panel">
+                <div class="section-title" style="font-size:14px;margin-bottom:8px">🖥 Nhật ký Chẩn đoán Media3 & Auto-Failover</div>
+                <div class="log-terminal" id="settingsLogBox"></div>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ================= 6 FLOATING DRAGGABLE UTILITY WINDOWS ================= -->
+  <div class="floating-layer">
+
+    <!-- 1. Floating PiP Video Window -->
+    <div class="float-win" id="win-pip" style="right:24px;bottom:24px">
+      <div class="float-titlebar">
+        <div class="float-title">🗗 Cửa sổ nổi PiP (Kéo thả tự do)</div>
+        <div class="float-actions">
+          <button class="win-dot-btn" data-close-win="win-pip">✕</button>
+        </div>
+      </div>
+      <div class="float-body">
+        <canvas id="pipCanvas" width="480" height="270"></canvas>
+      </div>
+    </div>
+
+    <!-- 2. Signal Telemetry & Speedtest Window -->
+    <div class="float-win" id="win-telemetry" style="left:96px;top:24px;width:390px">
+      <div class="float-titlebar">
+        <div class="float-title">📡 Giám sát Tín hiệu, Ping & Speedtest</div>
+        <div class="float-actions">
+          <button class="win-dot-btn" data-close-win="win-telemetry">✕</button>
+        </div>
+      </div>
+      <div class="float-body">
+        <div class="grid-3" style="grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+          <div class="kpi-box"><div class="kpi-val" id="kpiBitrate">6.2 Mbps</div><div class="kpi-lbl">Bitrate thực</div></div>
+          <div class="kpi-box"><div class="kpi-val" id="kpiPing">42 ms</div><div class="kpi-lbl">Độ trễ CDN</div></div>
+          <div class="kpi-box"><div class="kpi-val" id="kpiBuffer">4.8 s</div><div class="kpi-lbl">Bộ đệm HLS</div></div>
+        </div>
+        <canvas id="telemetryCanvas" width="360" height="95" style="width:100%;border-radius:8px;border:1px solid var(--border);margin-bottom:10px"></canvas>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+          <button class="btn-primary" id="btnRunSpeedtest" style="padding:6px 10px;font-size:11.5px">⚡ Chạy Speedtest</button>
+          <div id="speedtestResult" style="font-size:11px;color:var(--text-400);text-align:right">Chưa đo tốc độ mạng</div>
+        </div>
+        <div class="log-terminal" id="telemetryLogBox" style="max-height:110px"></div>
+      </div>
+    </div>
+
+    <!-- 3. DVR Recorder Window -->
+    <div class="float-win" id="win-dvr" style="left:130px;top:70px;width:350px">
+      <div class="float-titlebar">
+        <div class="float-title">🔴 Quản lý Ghi hình DVR</div>
+        <div class="float-actions">
+          <button class="win-dot-btn" data-close-win="win-dvr">✕</button>
+        </div>
+      </div>
+      <div class="float-body">
+        <div id="dvrActiveInfo"></div>
+        <div style="font-size:11.5px;font-weight:700;color:var(--text-400);margin:8px 0 4px">Bản ghi gần đây:</div>
+        <div id="dvrWinList"></div>
+      </div>
+    </div>
+
+    <!-- 4. Lunar Calendar & Weather Ambient Widget -->
+    <div class="float-win" id="win-ambient" style="right:28px;top:24px;width:330px">
+      <div class="float-titlebar">
+        <div class="float-title">🌙 Tiện ích Lịch Âm & Thời tiết</div>
+        <div class="float-actions">
+          <button class="win-dot-btn" data-close-win="win-ambient">✕</button>
+        </div>
+      </div>
+      <div class="float-body">
+        <div style="text-align:center;padding:8px 0;border-bottom:1px solid var(--border);margin-bottom:10px">
+          <div id="ambientClock" style="font-size:30px;font-weight:800;font-family:var(--font-mono);color:var(--accent)">13:37:00</div>
+          <div id="ambientSolar" style="font-size:12px;font-weight:600"></div>
+          <div id="ambientLunar" style="font-size:11px;color:#fcd34d;margin-top:4px"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span class="form-label">Khu vực thời tiết:</span>
+          <select class="select-field" id="citySelect" style="padding:4px 8px">
+            <option value="hcm">TP. Hồ Chí Minh</option>
+            <option value="hn">Hà Nội</option>
+            <option value="dn">Đà Nẵng</option>
+          </select>
+        </div>
+        <div class="card-panel" id="ambientWeather" style="padding:10px"></div>
+      </div>
+    </div>
+
+    <!-- 5. Quick Notes & Snapshot Window -->
+    <div class="float-win" id="win-notes" style="left:170px;top:110px;width:350px">
+      <div class="float-titlebar">
+        <div class="float-title">📝 Ghi chú & Chụp màn hình nhanh</div>
+        <div class="float-actions">
+          <button class="win-dot-btn" data-close-win="win-notes">✕</button>
+        </div>
+      </div>
+      <div class="float-body">
+        <div style="display:flex;gap:6px;margin-bottom:8px">
+          <input class="input-field" id="noteInput" placeholder="Ghi nhanh mốc trận đấu / tin tức..." style="flex:1" />
+          <button class="btn-primary" id="btnAddNote" style="padding:6px 10px">Lưu</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <span id="notesSnapCount" style="font-size:11px;color:var(--text-400)">0 ảnh PNG đã chụp</span>
+          <button class="btn-outline" id="btnNoteSnap" style="padding:4px 9px;font-size:11px">📷 Chụp khung hình ngay</button>
+        </div>
+        <div id="notesList"></div>
+      </div>
+    </div>
+
+    <!-- 6. Android TV Smart Remote D-Pad Window -->
+    <div class="float-win" id="win-remote" style="right:40px;top:130px;width:270px">
+      <div class="float-titlebar">
+        <div class="float-title">🎮 Remote D-Pad & Phím tắt TV</div>
+        <div class="float-actions">
+          <button class="win-dot-btn" data-close-win="win-remote">✕</button>
+        </div>
+      </div>
+      <div class="float-body" style="text-align:center">
+        <div class="dpad-grid">
+          <div></div>
+          <button class="dpad-btn" data-remote="up">▲</button>
+          <div></div>
+          <button class="dpad-btn" data-remote="left">◀</button>
+          <button class="dpad-btn ok" data-remote="ok">OK</button>
+          <button class="dpad-btn" data-remote="right">▶</button>
+          <div></div>
+          <button class="dpad-btn" data-remote="down">▼</button>
+          <div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px">
+          <button class="btn-outline" data-remote="ch+">CH +</button>
+          <button class="btn-outline" data-remote="ch-">CH -</button>
+          <button class="btn-outline" data-remote="info">📊 Info</button>
+          <button class="btn-outline" data-remote="rec">● REC</button>
+          <button class="btn-outline" data-remote="pip">🗗 PiP</button>
+          <button class="btn-outline" data-remote="multi">⊞ Multi</button>
+        </div>
+        <div style="font-size:10.5px;color:var(--text-400);margin-top:8px">
+          Phím tắt: ↑ ↓ Enter • P (PiP) • R (Remote) • I (Nerds)
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ================= AUDIO-ONLY MINI BAR ================= -->
+  <div class="audio-bar" id="audioBar">
+    <span class="dot-live"></span>
+    <span style="font-weight:700;font-size:12px" id="audioBarTitle">Đang phát âm thanh nền...</span>
+    <button class="icon-btn" id="btnCloseAudioBar">Tắt Nghe nền</button>
+  </div>
+
+  <!-- ================= PARENTAL PIN MODAL ================= -->
+  <div class="modal-backdrop" id="pinModal">
+    <div class="modal-card">
+      <div class="section-title" style="margin-bottom:6px">🔒 Kênh có Khóa Trẻ em</div>
+      <div style="font-size:12px;color:var(--text-400);margin-bottom:12px">Nhập mã PIN phụ huynh để mở khóa (mặc định: <strong>1234</strong>)</div>
+      <input type="password" class="input-field" id="pinInput" maxlength="4" placeholder="Nhập 4 số PIN..." style="width:100%;text-align:center;font-size:18px;letter-spacing:6px;margin-bottom:12px" />
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn-outline" id="btnPinCancel">Hủy</button>
+        <button class="btn-primary" id="btnPinOk">Mở khóa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

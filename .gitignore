@@ -1,0 +1,30 @@
+# Gradle & Android build artifacts
+android-app/.gradle/
+android-app/.kotlin/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Signing keystores (keep private, provide via CI Secrets)
+*.jks
+*.keystore
+
+# JVM crash & heap dumps
+hs_err_*.log
+replay_*.log
+*.hprof
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Python cache
+pipeline/__pycache__/
+*.pyc

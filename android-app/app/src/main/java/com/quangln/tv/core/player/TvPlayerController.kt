@@ -1,0 +1,1091 @@
+package com.quangln.tv.core.player
+
+import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.DefaultExtractorsFactory
+import java.io.File
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.ChannelHealth
+import com.quangln.tv.core.data.LogLevel
+import com.quangln.tv.core.data.M3uParser
+import com.quangln.tv.core.data.StreamSource
+import com.quangln.tv.core.data.UpscaleMode
+import com.quangln.tv.core.data.VideoQualityCap
+import com.quangln.tv.core.network.NetworkProfile
+import com.quangln.tv.core.network.NetworkTransport
+import com.quangln.tv.core.network.SmartStreamRouter
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
+
+data class SlotPlaybackState(
+    val slotIndex: Int,
+    val channel: Channel? = null,
+    val activeStreamIndex: Int = 0,
+    val isBuffering: Boolean = false,
+    val isPaused: Boolean = false,
+    val isReady: Boolean = false,
+    val isYouTubeMode: Boolean = false,
+    val youtubeUrl: String = "",
+    val youtubeVideoId: String? = null,
+    val failoverMessage: String? = null,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val fps: Float = 0f,
+    val bitrateKbps: Int = 0,
+    val bufferMs: Long = 0L,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isAtLiveEdge: Boolean = true,
+    val droppedFrames: Int = 0,
+    val isRecording: Boolean = false,
+    val recordingSeconds: Int = 0,
+    val isAudioOnly: Boolean = false,
+    val routeSummary: String = "",
+    val upscaleBadge: String = "",
+    val playbackSpeed: Float = 1.0f
+) {
+    val activeStream: StreamSource?
+        get() = channel?.streams?.getOrNull(activeStreamIndex)
+
+    val isVodPlayback: Boolean
+        get() = channel?.id?.startsWith("vod_") == true
+
+    val realQualityBadge: String
+        get() = if (videoHeight > 0) {
+            val roundedFps = fps.roundToInt()
+            if (roundedFps >= 20) "${videoHeight}p • ${roundedFps}fps" else "${videoHeight}p"
+        } else {
+            channel?.quality ?: "HD"
+        }
+}
+
+val VOD_PLAYBACK_SPEEDS: List<Float> = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+
+fun formatPlaybackSpeed(speed: Float): String {
+    val clean = (speed * 100f).roundToInt() / 100f
+    return when {
+        clean == 1.0f -> "1.0x"
+        clean == 2.0f -> "2.0x"
+        (clean * 10f) % 1f == 0f -> "%.1fx".format(clean)
+        else -> "%.2fx".format(clean)
+    }
+}
+
+fun formatMediaTime(ms: Long): String {
+    val totalSec = (ms.coerceAtLeast(0L) / 1000L).toInt()
+    val hours = totalSec / 3600
+    val mins = (totalSec % 3600) / 60
+    val secs = totalSec % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, mins, secs)
+    } else {
+        "%02d:%02d".format(mins, secs)
+    }
+}
+
+@OptIn(UnstableApi::class)
+class TvPlayerController(
+    private val context: Context,
+    val slotIndex: Int,
+    private val router: SmartStreamRouter = SmartStreamRouter(),
+    private val onLog: (LogLevel, String) -> Unit,
+    private val onUpscaleAutoDowngraded: (UpscaleMode, String) -> Unit = { _, _ -> },
+    private val onStreamHealthReported: (channelId: String, health: ChannelHealth, latencyMs: Int) -> Unit = { _, _, _ -> }
+) {
+    companion object {
+        private const val DEFAULT_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        private val YOUTUBE_ID_REGEX = Regex(""""videoId"\s*:\s*"([a-zA-Z0-9_-]{11})"""")
+        private val YOUTUBE_SHORT_REGEX = Regex("""(?:youtu\.be/|youtube\.com/(?:watch\?v=|live/|embed/))([a-zA-Z0-9_-]{11})""")
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private val _state = MutableStateFlow(SlotPlaybackState(slotIndex = slotIndex))
+    val state: StateFlow<SlotPlaybackState> = _state.asStateFlow()
+
+    private var failFastSeconds: Int = 4
+    private var hardwareDecode: Boolean = true
+    private var autoFrameRate50Hz: Boolean = true
+    private var dataSaver5g: Boolean = false
+    private var isCellularMode: Boolean = false
+    private var upscaleMode: UpscaleMode = UpscaleMode.CAS
+    private var upscaleIsAuto: Boolean = true
+    private var upscaleAuto720pOnly: Boolean = true
+    private var upscaleSharpness: Float = 0.65f
+    private var videoQualityCap: VideoQualityCap = VideoQualityCap.AUTO
+    private var sourceVideoHeight: Int = 0
+    private var dropWindowStartMs: Long = 0L
+    private var dropWindowCount: Int = 0
+    private var watchdogJob: Job? = null
+    private var prewarmJob: Job? = null
+    private var statsJob: Job? = null
+    private var ytResolveJob: Job? = null
+    private var raceJob: Job? = null
+    private var currentVolume: Float = 0f
+    private var currentPlaybackSpeed: Float = 1.0f
+    private var isSlotActive: Boolean = false
+    private var currentNetworkProfile: NetworkProfile = NetworkProfile()
+    private var activeRouteOrder: List<Int> = emptyList()
+
+    private var trackSelector: DefaultTrackSelector? = null
+    private var _player: ExoPlayer? = null
+    val player: ExoPlayer
+        get() = _player ?: buildExoPlayer(hardwareDecode).also {
+            _player = it
+            if (isAudioOnlyEnabled) {
+                it.trackSelectionParameters = it.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                    .build()
+            }
+        }
+
+    private var isAudioOnlyEnabled: Boolean = false
+
+    init {
+        startStatsPolling()
+    }
+
+    private fun buildExoPlayer(hardwareDecode: Boolean): ExoPlayer {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                if (isCellularMode) 4_000 else 2_000,   // minBufferMs
+                if (isCellularMode) 22_000 else 15_000, // maxBufferMs
+                if (isCellularMode) 1_100 else 750,     // bufferForPlaybackMs
+                if (isCellularMode) 2_000 else 1_300    // bufferForPlaybackAfterRebufferMs
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+
+        val ts = DefaultTrackSelector(context).apply {
+            val builder = buildUponParameters()
+                .setExceedVideoConstraintsIfNecessary(true)
+            if (dataSaver5g && isCellularMode) {
+                builder.setMaxVideoBitrate(4_800_000)
+            } else {
+                builder.setMaxVideoBitrate(Int.MAX_VALUE)
+            }
+            parameters = builder.build()
+        }
+        trackSelector = ts
+
+        val renderersFactory = DefaultRenderersFactory(context).apply {
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            if (!hardwareDecode) {
+                setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                    val all = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                        mimeType,
+                        requiresSecureDecoder,
+                        requiresTunnelingDecoder
+                    )
+                    val sw = all.filter { info: MediaCodecInfo ->
+                        info.softwareOnly || info.name.startsWith("OMX.google.", ignoreCase = true) ||
+                            info.name.startsWith("c2.android.", ignoreCase = true)
+                    }
+                    sw.ifEmpty { all }
+                }
+            }
+        }
+
+        val frameRateStrategy = if (autoFrameRate50Hz) {
+            C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+        } else {
+            C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+        }
+
+        return ExoPlayer.Builder(context, renderersFactory)
+            .setTrackSelector(ts)
+            .setLoadControl(loadControl)
+            .setVideoChangeFrameRateStrategy(frameRateStrategy)
+            .build()
+            .apply {
+                volume = currentVolume
+                if (upscaleMode != UpscaleMode.OFF) {
+                    runCatching {
+                        setVideoEffects(
+                            GpuVideoUpscaler.buildEffects(
+                                mode = upscaleMode,
+                                autoOnly720p = upscaleAuto720pOnly,
+                                sharpness = upscaleSharpness
+                            )
+                        )
+                        val modeTag = if (upscaleIsAuto) "Tự động → ${upscaleMode.label}" else upscaleMode.label
+                        onLog(
+                            LogLevel.INFO,
+                            "[GPU Upscale] Kích hoạt $modeTag (${if (upscaleAuto720pOnly) "tối ưu chuẩn nguồn" else "mọi độ phân giải"})"
+                        )
+                    }.onFailure { err ->
+                        onLog(LogLevel.WARN, "[GPU Upscale] Không thể gắn shader GLES: ${err.message}")
+                    }
+                }
+                addListener(playerListener)
+                addAnalyticsListener(analyticsListener)
+            }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            when (playbackState) {
+                Player.STATE_BUFFERING -> {
+                    _state.update { it.copy(isBuffering = true, isReady = false) }
+                    if (isSlotActive && !_state.value.isYouTubeMode && !_state.value.isPaused) {
+                        armWatchdog("Buffering quá ${failFastSeconds}s")
+                    }
+                }
+                Player.STATE_READY -> {
+                    cancelWatchdog()
+                    val ch = _state.value.channel
+                    val st = _state.value.activeStream
+                    if (ch != null) {
+                        if (st != null && !st.type.equals("youtube", ignoreCase = true)) {
+                            router.recordSuccess(currentNetworkProfile.isp, st.url)
+                        }
+                        onStreamHealthReported(ch.id, ChannelHealth.ALIVE, st?.latencyMs ?: 0)
+                    }
+                    _state.update {
+                        it.copy(
+                            isBuffering = false,
+                            isReady = true,
+                            failoverMessage = null
+                        )
+                    }
+                }
+                Player.STATE_ENDED -> {
+                    val endedId = _state.value.channel?.id.orEmpty()
+                    if (endedId.startsWith("vod_")) {
+                        cancelWatchdog()
+                        onLog(LogLevel.INFO, "[VOD] Đã phát xong ${_state.value.channel?.name.orEmpty()}")
+                        _state.update { it.copy(isBuffering = false, isPaused = true) }
+                    } else if (isSlotActive && !_state.value.isYouTubeMode) {
+                        onLog(LogLevel.WARN, "[Slot ${slotIndex + 1}] Luồng kết thúc bất ngờ, kích hoạt Failover.")
+                        advanceToNextStream("Luồng kết thúc")
+                    }
+                }
+                Player.STATE_IDLE -> Unit
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            cancelWatchdog()
+            val chName = _state.value.channel?.name ?: "Kênh"
+            val idx = _state.value.activeStreamIndex + 1
+            onLog(
+                LogLevel.ERROR,
+                "[Media3 Error] Ô ${slotIndex + 1} ($chName) Nguồn #$idx: ${error.errorCodeName}"
+            )
+            if (isSlotActive) {
+                advanceToNextStream("Lỗi phát (${error.errorCodeName})")
+            }
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            _state.update {
+                val effectiveHeight = if (sourceVideoHeight > 0) sourceVideoHeight else videoSize.height
+                it.copy(
+                    videoWidth = if (it.videoWidth > 0 && sourceVideoHeight > 0) it.videoWidth else videoSize.width,
+                    videoHeight = effectiveHeight,
+                    upscaleBadge = GpuVideoUpscaler.activeBadge(upscaleMode, upscaleAuto720pOnly, effectiveHeight, upscaleIsAuto)
+                )
+            }
+        }
+    }
+
+    private val analyticsListener = object : AnalyticsListener {
+        override fun onVideoInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?
+        ) {
+            if (format.height > 0) {
+                sourceVideoHeight = format.height
+            }
+            val effectiveHeight = if (sourceVideoHeight > 0) sourceVideoHeight else _state.value.videoHeight
+            _state.update {
+                it.copy(
+                    fps = if (format.frameRate > 0f) format.frameRate else it.fps,
+                    bitrateKbps = if (format.bitrate > 0) format.bitrate / 1000 else it.bitrateKbps,
+                    videoWidth = if (format.width > 0) format.width else it.videoWidth,
+                    videoHeight = effectiveHeight,
+                    upscaleBadge = GpuVideoUpscaler.activeBadge(upscaleMode, upscaleAuto720pOnly, effectiveHeight, upscaleIsAuto)
+                )
+            }
+        }
+
+        override fun onDroppedVideoFrames(
+            eventTime: AnalyticsListener.EventTime,
+            droppedFrames: Int,
+            elapsedMs: Long
+        ) {
+            _state.update { it.copy(droppedFrames = it.droppedFrames + droppedFrames) }
+            if (upscaleMode != UpscaleMode.OFF && _state.value.isReady && isSlotActive) {
+                val now = SystemClock.elapsedRealtime()
+                if (now - dropWindowStartMs > 4_000L) {
+                    dropWindowStartMs = now
+                    dropWindowCount = 0
+                }
+                dropWindowCount += droppedFrames
+                if (dropWindowCount >= 28) {
+                    val nextMode = when (upscaleMode) {
+                        UpscaleMode.FSR_4K -> UpscaleMode.FSR
+                        UpscaleMode.FSR -> UpscaleMode.CAS
+                        else -> UpscaleMode.OFF
+                    }
+                    dropWindowCount = 0
+                    dropWindowStartMs = now
+                    val msg = "GPU quá tải (rớt khung hình) → tự hạ về ${nextMode.label}"
+                    onLog(LogLevel.WARN, "[GPU Upscale Guard] $msg")
+                    upscaleMode = nextMode
+                    upscaleIsAuto = false
+                    recreatePlayerAndResume()
+                    onUpscaleAutoDowngraded(nextMode, msg)
+                }
+            }
+        }
+    }
+
+    private fun recreatePlayerAndResume() {
+        val oldPlayer = _player ?: return
+        val prevChannel = _state.value.channel
+        val prevStreamIdx = _state.value.activeStreamIndex
+        val wasAudioOnly = _state.value.isAudioOnly
+        mainHandler.post {
+            oldPlayer.removeListener(playerListener)
+            oldPlayer.removeAnalyticsListener(analyticsListener)
+            oldPlayer.release()
+            _player = buildExoPlayer(hardwareDecode)
+            setAudioOnly(wasAudioOnly)
+            if (isSlotActive && prevChannel != null) {
+                playChannel(prevChannel, prevStreamIdx)
+            }
+        }
+    }
+
+    fun updateSettings(
+        failFastSec: Int,
+        hwDecode: Boolean,
+        autoFrameRate: Boolean = this.autoFrameRate50Hz,
+        dataSaverOn5g: Boolean = this.dataSaver5g,
+        isCellular: Boolean = this.isCellularMode,
+        upscaleMode: UpscaleMode = this.upscaleMode,
+        upscaleIsAuto: Boolean = this.upscaleIsAuto,
+        upscaleAuto720pOnly: Boolean = this.upscaleAuto720pOnly,
+        upscaleSharpness: Float = this.upscaleSharpness,
+        qualityCap: VideoQualityCap? = null
+    ) {
+        val clamped = failFastSec.coerceIn(2, 10)
+        val clampedSharp = upscaleSharpness.coerceIn(0.2f, 1.0f)
+        val recreate = hwDecode != this.hardwareDecode ||
+            autoFrameRate != this.autoFrameRate50Hz ||
+            upscaleMode != this.upscaleMode ||
+            upscaleAuto720pOnly != this.upscaleAuto720pOnly ||
+            abs(clampedSharp - this.upscaleSharpness) > 0.04f
+        this.failFastSeconds = clamped
+        this.hardwareDecode = hwDecode
+        this.autoFrameRate50Hz = autoFrameRate
+        this.dataSaver5g = dataSaverOn5g
+        this.isCellularMode = isCellular
+        this.upscaleMode = upscaleMode
+        this.upscaleIsAuto = upscaleIsAuto
+        this.upscaleAuto720pOnly = upscaleAuto720pOnly
+        this.upscaleSharpness = clampedSharp
+        if (qualityCap != null) {
+            this.videoQualityCap = qualityCap
+        }
+        this.dropWindowCount = 0
+
+        applyTrackSelectorParams()
+        _state.update {
+            it.copy(
+                upscaleBadge = GpuVideoUpscaler.activeBadge(
+                    upscaleMode,
+                    upscaleAuto720pOnly,
+                    sourceVideoHeight.takeIf { h -> h > 0 } ?: it.videoHeight,
+                    upscaleIsAuto
+                )
+            )
+        }
+
+        if (recreate && _player != null) {
+            recreatePlayerAndResume()
+        }
+    }
+
+    private fun applyTrackSelectorParams() {
+        val ts = trackSelector ?: return
+        val dataCap = if (dataSaver5g && isCellularMode) 4_800_000 else Int.MAX_VALUE
+        val effectiveBitrate = minOf(dataCap, videoQualityCap.maxBitrate)
+        val builder = ts.buildUponParameters()
+            .setMaxVideoBitrate(effectiveBitrate)
+            .setExceedVideoConstraintsIfNecessary(true)
+        if (videoQualityCap.maxHeight < Int.MAX_VALUE) {
+            val maxW = when (videoQualityCap) {
+                VideoQualityCap.P1080 -> 1920
+                VideoQualityCap.P720 -> 1280
+                VideoQualityCap.P480 -> 854
+                VideoQualityCap.AUTO -> Int.MAX_VALUE
+            }
+            builder.setMaxVideoSize(maxW, videoQualityCap.maxHeight)
+        } else {
+            builder.clearVideoSizeConstraints()
+        }
+        ts.parameters = builder.build()
+    }
+
+    /**
+     * Lightweight TCP/TLS + DNS pre-warming for Instant Zap on neighbor & favorite channels.
+     */
+    fun prewarmUrls(urls: List<String>) {
+        val targets = urls.filter { it.startsWith("http") && "youtube" !in it }.distinct().take(4)
+        if (targets.isEmpty()) return
+        prewarmJob?.cancel()
+        prewarmJob = scope.launch(Dispatchers.IO) {
+            targets.forEach { target ->
+                runCatching {
+                    val req = Request.Builder()
+                        .url(target)
+                        .header("User-Agent", DEFAULT_USER_AGENT)
+                        .header("Range", "bytes=0-1023")
+                        .build()
+                    httpClient.newCall(req).execute().use { it.body?.close() }
+                }
+            }
+        }
+    }
+
+    fun setVolume(volume: Float) {
+        currentVolume = volume
+        _player?.volume = volume
+    }
+
+    fun setSlotActive(active: Boolean) {
+        isSlotActive = active
+        if (!active) {
+            cancelWatchdog()
+            raceJob?.cancel()
+            ytResolveJob?.cancel()
+            _player?.let {
+                it.playWhenReady = false
+                it.stop()
+            }
+            _state.update { it.copy(isBuffering = false, failoverMessage = null) }
+        }
+    }
+
+    fun playChannelSmart(
+        channel: Channel,
+        net: NetworkProfile,
+        smartEnabled: Boolean,
+        dataSaverOn5g: Boolean
+    ) {
+        currentNetworkProfile = net
+        isCellularMode = net.transport == NetworkTransport.CELLULAR
+        dataSaver5g = dataSaverOn5g
+        applyTrackSelectorParams()
+
+        val streams = channel.streams
+        if (streams.isEmpty()) {
+            onLog(LogLevel.WARN, "[Slot ${slotIndex + 1}] ${channel.name} không có luồng phát.")
+            return
+        }
+        if (!smartEnabled || streams.size <= 1) {
+            activeRouteOrder = streams.indices.toList()
+            playChannel(channel, 0, routeLabel = "Thủ công • ${net.summaryLabel}")
+            return
+        }
+
+        isSlotActive = true
+        raceJob?.cancel()
+        cancelWatchdog()
+        ytResolveJob?.cancel()
+
+        val ranked = router.rankStreams(streams, net, dataSaverOn5g)
+        activeRouteOrder = ranked
+        val routeText = "Smart Router • ${net.summaryLabel}"
+        sourceVideoHeight = 0
+        dropWindowCount = 0
+
+        _state.update {
+            it.copy(
+                channel = channel,
+                activeStreamIndex = ranked.firstOrNull() ?: 0,
+                isYouTubeMode = false,
+                isBuffering = true,
+                isReady = false,
+                isPaused = false,
+                failoverMessage = null,
+                videoWidth = 0,
+                videoHeight = 0,
+                fps = 0f,
+                bitrateKbps = 0,
+                droppedFrames = 0,
+                routeSummary = routeText,
+                upscaleBadge = ""
+            )
+        }
+
+        raceJob = scope.launch {
+            val winnerIdx = router.raceTopCandidates(streams, ranked, net, httpClient)
+            if (!isActive || !isSlotActive || _state.value.channel?.id != channel.id) return@launch
+            activeRouteOrder = listOf(winnerIdx) + ranked.filterNot { it == winnerIdx }
+            onLog(
+                LogLevel.OK,
+                "[Smart Router] ${channel.name} (${net.summaryLabel}) → Nguồn #${winnerIdx + 1} (${streams[winnerIdx].label})"
+            )
+            prepareStream(channel, winnerIdx)
+        }
+    }
+
+    fun onNetworkProfileChanged(
+        newProfile: NetworkProfile,
+        smartEnabled: Boolean,
+        dataSaverOn5g: Boolean
+    ): Boolean {
+        currentNetworkProfile = newProfile
+        isCellularMode = newProfile.transport == NetworkTransport.CELLULAR
+        dataSaver5g = dataSaverOn5g
+        applyTrackSelectorParams()
+
+        val cur = _state.value
+        val ch = cur.channel ?: return false
+        if (!isSlotActive || cur.isPaused || !smartEnabled || ch.streams.size <= 1) return false
+        val curStream = cur.activeStream ?: return false
+
+        val incompatible = !router.isStreamCompatible(curStream, newProfile)
+        val ranked = router.rankStreams(ch.streams, newProfile, dataSaverOn5g)
+        val bestIdx = ranked.firstOrNull() ?: cur.activeStreamIndex
+        val curScore = router.scoreStream(curStream, newProfile, dataSaverOn5g)
+        val bestScore = router.scoreStream(ch.streams[bestIdx], newProfile, dataSaverOn5g)
+
+        val shouldSwitch = incompatible || (bestIdx != cur.activeStreamIndex && (bestScore - curScore >= 500.0 || cur.isBuffering))
+        if (shouldSwitch) {
+            onLog(LogLevel.INFO, "[Seamless Handover] ${newProfile.summaryLabel} → tối ưu luồng ${ch.name}")
+            playChannelSmart(ch, newProfile, smartEnabled = true, dataSaverOn5g = dataSaverOn5g)
+            return true
+        }
+        _state.update { it.copy(routeSummary = "Smart Router • ${newProfile.summaryLabel}") }
+        return false
+    }
+
+    fun playChannel(
+        channel: Channel,
+        startStreamIndex: Int = 0,
+        routeLabel: String = "Thủ công • ${currentNetworkProfile.summaryLabel}"
+    ) {
+        isSlotActive = true
+        raceJob?.cancel()
+        val streams = channel.streams
+        if (streams.isEmpty()) {
+            onLog(LogLevel.WARN, "[Slot ${slotIndex + 1}] ${channel.name} không có luồng phát.")
+            return
+        }
+        val safeIdx = startStreamIndex.coerceIn(0, streams.lastIndex)
+        activeRouteOrder = listOf(safeIdx) + streams.indices.filterNot { it == safeIdx }
+        sourceVideoHeight = 0
+        dropWindowCount = 0
+        _state.update {
+            it.copy(
+                channel = channel,
+                activeStreamIndex = safeIdx,
+                isPaused = false,
+                failoverMessage = null,
+                videoWidth = 0,
+                videoHeight = 0,
+                fps = 0f,
+                bitrateKbps = 0,
+                droppedFrames = 0,
+                routeSummary = routeLabel,
+                upscaleBadge = ""
+            )
+        }
+        prepareStream(channel, safeIdx)
+    }
+
+    private fun prepareStream(channel: Channel, streamIndex: Int) {
+        cancelWatchdog()
+        ytResolveJob?.cancel()
+        sourceVideoHeight = 0
+        dropWindowCount = 0
+        val stream = channel.streams.getOrNull(streamIndex) ?: return
+
+        if (stream.type.equals("youtube", ignoreCase = true)) {
+            _player?.let {
+                it.playWhenReady = false
+                it.stop()
+            }
+            val directId = stream.videoId ?: extractYouTubeIdFromUrl(stream.url)
+            _state.update {
+                it.copy(
+                    activeStreamIndex = streamIndex,
+                    isYouTubeMode = true,
+                    youtubeUrl = stream.url,
+                    youtubeVideoId = directId,
+                    isBuffering = directId == null,
+                    isReady = directId != null,
+                    failoverMessage = null
+                )
+            }
+            onLog(
+                LogLevel.OK,
+                "[YouTube Fallback] Ô ${slotIndex + 1} chuyển sang ${stream.label} (${channel.name})"
+            )
+            if (directId == null) {
+                resolveYouTubeIdAsync(stream.url)
+            }
+            return
+        }
+
+        // Standard HLS via Media3 DefaultHttpDataSource
+        val headers = LinkedHashMap<String, String>()
+        stream.headers.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) headers[k] = v
+        }
+        val userAgent = headers["User-Agent"] ?: DEFAULT_USER_AGENT
+        val timeoutMs = (failFastSeconds * 1000).coerceIn(2000, 10_000)
+
+        val dataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(userAgent)
+            .setConnectTimeoutMs(timeoutMs)
+            .setReadTimeoutMs(timeoutMs)
+            .setAllowCrossProtocolRedirects(true)
+
+        if (headers.isNotEmpty()) {
+            dataSourceFactory.setDefaultRequestProperties(headers)
+        }
+
+        val mediaItem = MediaItem.fromUri(Uri.parse(stream.url))
+        val cleanPath = stream.url.substringBefore("?")
+        val useProgressive = stream.type.equals("mpegts", ignoreCase = true) ||
+            stream.type.equals("mp4", ignoreCase = true) ||
+            stream.type.equals("progressive", ignoreCase = true) ||
+            M3uParser.isMpegTsUrl(stream.url) ||
+            cleanPath.endsWith(".mp4", ignoreCase = true) ||
+            cleanPath.endsWith(".mkv", ignoreCase = true) ||
+            cleanPath.endsWith(".webm", ignoreCase = true)
+        val mediaSource = if (useProgressive) {
+            ProgressiveMediaSource.Factory(dataSourceFactory, DefaultExtractorsFactory())
+                .createMediaSource(mediaItem)
+        } else {
+            HlsMediaSource.Factory(dataSourceFactory)
+                .setAllowChunklessPreparation(true)
+                .createMediaSource(mediaItem)
+        }
+
+        if (!channel.id.startsWith("vod_")) {
+            currentPlaybackSpeed = 1.0f
+        }
+        _state.update {
+            it.copy(
+                activeStreamIndex = streamIndex,
+                isYouTubeMode = false,
+                youtubeUrl = "",
+                youtubeVideoId = null,
+                isBuffering = true,
+                isReady = false,
+                isPaused = false,
+                playbackSpeed = currentPlaybackSpeed
+            )
+        }
+
+        runCatching {
+            val exo = player
+            exo.setMediaSource(mediaSource)
+            exo.prepare()
+            exo.setPlaybackSpeed(currentPlaybackSpeed)
+            exo.playWhenReady = true
+            exo.volume = currentVolume
+
+            onLog(
+                LogLevel.INFO,
+                "[Media3] Ô ${slotIndex + 1} mở ${channel.name} — Nguồn #${streamIndex + 1} (${stream.label})"
+            )
+            armWatchdog("Timeout ${failFastSeconds}s từ Nguồn #${streamIndex + 1}")
+        }.onFailure { err ->
+            onLog(LogLevel.ERROR, "[Media3 Init Error] Ô ${slotIndex + 1}: ${err.message}")
+            advanceToNextStream("Lỗi khởi tạo Media3")
+        }
+    }
+
+    private fun resolveYouTubeIdAsync(url: String) {
+        ytResolveJob = scope.launch(Dispatchers.IO) {
+            val resolved = runCatching {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", DEFAULT_USER_AGENT)
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val html = resp.body?.string().orEmpty()
+                    YOUTUBE_ID_REGEX.find(html)?.groupValues?.getOrNull(1)
+                }
+            }.getOrNull()
+
+            mainHandler.post {
+                if (!_state.value.isYouTubeMode) return@post
+                if (resolved != null) {
+                    _state.update {
+                        it.copy(youtubeVideoId = resolved, isBuffering = false, isReady = true)
+                    }
+                } else {
+                    onLog(LogLevel.WARN, "[YouTube] Không tách được Video ID trực tiếp từ $url")
+                    _state.update {
+                        it.copy(
+                            isBuffering = false,
+                            failoverMessage = "Kênh YouTube này hiện chưa phát trực tiếp"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun extractYouTubeIdFromUrl(url: String): String? {
+        return YOUTUBE_SHORT_REGEX.find(url)?.groupValues?.getOrNull(1)
+    }
+
+    private fun armWatchdog(reason: String) {
+        watchdogJob?.cancel()
+        val expectedChannelId = _state.value.channel?.id
+        val expectedStreamIdx = _state.value.activeStreamIndex
+        watchdogJob = scope.launch {
+            delay(failFastSeconds * 1000L)
+            val current = _state.value
+            if (isActive &&
+                isSlotActive &&
+                !current.isYouTubeMode &&
+                !current.isPaused &&
+                !current.isReady &&
+                current.channel?.id == expectedChannelId &&
+                current.activeStreamIndex == expectedStreamIdx
+            ) {
+                onLog(
+                    LogLevel.WARN,
+                    "[Watchdog Fail-Fast] Ô ${slotIndex + 1} (${current.channel?.name}) $reason — Tự chuyển nguồn..."
+                )
+                advanceToNextStream(reason)
+            }
+        }
+    }
+
+    private fun cancelWatchdog() {
+        watchdogJob?.cancel()
+        watchdogJob = null
+    }
+
+    fun advanceToNextStream(reason: String) {
+        val current = _state.value
+        val channel = current.channel ?: return
+        current.activeStream?.let { failed ->
+            if (!failed.type.equals("youtube", ignoreCase = true)) {
+                router.recordFailure(currentNetworkProfile.isp, failed.url)
+            }
+        }
+        if (channel.streams.size <= 1) {
+            onStreamHealthReported(channel.id, ChannelHealth.DEAD, -1)
+            _state.update {
+                it.copy(
+                    isBuffering = false,
+                    failoverMessage = "$reason • Không còn nguồn dự phòng"
+                )
+            }
+            onLog(LogLevel.ERROR, "[Failover] ${channel.name} chỉ có 1 nguồn, không thể chuyển tiếp.")
+            return
+        }
+
+        val order = if (activeRouteOrder.size == channel.streams.size) {
+            activeRouteOrder
+        } else {
+            channel.streams.indices.toList()
+        }
+        val curPos = order.indexOf(current.activeStreamIndex).let { if (it < 0) 0 else it }
+        val nextIdx = order.getOrNull(curPos + 1)
+        if (nextIdx == null) {
+            onStreamHealthReported(channel.id, ChannelHealth.DEAD, -1)
+            _state.update {
+                it.copy(
+                    isBuffering = false,
+                    failoverMessage = "$reason • Đã thử hết ${channel.streams.size} nguồn"
+                )
+            }
+            onLog(LogLevel.ERROR, "[Failover] ${channel.name} đã thử hết toàn bộ nguồn dự phòng.")
+            return
+        }
+
+        val nextStream = channel.streams[nextIdx]
+        _state.update {
+            it.copy(
+                failoverMessage = "Fail-Fast: $reason → Chuyển sang Nguồn #${nextIdx + 1} (${nextStream.label})"
+            )
+        }
+        onLog(
+            LogLevel.OK,
+            "[Auto-Failover] Ô ${slotIndex + 1} (${channel.name}) → Nguồn #${nextIdx + 1} (${nextStream.label})"
+        )
+        prepareStream(channel, nextIdx)
+    }
+
+    fun triggerManualFailoverTest() {
+        val current = _state.value
+        val ch = current.channel ?: return
+        if (ch.streams.size <= 1) {
+            _state.update { it.copy(failoverMessage = "Kênh chỉ có 1 nguồn — không có nguồn dự phòng để chuyển") }
+            scope.launch {
+                delay(2200)
+                _state.update { it.copy(failoverMessage = null) }
+            }
+            return
+        }
+        val nextIdx = (current.activeStreamIndex + 1) % ch.streams.size
+        onLog(
+            LogLevel.WARN,
+            "[Test Failover] Giả lập lỗi HTTP 503 ở Ô ${slotIndex + 1} (${ch.name}) → Nhảy sang Nguồn #${nextIdx + 1}"
+        )
+        _state.update {
+            it.copy(failoverMessage = "Mô phỏng HTTP 503 • Đang chuyển sang Nguồn #${nextIdx + 1}...")
+        }
+        scope.launch {
+            delay(900)
+            prepareStream(ch, nextIdx)
+        }
+    }
+
+    fun nextSource() {
+        val current = _state.value
+        val ch = current.channel ?: return
+        if (ch.streams.size <= 1) return
+        val nextIdx = (current.activeStreamIndex + 1) % ch.streams.size
+        playStreamAt(nextIdx)
+    }
+
+    fun playStreamAt(streamIndex: Int) {
+        val ch = _state.value.channel ?: return
+        val safeIdx = streamIndex.coerceIn(0, ch.streams.lastIndex.coerceAtLeast(0))
+        val target = ch.streams.getOrNull(safeIdx) ?: return
+        onLog(LogLevel.INFO, "[Stream Switch] ${ch.name} → Nguồn #${safeIdx + 1} (${target.label})")
+        prepareStream(ch, safeIdx)
+    }
+
+    /**
+     * Plays a locally saved DVR .ts segment directly inside Media3 ExoPlayer.
+     */
+    fun playLocalFile(filePath: String, title: String) {
+        val file = File(filePath)
+        if (!file.exists() || file.length() <= 0L) {
+            onLog(LogLevel.WARN, "[DVR] Không tìm thấy tệp ghi: $filePath")
+            return
+        }
+        cancelWatchdog()
+        val localChannel = Channel(
+            id = "dvr_local_${file.name}",
+            name = "DVR: $title",
+            group = "Bản ghi DVR",
+            streams = listOf(StreamSource(url = Uri.fromFile(file).toString(), type = "file", label = "DVR Offline"))
+        )
+        _state.update {
+            it.copy(
+                channel = localChannel,
+                activeStreamIndex = 0,
+                isYouTubeMode = false,
+                youtubeVideoId = null,
+                isBuffering = true,
+                isReady = false,
+                isPaused = false,
+                failoverMessage = null
+            )
+        }
+        val exo = player
+        val dataSourceFactory = DefaultDataSource.Factory(context)
+        val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
+            .createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
+        exo.setMediaSource(mediaSource)
+        exo.prepare()
+        exo.playWhenReady = true
+        onLog(LogLevel.OK, "[DVR Playback] Đang phát bản ghi: $title (${file.length() / 1024} KB)")
+    }
+
+    fun togglePlayPause() {
+        if (_state.value.isYouTubeMode) {
+            _state.update { it.copy(isPaused = !it.isPaused) }
+            return
+        }
+        val exo = _player ?: return
+        if (exo.playbackState == Player.STATE_ENDED) {
+            exo.seekTo(0L)
+            exo.playWhenReady = true
+            _state.update { it.copy(isPaused = false, positionMs = 0L) }
+            return
+        }
+        val willPause = exo.isPlaying || exo.playWhenReady
+        exo.playWhenReady = !willPause
+        _state.update { it.copy(isPaused = willPause) }
+        if (willPause) cancelWatchdog()
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        if (_state.value.isYouTubeMode) return
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        currentPlaybackSpeed = clamped
+        _player?.setPlaybackSpeed(clamped)
+        _state.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    fun cyclePlaybackSpeed(): Float {
+        if (_state.value.isYouTubeMode) return 1.0f
+        val cur = currentPlaybackSpeed
+        val idx = VOD_PLAYBACK_SPEEDS.indexOfFirst { abs(it - cur) < 0.05f }
+        val next = VOD_PLAYBACK_SPEEDS[if (idx >= 0) (idx + 1) % VOD_PLAYBACK_SPEEDS.size else 2]
+        setPlaybackSpeed(next)
+        return next
+    }
+
+    fun setPaused(paused: Boolean) {
+        if (_state.value.isYouTubeMode) {
+            _state.update { it.copy(isPaused = paused) }
+            return
+        }
+        _player?.playWhenReady = !paused
+        _state.update { it.copy(isPaused = paused) }
+        if (paused) cancelWatchdog()
+    }
+
+    fun seekRelative(deltaMs: Long) {
+        if (_state.value.isYouTubeMode) return
+        val exo = _player ?: return
+        val duration = exo.duration
+        val target = (exo.currentPosition + deltaMs).coerceAtLeast(0L)
+        val clamped = if (duration != C.TIME_UNSET && duration > 0) target.coerceAtMost(duration) else target
+        exo.seekTo(clamped)
+        _state.update { it.copy(positionMs = clamped) }
+    }
+
+    fun seekToLiveEdge() {
+        if (_state.value.isYouTubeMode) return
+        _player?.seekToDefaultPosition()
+    }
+
+    fun seekToFraction(fraction: Float) {
+        if (_state.value.isYouTubeMode) return
+        val clamped = fraction.coerceIn(0f, 1f)
+        if (!_state.value.isVodPlayback && clamped >= 0.96f) {
+            seekToLiveEdge()
+            return
+        }
+        val exo = _player ?: return
+        val dur = exo.duration
+        if (dur != C.TIME_UNSET && dur > 0L) {
+            val targetMs = (dur * clamped).toLong().coerceIn(0L, dur)
+            exo.seekTo(targetMs)
+            _state.update { it.copy(positionMs = targetMs) }
+        } else {
+            val offsetBack = ((1f - clamped) * 30_000f).toLong()
+            seekRelative(-offsetBack)
+        }
+    }
+
+    fun setAudioOnly(enabled: Boolean) {
+        isAudioOnlyEnabled = enabled
+        _player?.let { exo ->
+            val params = exo.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
+                .build()
+            exo.trackSelectionParameters = params
+        }
+        _state.update { it.copy(isAudioOnly = enabled) }
+    }
+
+    fun notifyYouTubeError(errorMessage: String) {
+        onLog(LogLevel.ERROR, "[YouTube Error] Ô ${slotIndex + 1}: $errorMessage")
+        advanceToNextStream("YouTube lỗi ($errorMessage)")
+    }
+
+    fun updateRecordingStatus(recording: Boolean, seconds: Int) {
+        _state.update { it.copy(isRecording = recording, recordingSeconds = seconds) }
+    }
+
+    private fun startStatsPolling() {
+        statsJob = scope.launch {
+            while (isActive) {
+                if (isSlotActive && !_state.value.isYouTubeMode) {
+                    val exo = _player
+                    if (exo != null) {
+                        val buf = exo.totalBufferedDuration.coerceAtLeast(0L)
+                        val pos = exo.currentPosition.coerceAtLeast(0L)
+                        val dur = exo.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                        val atLive = when {
+                            _state.value.isVodPlayback -> false
+                            exo.isCurrentMediaItemLive && dur > 0L -> (dur - pos) <= 15_000L
+                            else -> dur == 0L || (dur - pos) <= 5_000L
+                        }
+                        _state.update {
+                            it.copy(
+                                bufferMs = buf,
+                                positionMs = pos,
+                                durationMs = dur,
+                                isAtLiveEdge = atLive
+                            )
+                        }
+                    }
+                }
+                delay(1000)
+            }
+        }
+    }
+
+    fun release() {
+        cancelWatchdog()
+        raceJob?.cancel()
+        statsJob?.cancel()
+        ytResolveJob?.cancel()
+        scope.cancel()
+        _player?.let { exo ->
+            exo.removeListener(playerListener)
+            exo.removeAnalyticsListener(analyticsListener)
+            exo.release()
+        }
+        _player = null
+    }
+}
