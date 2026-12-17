@@ -60,6 +60,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,11 +92,10 @@ import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodCategory
-import com.quangln.tv.core.vod.VodEmbedRequest
+import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.QuanglnViewModel
-import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 
@@ -105,7 +105,11 @@ fun MobileVodScreen(
     vodViewModel: VodViewModel,
     onPlayChannel: (Channel) -> Unit,
     onBack: () -> Unit,
-    onOverlayVisibilityChanged: (Boolean) -> Unit = {}
+    onOverlayVisibilityChanged: (Boolean) -> Unit = {},
+    isLandscape: Boolean = false,
+    isEmbedFullscreen: Boolean = false,
+    onSetEmbedFullscreen: (Boolean) -> Unit = {},
+    onEmbedPlayingChanged: (Boolean) -> Unit = {}
 ) {
     val colors = LocalQuanglnColors.current
     val configuration = LocalConfiguration.current
@@ -133,7 +137,7 @@ fun MobileVodScreen(
     var showSearchBar by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     var showSecurityDialog by remember { mutableStateOf(false) }
-    var activeEmbedRequest by remember { mutableStateOf<VodEmbedRequest?>(null) }
+    var activeEmbedEpisode by remember(state.detail?.id) { mutableStateOf<VodEpisode?>(null) }
 
     LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked) {
         if (!isVodLocked) {
@@ -141,8 +145,19 @@ fun MobileVodScreen(
         }
     }
 
-    LaunchedEffect(isVodLocked, state.detail != null, activeEmbedRequest != null) {
-        onOverlayVisibilityChanged(isVodLocked || state.detail != null || activeEmbedRequest != null)
+    LaunchedEffect(isVodLocked, state.detail != null) {
+        onOverlayVisibilityChanged(isVodLocked || state.detail != null)
+    }
+
+    LaunchedEffect(activeEmbedEpisode != null, state.detail != null) {
+        onEmbedPlayingChanged(state.detail != null && activeEmbedEpisode != null)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onEmbedPlayingChanged(false)
+            onSetEmbedFullscreen(false)
+        }
     }
 
     val vodAccent = Color(0xFF8B5CF6)
@@ -388,7 +403,7 @@ fun MobileVodScreen(
     }
 
     val picked = state.detail
-    if (picked != null && activeEmbedRequest == null) {
+    if (picked != null) {
         MobileVodDetailScreen(
             item = picked,
             detailLoading = state.detailLoading,
@@ -396,18 +411,40 @@ fun MobileVodScreen(
             activeSourceLabel = state.activeSourceLabel,
             relatedItems = state.items.filter { it.id != picked.id },
             accent = vodAccent,
+            isLandscape = isLandscape,
+            isEmbedFullscreen = isEmbedFullscreen,
+            activeEmbedEpisode = activeEmbedEpisode,
+            onSetEmbedFullscreen = onSetEmbedFullscreen,
             onPlayEpisode = { ep ->
                 if (ep.isEmbed) {
                     viewModel.coordinator.controllers.forEach { it.setPaused(true) }
-                    activeEmbedRequest = VodEmbedRequest(picked, ep)
+                    activeEmbedEpisode = ep
                 } else {
+                    activeEmbedEpisode = null
                     vodViewModel.closeDetail()
                     onPlayChannel(picked.toPlaybackChannel(ep))
                 }
             },
-            onSelectRelated = { rel -> vodViewModel.openDetail(rel) },
+            onStopEmbed = {
+                activeEmbedEpisode = null
+                onSetEmbedFullscreen(false)
+            },
+            onSwitchEmbedToExoPlayer = { ch ->
+                activeEmbedEpisode = null
+                onSetEmbedFullscreen(false)
+                vodViewModel.closeDetail()
+                onPlayChannel(ch)
+            },
+            onSelectRelated = { rel ->
+                activeEmbedEpisode = null
+                vodViewModel.openDetail(rel)
+            },
             onReloadDetail = { vodViewModel.openDetail(picked) },
-            onBack = { vodViewModel.closeDetail() }
+            onBack = {
+                activeEmbedEpisode = null
+                onSetEmbedFullscreen(false)
+                vodViewModel.closeDetail()
+            }
         )
     }
 
@@ -434,19 +471,6 @@ fun MobileVodScreen(
             vodLockEnabled = settings.vodLockEnabled,
             accent = vodAccent,
             onDismiss = { showSecurityDialog = false }
-        )
-    }
-
-    activeEmbedRequest?.let { req ->
-        VodEmbedPlayerOverlay(
-            request = req,
-            isTv = false,
-            onSwitchToExoPlayer = { ch ->
-                activeEmbedRequest = null
-                vodViewModel.closeDetail()
-                onPlayChannel(ch)
-            },
-            onClose = { activeEmbedRequest = null }
         )
     }
 }

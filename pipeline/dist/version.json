@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "4.2.0",
-  "releaseNotes": "v4.2.0: Tab Phim VOD riêng trên Mobile, giao diện Hero Carousel & trang chi tiết phim toàn màn hình, hỗ trợ đa API (MacCMS / KKPhim / Nguồn C + trình phát WebView), dự phòng OTA ổn định.",
+  "versionCode": 7,
+  "versionName": "4.2.1",
+  "releaseNotes": "v4.2.1: Xem phim VOD phát khung 16:9 trực tiếp trên trang chi tiết (không che thanh trạng thái), hỗ trợ xoay ngang toàn màn hình & chuyển tập mượt mà.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk"
 }

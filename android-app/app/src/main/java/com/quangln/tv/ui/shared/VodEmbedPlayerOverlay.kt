@@ -24,15 +24,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
@@ -47,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,12 +77,16 @@ import java.util.Locale
 fun VodEmbedPlayerOverlay(
     request: VodEmbedRequest,
     isTv: Boolean,
+    isFullscreen: Boolean = true,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    onToggleFullscreen: ((Boolean) -> Unit)? = null,
     onSwitchToExoPlayer: (Channel) -> Unit,
     onClose: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     val vodAccent = Color(0xFF8B5CF6)
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val currentOnToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
 
     var showControls by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
@@ -87,6 +95,8 @@ fun VodEmbedPlayerOverlay(
     var actionHint by remember { mutableStateOf<String?>(null) }
 
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
+    val loadedUrlHolder = remember { arrayOfNulls<String>(1) }
+    val initialRootDomainHolder = remember { arrayOf("") }
     val customViewHolder = remember { arrayOfNulls<View>(1) }
     val customCallbackHolder = remember { arrayOfNulls<WebChromeClient.CustomViewCallback>(1) }
     val containerHolder = remember { arrayOfNulls<FrameLayout>(1) }
@@ -94,8 +104,14 @@ fun VodEmbedPlayerOverlay(
     val rootFocus = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
 
-    if (!isTv) {
-        BackHandler { onClose() }
+    if (!isTv && (isFullscreen || onToggleFullscreen == null)) {
+        BackHandler {
+            if (isFullscreen && onToggleFullscreen != null) {
+                onToggleFullscreen(false)
+            } else {
+                onClose()
+            }
+        }
     }
 
     LaunchedEffect(showControls, interactionTick, isTv) {
@@ -121,7 +137,7 @@ fun VodEmbedPlayerOverlay(
         }
     }
 
-    DisposableEffect(request.episode.url) {
+    DisposableEffect(Unit) {
         onDispose {
             runCatching {
                 customCallbackHolder[0]?.onCustomViewHidden()
@@ -143,8 +159,7 @@ fun VodEmbedPlayerOverlay(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = modifier
             .background(Color.Black)
             .focusRequester(rootFocus)
             .focusable(enabled = isTv)
@@ -210,10 +225,6 @@ fun VodEmbedPlayerOverlay(
                 }
             }
     ) {
-        val initialRootDomain = remember(request.episode.url) {
-            extractRootDomain(request.episode.url)
-        }
-
         AndroidView(
             factory = { ctx ->
                 val rootFrame = FrameLayout(ctx).apply {
@@ -255,6 +266,7 @@ fun VodEmbedPlayerOverlay(
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                             )
+                            mainHandler.post { currentOnToggleFullscreen?.invoke(true) }
                         }
 
                         override fun onHideCustomView() {
@@ -262,6 +274,7 @@ fun VodEmbedPlayerOverlay(
                             customViewHolder[0] = null
                             customCallbackHolder[0]?.onCustomViewHidden()
                             customCallbackHolder[0] = null
+                            mainHandler.post { currentOnToggleFullscreen?.invoke(false) }
                         }
                     }
                     webViewClient = object : WebViewClient() {
@@ -275,9 +288,10 @@ fun VodEmbedPlayerOverlay(
                             if (scheme != "http" && scheme != "https") return true
                             if (req.isForMainFrame) {
                                 val targetRoot = extractRootDomain(target.toString())
-                                if (initialRootDomain.isNotBlank() &&
+                                val allowedRoot = initialRootDomainHolder[0]
+                                if (allowedRoot.isNotBlank() &&
                                     targetRoot.isNotBlank() &&
-                                    targetRoot != initialRootDomain
+                                    targetRoot != allowedRoot
                                 ) {
                                     return true
                                 }
@@ -305,6 +319,8 @@ fun VodEmbedPlayerOverlay(
                             return null
                         }
                     }
+                    loadedUrlHolder[0] = request.episode.url
+                    initialRootDomainHolder[0] = extractRootDomain(request.episode.url)
                     val headers = if (request.item.referer.isNotBlank()) {
                         mapOf("Referer" to request.item.referer)
                     } else {
@@ -316,6 +332,21 @@ fun VodEmbedPlayerOverlay(
                 webViewHolder[0] = webView
                 containerHolder[0] = rootFrame
                 rootFrame
+            },
+            update = {
+                val targetUrl = request.episode.url
+                if (loadedUrlHolder[0] != targetUrl) {
+                    loadedUrlHolder[0] = targetUrl
+                    initialRootDomainHolder[0] = extractRootDomain(targetUrl)
+                    isPageLoading = true
+                    detectedM3u8Url = null
+                    val headers = if (request.item.referer.isNotBlank()) {
+                        mapOf("Referer" to request.item.referer)
+                    } else {
+                        emptyMap()
+                    }
+                    webViewHolder[0]?.loadUrl(targetUrl, headers)
+                }
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -350,9 +381,11 @@ fun VodEmbedPlayerOverlay(
                 episodeLabel = request.episode.label,
                 detectedM3u8Url = detectedM3u8Url,
                 isTv = isTv,
+                isFullscreen = isFullscreen,
                 vodAccent = vodAccent,
                 accentColor = colors.accent,
                 closeFocus = closeFocus,
+                onToggleFullscreen = onToggleFullscreen,
                 onSwitchToExoPlayer = { directUrl ->
                     val hlsChannel = request.item.toPlaybackChannel(
                         episode = request.episode.copy(url = directUrl, streamType = "hls"),
@@ -369,33 +402,56 @@ fun VodEmbedPlayerOverlay(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         } else {
-            Surface(
-                onClick = {
-                    showControls = true
-                    interactionTick++
-                },
-                color = Color(0x7A020617),
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                if (!isTv && onToggleFullscreen != null) {
+                    Surface(
+                        onClick = { onToggleFullscreen(!isFullscreen) },
+                        color = Color(0x88020617),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                contentDescription = if (isFullscreen) "Thu nhỏ" else "Xoay ngang",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    onClick = {
+                        showControls = true
+                        interactionTick++
+                    },
+                    color = Color(0x7A020617),
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                 ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = "Hiện điều khiển", tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = if (isTv) "▲ Hiện thanh điều khiển" else "Điều khiển",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Rounded.Tune, contentDescription = "Hiện điều khiển", tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = if (isTv) "▲ Hiện thanh điều khiển" else "Điều khiển",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -408,9 +464,11 @@ private fun EmbedPlayerTopBar(
     episodeLabel: String,
     detectedM3u8Url: String?,
     isTv: Boolean,
+    isFullscreen: Boolean,
     vodAccent: Color,
     accentColor: Color,
     closeFocus: FocusRequester,
+    onToggleFullscreen: ((Boolean) -> Unit)?,
     onSwitchToExoPlayer: (String) -> Unit,
     onReload: () -> Unit,
     onClose: () -> Unit,
@@ -424,17 +482,17 @@ private fun EmbedPlayerTopBar(
                     listOf(Color(0xD9020617), Color(0x73020617), Color.Transparent)
                 )
             )
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             EmbedActionPill(
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                label = "Đóng",
+                label = if (isFullscreen && onToggleFullscreen != null) "Thu nhỏ" else "Đóng",
                 accent = vodAccent,
                 modifier = if (isTv) Modifier.focusRequester(closeFocus) else Modifier,
                 onClick = onClose
@@ -444,15 +502,15 @@ private fun EmbedPlayerTopBar(
                 Text(
                     text = title,
                     color = Color.White,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$episodeLabel • Trình phát WebView",
+                    text = "$episodeLabel • WebView",
                     color = Color(0xFFCBD5E1),
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -461,10 +519,19 @@ private fun EmbedPlayerTopBar(
             if (detectedM3u8Url != null) {
                 EmbedActionPill(
                     icon = Icons.Rounded.PlayArrow,
-                    label = "Phát ExoPlayer",
+                    label = "ExoPlayer",
                     accent = accentColor,
                     highlighted = true,
                     onClick = { onSwitchToExoPlayer(detectedM3u8Url) }
+                )
+            }
+
+            if (!isTv && onToggleFullscreen != null) {
+                EmbedActionPill(
+                    icon = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                    label = if (isFullscreen) "Dọc" else "Xoay ngang",
+                    accent = vodAccent,
+                    onClick = { onToggleFullscreen(!isFullscreen) }
                 )
             }
 

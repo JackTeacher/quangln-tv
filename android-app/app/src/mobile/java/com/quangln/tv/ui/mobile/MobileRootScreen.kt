@@ -112,6 +112,8 @@ fun MobileRootScreen(
     var openSearchOnLive by remember { mutableStateOf(false) }
     var showFootballHub by rememberSaveable { mutableStateOf(false) }
     var isVodFullOverlayOpen by remember { mutableStateOf(false) }
+    var isVodFullscreen by remember { mutableStateOf(false) }
+    var isVodPlayingEmbed by remember { mutableStateOf(false) }
 
     val uiState by viewModel.coordinator.uiState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -127,7 +129,10 @@ fun MobileRootScreen(
 
     val activeSlot = uiState.slotStates.firstOrNull()
     val isWatchingLiveVideo = selectedTab == 1 && activeSlot?.channel != null && !activeSlot.isPaused
-    val effectiveFullscreen = isInPipMode || isFullscreenVideo || (isLandscape && selectedTab == 1)
+    val effectiveFullscreen = isInPipMode ||
+        isFullscreenVideo ||
+        isVodFullscreen ||
+        (isLandscape && (selectedTab == 1 || (selectedTab == 2 && isVodPlayingEmbed)))
 
     LaunchedEffect(isWatchingLiveVideo) {
         onPipEligibilityChanged(isWatchingLiveVideo)
@@ -179,6 +184,13 @@ fun MobileRootScreen(
         }
         if (selectedTab != 2) {
             isVodFullOverlayOpen = false
+            isVodPlayingEmbed = false
+            if (isVodFullscreen) {
+                isVodFullscreen = false
+                if (!isFullscreenVideo) {
+                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
         }
     }
 
@@ -252,6 +264,23 @@ fun MobileRootScreen(
                     MobileVodScreen(
                         viewModel = viewModel,
                         vodViewModel = lazyVodVm,
+                        isLandscape = isLandscape,
+                        isEmbedFullscreen = isVodFullscreen,
+                        onSetEmbedFullscreen = { next ->
+                            isVodFullscreen = next
+                            activity?.requestedOrientation = if (next) {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            } else {
+                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
+                        },
+                        onEmbedPlayingChanged = { playing ->
+                            isVodPlayingEmbed = playing
+                            if (!playing && isVodFullscreen) {
+                                isVodFullscreen = false
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
+                        },
                         onPlayChannel = { ch ->
                             viewModel.selectChannel(ch, 0)
                             selectedTab = 1
