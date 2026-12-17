@@ -189,7 +189,9 @@ fun MobileRootScreen(
                 activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
-        if (selectedTab != 2) {
+        if (selectedTab == 2) {
+            viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+        } else {
             isVodFullOverlayOpen = false
             isVodPlayingEmbed = false
             isVodFullscreen = false

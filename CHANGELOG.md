@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.4`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.5`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.4`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.5`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.4`** *(Hiện tại)* | `10` | Đồng bộ nâng cấp Kho Phim VOD chuẩn 10-foot lên Android TV: Hero Spotlight, trang chi tiết toàn màn hình tách Server + lưới tập 6 cột + Phim đề xuất, chuyển tập & chọn tập nhanh trên OSD. |
+| **`v4.2.5`** *(Hiện tại)* | `11` | Sửa triệt để lỗi kênh truyền hình phát song song với phim VOD khi chuyển từ TV sang Phim (cả Mobile và Android TV). |
+| **`v4.2.4`** | `10` | Đồng bộ nâng cấp Kho Phim VOD chuẩn 10-foot lên Android TV: Hero Spotlight, trang chi tiết toàn màn hình tách Server + lưới tập 6 cột + Phim đề xuất, chuyển tập & chọn tập nhanh trên OSD. |
 | **`v4.2.3`** | `9` | Tách nút **Xoay** dọc ↔ ngang ngay trong chế độ toàn màn hình (kiểu Cốc Cốc), tự nhận diện phim dọc `9:16` khi phóng toàn màn hình. |
 | **`v4.2.2`** | `8` | Phát phim VOD (ExoPlayer & WebView) ngay trên trang chi tiết kèm danh sách tập & dải Phim đề xuất bên dưới; thêm nút **Xoay** dọc/ngang trực tiếp trong trình phát. |
 | **`v4.2.1`** | `7` | Phát VOD trực tiếp trong khung 16:9 ở đầu trang chi tiết, không che thanh trạng thái, xoay ngang toàn màn hình mượt mà không tải lại video. |
@@ -20,6 +21,14 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.5` (`versionCode = 11`) — Sửa triệt để lỗi TV phát song song khi chuyển sang Phim
+- **Chặn luồng ngầm `raceJob` & Failover khi tạm dừng (`TvPlayerController`)**: Khi gọi `setPaused(true)`, hủy ngay tiến trình dò luồng (`raceJob`, `ytResolveJob`), hủy watchdog và tạm dừng ExoPlayer; đồng thời ngăn `raceJob` hoặc `advanceToNextStream` tự chuẩn bị lại luồng đang tạm dừng.
+- **Dừng toàn bộ kênh truyền hình khi chuyển sang Phim (Mobile & TV)**:
+  - Trên **Mobile**: tạm dừng tất cả controller (kể cả Multi-View và phát WebView Embed) ngay khi vào Tab `Phim`.
+  - Trên **Android TV**: tạm dừng ngay kênh truyền hình đang phát/đang dò khi mở Kho Phim VOD, và tự phát lại nếu đóng Kho Phim quay về màn hình TV.
+
+---
 
 ### `v4.2.4` (`versionCode = 10`) — Kho Phim VOD 10-foot hoàn chỉnh cho Android TV
 - **Hero Spotlight tự động trên Kho Phim TV**: Khi di chuyển D-Pad qua từng poster phim, khung Hero phía trên tự cập nhật tên phim, nguồn API, thông tin chất lượng, mô tả và nút `▶ Xem / Chi tiết`.
@@ -112,17 +121,17 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 ---
 
-## Hướng dẫn nâng cấp từ phiên bản cũ lên `v4.2.4`
+## Hướng dẫn nâng cấp từ phiên bản cũ lên `v4.2.5`
 
-### 1. Nâng cấp từ `v3.0.0` (hoặc bản Debug cũ trước `v4.2.0`) lên `v4.2.4`
+### 1. Nâng cấp từ `v3.0.0` (hoặc bản Debug cũ trước `v4.2.0`) lên `v4.2.5`
 - **Tự động chuyển đổi cấu hình**: `AppPreferences` trong bản mới tự động chuyển các đường dẫn cấu hình cũ (`quangln.github.io` → `jackteacher.github.io`) và giữ tương thích dữ liệu cấu hình.
-- **Lưu ý cài đặt một lần duy nhất**: Các thiết bị đang cài `v3.0.0` **không thể cập nhật OTA tự động** lên `v4.2.4` vì:
+- **Lưu ý cài đặt một lần duy nhất**: Các thiết bị đang cài `v3.0.0` **không thể cập nhật OTA tự động** lên `v4.2.5` vì:
   1. Bản `v3.0.0` chưa tích hợp trình tải & cài đặt APK OTA trong ứng dụng (`FileProvider` + `REQUEST_INSTALL_PACKAGES` được thêm từ `v4.1.0`).
-  2. Bản `v3.0.0` được ký bằng khóa debug cũ, còn từ `v4.2.0` / `v4.2.4` ứng dụng dùng khóa phát hành cố định (`quangln_release`), nên Android sẽ chặn cài đè khác chữ ký.
+  2. Bản `v3.0.0` được ký bằng khóa debug cũ, còn từ `v4.2.0` / `v4.2.5` ứng dụng dùng khóa phát hành cố định (`quangln_release`), nên Android sẽ chặn cài đè khác chữ ký.
 - **Thao tác nâng cấp chuẩn**:
   1. Gỡ cài đặt bản `v3.0.0` (hoặc bản debug cũ) trên điện thoại / Android TV.
   2. Tải và cài đặt bản Release mới nhất (`app-mobile-release.apk` cho điện thoại/máy tính bảng hoặc `app-tv-release.apk` cho Android TV / TV Box) tại [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest).
 
-### 2. Nâng cấp từ `v4.2.0`–`v4.2.4` trở về sau
+### 2. Nâng cấp từ `v4.2.0`–`v4.2.5` trở về sau
 - Toàn bộ các bản phát hành từ `v4.2.0` trở đi đều dùng chung chữ ký `quangln_release` và trỏ về `https://jackteacher.github.io/quangln-tv/version.json`.
 - Khi mở ứng dụng hoặc vào **Cài đặt → Kiểm tra cập nhật (OTA)**, người dùng có thể bấm **Tải & Cài đặt ngay** để cập nhật đè trực tiếp mà không mất dữ liệu hồ sơ, kênh yêu thích hay cài đặt cá nhân.

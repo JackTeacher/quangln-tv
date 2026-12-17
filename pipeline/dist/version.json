@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "4.2.4",
-  "releaseNotes": "v4.2.4: Nâng cấp Kho Phim VOD 10-foot trên Android TV (Hero Spotlight, trang chi tiết toàn màn hình tách Server, lưới tập 6 cột & Phim đề xuất; thêm Tập trước/sau & Chọn tập nhanh ngay khi đang phát).",
+  "versionCode": 11,
+  "versionName": "4.2.5",
+  "releaseNotes": "v4.2.5: Sửa triệt để lỗi kênh truyền hình phát song song khi vừa chuyển sang Kho Phim VOD (cả Mobile và Android TV).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk"
 }

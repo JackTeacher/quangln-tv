@@ -146,6 +146,10 @@ fun MobileVodScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+    }
+
     LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked) {
         if (!isVodLocked) {
             vodViewModel.syncSource(activeSource, isKids)
@@ -430,7 +434,7 @@ fun MobileVodScreen(
             onRotateVodOrientation = onRotateVodOrientation,
             onPlayEpisode = { ep ->
                 if (ep.isEmbed) {
-                    stopExoIfVodPlaying()
+                    viewModel.coordinator.controllers.forEach { it.setPaused(true) }
                     activeEpisode = ep
                     activeEpisodeIsExo = false
                 } else {

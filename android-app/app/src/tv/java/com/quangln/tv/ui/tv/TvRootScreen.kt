@@ -297,6 +297,9 @@ fun TvRootScreen(
     }
 
     LaunchedEffect(overlayMode, isFullscreenPlayerInputActive, rootHasFocus, focusRestoreTick, isVodPlayback, showChannelOsd, showVodEpisodePicker) {
+        if (overlayMode == TvOverlayMode.VOD && !isVodPlayback) {
+            viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+        }
         if (overlayMode != TvOverlayMode.NONE && showVodEpisodePicker) {
             showVodEpisodePicker = false
         }
@@ -810,7 +813,11 @@ fun TvRootScreen(
                     showChannelOsd = true
                 },
                 onClose = {
-                    overlayMode = if (activeChannel == null) TvOverlayMode.HOME else returnOverlayMode
+                    val nextOverlay = if (activeChannel == null) TvOverlayMode.HOME else returnOverlayMode
+                    overlayMode = nextOverlay
+                    if (nextOverlay == TvOverlayMode.NONE && activeChannel != null && !isVodPlayback) {
+                        activeController.setPaused(false)
+                    }
                 },
                 onRegisterBackInterceptor = { vodBackInterceptor = it }
             )

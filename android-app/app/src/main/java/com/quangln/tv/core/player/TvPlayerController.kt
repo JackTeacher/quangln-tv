@@ -569,7 +569,7 @@ class TvPlayerController(
 
         raceJob = scope.launch {
             val winnerIdx = router.raceTopCandidates(streams, ranked, net, httpClient)
-            if (!isActive || !isSlotActive || _state.value.channel?.id != channel.id) return@launch
+            if (!isActive || !isSlotActive || _state.value.isPaused || _state.value.channel?.id != channel.id) return@launch
             activeRouteOrder = listOf(winnerIdx) + ranked.filterNot { it == winnerIdx }
             onLog(
                 LogLevel.OK,
@@ -817,6 +817,7 @@ class TvPlayerController(
 
     fun advanceToNextStream(reason: String) {
         val current = _state.value
+        if (current.isPaused || !isSlotActive) return
         val channel = current.channel ?: return
         current.activeStream?.let { failed ->
             if (!failed.type.equals("youtube", ignoreCase = true)) {
@@ -982,13 +983,35 @@ class TvPlayerController(
     }
 
     fun setPaused(paused: Boolean) {
-        if (_state.value.isYouTubeMode) {
-            _state.update { it.copy(isPaused = paused) }
+        if (paused) {
+            raceJob?.cancel()
+            raceJob = null
+            ytResolveJob?.cancel()
+            ytResolveJob = null
+            cancelWatchdog()
+            _player?.let {
+                it.playWhenReady = false
+                it.pause()
+            }
+            _state.update { it.copy(isPaused = true, isBuffering = false) }
             return
         }
-        _player?.playWhenReady = !paused
-        _state.update { it.copy(isPaused = paused) }
-        if (paused) cancelWatchdog()
+        val cur = _state.value
+        if (cur.isYouTubeMode) {
+            _state.update { it.copy(isPaused = false) }
+            return
+        }
+        val ch = cur.channel
+        if (ch != null && (_player == null || _player?.playbackState == Player.STATE_IDLE)) {
+            _state.update { it.copy(isPaused = false) }
+            prepareStream(ch, cur.activeStreamIndex)
+            return
+        }
+        _player?.let {
+            it.playWhenReady = true
+            it.play()
+        }
+        _state.update { it.copy(isPaused = false) }
     }
 
     fun seekRelative(deltaMs: Long) {
