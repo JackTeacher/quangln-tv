@@ -665,7 +665,7 @@ fun TvRootScreen(
                 M3Surface(
                     color = Color(0xD8020617),
                     shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.5.dp, Color(0xFF8B5CF6)),
+                    border = BorderStroke(1.5.dp, colors.accent),
                     modifier = Modifier.align(Alignment.Center)
                 ) {
                     Text(
@@ -817,7 +817,7 @@ fun TvRootScreen(
             )
         }
 
-        // 5.1 Kho Phim VOD (Archive.org + MacCMS + KKPhim + NguonC API)
+        // 5.1 Kho Phim VOD (MacCMS + KKPhim + NguonC + OPhim API)
         if (overlayMode == TvOverlayMode.VOD) {
             val lazyVodVm = remember { getVodViewModel() }
             TvVodOverlay(
@@ -910,7 +910,7 @@ fun TvRootScreen(
         if (showVodEpisodePicker && isVodPlayback && overlayMode == TvOverlayMode.NONE && curSession != null) {
             TvVodQuickEpisodeOverlay(
                 session = curSession,
-                accent = Color(0xFF8B5CF6),
+                accent = colors.accent,
                 onSelectEpisodeIndex = { idx -> playVodSessionAt(curSession, idx) },
                 onDismiss = {
                     showVodEpisodePicker = false
@@ -927,7 +927,7 @@ fun TvRootScreen(
                 upscaleBadge = activeSlotState.upscaleBadge,
                 selectedQualityCap = activeQualityCap,
                 selectedUpscaleMode = settings.upscaleMode,
-                accent = Color(0xFF8B5CF6),
+                accent = colors.accent,
                 onSelectQualityCap = { cap ->
                     viewModel.setChannelQualityCap(activeChannel.id, cap)
                     vodHudInteractionTick++
@@ -1118,7 +1118,7 @@ private fun TvPlayerOsdOverlay(
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
     }
     val liveRed = Color(0xFFEF4444)
-    val vodAccent = Color(0xFF8B5CF6)
+    val vodAccent = colors.accent
     val progressFrac = remember(activeSlotState.positionMs, activeSlotState.durationMs, activeSlotState.isAtLiveEdge, isVodPlayback) {
         val dur = activeSlotState.durationMs
         val pos = activeSlotState.positionMs

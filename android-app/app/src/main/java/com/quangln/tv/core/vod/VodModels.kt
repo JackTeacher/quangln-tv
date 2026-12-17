@@ -4,15 +4,11 @@ import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.StreamSource
 import kotlinx.serialization.Serializable
 
-const val BUILTIN_ARCHIVE_ID = "archive_default"
-
 enum class VodSourceMode(val id: String, val label: String) {
-    ARCHIVE_ORG("archive", "Kho công cộng (Archive.org)"),
-    CUSTOM_MACCMS("custom", "API tùy chỉnh (MacCMS / REST)");
+    CUSTOM_MACCMS("custom", "API phim (MacCMS / REST)");
 
     companion object {
-        fun fromId(id: String): VodSourceMode =
-            entries.firstOrNull { it.id == id } ?: ARCHIVE_ORG
+        fun fromId(id: String): VodSourceMode = CUSTOM_MACCMS
     }
 }
 
@@ -30,15 +26,8 @@ data class VodApiSource(
     val modeId: String = VodSourceMode.CUSTOM_MACCMS.id,
     val enabled: Boolean = true
 ) {
-    val isBuiltIn: Boolean
-        get() = id == BUILTIN_ARCHIVE_ID
-
     val resolvedMode: VodSourceMode
-        get() = if (isBuiltIn || modeId == VodSourceMode.ARCHIVE_ORG.id) {
-            VodSourceMode.ARCHIVE_ORG
-        } else {
-            VodSourceMode.CUSTOM_MACCMS
-        }
+        get() = VodSourceMode.CUSTOM_MACCMS
 }
 
 enum class VodHealthStatus {
@@ -88,13 +77,6 @@ data class VodDetailAlternative(
     val source: VodApiSource,
     val item: VodItem,
     val pingMs: Int = -1
-)
-
-val BUILTIN_ARCHIVE_SOURCE = VodApiSource(
-    id = BUILTIN_ARCHIVE_ID,
-    name = "Archive.org (Công cộng)",
-    baseUrl = "https://archive.org",
-    modeId = VodSourceMode.ARCHIVE_ORG.id
 )
 
 data class VodCategory(
@@ -149,7 +131,7 @@ data class VodItem(
             short = "VOD",
             group = "Kho Phim",
             quality = "HD",
-            color = "#8B5CF6",
+            color = "#22D3EE",
             logo = posterUrl,
             catchup = false,
             streams = listOf(
@@ -170,15 +152,4 @@ data class VodPage(
     val pageCount: Int,
     val total: Int,
     val dynamicCategories: List<VodCategory> = emptyList()
-)
-
-val ARCHIVE_VOD_CATEGORIES: List<VodCategory> = listOf(
-    VodCategory("all", "Nổi bật", "collection:(feature_films OR animationandcartoons)", kidsSafe = false),
-    VodCategory("feature_films", "Phim Điện ảnh", "collection:(feature_films)", kidsSafe = false),
-    VodCategory("animation", "Hoạt hình & Thiếu nhi", "collection:(animationandcartoons)", kidsSafe = true),
-    VodCategory("comedy", "Phim Hài cổ điển", "collection:(Comedy_Films)", kidsSafe = true),
-    VodCategory("scifi", "Viễn tưởng & Bí ẩn", "collection:(SciFi_Horror)", kidsSafe = false),
-    VodCategory("noir", "Trinh thám & Noir", "collection:(Film_Noir)", kidsSafe = false),
-    VodCategory("classic_tv", "Phim Truyền hình", "collection:(classic_tv)", kidsSafe = false),
-    VodCategory("docs", "Tài liệu & Khoa học", "collection:(prelinger OR nasa)", kidsSafe = true)
 )

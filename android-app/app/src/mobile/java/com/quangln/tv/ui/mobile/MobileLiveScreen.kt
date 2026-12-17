@@ -168,7 +168,7 @@ fun MobileLiveScreen(
     val slotState = uiState.slotStates.firstOrNull()
     val activeChannel = slotState?.channel
     val isVod = slotState?.isVodPlayback == true || activeChannel?.id?.startsWith("vod_") == true
-    val vodAccent = Color(0xFF8B5CF6)
+    val vodAccent = colors.accent
     val activeAspectMode = viewModel.getChannelAspectMode(activeChannel?.id)
     val activeQualityCap = viewModel.getChannelQualityCap(activeChannel?.id)
 

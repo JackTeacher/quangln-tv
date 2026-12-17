@@ -1,10 +1,15 @@
 {
-  "versionCode": 13,
-  "versionName": "4.2.7",
-  "releaseNotes": "• v4.2.7: Mặc định chất lượng cao nhất cho VOD & bảng chọn Độ phân giải + Tăng nét GPU; nâng cấp Trung tâm quản lý & chuyển nguồn API phim P1+P2 (Pill + Bottom Sheet, đo Ping, tự nhận diện URL, nguồn mẫu 1 chạm, ưu tiên dự phòng, tìm kiếm gộp đa nguồn, đổi nguồn trong chi tiết & đồng bộ QR/LAN Mobile ↔ TV).\n• v4.2.6: Tự động Việt hóa toàn bộ Kho Phim VOD (thể loại, quốc gia, trạng thái, tập phim, tên phim & nội dung) khi thêm bất kỳ nguồn API nào.",
+  "versionCode": 14,
+  "versionName": "4.2.8",
+  "releaseNotes": "• v4.2.8: Gỡ bỏ nguồn Archive.org (thêm chọn nhanh nguồn mẫu 1 chạm & tự dọn cấu hình cũ); đồng bộ màu sắc/icon/bố cục Kho Phim VOD theo chủ đề ứng dụng; bổ sung quét mã QR bằng camera trên Mobile ↔ Android TV và sửa hiển thị thẻ QR + phóng to QR trên TV.\n• v4.2.7: Mặc định chất lượng cao nhất cho VOD & bảng chọn Độ phân giải + Tăng nét GPU; nâng cấp Trung tâm quản lý & chuyển nguồn API phim P1+P2.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 14,
+      "versionName": "4.2.8",
+      "notes": "Gỡ bỏ hoàn toàn nguồn Archive.org & bổ sung màn hình chọn nhanh nguồn mẫu 1 chạm (KKPhim, NguonC, OPhim); đồng bộ bảng màu chủ đạo, biểu tượng và bố cục Kho Phim VOD trên Mobile & TV; thêm máy quét mã QR bằng camera trên Mobile và sửa thẻ QR LAN + phóng to QR trên Android TV."
+    },
     {
       "versionCode": 13,
       "versionName": "4.2.7",

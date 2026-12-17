@@ -136,7 +136,7 @@ fun TvVodHeroSpotlight(
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF1E1B4B), colors.surface900, colors.background950)
+                        listOf(accent.copy(alpha = 0.20f), colors.surface900, colors.background950)
                     )
                 )
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -157,7 +157,7 @@ fun TvVodHeroSpotlight(
                     ) {
                         Text(
                             text = activeSourceLabel,
-                            color = Color.White,
+                            color = colors.onAccent,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -505,7 +505,7 @@ private fun TvVodDetailHeaderSection(
                 .fillMaxWidth()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF1E1B4B), colors.surface900, colors.background950)
+                        listOf(accent.copy(alpha = 0.20f), colors.surface900, colors.background950)
                     )
                 )
                 .padding(18.dp),
@@ -555,7 +555,7 @@ private fun TvVodDetailHeaderSection(
                     M3Surface(color = accent, shape = RoundedCornerShape(6.dp)) {
                         Text(
                             text = modeBadge,
-                            color = Color.White,
+                            color = colors.onAccent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -722,13 +722,14 @@ private fun TvVodRelatedCard(
                 val badge = item.year.ifBlank { item.remarks }
                 if (badge.isNotBlank()) {
                     M3Surface(
-                        color = accent.copy(alpha = 0.9f),
+                        color = Color(0xCC020617),
                         shape = RoundedCornerShape(5.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
                         modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
                     ) {
                         Text(
                             text = badge.take(8),
-                            color = Color.White,
+                            color = accent,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)

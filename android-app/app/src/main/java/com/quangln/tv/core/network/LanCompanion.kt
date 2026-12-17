@@ -298,11 +298,12 @@ class TvCompanionServer(
                 </select>
                 <button style="width:100%" onclick="pushM3u()">Gửi danh sách sang TV</button>
               </div>
-              <div class="card">
+              <div class="card" id="vod">
                 <h2>Gửi nguồn API phim (VOD) sang TV</h2>
                 <input id="vodName" placeholder="Tên nguồn (VD: Nguồn C, KKPhim)" />
                 <input id="vodUrl" placeholder="https://phim.nguonc.com/api" />
-                <button style="width:100%;background:#7c3aed" onclick="pushVod()">Thêm nguồn phim lên TV</button>
+                <button style="width:100%;background:#0891b2" onclick="pushVod()">Thêm nguồn phim lên TV</button>
+                <div id="vodStatus" style="font-size:13px;color:#34d399;margin-top:6px"></div>
               </div>
               <script>
                 async function cmd(action,value){
@@ -322,7 +323,13 @@ class TvCompanionServer(
                   const url = document.getElementById('vodUrl').value;
                   const r = await fetch('/api/vod-source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,url})});
                   const j = await r.json();
-                  document.getElementById('status').textContent = j.message || 'Đã gửi nguồn phim';
+                  const msg = j.message || 'Đã gửi nguồn phim';
+                  document.getElementById('vodStatus').textContent = msg;
+                  document.getElementById('status').textContent = msg;
+                  if (j.ok) {
+                    document.getElementById('vodName').value = '';
+                    document.getElementById('vodUrl').value = '';
+                  }
                 }
               </script>
             </body>
@@ -407,19 +414,26 @@ object MobileCompanionClient {
         }
 
     fun normalizeTvBaseUrl(input: String): String {
-        val raw = input.trim().trimEnd('/')
-        if (raw.isEmpty()) return ""
-        val withScheme = if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
-            raw
+        val clean = input.trim()
+            .substringBefore('#')
+            .substringBefore('?')
+            .trimEnd('/')
+        if (clean.isEmpty()) return ""
+        val withScheme = if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
+            clean
         } else {
-            "http://$raw"
+            "http://$clean"
         }
         val schemeEnd = withScheme.indexOf("://")
-        val authority = if (schemeEnd >= 0) withScheme.substring(schemeEnd + 3).substringBefore('/') else withScheme
+        val scheme = if (schemeEnd >= 0) withScheme.substring(0, schemeEnd + 3) else "http://"
+        val afterScheme = if (schemeEnd >= 0) withScheme.substring(schemeEnd + 3) else withScheme
+        val authority = afterScheme.substringBefore('/').trimEnd('/')
+        if (authority.isEmpty()) return ""
+        val base = "$scheme$authority"
         return if (':' in authority) {
-            withScheme
+            base
         } else {
-            "$withScheme:${TvCompanionServer.DEFAULT_HTTP_PORT}"
+            "$base:${TvCompanionServer.DEFAULT_HTTP_PORT}"
         }
     }
 

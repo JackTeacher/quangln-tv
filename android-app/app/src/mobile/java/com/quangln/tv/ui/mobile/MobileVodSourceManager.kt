@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.core.network.DiscoveredTv
+import com.quangln.tv.core.network.MobileCompanionClient
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodHealthStatus
@@ -96,7 +98,7 @@ internal fun formatVodCountShort(count: Int): String = when {
 
 @Composable
 fun MobileVodQuickSourcePill(
-    activeSource: VodApiSource,
+    activeSource: VodApiSource?,
     health: VodSourceHealth?,
     totalCount: Int,
     sourceCount: Int,
@@ -105,14 +107,16 @@ fun MobileVodQuickSourcePill(
     onOpenManager: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    val dotColor = vodStatusColor(health?.status)
+    val dotColor = if (activeSource == null) Color(0xFF94A3B8) else vodStatusColor(health?.status)
     val pingPart = when {
+        activeSource == null -> "Chạm để thêm"
         health?.status == VodHealthStatus.CHECKING -> "Đang đo ping..."
         health?.status == VodHealthStatus.ERROR -> "Lỗi kết nối"
         (health?.pingMs ?: -1) > 0 -> "${health!!.pingMs}ms"
-        else -> if (activeSource.isBuiltIn) "Archive" else "API"
+        else -> "API"
     }
-    val countPart = if (totalCount > 0) " • ${formatVodCountShort(totalCount)} phim" else ""
+    val countPart = if (activeSource != null && totalCount > 0) " • ${formatVodCountShort(totalCount)} phim" else ""
+    val pillLabel = if (activeSource != null) "${activeSource.name} • $pingPart$countPart" else "Chưa có nguồn API phim"
 
     Row(
         modifier = Modifier
@@ -122,7 +126,7 @@ fun MobileVodQuickSourcePill(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            onClick = onOpenQuickSheet,
+            onClick = if (sourceCount == 0) onOpenManager else onOpenQuickSheet,
             color = colors.surface900,
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
@@ -140,7 +144,7 @@ fun MobileVodQuickSourcePill(
                         .background(dotColor)
                 )
                 Text(
-                    text = "${activeSource.name} • $pingPart$countPart",
+                    text = pillLabel,
                     color = colors.textPrimary,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -149,7 +153,7 @@ fun MobileVodQuickSourcePill(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "Đổi (${sourceCount})",
+                    text = if (sourceCount == 0) "Thêm" else "Đổi ($sourceCount)",
                     color = accent,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -238,11 +242,21 @@ fun MobileVodSourceQuickSheet(
                         .height((allSources.size.coerceIn(1, 5) * 76).dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(allSources, key = { "quick_${it.id}" }) { src ->
-                        val selected = src.id == activeSourceId
-                        val h = healthMap[src.id]
-                        val proto = h?.protocolLabel?.ifBlank { detectProtocol(src.baseUrl) }
-                            ?: detectProtocol(src.baseUrl).ifBlank { if (src.isBuiltIn) "Archive" else "API" }
+                    if (allSources.isEmpty()) {
+                        item(key = "quick_empty") {
+                            Text(
+                                text = "Chưa có nguồn API phim nào. Hãy mở Trung tâm quản lý để thêm nguồn mẫu hoặc quét QR.",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(vertical = 12.dp)
+                            )
+                        }
+                    } else {
+                        items(allSources, key = { "quick_${it.id}" }) { src ->
+                            val selected = src.id == activeSourceId
+                            val h = healthMap[src.id]
+                            val proto = h?.protocolLabel?.ifBlank { detectProtocol(src.baseUrl) }
+                                ?: detectProtocol(src.baseUrl).ifBlank { "API" }
                         val statusText = when {
                             !src.enabled -> "Đang tắt"
                             h?.status == VodHealthStatus.CHECKING -> "Đang kiểm tra..."
@@ -272,7 +286,7 @@ fun MobileVodSourceQuickSheet(
                                 ) {
                                     Text(
                                         text = src.name.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
-                                        color = if (selected) Color.White else accent,
+                                        color = if (selected) colors.onAccent else accent,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 15.sp
                                     )
@@ -334,11 +348,12 @@ fun MobileVodSourceQuickSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (selected) {
-                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(13.dp))
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
 
@@ -362,7 +377,7 @@ fun MobileVodSourceQuickSheet(
                     }
                     Button(
                         onClick = onOpenFullManager,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -379,7 +394,7 @@ fun MobileVodSourceQuickSheet(
 fun MobileVodSourceManagerModal(
     viewModel: QuanglnViewModel,
     allSources: List<VodApiSource>,
-    activeSource: VodApiSource,
+    activeSource: VodApiSource?,
     healthMap: Map<String, VodSourceHealth>,
     isCheckingHealth: Boolean,
     urlProbeResult: VodUrlProbeResult?,
@@ -404,8 +419,7 @@ fun MobileVodSourceManagerModal(
     var newUrl by remember { mutableStateOf("") }
     var editingSource by remember { mutableStateOf<VodApiSource?>(null) }
     var tvIpInput by remember(lastTvUrl) { mutableStateOf(lastTvUrl) }
-
-    val customCount = remember(allSources) { allSources.count { !it.isBuiltIn } }
+    var showQrScanner by remember { mutableStateOf(false) }
 
     Surface(
         color = colors.background950,
@@ -439,6 +453,9 @@ fun MobileVodSourceManagerModal(
                         fontSize = 11.sp
                     )
                 }
+                IconButton(onClick = { showQrScanner = true }) {
+                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Quét QR", tint = accent)
+                }
                 OutlinedButton(
                     onClick = onCheckAllHealth,
                     enabled = !isCheckingHealth,
@@ -456,13 +473,15 @@ fun MobileVodSourceManagerModal(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item(key = "hero_active") {
-                    VodActiveHeroCard(
-                        source = activeSource,
-                        health = healthMap[activeSource.id],
-                        protocolLabel = detectProtocol(activeSource.baseUrl).ifBlank { if (activeSource.isBuiltIn) "Archive" else "REST" },
-                        accent = accent
-                    )
+                if (activeSource != null) {
+                    item(key = "hero_active") {
+                        VodActiveHeroCard(
+                            source = activeSource,
+                            health = healthMap[activeSource.id],
+                            protocolLabel = detectProtocol(activeSource.baseUrl).ifBlank { "REST" },
+                            accent = accent
+                        )
+                    }
                 }
 
                 item(key = "hdr_list") {
@@ -474,25 +493,43 @@ fun MobileVodSourceManagerModal(
                     )
                 }
 
-                items(allSources, key = { "mgr_${it.id}" }) { src ->
-                    val customIdx = allSources.filterNot { it.isBuiltIn }.indexOfFirst { it.id == src.id }
-                    VodSourcePriorityCard(
-                        source = src,
-                        priorityIndex = allSources.indexOf(src) + 1,
-                        isSelected = src.id == activeSource.id,
-                        canMoveUp = !src.isBuiltIn && customIdx > 0,
-                        canMoveDown = !src.isBuiltIn && customIdx in 0 until (customCount - 1),
-                        health = healthMap[src.id],
-                        protocolLabel = detectProtocol(src.baseUrl).ifBlank { if (src.isBuiltIn) "Archive" else "API" },
-                        accent = accent,
-                        onSelect = { viewModel.selectVodSource(src.id) },
-                        onToggleEnabled = { viewModel.toggleVodSourceEnabled(src.id) },
-                        onMoveUp = { viewModel.moveVodSource(src.id, -1) },
-                        onMoveDown = { viewModel.moveVodSource(src.id, 1) },
-                        onCheckHealth = { onCheckSingleHealth(src) },
-                        onEdit = { editingSource = src },
-                        onRemove = { viewModel.removeVodSource(src.id) }
-                    )
+                if (allSources.isEmpty()) {
+                    item(key = "mgr_empty_sources") {
+                        Surface(
+                            color = colors.surface900,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.borderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Chưa có nguồn API phim nào. Chọn nhanh nguồn mẫu bên dưới, dán URL API hoặc bấm biểu tượng QR để đồng bộ.",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(allSources, key = { "mgr_${it.id}" }) { src ->
+                        val srcIdx = allSources.indexOfFirst { it.id == src.id }
+                        VodSourcePriorityCard(
+                            source = src,
+                            priorityIndex = srcIdx + 1,
+                            isSelected = src.id == activeSource?.id,
+                            canMoveUp = srcIdx > 0,
+                            canMoveDown = srcIdx in 0 until (allSources.size - 1),
+                            health = healthMap[src.id],
+                            protocolLabel = detectProtocol(src.baseUrl).ifBlank { "API" },
+                            accent = accent,
+                            onSelect = { viewModel.selectVodSource(src.id) },
+                            onToggleEnabled = { viewModel.toggleVodSourceEnabled(src.id) },
+                            onMoveUp = { viewModel.moveVodSource(src.id, -1) },
+                            onMoveDown = { viewModel.moveVodSource(src.id, 1) },
+                            onCheckHealth = { onCheckSingleHealth(src) },
+                            onEdit = { editingSource = src },
+                            onRemove = { viewModel.removeVodSource(src.id) }
+                        )
+                    }
                 }
 
                 item(key = "add_section") {
@@ -525,7 +562,8 @@ fun MobileVodSourceManagerModal(
                         tvIpInput = tvIpInput,
                         onTvIpChange = { tvIpInput = it },
                         onDiscoverTvs = { viewModel.discoverTvsOnLan() },
-                        onPushToTv = { viewModel.syncVodSourcesToTv(tvIpInput) }
+                        onPushToTv = { viewModel.syncVodSourcesToTv(tvIpInput) },
+                        onOpenQrScanner = { showQrScanner = true }
                     )
                 }
 
@@ -569,6 +607,42 @@ fun MobileVodSourceManagerModal(
             onDismiss = { editingSource = null }
         )
     }
+
+    if (showQrScanner) {
+        MobileQrScannerOverlay(
+            accent = accent,
+            onQrScanned = { raw ->
+                showQrScanner = false
+                val trimmed = raw.trim()
+                val looksLikeLanTv = ":8788" in trimmed ||
+                    trimmed.endsWith("#vod", ignoreCase = true) ||
+                    Regex("^https?://(192\\.168\\.|10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)").containsMatchIn(trimmed) ||
+                    Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?$").matches(trimmed)
+                when {
+                    looksLikeLanTv -> {
+                        val tvBase = MobileCompanionClient.normalizeTvBaseUrl(trimmed)
+                        if (tvBase.isNotBlank()) {
+                            tvIpInput = tvBase
+                            addTab = 2
+                            viewModel.syncVodSourcesToTv(tvBase)
+                        } else {
+                            viewModel.showToast("Không nhận diện được địa chỉ Android TV")
+                        }
+                    }
+                    trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> {
+                        addTab = 0
+                        newUrl = trimmed
+                        onProbeUrl(trimmed)
+                        viewModel.showToast("Đã quét URL API, đang tự kiểm tra...")
+                    }
+                    else -> {
+                        viewModel.showToast("Mã QR không chứa địa chỉ TV hoặc link API hợp lệ")
+                    }
+                }
+            },
+            onDismiss = { showQrScanner = false }
+        )
+    }
 }
 
 @Composable
@@ -587,7 +661,14 @@ private fun VodActiveHeroCard(
     ) {
         Column(
             modifier = Modifier
-                .background(Brush.linearGradient(listOf(Color(0xFF1E1B4B), colors.surface900)))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                            colors.surface900
+                        )
+                    )
+                )
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -600,7 +681,7 @@ private fun VodActiveHeroCard(
                     Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(vodStatusColor(health?.status)))
                     Text(
                         text = "Đang dùng: ${source.name}",
-                        color = Color.White,
+                        color = colors.textPrimary,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -610,7 +691,7 @@ private fun VodActiveHeroCard(
                 Surface(color = accent, shape = RoundedCornerShape(6.dp)) {
                     Text(
                         text = health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel,
-                        color = Color.White,
+                        color = colors.onAccent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -619,7 +700,7 @@ private fun VodActiveHeroCard(
             }
             Text(
                 text = source.baseUrl,
-                color = Color(0xFFCBD5E1),
+                color = colors.textSecondary,
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -746,13 +827,11 @@ private fun VodSourcePriorityCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (!source.isBuiltIn) {
-                    Switch(
-                        checked = source.enabled,
-                        onCheckedChange = { onToggleEnabled() },
-                        colors = SwitchDefaults.colors(checkedTrackColor = accent)
-                    )
-                }
+                Switch(
+                    checked = source.enabled,
+                    onCheckedChange = { onToggleEnabled() },
+                    colors = SwitchDefaults.colors(checkedTrackColor = accent)
+                )
             }
 
             Row(
@@ -767,10 +846,8 @@ private fun VodSourcePriorityCard(
                 if (canMoveDown) {
                     VodSmallActionChip("Xuống", Icons.Rounded.ArrowDownward, colors.surface800, colors.textPrimary, onClick = onMoveDown)
                 }
-                if (!source.isBuiltIn) {
-                    VodSmallActionChip("Sửa", Icons.Rounded.Edit, colors.surface800, colors.textPrimary, onClick = onEdit)
-                    VodSmallActionChip("Xóa", Icons.Rounded.Delete, colors.danger.copy(alpha = 0.16f), colors.danger, onClick = onRemove)
-                }
+                VodSmallActionChip("Sửa", Icons.Rounded.Edit, colors.surface800, colors.textPrimary, onClick = onEdit)
+                VodSmallActionChip("Xóa", Icons.Rounded.Delete, colors.danger.copy(alpha = 0.16f), colors.danger, onClick = onRemove)
             }
         }
     }
@@ -822,7 +899,8 @@ private fun VodAddSourceSection(
     tvIpInput: String,
     onTvIpChange: (String) -> Unit,
     onDiscoverTvs: () -> Unit,
-    onPushToTv: () -> Unit
+    onPushToTv: () -> Unit,
+    onOpenQrScanner: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     val tfColors = OutlinedTextFieldDefaults.colors(
@@ -867,7 +945,7 @@ private fun VodAddSourceSection(
                         Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 text = title,
-                                color = if (active) Color.White else colors.textPrimary,
+                                color = if (active) colors.onAccent else colors.textPrimary,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -923,7 +1001,7 @@ private fun VodAddSourceSection(
                     )
                     Button(
                         onClick = onAddCustom,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -957,7 +1035,7 @@ private fun VodAddSourceSection(
                                         onClick = { onAddPreset(preset) },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = if (already) colors.surface900 else accent,
-                                            contentColor = Color.White
+                                            contentColor = if (already) colors.textSecondary else colors.onAccent
                                         ),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
@@ -971,10 +1049,19 @@ private fun VodAddSourceSection(
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Gửi toàn bộ nguồn API phim từ điện thoại sang Android TV cùng Wi-Fi:",
+                            text = "Quét mã QR trên màn hình TV hoặc tìm TV cùng Wi-Fi để đồng bộ toàn bộ nguồn phim:",
                             color = colors.textSecondary,
                             fontSize = 11.5.sp
                         )
+                        Button(
+                            onClick = onOpenQrScanner,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Quét mã QR trên TV để đồng bộ ngay", fontWeight = FontWeight.Bold)
+                        }
                         OutlinedButton(
                             onClick = onDiscoverTvs,
                             enabled = !isDiscovering,
@@ -1015,7 +1102,7 @@ private fun VodAddSourceSection(
                         )
                         Button(
                             onClick = onPushToTv,
-                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("📲 Gửi danh sách nguồn sang TV", fontWeight = FontWeight.Bold)
@@ -1103,7 +1190,7 @@ private fun VodEditSourceDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(name, url) },
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent)
             ) {
                 Text("Lưu", fontWeight = FontWeight.Bold)
             }

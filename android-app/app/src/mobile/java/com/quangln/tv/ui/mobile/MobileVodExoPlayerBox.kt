@@ -508,7 +508,7 @@ private fun VodExoPortraitHud(
             ) {
                 Text(
                     text = formatPlaybackSpeed(playbackSpeed),
-                    color = Color.White,
+                    color = LocalQuanglnColors.current.onAccent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -612,6 +612,7 @@ private fun VodExoFullscreenHud(
                 contentDescription = "Phát/Tạm dừng",
                 sizeDp = if (isLandscape) 62 else 58,
                 bgColor = accent.copy(alpha = 0.88f),
+                iconTint = LocalQuanglnColors.current.onAccent,
                 onClick = onTogglePlayPause
             )
             VodSeekBtn(Icons.Rounded.Forward10, "Tua 10 giây", if (isLandscape) 50 else 46) { onSeekRelative(10_000L) }
@@ -758,7 +759,7 @@ private fun VodExoSpeedOverlay(
                             ) {
                                 Text(
                                     text = formatPlaybackSpeed(spd),
-                                    color = if (selected) Color.White else colors.textPrimary,
+                                    color = if (selected) colors.onAccent else colors.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -877,7 +878,7 @@ private fun VodExoQualityOverlay(
                             ) {
                                 Text(
                                     text = cap.label,
-                                    color = if (selected) Color.White else colors.textPrimary,
+                                    color = if (selected) colors.onAccent else colors.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -918,7 +919,7 @@ private fun VodExoQualityOverlay(
                             ) {
                                 Text(
                                     text = mode.label,
-                                    color = if (selected) Color.White else colors.textPrimary,
+                                    color = if (selected) colors.onAccent else colors.textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -959,6 +960,7 @@ private fun VodSeekBtn(
     contentDescription: String,
     sizeDp: Int,
     bgColor: Color = Color.Black.copy(alpha = 0.48f),
+    iconTint: Color = Color.White,
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
@@ -973,7 +975,7 @@ private fun VodSeekBtn(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (enabled) Color.White else Color.White.copy(alpha = 0.35f),
+            tint = if (enabled) iconTint else Color.White.copy(alpha = 0.35f),
             modifier = Modifier.size((sizeDp * 0.55f).dp)
         )
     }

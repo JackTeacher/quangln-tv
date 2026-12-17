@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_ID
 import com.quangln.tv.core.vod.VodApiSource
 
 private val Context.quanglnDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -56,10 +55,10 @@ data class UserSettings(
     val channelAspectModes: Map<String, String> = emptyMap(),
     val channelQualityCaps: Map<String, String> = emptyMap(),
     val versionCheckUrl: String = DEFAULT_VERSION_CHECK_URL,
-    val vodSourceMode: String = "archive",
+    val vodSourceMode: String = "custom",
     val customVodApiUrl: String = "",
     val vodSources: List<VodApiSource> = emptyList(),
-    val activeVodSourceId: String = BUILTIN_ARCHIVE_ID,
+    val activeVodSourceId: String = "",
     val vodLockEnabled: Boolean = true,
     val vodPin: String = "000000",
     val vodAutoFailover: Boolean = true,
@@ -191,21 +190,22 @@ class AppPreferences(private val context: Context) {
         .catch { emit(emptyPreferences()) }
         .map { prefs ->
             runCatching {
-                val legacyVodMode = prefs[Keys.VOD_SOURCE_MODE] ?: "archive"
-                val legacyVodUrl = prefs[Keys.CUSTOM_VOD_API_URL] ?: ""
+                val legacyVodUrl = (prefs[Keys.CUSTOM_VOD_API_URL] ?: "").trim()
+                val validLegacyUrl = legacyVodUrl.takeIf {
+                    (it.startsWith("http://") || it.startsWith("https://")) &&
+                        !it.contains("archive.org", ignoreCase = true)
+                }.orEmpty()
                 val decodedVodSources = decodeList<VodApiSource>(prefs[Keys.VOD_SOURCES_JSON])
-                val resolvedVodSources = if (decodedVodSources.isEmpty() && legacyVodUrl.isNotBlank()) {
-                    listOf(VodApiSource(id = "vod_legacy", name = "API tùy chỉnh", baseUrl = legacyVodUrl, modeId = "custom"))
+                    .filterNot { it.id == "archive_default" || it.baseUrl.contains("archive.org", ignoreCase = true) }
+                val resolvedVodSources = if (decodedVodSources.isEmpty() && validLegacyUrl.isNotBlank()) {
+                    listOf(VodApiSource(id = "vod_legacy", name = "API tùy chỉnh", baseUrl = validLegacyUrl, modeId = "custom"))
                 } else {
                     decodedVodSources
                 }
-                val resolvedActiveVodId = prefs[Keys.ACTIVE_VOD_SOURCE_ID] ?: if (
-                    legacyVodMode == "custom" && resolvedVodSources.isNotEmpty()
-                ) {
-                    resolvedVodSources.first().id
-                } else {
-                    BUILTIN_ARCHIVE_ID
-                }
+                val storedActiveVodId = prefs[Keys.ACTIVE_VOD_SOURCE_ID].orEmpty()
+                val resolvedActiveVodId = storedActiveVodId.takeIf { id ->
+                    resolvedVodSources.any { it.id == id }
+                } ?: (resolvedVodSources.firstOrNull { it.enabled }?.id ?: resolvedVodSources.firstOrNull()?.id.orEmpty())
                 val rawVodPin = prefs[Keys.VOD_PIN].orEmpty().filter(Char::isDigit)
                 val resolvedVodPin = if (rawVodPin.length == 6) rawVodPin else "000000"
                 val storedPlaylist = prefs[Keys.PLAYLIST_URL]
@@ -254,8 +254,8 @@ class AppPreferences(private val context: Context) {
                     channelAspectModes = decodeMap(prefs[Keys.CHANNEL_ASPECT_MODES]),
                     channelQualityCaps = decodeMap(prefs[Keys.CHANNEL_QUALITY_CAPS]),
                     versionCheckUrl = resolvedVersionCheckUrl,
-                    vodSourceMode = legacyVodMode,
-                    customVodApiUrl = legacyVodUrl,
+                    vodSourceMode = "custom",
+                    customVodApiUrl = validLegacyUrl,
                     vodSources = resolvedVodSources,
                     activeVodSourceId = resolvedActiveVodId,
                     vodLockEnabled = prefs[Keys.VOD_LOCK_ENABLED] ?: true,
@@ -455,23 +455,22 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setVodConfig(mode: String, customApiUrl: String) {
         context.quanglnDataStore.edit { prefs ->
-            prefs[Keys.VOD_SOURCE_MODE] = mode.trim().ifBlank { "archive" }
+            prefs[Keys.VOD_SOURCE_MODE] = mode.trim().ifBlank { "custom" }
             prefs[Keys.CUSTOM_VOD_API_URL] = customApiUrl.trim()
         }
     }
 
     suspend fun saveVodSources(sources: List<VodApiSource>, activeId: String) {
         context.quanglnDataStore.edit { prefs ->
-            val cleaned = sources.filterNot { it.isBuiltIn }.distinctBy { it.id }
+            val cleaned = sources
+                .filterNot { it.id == "archive_default" || it.baseUrl.contains("archive.org", ignoreCase = true) }
+                .distinctBy { it.id }
             prefs[Keys.VOD_SOURCES_JSON] = json.encodeToString(cleaned)
-            val resolvedId = if (activeId == BUILTIN_ARCHIVE_ID || cleaned.any { it.id == activeId }) {
-                activeId
-            } else {
-                BUILTIN_ARCHIVE_ID
-            }
+            val resolvedId = activeId.takeIf { id -> cleaned.any { it.id == id } }
+                ?: (cleaned.firstOrNull { it.enabled }?.id ?: cleaned.firstOrNull()?.id.orEmpty())
             prefs[Keys.ACTIVE_VOD_SOURCE_ID] = resolvedId
             val activeSrc = cleaned.firstOrNull { it.id == resolvedId }
-            prefs[Keys.VOD_SOURCE_MODE] = if (activeSrc != null) "custom" else "archive"
+            prefs[Keys.VOD_SOURCE_MODE] = "custom"
             prefs[Keys.CUSTOM_VOD_API_URL] = activeSrc?.baseUrl.orEmpty()
         }
     }
@@ -479,14 +478,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setActiveVodSource(activeId: String) {
         context.quanglnDataStore.edit { prefs ->
             val current = decodeList<VodApiSource>(prefs[Keys.VOD_SOURCES_JSON])
-            val resolvedId = if (activeId == BUILTIN_ARCHIVE_ID || current.any { it.id == activeId }) {
-                activeId
-            } else {
-                BUILTIN_ARCHIVE_ID
-            }
+                .filterNot { it.id == "archive_default" || it.baseUrl.contains("archive.org", ignoreCase = true) }
+            val resolvedId = activeId.takeIf { id -> current.any { it.id == id } }
+                ?: (current.firstOrNull { it.enabled }?.id ?: current.firstOrNull()?.id.orEmpty())
             prefs[Keys.ACTIVE_VOD_SOURCE_ID] = resolvedId
             val activeSrc = current.firstOrNull { it.id == resolvedId }
-            prefs[Keys.VOD_SOURCE_MODE] = if (activeSrc != null) "custom" else "archive"
+            prefs[Keys.VOD_SOURCE_MODE] = "custom"
             prefs[Keys.CUSTOM_VOD_API_URL] = activeSrc?.baseUrl.orEmpty()
         }
     }

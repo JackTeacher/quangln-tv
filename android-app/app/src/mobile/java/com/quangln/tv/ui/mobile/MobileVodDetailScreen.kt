@@ -284,7 +284,7 @@ fun MobileVodDetailScreen(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (isHighlight) Color.White else colors.textPrimary,
+                                    color = if (isHighlight) colors.onAccent else colors.textPrimary,
                                     fontSize = 11.sp,
                                     fontWeight = if (isHighlight) FontWeight.Bold else FontWeight.SemiBold,
                                     maxLines = 1,
@@ -326,7 +326,7 @@ fun MobileVodDetailScreen(
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accent,
-                                contentColor = Color.White,
+                                contentColor = colors.onAccent,
                                 disabledContainerColor = colors.surface800,
                                 disabledContentColor = colors.textSecondary
                             ),
@@ -529,7 +529,7 @@ fun MobileVodDetailScreen(
                                             Text(
                                                 text = epDisp.shortLabel,
                                                 color = when {
-                                                    isPlaying -> Color.White
+                                                    isPlaying -> colors.onAccent
                                                     isFirstHighlight -> accent
                                                     else -> colors.textPrimary
                                                 },
@@ -694,7 +694,7 @@ private fun MobileVodDetailBackdrop(
                     .size(56.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát phim", tint = Color.White, modifier = Modifier.size(32.dp))
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát phim", tint = colors.onAccent, modifier = Modifier.size(32.dp))
                 }
             }
         }
@@ -943,13 +943,14 @@ private fun MobileVodDetailSuggestedRail(
                         val badge = sug.year.ifBlank { sug.remarks }
                         if (badge.isNotBlank()) {
                             Surface(
-                                color = accent.copy(alpha = 0.9f),
+                                color = Color(0xCC020617),
                                 shape = RoundedCornerShape(5.dp),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
                                 modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
                             ) {
                                 Text(
                                     text = badge.take(8),
-                                    color = Color.White,
+                                    color = accent,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -1016,7 +1017,7 @@ private fun MobileVodAltSourcesBar(
                 ) {
                     Text(
                         text = "✓ $currentSourceName",
-                        color = Color.White,
+                        color = colors.textPrimary,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,

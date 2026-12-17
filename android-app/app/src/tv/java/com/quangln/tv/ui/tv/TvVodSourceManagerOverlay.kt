@@ -1,5 +1,6 @@
 package com.quangln.tv.ui.tv
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,8 +44,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +67,7 @@ import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodSourceHealth
 import com.quangln.tv.core.vod.VodUrlProbeResult
 import com.quangln.tv.ui.theme.LocalQuanglnColors
+import kotlinx.coroutines.delay
 
 private fun tvVodStatusColor(status: VodHealthStatus?): Color = when (status) {
     VodHealthStatus.ALIVE -> Color(0xFF22C55E)
@@ -111,8 +120,8 @@ fun TvVodSourceManagerOverlay(
         val activeIdx = allSources.indexOfFirst { it.id == activeSourceId }.coerceAtLeast(0)
         mutableIntStateOf(activeIdx.coerceIn(0, (allSources.size - 1).coerceAtLeast(0)))
     }
+    var showLargeQrModal by remember { mutableStateOf(false) }
     val focusedSource = allSources.getOrNull(focusedIndex) ?: allSources.firstOrNull()
-    val customSources = remember(allSources) { allSources.filterNot { it.isBuiltIn } }
 
     Box(
         modifier = Modifier
@@ -155,6 +164,11 @@ fun TvVodSourceManagerOverlay(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TvFocusButton(
+                            label = "📱 Quét QR",
+                            modifier = if (allSources.isEmpty()) Modifier.focusRequester(sourceFirstFocus) else Modifier,
+                            onClick = { showLargeQrModal = true }
+                        )
+                        TvFocusButton(
                             label = if (isCheckingHealth) "Đang ping..." else "⚡ Kiểm tra tất cả",
                             onClick = onCheckAllHealth
                         )
@@ -175,12 +189,29 @@ fun TvVodSourceManagerOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(4.dp)
                     ) {
+                        if (allSources.isEmpty()) {
+                            item(key = "tv_src_empty") {
+                                M3Surface(
+                                    color = colors.background950,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.borderSubtle),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Chưa có nguồn API phim nào.\n\nHãy chọn nhanh nguồn mẫu hoặc quét mã QR ở cột bên phải.",
+                                        color = colors.textSecondary,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            }
+                        }
                         itemsIndexed(allSources, key = { _, src -> "tv_src_${src.id}" }) { idx, src ->
                             val isActive = src.id == activeSourceId
                             val isSelected = idx == focusedIndex
                             val h = healthMap[src.id]
                             val proto = h?.protocolLabel?.ifBlank { detectProtocol(src.baseUrl) }
-                                ?: detectProtocol(src.baseUrl).ifBlank { if (src.isBuiltIn) "Archive" else "API" }
+                                ?: detectProtocol(src.baseUrl).ifBlank { "API" }
                             val subText = when {
                                 !src.enabled -> "Đã tắt"
                                 h?.status == VodHealthStatus.CHECKING -> "Đang đo ping..."
@@ -210,7 +241,7 @@ fun TvVodSourceManagerOverlay(
                                 ),
                                 colors = ClickableSurfaceDefaults.colors(
                                     containerColor = if (isActive) accent.copy(alpha = 0.2f) else colors.surface800,
-                                    focusedContainerColor = Color(0xFF1E1B4B)
+                                    focusedContainerColor = colors.surface800
                                 ),
                                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp))
                             ) {
@@ -256,7 +287,7 @@ fun TvVodSourceManagerOverlay(
                         }
                     }
 
-                    // RIGHT PANEL: Details, Quick Actions, Presets, Manual Add + QR LAN Sync
+                    // RIGHT PANEL: Details, QR LAN Sync (always visible), Presets, Manual Add
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -264,13 +295,14 @@ fun TvVodSourceManagerOverlay(
                     ) {
                         if (focusedSource != null) {
                             item(key = "tv_focused_detail") {
+                                val focusedIdx = allSources.indexOfFirst { it.id == focusedSource.id }
                                 TvVodFocusedSourcePanel(
                                     source = focusedSource,
                                     isActive = focusedSource.id == activeSourceId,
                                     health = healthMap[focusedSource.id],
-                                    canMoveUp = !focusedSource.isBuiltIn && customSources.indexOfFirst { it.id == focusedSource.id } > 0,
-                                    canMoveDown = !focusedSource.isBuiltIn && customSources.indexOfFirst { it.id == focusedSource.id } in 0 until (customSources.size - 1),
-                                    protocolLabel = detectProtocol(focusedSource.baseUrl).ifBlank { if (focusedSource.isBuiltIn) "Archive" else "REST" },
+                                    canMoveUp = focusedIdx > 0,
+                                    canMoveDown = focusedIdx in 0 until (allSources.size - 1),
+                                    protocolLabel = detectProtocol(focusedSource.baseUrl).ifBlank { "REST" },
                                     accent = accent,
                                     onUse = { onSelectSource(focusedSource.id) },
                                     onPing = { onCheckSingleHealth(focusedSource) },
@@ -282,11 +314,22 @@ fun TvVodSourceManagerOverlay(
                             }
                         }
 
+                        item(key = "tv_qr_companion") {
+                            TvVodQrSyncCard(
+                                tvCompanionUrl = tvCompanionUrl,
+                                accent = accent,
+                                onOpenLargeQr = { showLargeQrModal = true }
+                            )
+                        }
+
                         item(key = "tv_presets_settings") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("THÊM NHANH NGUỒN MẪU & TÙY CHỌN", color = accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    VOD_PRESET_SOURCES.forEach { preset ->
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(vertical = 2.dp)
+                                ) {
+                                    items(VOD_PRESET_SOURCES, key = { it.baseUrl }) { preset ->
                                         val already = allSources.any {
                                             it.baseUrl.trim().trimEnd('/').equals(preset.baseUrl, ignoreCase = true)
                                         }
@@ -296,16 +339,20 @@ fun TvVodSourceManagerOverlay(
                                             onClick = { onAddPreset(preset) }
                                         )
                                     }
-                                    TvFocusButton(
-                                        label = "Dự phòng: ${if (vodAutoFailover) "BẬT" else "TẮT"}",
-                                        selected = vodAutoFailover,
-                                        onClick = { onToggleAutoFailover(!vodAutoFailover) }
-                                    )
-                                    TvFocusButton(
-                                        label = "Tìm đa nguồn: ${if (vodMultiSourceSearch) "BẬT" else "TẮT"}",
-                                        selected = vodMultiSourceSearch,
-                                        onClick = { onToggleMultiSearch(!vodMultiSourceSearch) }
-                                    )
+                                    item(key = "tog_failover") {
+                                        TvFocusButton(
+                                            label = "Dự phòng: ${if (vodAutoFailover) "BẬT" else "TẮT"}",
+                                            selected = vodAutoFailover,
+                                            onClick = { onToggleAutoFailover(!vodAutoFailover) }
+                                        )
+                                    }
+                                    item(key = "tog_multisearch") {
+                                        TvFocusButton(
+                                            label = "Tìm đa nguồn: ${if (vodMultiSourceSearch) "BẬT" else "TẮT"}",
+                                            selected = vodMultiSourceSearch,
+                                            onClick = { onToggleMultiSearch(!vodMultiSourceSearch) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -324,13 +371,18 @@ fun TvVodSourceManagerOverlay(
                                 onAddSource = onAddSource
                             )
                         }
-
-                        item(key = "tv_qr_companion") {
-                            TvVodQrSyncCard(tvCompanionUrl = tvCompanionUrl, accent = accent)
-                        }
                     }
                 }
             }
+        }
+
+        if (showLargeQrModal) {
+            TvVodLargeQrDialog(
+                qrUrl = tvCompanionUrl?.let { "$it#vod" },
+                displayUrl = tvCompanionUrl,
+                accent = accent,
+                onDismiss = { showLargeQrModal = false }
+            )
         }
     }
 }
@@ -358,11 +410,11 @@ private fun TvVodFocusedSourcePanel(
         border = BorderStroke(1.dp, colors.borderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                     Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(tvVodStatusColor(health?.status)))
-                    Text(source.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(source.name, color = Color.White, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
                     text = "${health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel} • ${if ((health?.pingMs ?: -1) > 0) "${health!!.pingMs}ms" else "Chưa đo"} • ${formatTvVodCount(health?.totalItems ?: 0)} phim",
@@ -372,13 +424,26 @@ private fun TvVodFocusedSourcePanel(
                 )
             }
             Text(source.baseUrl, color = colors.textSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvFocusButton(label = if (isActive) "✓ Đang dùng" else "Dùng nguồn này", selected = isActive, onClick = onUse)
-                TvFocusButton(label = "⚡ Kiểm tra", onClick = onPing)
-                if (canMoveUp) TvFocusButton(label = "▲ Lên", onClick = onMoveUp)
-                if (canMoveDown) TvFocusButton(label = "▼ Xuống", onClick = onMoveDown)
-                if (!source.isBuiltIn) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 2.dp)
+            ) {
+                item(key = "act_use") {
+                    TvFocusButton(label = if (isActive) "✓ Đang dùng" else "Dùng nguồn này", selected = isActive, onClick = onUse)
+                }
+                item(key = "act_ping") {
+                    TvFocusButton(label = "⚡ Kiểm tra", onClick = onPing)
+                }
+                if (canMoveUp) {
+                    item(key = "act_up") { TvFocusButton(label = "▲ Lên", onClick = onMoveUp) }
+                }
+                if (canMoveDown) {
+                    item(key = "act_down") { TvFocusButton(label = "▼ Xuống", onClick = onMoveDown) }
+                }
+                item(key = "act_toggle") {
                     TvFocusButton(label = if (source.enabled) "Đang bật" else "Đang tắt", onClick = onToggleEnabled)
+                }
+                item(key = "act_del") {
                     TvFocusButton(label = "Xóa", onClick = onRemove)
                 }
             }
@@ -448,16 +513,31 @@ private fun TvVodManualAddCard(
     }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvVodQrSyncCard(tvCompanionUrl: String?, accent: Color) {
+private fun TvVodQrSyncCard(
+    tvCompanionUrl: String?,
+    accent: Color,
+    onOpenLargeQr: () -> Unit
+) {
     val colors = LocalQuanglnColors.current
-    val qrBitmap = remember(tvCompanionUrl) {
-        tvCompanionUrl?.let { QrCodeHelper.generateQrBitmap(it, 220) }
+    val qrTarget = remember(tvCompanionUrl) { tvCompanionUrl?.let { "$it#vod" } }
+    val qrBitmap = remember(qrTarget) {
+        qrTarget?.let { QrCodeHelper.generateQrBitmap(it, 220) }
     }
-    M3Surface(
-        color = accent.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+    TvSurface(
+        onClick = onOpenLargeQr,
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        glow = rememberBrandFocusGlow(accent),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.5.dp, accent.copy(alpha = 0.55f)), shape = RoundedCornerShape(14.dp)),
+            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = RoundedCornerShape(14.dp))
+        ),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = accent.copy(alpha = 0.12f),
+            focusedContainerColor = colors.surface800
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -466,15 +546,15 @@ private fun TvVodQrSyncCard(tvCompanionUrl: String?, accent: Color) {
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (qrBitmap != null) {
-                M3Surface(color = Color.White, shape = RoundedCornerShape(10.dp), modifier = Modifier.size(84.dp)) {
+                M3Surface(color = Color.White, shape = RoundedCornerShape(10.dp), modifier = Modifier.size(76.dp)) {
                     Image(
                         bitmap = qrBitmap,
                         contentDescription = "QR gửi nguồn từ điện thoại",
-                        modifier = Modifier.fillMaxSize().padding(5.dp)
+                        modifier = Modifier.fillMaxSize().padding(4.dp)
                     )
                 }
             } else {
-                Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = accent, modifier = Modifier.size(56.dp))
+                Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = accent, modifier = Modifier.size(52.dp))
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
@@ -484,7 +564,7 @@ private fun TvVodQrSyncCard(tvCompanionUrl: String?, accent: Color) {
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "Quét mã QR hoặc gửi hàng loạt từ Tab \"Gửi sang TV\" trên app Mobile cùng Wi-Fi.",
+                    text = "Quét mã QR hoặc gửi hàng loạt từ Tab \"Gửi sang TV\" trên app Mobile • Nhấn OK để phóng to QR",
                     color = colors.textSecondary,
                     fontSize = 11.5.sp
                 )
@@ -494,6 +574,89 @@ private fun TvVodQrSyncCard(tvCompanionUrl: String?, accent: Color) {
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvVodLargeQrDialog(
+    qrUrl: String?,
+    displayUrl: String?,
+    accent: Color,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val closeFocus = remember { FocusRequester() }
+    val qrBitmap = remember(qrUrl) {
+        qrUrl?.let { QrCodeHelper.generateQrBitmap(it, 420) }
+    }
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { closeFocus.requestFocus() }
+    }
+    BackHandler(enabled = true) { onDismiss() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.84f))
+            .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Back || ev.key == Key.Escape)) {
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        M3Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(2.dp, accent),
+            modifier = Modifier.widthIn(min = 380.dp, max = 480.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Quét QR bằng Điện thoại",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Dán URL API phim trên trình duyệt điện thoại (cùng Wi-Fi) để thêm thẳng lên TV:",
+                    color = colors.textSecondary,
+                    fontSize = 12.5.sp,
+                    textAlign = TextAlign.Center
+                )
+                if (qrBitmap != null) {
+                    M3Surface(color = Color.White, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(232.dp)) {
+                        Image(
+                            bitmap = qrBitmap,
+                            contentDescription = "Mã QR lớn kết nối TV",
+                            modifier = Modifier.fillMaxSize().padding(10.dp)
+                        )
+                    }
+                } else {
+                    Text("Đang khởi tạo máy chủ Wi-Fi LAN...", color = colors.warning, fontSize = 13.sp)
+                }
+                Text(
+                    text = displayUrl ?: "Chưa có địa chỉ IP Wi-Fi",
+                    color = accent,
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
+                TvFocusButton(
+                    label = "Đóng (BACK)",
+                    selected = true,
+                    modifier = Modifier.fillMaxWidth().focusRequester(closeFocus),
+                    onClick = onDismiss
                 )
             }
         }

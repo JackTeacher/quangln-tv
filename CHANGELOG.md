@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.7`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.8`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.7`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.8`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.7`** *(Hiện tại)* | `13` | Mặc định chất lượng cao nhất cho VOD + bảng chọn **Chất lượng & Tăng nét GPU**; nâng cấp toàn diện **Trung tâm quản lý & chuyển nguồn API phim (P1+P2)** trên cả Mobile và TV. |
+| **`v4.2.8`** *(Hiện tại)* | `14` | Gỡ bỏ nguồn `Archive.org` & thêm chọn nhanh nguồn mẫu 1 chạm; đồng bộ màu sắc/icon/bố cục Kho Phim VOD; thêm máy quét mã QR bằng camera trên Mobile và sửa thẻ QR + phóng to QR trên TV. |
+| **`v4.2.7`** | `13` | Mặc định chất lượng cao nhất cho VOD + bảng chọn **Chất lượng & Tăng nét GPU**; nâng cấp toàn diện **Trung tâm quản lý & chuyển nguồn API phim (P1+P2)** trên cả Mobile và TV. |
 | **`v4.2.6`** | `12` | Tự động Việt hóa Kho Phim VOD 2 tầng (thể loại, quốc gia, trạng thái, nhãn tập, tên phim & tóm tắt) cho mọi nguồn API thêm vào trên cả Mobile và TV. |
 | **`v4.2.5`** | `11` | Sửa triệt để lỗi kênh truyền hình phát song song với phim VOD khi chuyển từ TV sang Phim (cả Mobile và Android TV). |
 | **`v4.2.4`** | `10` | Đồng bộ nâng cấp Kho Phim VOD chuẩn 10-foot lên Android TV: Hero Spotlight, trang chi tiết toàn màn hình tách Server + lưới tập 6 cột + Phim đề xuất, chuyển tập & chọn tập nhanh trên OSD. |
@@ -23,6 +24,19 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.8` (`versionCode = 14`) — Gỡ Archive.org, đồng bộ giao diện VOD & quét QR Mobile ↔ TV
+- **Gỡ bỏ hoàn toàn nguồn `Archive.org` & Onboarding nguồn mẫu 1 chạm**:
+  - Xóa toàn bộ `BUILTIN_ARCHIVE_SOURCE`, `ARCHIVE_VOD_CATEGORIES`, logic đọc/chi tiết Archive.org; tự động dọn cấu hình `archive_default` / `archive.org` cũ khi nâng cấp ứng dụng hoặc đồng bộ LAN.
+  - Bổ sung màn hình **Chọn nhanh nguồn mẫu 1 chạm** (`KKPhim`, `Nguồn C`, `OPhim`) trên cả Mobile và Android TV khi chưa có nguồn API phim, và ẩn gọn Kho Phim VOD khi đang ở Hồ sơ Trẻ em.
+- **Đồng bộ màu sắc, biểu tượng & bố cục Kho Phim VOD (Mobile & TV)**:
+  - Loại bỏ các mã màu tím cứng, đồng nhất toàn bộ nút hành động, huy hiệu, chip danh mục và khung chi tiết theo bảng màu chủ đề ứng dụng (`AccentTheme` + `onAccent`).
+  - Sửa bố cục thanh tiêu đề trên Hero VOD Mobile tránh đè chữ, chuẩn hóa kích thước nút tròn kính mờ.
+- **Quét mã QR bằng Camera trên Mobile & Sửa thẻ QR trên Android TV**:
+  - Bổ sung trình quét QR trực tiếp bằng camera (CameraX + ZXing kèm bật/tắt đèn flash) ngay trong Trung tâm nguồn API Mobile: quét QR trên TV để đẩy nhanh nguồn API qua Wi-Fi LAN (`normalizeTvBaseUrl` xử lý sạch URL `#vod`) hoặc quét trực tiếp URL API phim.
+  - Đưa thẻ QR Wi-Fi LAN lên vị trí luôn hiển thị, hỗ trợ focus D-Pad và thêm nút **`📱 Quét QR`** phóng to mã QR trên thanh tiêu đề Android TV.
+
+---
 
 ### `v4.2.7` (`versionCode = 13`) — Chọn chất lượng VOD, Tăng nét GPU & Quản lý nguồn API phim (P1+P2)
 - **Chất lượng VOD tối đa mặc định & Hộp thoại Chất lượng + Tăng nét GPU (Mobile & TV)**:

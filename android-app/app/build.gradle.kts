@@ -15,8 +15,8 @@ android {
         applicationId = "com.quangln.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "4.2.7"
+        versionCode = 14
+        versionName = "4.2.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -117,6 +117,12 @@ dependencies {
 
     // Android TV 10-foot UI (scoped strictly to the TV flavor)
     "tvImplementation"("androidx.tv:tv-material:1.0.0")
+
+    // Mobile CameraX QR Scanner (scoped strictly to the Mobile flavor)
+    "mobileImplementation"("androidx.camera:camera-core:1.4.1")
+    "mobileImplementation"("androidx.camera:camera-camera2:1.4.1")
+    "mobileImplementation"("androidx.camera:camera-lifecycle:1.4.1")
+    "mobileImplementation"("androidx.camera:camera-view:1.4.1")
 
     // Media3 ExoPlayer (Strictly androidx.media3, zero legacy exoplayer2)
     implementation("androidx.media3:media3-exoplayer:1.5.1")

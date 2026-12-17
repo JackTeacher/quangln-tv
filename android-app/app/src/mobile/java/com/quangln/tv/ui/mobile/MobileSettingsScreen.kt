@@ -872,14 +872,14 @@ fun MobileSettingsScreen(
             Surface(
                 color = colors.surface900,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.40f))
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.40f))
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(Icons.Rounded.Lock, "Bảo mật Kho Phim VOD (Mật khẩu 6 số)")
                     VodPinManagementContent(
                         viewModel = viewModel,
                         vodLockEnabled = settings.vodLockEnabled,
-                        accent = Color(0xFF8B5CF6)
+                        accent = colors.accent
                     )
                 }
             }

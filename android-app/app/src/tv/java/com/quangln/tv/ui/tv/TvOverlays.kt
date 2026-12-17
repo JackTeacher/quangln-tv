@@ -678,7 +678,7 @@ fun TvVodPinFlowModal(
     onLockNow: () -> Unit = {}
 ) {
     val colors = LocalQuanglnColors.current
-    val vodAccent = Color(0xFF8B5CF6)
+    val vodAccent = colors.accent
     var pendingCurrentPin by remember { mutableStateOf("") }
     var pendingNewPin by remember { mutableStateOf("") }
     val menuFocus = remember { FocusRequester() }

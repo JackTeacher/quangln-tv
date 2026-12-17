@@ -770,9 +770,9 @@ fun MobileHomeScreen(
                 }
             }
 
-            // 3c. KHO PHIM VOD (Archive.org + MacCMS API)
+            // 3c. KHO PHIM VOD (Đa nguồn API & Việt hóa tự động)
             item {
-                val vodAccent = Color(0xFF8B5CF6)
+                val vodAccent = colors.accent
                 Surface(
                     onClick = onOpenVod,
                     color = colors.surface900,
@@ -808,7 +808,7 @@ fun MobileHomeScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Kho Phim VOD • Phim lẻ & Tài liệu",
+                                text = "Kho Phim VOD • Phim lẻ & Phim bộ",
                                 color = colors.textPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
@@ -816,7 +816,7 @@ fun MobileHomeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Archive.org miễn phí & hỗ trợ tự cấu hình API MacCMS",
+                                text = "Đa nguồn API (KKPhim, NguonC, OPhim) & Việt hóa tự động",
                                 color = colors.textSecondary,
                                 fontSize = 11.5.sp,
                                 maxLines = 1,

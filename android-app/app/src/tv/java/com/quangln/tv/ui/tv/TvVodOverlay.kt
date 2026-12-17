@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -63,9 +64,10 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ProfileMode
-import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
+import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
@@ -94,11 +96,13 @@ fun TvVodOverlay(
     val tvCompanionUrl by viewModel.tvCompanionUrl.collectAsStateWithLifecycle()
 
     val allSources = remember(settings.vodSources) { viewModel.getAllVodSources(settings) }
+    val enabledSources = remember(allSources) { allSources.filter { it.enabled } }
     val activeSource = remember(allSources, settings.activeVodSourceId, isKids) {
         if (isKids) {
-            BUILTIN_ARCHIVE_SOURCE
+            null
         } else {
-            allSources.firstOrNull { it.id == settings.activeVodSourceId } ?: BUILTIN_ARCHIVE_SOURCE
+            allSources.firstOrNull { it.id == settings.activeVodSourceId && it.enabled }
+                ?: allSources.firstOrNull { it.enabled }
         }
     }
 
@@ -118,9 +122,15 @@ fun TvVodOverlay(
     val sourceNameFieldFocus = remember { FocusRequester() }
     val sourceUrlFieldFocus = remember { FocusRequester() }
 
-    val vodAccent = Color(0xFF8B5CF6)
+    val vodAccent = colors.accent
 
-    LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked, allSources, settings.vodAutoFailover, settings.vodMultiSourceSearch) {
+    LaunchedEffect(showSourceModal) {
+        if (showSourceModal && tvCompanionUrl == null) {
+            viewModel.startTvCompanionServer()
+        }
+    }
+
+    LaunchedEffect(activeSource?.id, activeSource?.baseUrl, isKids, isVodLocked, allSources, settings.vodAutoFailover, settings.vodMultiSourceSearch) {
         if (!isVodLocked) {
             vodViewModel.onAutoFailoverSourceSelected = { fb ->
                 viewModel.selectVodSource(fb.id, silent = true)
@@ -302,9 +312,9 @@ fun TvVodOverlay(
                             onClick = { vodViewModel.clearSearch() }
                         )
                     }
-                    if (!isKids && allSources.size > 1) {
-                        val curIdx = allSources.indexOfFirst { it.id == activeSource.id }.coerceAtLeast(0)
-                        val nextSrc = allSources[(curIdx + 1) % allSources.size]
+                    if (!isKids && enabledSources.size > 1 && activeSource != null) {
+                        val curIdx = enabledSources.indexOfFirst { it.id == activeSource.id }.coerceAtLeast(0)
+                        val nextSrc = enabledSources[(curIdx + 1) % enabledSources.size]
                         TvFocusButton(
                             label = "Đổi nhanh API → ${nextSrc.name.take(12)}",
                             onClick = { viewModel.selectVodSource(nextSrc.id) }
@@ -362,6 +372,15 @@ fun TvVodOverlay(
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     when {
+                        isKids || activeSource == null -> {
+                            TvVodNoSourcePanel(
+                                isKids = isKids,
+                                hasDisabledSources = allSources.isNotEmpty(),
+                                accent = vodAccent,
+                                onAddPreset = { viewModel.addPresetVodSource(it) },
+                                onOpenManager = { showSourceModal = true }
+                            )
+                        }
                         state.loading && state.items.isEmpty() -> {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -476,7 +495,7 @@ fun TvVodOverlay(
         if (showSourceModal) {
             TvVodSourceManagerOverlay(
                 allSources = allSources,
-                activeSourceId = activeSource.id,
+                activeSourceId = activeSource?.id.orEmpty(),
                 healthMap = state.healthMap,
                 isCheckingHealth = state.isCheckingHealth,
                 urlProbeResult = state.urlProbeResult,
@@ -649,13 +668,14 @@ private fun TvVodPosterCard(
                 val badge = item.year.ifBlank { item.remarks }
                 if (badge.isNotBlank()) {
                     M3Surface(
-                        color = accent.copy(alpha = 0.9f),
+                        color = Color(0xCC020617),
                         shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
                     ) {
                         Text(
                             text = badge.take(10),
-                            color = Color.White,
+                            color = accent,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -693,6 +713,72 @@ private fun TvVodPosterCard(
                 lineHeight = 15.sp,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun TvVodNoSourcePanel(
+    isKids: Boolean,
+    hasDisabledSources: Boolean,
+    accent: Color,
+    onAddPreset: (VodPresetSource) -> Unit,
+    onOpenManager: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        M3Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth(0.86f)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = if (isKids) Icons.Rounded.Lock else Icons.Rounded.Movie,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(38.dp)
+                )
+                Text(
+                    text = when {
+                        isKids -> "Kho Phim VOD tạm ẩn trên Hồ sơ Trẻ em"
+                        hasDisabledSources -> "Các nguồn API phim đều đang tắt"
+                        else -> "Chưa có nguồn API phim nào"
+                    },
+                    color = colors.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (isKids) {
+                        "Nguồn API phim bên ngoài chưa phân loại riêng cho trẻ em. Chuyển sang Hồ sơ Chính để sử dụng Kho Phim VOD."
+                    } else {
+                        "Chọn nhanh 1 nguồn phim bên dưới hoặc mở Quản lý API để quét mã QR từ điện thoại."
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 12.5.sp
+                )
+                if (!isKids) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        VOD_PRESET_SOURCES.forEach { preset ->
+                            TvFocusButton(
+                                label = "+ ${preset.name.substringBefore(" (")}",
+                                onClick = { onAddPreset(preset) }
+                            )
+                        }
+                        TvFocusButton(
+                            label = "Quản lý API / QR",
+                            selected = true,
+                            onClick = onOpenManager
+                        )
+                    }
+                }
+            }
         }
     }
 }

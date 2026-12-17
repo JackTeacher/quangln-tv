@@ -83,7 +83,7 @@ fun VodEmbedPlayerOverlay(
     onClose: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    val vodAccent = Color(0xFF8B5CF6)
+    val vodAccent = colors.accent
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val currentOnToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
 

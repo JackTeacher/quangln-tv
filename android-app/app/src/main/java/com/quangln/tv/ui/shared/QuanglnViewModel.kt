@@ -44,8 +44,6 @@ import com.quangln.tv.core.network.NetworkProfile
 import com.quangln.tv.core.network.NetworkTransport
 import com.quangln.tv.core.network.OtaDownloadState
 import com.quangln.tv.core.network.TvCompanionServer
-import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_ID
-import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodPresetSource
@@ -1325,11 +1323,19 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         preferences.saveProfiles(payload.profiles)
                     }
                     if (payload.vodSources.isNotEmpty()) {
-                        val mergedVod = (settings.value.vodSources.filterNot { it.isBuiltIn } + payload.vodSources.filterNot { it.isBuiltIn })
+                        val cleanLocal = settings.value.vodSources.filterNot {
+                            it.id == "archive_default" || it.baseUrl.contains("archive.org", ignoreCase = true)
+                        }
+                        val cleanRemote = payload.vodSources.filterNot {
+                            it.id == "archive_default" || it.baseUrl.contains("archive.org", ignoreCase = true)
+                        }
+                        val mergedVod = (cleanLocal + cleanRemote)
                             .distinctBy { it.baseUrl.trim().trimEnd('/') }
                         val nextActive = payload.activeVodSourceId?.takeIf { id ->
-                            id == BUILTIN_ARCHIVE_ID || mergedVod.any { it.id == id }
-                        } ?: settings.value.activeVodSourceId
+                            mergedVod.any { it.id == id }
+                        } ?: settings.value.activeVodSourceId.takeIf { id ->
+                            mergedVod.any { it.id == id }
+                        } ?: (mergedVod.firstOrNull { it.enabled }?.id ?: mergedVod.firstOrNull()?.id.orEmpty())
                         preferences.saveVodSources(mergedVod, nextActive)
                     }
                     val vodMsg = if (payload.vodSources.isNotEmpty()) ", ${payload.vodSources.size} nguồn VOD" else ""
@@ -1892,13 +1898,13 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     fun exportChannelsJsonString(): String = channelRepo.exportChannelsJson(allChannels.value)
 
     fun getAllVodSources(prefs: UserSettings = settings.value): List<VodApiSource> =
-        prefs.vodSources.filterNot { it.isBuiltIn } + listOf(BUILTIN_ARCHIVE_SOURCE)
+        prefs.vodSources
 
     fun selectVodSource(sourceId: String, silent: Boolean = false) {
         val all = getAllVodSources()
-        val target = all.firstOrNull { it.id == sourceId } ?: BUILTIN_ARCHIVE_SOURCE
+        val target = all.firstOrNull { it.id == sourceId } ?: return
         viewModelScope.launch {
-            preferences.saveVodSources(settings.value.vodSources, target.id)
+            preferences.saveVodSources(all, target.id)
             if (!silent) {
                 showToast("Đang dùng nguồn: ${target.name}")
             }
@@ -1926,7 +1932,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             baseUrl = cleanUrl,
             enabled = true
         )
-        val updated = (listOf(newSrc) + settings.value.vodSources.filterNot { it.isBuiltIn })
+        val updated = (listOf(newSrc) + settings.value.vodSources)
             .distinctBy { it.baseUrl.trim().trimEnd('/') }
         viewModelScope.launch {
             preferences.saveVodSources(updated, newSrc.id)
@@ -1939,7 +1945,6 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         addVodSource(preset.name, preset.baseUrl)
 
     fun updateVodSource(sourceId: String, name: String, baseUrl: String): Boolean {
-        if (sourceId == BUILTIN_ARCHIVE_ID) return false
         val cleanUrl = baseUrl.trim().trimEnd('/')
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
             showToast("URL API phải bắt đầu bằng http:// hoặc https://")
@@ -1957,8 +1962,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun moveVodSource(sourceId: String, direction: Int) {
-        if (sourceId == BUILTIN_ARCHIVE_ID) return
-        val list = settings.value.vodSources.filterNot { it.isBuiltIn }.toMutableList()
+        val list = settings.value.vodSources.toMutableList()
         val idx = list.indexOfFirst { it.id == sourceId }
         val targetIdx = idx + direction
         if (idx < 0 || targetIdx !in list.indices) return
@@ -1970,17 +1974,15 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleVodSourceEnabled(sourceId: String) {
-        if (sourceId == BUILTIN_ARCHIVE_ID) {
-            showToast("Archive.org là nguồn mặc định của hệ thống")
-            return
-        }
         val updated = settings.value.vodSources.map {
             if (it.id == sourceId) it.copy(enabled = !it.enabled) else it
         }
         val toggled = updated.firstOrNull { it.id == sourceId }
         var nextActive = settings.value.activeVodSourceId
         if (toggled != null && !toggled.enabled && nextActive == sourceId) {
-            nextActive = updated.firstOrNull { it.enabled }?.id ?: BUILTIN_ARCHIVE_ID
+            nextActive = updated.firstOrNull { it.enabled }?.id.orEmpty()
+        } else if (toggled != null && toggled.enabled && nextActive.isBlank()) {
+            nextActive = toggled.id
         }
         viewModelScope.launch {
             preferences.saveVodSources(updated, nextActive)
@@ -2024,12 +2026,11 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun removeVodSource(sourceId: String) {
-        if (sourceId == BUILTIN_ARCHIVE_ID) return
-        val current = settings.value.vodSources.filterNot { it.isBuiltIn }
+        val current = settings.value.vodSources
         val removed = current.firstOrNull { it.id == sourceId }
         val updated = current.filterNot { it.id == sourceId }
         val nextActiveId = if (settings.value.activeVodSourceId == sourceId) {
-            BUILTIN_ARCHIVE_ID
+            updated.firstOrNull { it.enabled }?.id ?: updated.firstOrNull()?.id.orEmpty()
         } else {
             settings.value.activeVodSourceId
         }
@@ -2092,16 +2093,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
 
     fun setVodConfig(mode: String, customApiUrl: String) {
         val cleanUrl = customApiUrl.trim()
-        val resolvedMode = if (mode == "custom" && (cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://"))) {
-            "custom"
-        } else {
-            "archive"
-        }
         viewModelScope.launch {
-            preferences.setVodConfig(resolvedMode, cleanUrl)
-            showToast(
-                if (resolvedMode == "custom") "Đã lưu nguồn VOD tùy chỉnh" else "Đã chuyển về Kho Phim Archive.org"
-            )
+            preferences.setVodConfig("custom", cleanUrl)
+            showToast("Đã lưu nguồn VOD tùy chỉnh")
         }
     }
 

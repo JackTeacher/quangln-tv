@@ -24,136 +24,9 @@ class VodRepository {
         .followSslRedirects(true)
         .build()
 
-    suspend fun fetchArchiveList(
-        page: Int,
-        category: VodCategory,
-        keyword: String,
-        kidsOnly: Boolean
-    ): Result<VodPage> = withContext(Dispatchers.IO) {
-        runCatching {
-            val safePage = page.coerceAtLeast(1)
-            val baseFilter = when {
-                kidsOnly && !category.kidsSafe -> "collection:(animationandcartoons OR Comedy_Films OR prelinger OR nasa)"
-                category.queryFilter.isNotBlank() -> category.queryFilter
-                else -> "collection:(feature_films OR animationandcartoons)"
-            }
-            val cleanKw = keyword.trim().replace(Regex("[\"'():]"), " ")
-            val query = buildString {
-                append("(").append(baseFilter).append(") AND mediatype:(movies) AND format:(\"MPEG4\" OR \"h.264\") -title:(sex)")
-                if (cleanKw.isNotBlank()) {
-                    append(" AND (").append(cleanKw).append(")")
-                }
-            }
-            val rows = 24
-            val url = buildString {
-                append("https://archive.org/advancedsearch.php?q=").append(encodeQuery(query))
-                append("&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description&fl[]=runtime")
-                append("&sort[]=downloads+desc")
-                append("&rows=").append(rows)
-                append("&page=").append(safePage)
-                append("&output=json")
-            }
-
-            val root = JSONObject(executeGet(url, null))
-            val resp = root.optJSONObject("response") ?: JSONObject()
-            val numFound = resp.optInt("numFound", 0)
-            val docs = resp.optJSONArray("docs") ?: JSONArray()
-
-            val items = buildList {
-                for (i in 0 until docs.length()) {
-                    val doc = docs.optJSONObject(i) ?: continue
-                    val id = doc.optString("identifier").trim()
-                    if (id.isBlank()) continue
-                    val rawTitle = readJsonString(doc.opt("title")).ifBlank { id }
-                    val rawYear = readJsonString(doc.opt("year"))
-                    val rawRuntime = readJsonString(doc.opt("runtime"))
-                    val rawDesc = cleanHtmlText(readJsonString(doc.opt("description")))
-                    add(
-                        VodItem(
-                            id = id,
-                            sourceMode = VodSourceMode.ARCHIVE_ORG,
-                            title = rawTitle,
-                            posterUrl = "https://archive.org/services/img/${encodePathSegment(id)}",
-                            year = rawYear,
-                            area = "Public Domain",
-                            categoryName = category.name,
-                            remarks = rawRuntime,
-                            description = rawDesc,
-                            episodes = emptyList(),
-                            referer = ""
-                        )
-                    )
-                }
-            }
-
-            val totalPages = if (numFound > 0) ceil(numFound.toDouble() / rows).toInt().coerceAtLeast(1) else 1
-            VodPage(
-                items = items,
-                page = safePage,
-                pageCount = totalPages,
-                total = numFound
-            )
-        }
-    }
-
-    suspend fun fetchArchiveDetail(item: VodItem): Result<VodItem> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://archive.org/metadata/${encodePathSegment(item.id)}"
-            val root = JSONObject(executeGet(url, null))
-            val files = root.optJSONArray("files") ?: JSONArray()
-            val metadata = root.optJSONObject("metadata")
-
-            val normalMp4s = mutableListOf<String>()
-            val lowResMp4s = mutableListOf<String>()
-            for (i in 0 until files.length()) {
-                val f = files.optJSONObject(i) ?: continue
-                val name = f.optString("name").trim()
-                if (!name.lowercase(Locale.US).endsWith(".mp4")) continue
-                if (name.lowercase(Locale.US).endsWith("_512kb.mp4")) {
-                    lowResMp4s.add(name)
-                } else {
-                    normalMp4s.add(name)
-                }
-            }
-
-            val chosenFiles = (normalMp4s.ifEmpty { lowResMp4s }).distinct().take(20)
-            if (chosenFiles.isEmpty()) {
-                error("Mục này chưa có tệp MP4 phát trực tiếp trên Archive.org")
-            }
-
-            val encodedId = encodePathSegment(item.id)
-            val episodes = chosenFiles.mapIndexed { idx, fileName ->
-                val cleanLabel = fileName.substringAfterLast('/').substringBeforeLast('.')
-                    .replace('_', ' ')
-                    .ifBlank { "Phần ${idx + 1}" }
-                    .take(28)
-                val label = if (chosenFiles.size == 1) "Phát phim (MP4)" else "${idx + 1}. $cleanLabel"
-                VodEpisode(
-                    label = label,
-                    url = "https://archive.org/download/$encodedId/${encodeFilePath(fileName)}",
-                    streamType = "mp4"
-                )
-            }
-
-            val enrichedDesc = item.description.ifBlank {
-                cleanHtmlText(readJsonString(metadata?.opt("description")))
-            }
-            val enrichedYear = item.year.ifBlank {
-                readJsonString(metadata?.opt("year"))
-            }
-
-            item.copy(
-                year = enrichedYear,
-                description = enrichedDesc,
-                episodes = episodes
-            )
-        }
-    }
-
     fun detectProtocolLabelSync(rawUrl: String): String {
         val lower = rawUrl.trim().lowercase(Locale.US)
         return when {
-            "archive.org" in lower -> "Archive"
             "nguonc" in lower || "/api/films" in lower || "/api/film" in lower -> "NguonC"
             "phimapi.com" in lower -> "KKPhim"
             "ophim" in lower -> "OPhim"
@@ -165,11 +38,7 @@ class VodRepository {
     suspend fun probeSource(source: VodApiSource): VodSourceHealth = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         val syncTag = detectProtocolLabelSync(source.baseUrl)
-        val result = if (source.resolvedMode == VodSourceMode.ARCHIVE_ORG) {
-            fetchArchiveList(1, ARCHIVE_VOD_CATEGORIES.first(), "", false)
-        } else {
-            fetchCustomList(source.baseUrl, 1, "all", "")
-        }
+        val result = fetchCustomList(source.baseUrl, 1, "all", "")
         val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
         result.fold(
             onSuccess = { page ->
@@ -178,13 +47,13 @@ class VodRepository {
                         CustomVodProtocol.NGUONC_REST -> "NguonC"
                         CustomVodProtocol.KKPHIM_REST -> "KKPhim"
                         CustomVodProtocol.MACCMS -> "MacCMS"
-                        null -> if (source.isBuiltIn) "Archive" else "REST"
+                        null -> "REST"
                     }
                 }
-                val catCount = when {
-                    page.dynamicCategories.size > 1 -> page.dynamicCategories.size
-                    source.resolvedMode == VodSourceMode.ARCHIVE_ORG -> ARCHIVE_VOD_CATEGORIES.size
-                    else -> fetchCustomCategories(source.baseUrl).getOrNull()?.size ?: 0
+                val catCount = if (page.dynamicCategories.size > 1) {
+                    page.dynamicCategories.size
+                } else {
+                    fetchCustomCategories(source.baseUrl).getOrNull()?.size ?: 0
                 }
                 VodSourceHealth(
                     sourceId = source.id,
@@ -228,7 +97,6 @@ class VodRepository {
             "NguonC" -> "Nguồn C (NguonC)"
             "KKPhim" -> "KKPhim"
             "OPhim" -> "OPhim"
-            "Archive" -> "Archive.org"
             else -> host.substringBefore('.').replaceFirstChar { it.uppercaseChar() }.ifBlank { "API Phim" }
         }
         VodUrlProbeResult(
@@ -248,12 +116,8 @@ class VodRepository {
         keyword: String,
         kidsOnly: Boolean
     ): Result<List<VodItem>> = withContext(Dispatchers.IO) {
-        val res = if (source.resolvedMode == VodSourceMode.ARCHIVE_ORG) {
-            fetchArchiveList(1, ARCHIVE_VOD_CATEGORIES.first(), keyword, kidsOnly)
-        } else {
-            fetchCustomList(source.baseUrl, 1, "all", keyword)
-        }
-        res.map { page ->
+        if (kidsOnly) return@withContext Result.success(emptyList())
+        fetchCustomList(source.baseUrl, 1, "all", keyword).map { page ->
             page.items.map { item ->
                 item.copy(
                     sourceId = source.id,

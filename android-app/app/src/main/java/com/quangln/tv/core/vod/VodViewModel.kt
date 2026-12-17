@@ -17,12 +17,12 @@ import java.text.Normalizer
 import java.util.Locale
 
 data class VodUiState(
-    val activeSourceId: String = BUILTIN_ARCHIVE_ID,
-    val activeSourceName: String = BUILTIN_ARCHIVE_SOURCE.name,
-    val sourceMode: VodSourceMode = VodSourceMode.ARCHIVE_ORG,
+    val activeSourceId: String = "",
+    val activeSourceName: String = "",
+    val sourceMode: VodSourceMode = VodSourceMode.CUSTOM_MACCMS,
     val customApiUrl: String = "",
     val kidsOnly: Boolean = false,
-    val categories: List<VodCategory> = ARCHIVE_VOD_CATEGORIES,
+    val categories: List<VodCategory> = listOf(VodCategory("all", "Tất cả", "")),
     val selectedCategoryId: String = "all",
     val keyword: String = "",
     val items: List<VodItem> = emptyList(),
@@ -49,11 +49,8 @@ data class VodUiState(
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
 
     val activeSourceLabel: String
-        get() = when (sourceMode) {
-            VodSourceMode.ARCHIVE_ORG -> "$activeSourceName • Miễn phí"
-            VodSourceMode.CUSTOM_MACCMS -> activeSourceName.ifBlank {
-                customApiUrl.substringAfter("://").substringBefore("/").ifBlank { "API tùy chỉnh" }
-            }
+        get() = activeSourceName.ifBlank {
+            customApiUrl.substringAfter("://").substringBefore("/").ifBlank { "Chưa có nguồn API" }
         }
 }
 
@@ -77,37 +74,33 @@ class VodViewModel(
     private var initialized = false
     private var detailRequestSeq = 0L
 
-    private var allKnownSources: List<VodApiSource> = listOf(BUILTIN_ARCHIVE_SOURCE)
+    private var allKnownSources: List<VodApiSource> = emptyList()
     private var autoFailoverEnabled: Boolean = true
     private var multiSourceSearchEnabled: Boolean = true
 
     var onAutoFailoverSourceSelected: ((VodApiSource) -> Unit)? = null
 
     fun syncSource(
-        activeSource: VodApiSource,
-        allSources: List<VodApiSource> = listOf(activeSource),
+        activeSource: VodApiSource?,
+        allSources: List<VodApiSource> = emptyList(),
         kidsOnly: Boolean = false,
         autoFailover: Boolean = true,
         multiSourceSearch: Boolean = true
     ) {
-        allKnownSources = allSources.ifEmpty { listOf(BUILTIN_ARCHIVE_SOURCE) }
+        allKnownSources = allSources
         autoFailoverEnabled = autoFailover
         multiSourceSearchEnabled = multiSourceSearch
 
-        val cleanCustomUrl = activeSource.baseUrl.trim()
+        val cleanCustomUrl = activeSource?.baseUrl?.trim().orEmpty()
         val hasValidUrl = cleanCustomUrl.startsWith("http://") || cleanCustomUrl.startsWith("https://")
-        val targetSource = if (kidsOnly || activeSource.isBuiltIn || !hasValidUrl) {
-            BUILTIN_ARCHIVE_SOURCE
-        } else {
-            activeSource
-        }
-        val targetMode = targetSource.resolvedMode
+        val targetSource = if (kidsOnly || activeSource == null || !hasValidUrl) null else activeSource
+        val targetId = targetSource?.id.orEmpty()
+        val targetUrl = targetSource?.baseUrl.orEmpty()
 
         val prev = _state.value
         val changed = !initialized ||
-            prev.activeSourceId != targetSource.id ||
-            prev.sourceMode != targetMode ||
-            prev.customApiUrl != targetSource.baseUrl ||
+            prev.activeSourceId != targetId ||
+            prev.customApiUrl != targetUrl ||
             prev.kidsOnly != kidsOnly
 
         if (!changed) return
@@ -121,20 +114,43 @@ class VodViewModel(
         detailTranslateJob?.cancel()
         altSearchJob?.cancel()
 
-        val targetCategories = if (targetMode == VodSourceMode.ARCHIVE_ORG) {
-            if (kidsOnly) ARCHIVE_VOD_CATEGORIES.filter { it.kidsSafe } else ARCHIVE_VOD_CATEGORIES
-        } else {
-            listOf(VodCategory("all", "Tất cả", ""))
+        val defaultCategories = listOf(VodCategory("all", "Tất cả", ""))
+
+        if (targetSource == null) {
+            _state.value = prev.copy(
+                activeSourceId = "",
+                activeSourceName = "",
+                sourceMode = VodSourceMode.CUSTOM_MACCMS,
+                customApiUrl = "",
+                kidsOnly = kidsOnly,
+                categories = defaultCategories,
+                selectedCategoryId = "all",
+                keyword = "",
+                items = emptyList(),
+                page = 0,
+                pageCount = 1,
+                total = 0,
+                loading = false,
+                loadingMore = false,
+                error = null,
+                detail = null,
+                detailLoading = false,
+                detailError = null,
+                isMultiSourceResult = false,
+                detailAlternatives = emptyList(),
+                searchingAlternatives = false
+            )
+            return
         }
 
         _state.value = prev.copy(
             activeSourceId = targetSource.id,
             activeSourceName = targetSource.name,
-            sourceMode = targetMode,
+            sourceMode = VodSourceMode.CUSTOM_MACCMS,
             customApiUrl = targetSource.baseUrl,
             kidsOnly = kidsOnly,
-            categories = targetCategories,
-            selectedCategoryId = targetCategories.firstOrNull()?.id ?: "all",
+            categories = defaultCategories,
+            selectedCategoryId = "all",
             keyword = "",
             items = emptyList(),
             page = 0,
@@ -149,14 +165,12 @@ class VodViewModel(
             searchingAlternatives = false
         )
 
-        if (targetMode == VodSourceMode.CUSTOM_MACCMS) {
-            catJob = viewModelScope.launch {
-                repository.fetchCustomCategories(targetSource.baseUrl).onSuccess { cats ->
-                    if (cats.size > 1 && _state.value.activeSourceId == targetSource.id) {
-                        val instantCats = translator.localizeCategoriesInstant(cats)
-                        _state.value = _state.value.copy(categories = instantCats)
-                        launchCategoryTranslation(targetSource.id, instantCats)
-                    }
+        catJob = viewModelScope.launch {
+            repository.fetchCustomCategories(targetSource.baseUrl).onSuccess { cats ->
+                if (cats.size > 1 && _state.value.activeSourceId == targetSource.id) {
+                    val instantCats = translator.localizeCategoriesInstant(cats)
+                    _state.value = _state.value.copy(categories = instantCats)
+                    launchCategoryTranslation(targetSource.id, instantCats)
                 }
             }
         }
@@ -228,11 +242,12 @@ class VodViewModel(
         listJob?.cancel()
         listTranslateJob?.cancel()
         val s = _state.value
-        val activeCat = s.categories.firstOrNull { it.id == s.selectedCategoryId }
-            ?: s.categories.firstOrNull()
-            ?: VodCategory("all", "Nổi bật", "collection:(feature_films)")
+        if (s.kidsOnly || s.customApiUrl.isBlank()) {
+            _state.value = s.copy(loading = false, loadingMore = false, items = emptyList(), error = null)
+            return
+        }
 
-        val enabledSources = allKnownSources.filter { it.enabled }.ifEmpty { listOf(BUILTIN_ARCHIVE_SOURCE) }
+        val enabledSources = allKnownSources.filter { it.enabled }
         val useMultiSearch = s.keyword.isNotBlank() && multiSourceSearchEnabled && !s.kidsOnly && enabledSources.size > 1
 
         _state.value = s.copy(
@@ -269,12 +284,7 @@ class VodViewModel(
 
         listJob = viewModelScope.launch {
             val startedMs = System.currentTimeMillis()
-            val result = when (s.sourceMode) {
-                VodSourceMode.ARCHIVE_ORG ->
-                    repository.fetchArchiveList(1, activeCat, s.keyword, s.kidsOnly)
-                VodSourceMode.CUSTOM_MACCMS ->
-                    repository.fetchCustomList(s.customApiUrl, 1, s.selectedCategoryId, s.keyword)
-            }
+            val result = repository.fetchCustomList(s.customApiUrl, 1, s.selectedCategoryId, s.keyword)
             val ping = (System.currentTimeMillis() - startedMs).toInt().coerceAtLeast(1)
 
             result.onSuccess { page ->
@@ -296,9 +306,7 @@ class VodViewModel(
                     sourceId = s.activeSourceId,
                     status = if (ping <= 950) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
                     pingMs = ping,
-                    protocolLabel = repository.detectProtocolLabelSync(s.customApiUrl).ifBlank {
-                        if (s.sourceMode == VodSourceMode.ARCHIVE_ORG) "Archive" else "MacCMS"
-                    },
+                    protocolLabel = repository.detectProtocolLabelSync(s.customApiUrl).ifBlank { "MacCMS" },
                     totalItems = page.total.coerceAtLeast(page.items.size),
                     categoryCount = updatedCats.size,
                     checkedAtMs = System.currentTimeMillis()
@@ -333,11 +341,7 @@ class VodViewModel(
                     val candidates = enabledSources.filter { it.id != s.activeSourceId }
                     for (cand in candidates) {
                         val fbStart = System.currentTimeMillis()
-                        val fbRes = if (cand.resolvedMode == VodSourceMode.ARCHIVE_ORG) {
-                            repository.fetchArchiveList(1, ARCHIVE_VOD_CATEGORIES.first(), "", false)
-                        } else {
-                            repository.fetchCustomList(cand.baseUrl, 1, "all", "")
-                        }
+                        val fbRes = repository.fetchCustomList(cand.baseUrl, 1, "all", "")
                         val fbPing = (System.currentTimeMillis() - fbStart).toInt().coerceAtLeast(1)
                         val fbPage = fbRes.getOrNull()
                         if (fbPage != null && fbPage.items.isNotEmpty()) {
@@ -348,10 +352,10 @@ class VodViewModel(
                                     sourceBaseUrl = cand.baseUrl
                                 )
                             }
-                            val fbCats = when {
-                                cand.resolvedMode == VodSourceMode.ARCHIVE_ORG -> ARCHIVE_VOD_CATEGORIES
-                                fbPage.dynamicCategories.size > 1 -> translator.localizeCategoriesInstant(fbPage.dynamicCategories)
-                                else -> listOf(VodCategory("all", "Tất cả", ""))
+                            val fbCats = if (fbPage.dynamicCategories.size > 1) {
+                                translator.localizeCategoriesInstant(fbPage.dynamicCategories)
+                            } else {
+                                listOf(VodCategory("all", "Tất cả", ""))
                             }
                             val fbHealth = VodSourceHealth(
                                 sourceId = cand.id,
@@ -395,19 +399,11 @@ class VodViewModel(
 
     fun loadMore() {
         val s = _state.value
-        if (!s.canLoadMore) return
-        val activeCat = s.categories.firstOrNull { it.id == s.selectedCategoryId }
-            ?: s.categories.firstOrNull()
-            ?: VodCategory("all", "Nổi bật", "collection:(feature_films)")
+        if (!s.canLoadMore || s.customApiUrl.isBlank()) return
 
         _state.value = s.copy(loadingMore = true)
         listJob = viewModelScope.launch {
-            val result = when (s.sourceMode) {
-                VodSourceMode.ARCHIVE_ORG ->
-                    repository.fetchArchiveList(s.page + 1, activeCat, s.keyword, s.kidsOnly)
-                VodSourceMode.CUSTOM_MACCMS ->
-                    repository.fetchCustomList(s.customApiUrl, s.page + 1, s.selectedCategoryId, s.keyword)
-            }
+            val result = repository.fetchCustomList(s.customApiUrl, s.page + 1, s.selectedCategoryId, s.keyword)
             result.onSuccess { page ->
                 if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
                 val instantPageItems = page.items.map { raw ->
@@ -470,7 +466,7 @@ class VodViewModel(
             sourceBaseUrl = effectiveBaseUrl
         )
         val seededAlts = mapItemsToAlternatives(instantItem.altSources, effectiveSourceId)
-        val needsResolve = instantItem.sourceMode == VodSourceMode.ARCHIVE_ORG || instantItem.episodes.isEmpty()
+        val needsResolve = instantItem.episodes.isEmpty()
 
         _state.value = s.copy(
             detail = instantItem,
@@ -491,10 +487,7 @@ class VodViewModel(
         }
 
         detailJob = viewModelScope.launch {
-            val result = when (instantItem.sourceMode) {
-                VodSourceMode.ARCHIVE_ORG -> repository.fetchArchiveDetail(instantItem)
-                VodSourceMode.CUSTOM_MACCMS -> repository.fetchCustomDetail(effectiveBaseUrl, instantItem)
-            }
+            val result = repository.fetchCustomDetail(effectiveBaseUrl, instantItem)
             result.onSuccess { full ->
                 if (detailRequestSeq != reqId) return@onSuccess
                 val instantFull = translator.localizeItemInstant(full).let { f ->
@@ -563,7 +556,7 @@ class VodViewModel(
         val queryTitle = targetItem.title.substringBefore(" - ").substringBefore("(").trim()
         if (queryTitle.length < 2) return
         val otherSources = allKnownSources
-            .filter { it.enabled && it.id != currentSourceId && !it.isBuiltIn }
+            .filter { it.enabled && it.id != currentSourceId }
             .take(3)
         if (otherSources.isEmpty()) return
 
