@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
@@ -89,7 +88,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
-import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodCategory
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
@@ -134,6 +132,7 @@ fun MobileVodScreen(
 
     var searchInput by remember(state.keyword) { mutableStateOf(state.keyword) }
     var showSearchBar by remember { mutableStateOf(false) }
+    var showQuickSourceSheet by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     var showSecurityDialog by remember { mutableStateOf(false) }
     var activeEpisode by remember(state.detail?.id) { mutableStateOf<VodEpisode?>(null) }
@@ -150,9 +149,18 @@ fun MobileVodScreen(
         viewModel.coordinator.controllers.forEach { it.setPaused(true) }
     }
 
-    LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked) {
+    LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked, allSources, settings.vodAutoFailover, settings.vodMultiSourceSearch) {
         if (!isVodLocked) {
-            vodViewModel.syncSource(activeSource, isKids)
+            vodViewModel.onAutoFailoverSourceSelected = { fb ->
+                viewModel.selectVodSource(fb.id, silent = true)
+            }
+            vodViewModel.syncSource(
+                activeSource = activeSource,
+                allSources = allSources,
+                kidsOnly = isKids,
+                autoFailover = settings.vodAutoFailover,
+                multiSourceSearch = settings.vodMultiSourceSearch
+            )
         }
     }
 
@@ -253,13 +261,35 @@ fun MobileVodScreen(
 
                 if (!isKids) {
                     item(key = "vod_sources") {
-                        MobileVodSourceStrip(
-                            allSources = allSources,
-                            activeSourceId = activeSource.id,
+                        MobileVodQuickSourcePill(
+                            activeSource = activeSource,
+                            health = state.healthMap[activeSource.id],
+                            totalCount = state.total,
+                            sourceCount = allSources.size,
                             accent = vodAccent,
-                            onSelectSource = { viewModel.selectVodSource(it) },
+                            onOpenQuickSheet = { showQuickSourceSheet = true },
                             onOpenManager = { showSourceDialog = true }
                         )
+                    }
+                }
+
+                state.failoverNotice?.let { notice ->
+                    item(key = "vod_failover_notice") {
+                        Surface(
+                            onClick = { vodViewModel.dismissFailoverNotice() },
+                            color = colors.warning.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                        ) {
+                            Text(
+                                text = "⚡ $notice (Chạm để ẩn)",
+                                color = colors.warning,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                 }
 
@@ -423,13 +453,22 @@ fun MobileVodScreen(
             item = picked,
             detailLoading = state.detailLoading,
             detailError = state.detailError,
-            activeSourceLabel = state.activeSourceLabel,
+            activeSourceLabel = state.detailSourceName.ifBlank { state.activeSourceLabel },
             relatedItems = state.items.filter { it.id != picked.id },
             accent = vodAccent,
             isLandscape = isLandscape,
             isEmbedFullscreen = isEmbedFullscreen,
             activeEpisode = activeEpisode,
             activeEpisodeIsExo = activeEpisodeIsExo,
+            detailAlternatives = state.detailAlternatives,
+            searchingAlternatives = state.searchingAlternatives,
+            onSwitchAlternative = { alt ->
+                if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                activeEpisode = null
+                activeEpisodeIsExo = false
+                onSetVodFullscreen(false, true)
+                vodViewModel.switchDetailToAlternative(alt)
+            },
             onSetVodFullscreen = onSetVodFullscreen,
             onRotateVodOrientation = onRotateVodOrientation,
             onPlayEpisode = { ep ->
@@ -471,20 +510,48 @@ fun MobileVodScreen(
         )
     }
 
-    if (showSourceDialog) {
-        MobileVodSourceManagerDialog(
+    if (showQuickSourceSheet) {
+        MobileVodSourceQuickSheet(
             allSources = allSources,
             activeSourceId = activeSource.id,
+            healthMap = state.healthMap,
+            isCheckingHealth = state.isCheckingHealth,
             accent = vodAccent,
+            detectProtocol = { vodViewModel.detectProtocolLabel(it) },
             onSelectSource = { id ->
                 viewModel.selectVodSource(id)
+                showQuickSourceSheet = false
+            },
+            onPingAll = { vodViewModel.checkAllSourcesHealth(allSources) },
+            onOpenFullManager = {
+                showQuickSourceSheet = false
+                showSourceDialog = true
+            },
+            onDismiss = { showQuickSourceSheet = false }
+        )
+    }
+
+    if (showSourceDialog) {
+        MobileVodSourceManagerModal(
+            viewModel = viewModel,
+            allSources = allSources,
+            activeSource = activeSource,
+            healthMap = state.healthMap,
+            isCheckingHealth = state.isCheckingHealth,
+            urlProbeResult = state.urlProbeResult,
+            isProbingUrl = state.isProbingUrl,
+            vodAutoFailover = settings.vodAutoFailover,
+            vodMultiSourceSearch = settings.vodMultiSourceSearch,
+            accent = vodAccent,
+            detectProtocol = { vodViewModel.detectProtocolLabel(it) },
+            onProbeUrl = { vodViewModel.probeCandidateUrl(it) },
+            onClearProbe = { vodViewModel.clearUrlProbe() },
+            onCheckAllHealth = { vodViewModel.checkAllSourcesHealth(allSources) },
+            onCheckSingleHealth = { vodViewModel.checkSingleSourceHealth(it) },
+            onDismiss = {
+                vodViewModel.clearUrlProbe()
                 showSourceDialog = false
-            },
-            onRemoveSource = { id -> viewModel.removeVodSource(id) },
-            onAddSource = { name, url ->
-                viewModel.addVodSource(name, url) != null
-            },
-            onDismiss = { showSourceDialog = false }
+            }
         )
     }
 
@@ -806,69 +873,6 @@ private fun MobileVodHeroCarousel(
 }
 
 @Composable
-private fun MobileVodSourceStrip(
-    allSources: List<VodApiSource>,
-    activeSourceId: String,
-    accent: Color,
-    onSelectSource: (String) -> Unit,
-    onOpenManager: () -> Unit
-) {
-    val colors = LocalQuanglnColors.current
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp)
-    ) {
-        items(allSources, key = { it.id }) { src ->
-            val selected = src.id == activeSourceId
-            Surface(
-                onClick = { onSelectSource(src.id) },
-                color = if (selected) accent.copy(alpha = 0.22f) else colors.surface900,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (selected) accent else colors.borderSubtle)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.Public,
-                        contentDescription = null,
-                        tint = if (selected) accent else colors.textSecondary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = src.name,
-                        color = if (selected) colors.textPrimary else colors.textSecondary,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-        item(key = "add_api_btn") {
-            Surface(
-                onClick = onOpenManager,
-                color = colors.surface800,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
-                    Text("Thêm API", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun MobileVodCategoryStrip(
     categories: List<VodCategory>,
     selectedCategoryId: String,
@@ -951,136 +955,6 @@ private fun VodCircleIconButton(
             Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(18.dp))
         }
     }
-}
-
-@Composable
-private fun MobileVodSourceManagerDialog(
-    allSources: List<VodApiSource>,
-    activeSourceId: String,
-    accent: Color,
-    onSelectSource: (String) -> Unit,
-    onRemoveSource: (String) -> Unit,
-    onAddSource: (String, String) -> Boolean,
-    onDismiss: () -> Unit
-) {
-    val colors = LocalQuanglnColors.current
-    var newName by remember { mutableStateOf("") }
-    var newUrl by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface900,
-        titleContentColor = colors.textPrimary,
-        textContentColor = colors.textSecondary,
-        title = { Text("Quản lý & chuyển nguồn API phim", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height((allSources.size.coerceAtMost(4) * 56).dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(allSources, key = { it.id }) { src ->
-                        val isSelected = src.id == activeSourceId
-                        Surface(
-                            onClick = { onSelectSource(src.id) },
-                            color = if (isSelected) accent.copy(alpha = 0.18f) else colors.surface800,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (isSelected) accent else colors.borderSubtle),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.Public,
-                                    contentDescription = null,
-                                    tint = if (isSelected) accent else colors.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = src.name,
-                                        color = colors.textPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = src.baseUrl,
-                                        color = colors.textSecondary,
-                                        fontSize = 10.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (!src.isBuiltIn) {
-                                    IconButton(
-                                        onClick = { onRemoveSource(src.id) },
-                                        modifier = Modifier.size(30.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Xóa nguồn", tint = colors.danger, modifier = Modifier.size(17.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = colors.borderSubtle)
-                Text("Thêm nguồn API phim mới (MacCMS / KKPhim / Nguồn C)", color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text("Tên hiển thị (VD: Nguồn C, KKPhim)") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = colors.borderSubtle,
-                        focusedTextColor = colors.textPrimary,
-                        unfocusedTextColor = colors.textPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = newUrl,
-                    onValueChange = { newUrl = it },
-                    label = { Text("URL API (phim.nguonc.com/api, phimapi.com, ...)") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = colors.borderSubtle,
-                        focusedTextColor = colors.textPrimary,
-                        unfocusedTextColor = colors.textPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (onAddSource(newName, newUrl)) {
-                        newName = ""
-                        newUrl = ""
-                        onDismiss()
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
-            ) {
-                Text("Thêm & Dùng ngay", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Đóng", color = colors.textSecondary)
-            }
-        }
-    )
 }
 
 @Composable
@@ -1554,6 +1428,26 @@ private fun MobileVodPosterCard(
                             color = Color.White,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (item.altSources.isNotEmpty() || item.sourceName.isNotBlank()) {
+                    val srcBadge = if (item.altSources.isNotEmpty()) {
+                        "✦ ${item.altSources.size + 1} nguồn"
+                    } else {
+                        item.sourceName.take(9)
+                    }
+                    Surface(
+                        color = if (item.altSources.isNotEmpty()) Color(0xDDF59E0B) else Color(0xCC020617),
+                        shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                    ) {
+                        Text(
+                            text = srcBadge,
+                            color = if (item.altSources.isNotEmpty()) Color(0xFF0B1120) else Color.White,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
                     }

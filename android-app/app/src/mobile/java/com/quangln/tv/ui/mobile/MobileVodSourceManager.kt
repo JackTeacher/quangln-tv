@@ -1,0 +1,1115 @@
+package com.quangln.tv.ui.mobile
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.core.network.DiscoveredTv
+import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
+import com.quangln.tv.core.vod.VodApiSource
+import com.quangln.tv.core.vod.VodHealthStatus
+import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodSourceHealth
+import com.quangln.tv.core.vod.VodUrlProbeResult
+import com.quangln.tv.ui.shared.QuanglnViewModel
+import com.quangln.tv.ui.theme.LocalQuanglnColors
+
+internal fun vodStatusColor(status: VodHealthStatus?): Color = when (status) {
+    VodHealthStatus.ALIVE -> Color(0xFF22C55E)
+    VodHealthStatus.SLOW -> Color(0xFFF59E0B)
+    VodHealthStatus.ERROR -> Color(0xFFEF4444)
+    VodHealthStatus.CHECKING -> Color(0xFF06B6D4)
+    VodHealthStatus.UNKNOWN, null -> Color(0xFF94A3B8)
+}
+
+internal fun formatVodCountShort(count: Int): String = when {
+    count <= 0 -> "—"
+    count >= 1000 -> "%.1fk".format(count / 1000f)
+    else -> count.toString()
+}
+
+@Composable
+fun MobileVodQuickSourcePill(
+    activeSource: VodApiSource,
+    health: VodSourceHealth?,
+    totalCount: Int,
+    sourceCount: Int,
+    accent: Color,
+    onOpenQuickSheet: () -> Unit,
+    onOpenManager: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val dotColor = vodStatusColor(health?.status)
+    val pingPart = when {
+        health?.status == VodHealthStatus.CHECKING -> "Đang đo ping..."
+        health?.status == VodHealthStatus.ERROR -> "Lỗi kết nối"
+        (health?.pingMs ?: -1) > 0 -> "${health!!.pingMs}ms"
+        else -> if (activeSource.isBuiltIn) "Archive" else "API"
+    }
+    val countPart = if (totalCount > 0) " • ${formatVodCountShort(totalCount)} phim" else ""
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            onClick = onOpenQuickSheet,
+            color = colors.surface900,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+            modifier = Modifier.weight(1f)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Text(
+                    text = "${activeSource.name} • $pingPart$countPart",
+                    color = colors.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Đổi (${sourceCount})",
+                    color = accent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        Surface(
+            onClick = onOpenManager,
+            color = colors.surface900,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Settings, contentDescription = "Quản lý nguồn", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun MobileVodSourceQuickSheet(
+    allSources: List<VodApiSource>,
+    activeSourceId: String,
+    healthMap: Map<String, VodSourceHealth>,
+    isCheckingHealth: Boolean,
+    accent: Color,
+    detectProtocol: (String) -> String,
+    onSelectSource: (String) -> Unit,
+    onPingAll: () -> Unit,
+    onOpenFullManager: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.65f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .clickable(enabled = false) {}
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.borderSubtle)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Chọn nguồn phim",
+                        color = colors.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = colors.textSecondary)
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height((allSources.size.coerceIn(1, 5) * 76).dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(allSources, key = { "quick_${it.id}" }) { src ->
+                        val selected = src.id == activeSourceId
+                        val h = healthMap[src.id]
+                        val proto = h?.protocolLabel?.ifBlank { detectProtocol(src.baseUrl) }
+                            ?: detectProtocol(src.baseUrl).ifBlank { if (src.isBuiltIn) "Archive" else "API" }
+                        val statusText = when {
+                            !src.enabled -> "Đang tắt"
+                            h?.status == VodHealthStatus.CHECKING -> "Đang kiểm tra..."
+                            h?.status == VodHealthStatus.ERROR -> h.errorMessage ?: "Lỗi kết nối"
+                            (h?.pingMs ?: -1) > 0 -> "${h!!.pingMs}ms • ${formatVodCountShort(h.totalItems)} phim"
+                            else -> src.baseUrl.substringAfter("://").substringBefore("/")
+                        }
+
+                        Surface(
+                            onClick = { onSelectSource(src.id) },
+                            color = if (selected) accent.copy(alpha = 0.16f) else colors.surface800,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) accent else colors.borderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) accent else colors.surface900),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = src.name.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
+                                        color = if (selected) Color.White else accent,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 15.sp
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = src.name,
+                                            color = colors.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Surface(
+                                            color = accent.copy(alpha = 0.18f),
+                                            shape = RoundedCornerShape(5.dp)
+                                        ) {
+                                            Text(
+                                                text = proto,
+                                                color = accent,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(if (!src.enabled) colors.textSecondary else vodStatusColor(h?.status))
+                                        )
+                                        Text(
+                                            text = statusText,
+                                            color = colors.textSecondary,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) accent else Color.Transparent)
+                                        .then(
+                                            if (!selected) Modifier.background(colors.surface900, CircleShape) else Modifier
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onPingAll,
+                        enabled = !isCheckingHealth,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (isCheckingHealth) {
+                            CircularProgressIndicator(color = accent, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                        }
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (isCheckingHealth) "Đang đo..." else "Kiểm tra tất cả", fontSize = 12.sp, color = colors.textPrimary)
+                    }
+                    Button(
+                        onClick = onOpenFullManager,
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Quản lý nguồn", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MobileVodSourceManagerModal(
+    viewModel: QuanglnViewModel,
+    allSources: List<VodApiSource>,
+    activeSource: VodApiSource,
+    healthMap: Map<String, VodSourceHealth>,
+    isCheckingHealth: Boolean,
+    urlProbeResult: VodUrlProbeResult?,
+    isProbingUrl: Boolean,
+    vodAutoFailover: Boolean,
+    vodMultiSourceSearch: Boolean,
+    accent: Color,
+    detectProtocol: (String) -> String,
+    onProbeUrl: (String) -> Unit,
+    onClearProbe: () -> Unit,
+    onCheckAllHealth: () -> Unit,
+    onCheckSingleHealth: (VodApiSource) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val discoveredTvs by viewModel.discoveredTvs.collectAsStateWithLifecycle()
+    val isDiscovering by viewModel.isDiscoveringTvs.collectAsStateWithLifecycle()
+    val lastTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
+
+    var addTab by remember { mutableIntStateOf(0) }
+    var newName by remember { mutableStateOf("") }
+    var newUrl by remember { mutableStateOf("") }
+    var editingSource by remember { mutableStateOf<VodApiSource?>(null) }
+    var tvIpInput by remember(lastTvUrl) { mutableStateOf(lastTvUrl) }
+
+    val customCount = remember(allSources) { allSources.count { !it.isBuiltIn } }
+
+    Surface(
+        color = colors.background950,
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface900)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Đóng", tint = colors.textPrimary)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Trung tâm nguồn API phim",
+                        color = colors.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "${allSources.size} nguồn • Dự phòng theo thứ tự ưu tiên",
+                        color = colors.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                OutlinedButton(
+                    onClick = onCheckAllHealth,
+                    enabled = !isCheckingHealth,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isCheckingHealth) "Đo..." else "Ping hết", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item(key = "hero_active") {
+                    VodActiveHeroCard(
+                        source = activeSource,
+                        health = healthMap[activeSource.id],
+                        protocolLabel = detectProtocol(activeSource.baseUrl).ifBlank { if (activeSource.isBuiltIn) "Archive" else "REST" },
+                        accent = accent
+                    )
+                }
+
+                item(key = "hdr_list") {
+                    Text(
+                        text = "THỨ TỰ ƯU TIÊN DỰ PHÒNG & BẬT/TẮT",
+                        color = accent,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                items(allSources, key = { "mgr_${it.id}" }) { src ->
+                    val customIdx = allSources.filterNot { it.isBuiltIn }.indexOfFirst { it.id == src.id }
+                    VodSourcePriorityCard(
+                        source = src,
+                        priorityIndex = allSources.indexOf(src) + 1,
+                        isSelected = src.id == activeSource.id,
+                        canMoveUp = !src.isBuiltIn && customIdx > 0,
+                        canMoveDown = !src.isBuiltIn && customIdx in 0 until (customCount - 1),
+                        health = healthMap[src.id],
+                        protocolLabel = detectProtocol(src.baseUrl).ifBlank { if (src.isBuiltIn) "Archive" else "API" },
+                        accent = accent,
+                        onSelect = { viewModel.selectVodSource(src.id) },
+                        onToggleEnabled = { viewModel.toggleVodSourceEnabled(src.id) },
+                        onMoveUp = { viewModel.moveVodSource(src.id, -1) },
+                        onMoveDown = { viewModel.moveVodSource(src.id, 1) },
+                        onCheckHealth = { onCheckSingleHealth(src) },
+                        onEdit = { editingSource = src },
+                        onRemove = { viewModel.removeVodSource(src.id) }
+                    )
+                }
+
+                item(key = "add_section") {
+                    VodAddSourceSection(
+                        addTab = addTab,
+                        onSelectTab = { addTab = it },
+                        newName = newName,
+                        onNewNameChange = { newName = it },
+                        newUrl = newUrl,
+                        onNewUrlChange = {
+                            newUrl = it
+                            onProbeUrl(it)
+                        },
+                        allSources = allSources,
+                        urlProbeResult = urlProbeResult,
+                        isProbingUrl = isProbingUrl,
+                        detectProtocol = detectProtocol,
+                        accent = accent,
+                        onAddCustom = {
+                            val resolvedName = newName.ifBlank { urlProbeResult?.suggestedName.orEmpty() }
+                            if (viewModel.addVodSource(resolvedName, newUrl) != null) {
+                                newName = ""
+                                newUrl = ""
+                                onClearProbe()
+                            }
+                        },
+                        onAddPreset = { preset -> viewModel.addPresetVodSource(preset) },
+                        discoveredTvs = discoveredTvs,
+                        isDiscovering = isDiscovering,
+                        tvIpInput = tvIpInput,
+                        onTvIpChange = { tvIpInput = it },
+                        onDiscoverTvs = { viewModel.discoverTvsOnLan() },
+                        onPushToTv = { viewModel.syncVodSourcesToTv(tvIpInput) }
+                    )
+                }
+
+                item(key = "adv_settings") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "CÀI ĐẶT NÂNG CAO",
+                            color = accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        VodToggleSettingRow(
+                            title = "Tự chuyển nguồn dự phòng khi lỗi",
+                            subtitle = "Khi nguồn đang xem lỗi hoặc timeout, tự thử nguồn kế tiếp theo thứ tự ưu tiên",
+                            checked = vodAutoFailover,
+                            accent = accent,
+                            onCheckedChange = { viewModel.setVodAutoFailover(it) }
+                        )
+                        VodToggleSettingRow(
+                            title = "Tìm kiếm gộp đa nguồn & khử trùng",
+                            subtitle = "Tìm song song tất cả nguồn đang bật và gom phim trùng kèm nút đổi nguồn phát",
+                            checked = vodMultiSourceSearch,
+                            accent = accent,
+                            onCheckedChange = { viewModel.setVodMultiSourceSearch(it) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    editingSource?.let { target ->
+        VodEditSourceDialog(
+            source = target,
+            accent = accent,
+            onSave = { n, u ->
+                if (viewModel.updateVodSource(target.id, n, u)) {
+                    editingSource = null
+                }
+            },
+            onDismiss = { editingSource = null }
+        )
+    }
+}
+
+@Composable
+private fun VodActiveHeroCard(
+    source: VodApiSource,
+    health: VodSourceHealth?,
+    protocolLabel: String,
+    accent: Color
+) {
+    val colors = LocalQuanglnColors.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+        color = colors.surface900,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .background(Brush.linearGradient(listOf(Color(0xFF1E1B4B), colors.surface900)))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                    Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(vodStatusColor(health?.status)))
+                    Text(
+                        text = "Đang dùng: ${source.name}",
+                        color = Color.White,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(color = accent, shape = RoundedCornerShape(6.dp)) {
+                    Text(
+                        text = health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                text = source.baseUrl,
+                color = Color(0xFFCBD5E1),
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                VodMiniStatBox(
+                    label = "Độ trễ",
+                    value = if ((health?.pingMs ?: -1) > 0) "${health!!.pingMs}ms" else "—",
+                    valueColor = vodStatusColor(health?.status),
+                    modifier = Modifier.weight(1f)
+                )
+                VodMiniStatBox(
+                    label = "Số phim",
+                    value = formatVodCountShort(health?.totalItems ?: 0),
+                    valueColor = Color.White,
+                    modifier = Modifier.weight(1f)
+                )
+                VodMiniStatBox(
+                    label = "Thể loại",
+                    value = (health?.categoryCount ?: 0).let { if (it > 0) "$it mục" else "—" },
+                    valueColor = Color(0xFF67E8F9),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodMiniStatBox(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    val colors = LocalQuanglnColors.current
+    Surface(
+        color = Color(0x88020617),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(value, color = valueColor, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(label, color = colors.textSecondary, fontSize = 10.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun VodSourcePriorityCard(
+    source: VodApiSource,
+    priorityIndex: Int,
+    isSelected: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    health: VodSourceHealth?,
+    protocolLabel: String,
+    accent: Color,
+    onSelect: () -> Unit,
+    onToggleEnabled: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onCheckHealth: () -> Unit,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val pingText = when {
+        !source.enabled -> "Đã tắt"
+        health?.status == VodHealthStatus.CHECKING -> "Đang đo..."
+        health?.status == VodHealthStatus.ERROR -> health.errorMessage ?: "Lỗi"
+        (health?.pingMs ?: -1) > 0 -> "${health!!.pingMs}ms • ${formatVodCountShort(health.totalItems)} phim"
+        else -> source.baseUrl
+    }
+
+    Surface(
+        onClick = onSelect,
+        color = if (isSelected) accent.copy(alpha = 0.14f) else colors.surface900,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (isSelected) accent else colors.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(8.dp).clip(CircleShape)
+                        .background(if (!source.enabled) colors.textSecondary else vodStatusColor(health?.status))
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "#$priorityIndex ${source.name}",
+                            color = colors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Surface(color = accent.copy(alpha = 0.16f), shape = RoundedCornerShape(5.dp)) {
+                            Text(
+                                text = health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel,
+                                color = accent,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = pingText,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!source.isBuiltIn) {
+                    Switch(
+                        checked = source.enabled,
+                        onCheckedChange = { onToggleEnabled() },
+                        colors = SwitchDefaults.colors(checkedTrackColor = accent)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VodSmallActionChip("Ping", Icons.Rounded.Speed, colors.surface800, colors.textPrimary, onClick = onCheckHealth)
+                if (canMoveUp) {
+                    VodSmallActionChip("Lên", Icons.Rounded.ArrowUpward, colors.surface800, colors.textPrimary, onClick = onMoveUp)
+                }
+                if (canMoveDown) {
+                    VodSmallActionChip("Xuống", Icons.Rounded.ArrowDownward, colors.surface800, colors.textPrimary, onClick = onMoveDown)
+                }
+                if (!source.isBuiltIn) {
+                    VodSmallActionChip("Sửa", Icons.Rounded.Edit, colors.surface800, colors.textPrimary, onClick = onEdit)
+                    VodSmallActionChip("Xóa", Icons.Rounded.Delete, colors.danger.copy(alpha = 0.16f), colors.danger, onClick = onRemove)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodSmallActionChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    bg: Color,
+    fg: Color,
+    onClick: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Surface(
+        onClick = onClick,
+        color = bg,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, colors.borderSubtle)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(13.dp))
+            Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun VodAddSourceSection(
+    addTab: Int,
+    onSelectTab: (Int) -> Unit,
+    newName: String,
+    onNewNameChange: (String) -> Unit,
+    newUrl: String,
+    onNewUrlChange: (String) -> Unit,
+    allSources: List<VodApiSource>,
+    urlProbeResult: VodUrlProbeResult?,
+    isProbingUrl: Boolean,
+    detectProtocol: (String) -> String,
+    accent: Color,
+    onAddCustom: () -> Unit,
+    onAddPreset: (VodPresetSource) -> Unit,
+    discoveredTvs: List<DiscoveredTv>,
+    isDiscovering: Boolean,
+    tvIpInput: String,
+    onTvIpChange: (String) -> Unit,
+    onDiscoverTvs: () -> Unit,
+    onPushToTv: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val tfColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accent,
+        unfocusedBorderColor = colors.borderSubtle,
+        focusedTextColor = colors.textPrimary,
+        unfocusedTextColor = colors.textPrimary
+    )
+    val syncProto = remember(newUrl) { detectProtocol(newUrl) }
+
+    LaunchedEffect(urlProbeResult?.suggestedName) {
+        if (newName.isBlank() && urlProbeResult?.ok == true && urlProbeResult.suggestedName.isNotBlank()) {
+            onNewNameChange(urlProbeResult.suggestedName)
+        }
+    }
+
+    Surface(
+        color = colors.surface900,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("THÊM & ĐỒNG BỘ NGUỒN MỚI", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("Dán URL", "Thư viện mẫu", "Gửi sang TV").forEachIndexed { idx, title ->
+                    val active = addTab == idx
+                    Surface(
+                        onClick = { onSelectTab(idx) },
+                        color = if (active) accent else colors.surface800,
+                        shape = RoundedCornerShape(9.dp),
+                        border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = title,
+                                color = if (active) Color.White else colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            when (addTab) {
+                0 -> {
+                    OutlinedTextField(
+                        value = newUrl,
+                        onValueChange = onNewUrlChange,
+                        label = { Text("URL API (phimapi.com, phim.nguonc.com/api, /provide/vod/)") },
+                        singleLine = true,
+                        colors = tfColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (newUrl.isNotBlank()) {
+                        val (bannerColor, bannerText) = when {
+                            isProbingUrl -> accent to "Đang tự nhận diện${if (syncProto.isNotBlank()) " ($syncProto)" else ""} & kiểm tra phim..."
+                            urlProbeResult != null && urlProbeResult.ok ->
+                                Color(0xFF22C55E) to "✓ Nhận diện: ${urlProbeResult.protocolLabel} • ${urlProbeResult.pingMs}ms • ${formatVodCountShort(urlProbeResult.totalItems)} phim"
+                            urlProbeResult != null && !urlProbeResult.ok ->
+                                colors.warning to "⚠ ${urlProbeResult.errorMessage ?: "Không đọc được API"}"
+                            syncProto.isNotBlank() -> Color(0xFF06B6D4) to "Đã nhận diện nhanh: $syncProto"
+                            else -> colors.textSecondary to "Nhập URL bắt đầu bằng http:// hoặc https://"
+                        }
+                        Surface(
+                            color = bannerColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, bannerColor.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = bannerText,
+                                color = bannerColor,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = onNewNameChange,
+                        label = { Text("Tên hiển thị (tự điền hoặc tự đặt)") },
+                        singleLine = true,
+                        colors = tfColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = onAddCustom,
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Thêm & Dùng ngay", fontWeight = FontWeight.Bold)
+                    }
+                }
+                1 -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VOD_PRESET_SOURCES.forEach { preset ->
+                            val already = allSources.any {
+                                it.baseUrl.trim().trimEnd('/').equals(preset.baseUrl, ignoreCase = true)
+                            }
+                            Surface(
+                                color = colors.surface800,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, colors.borderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Public, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(preset.name, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("${preset.protocolLabel} • ${preset.tags.joinToString(" • ")}", color = colors.textSecondary, fontSize = 10.5.sp)
+                                    }
+                                    Button(
+                                        onClick = { onAddPreset(preset) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (already) colors.surface900 else accent,
+                                            contentColor = Color.White
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(if (already) "Đã có" else "+ Thêm", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Gửi toàn bộ nguồn API phim từ điện thoại sang Android TV cùng Wi-Fi:",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp
+                        )
+                        OutlinedButton(
+                            onClick = onDiscoverTvs,
+                            enabled = !isDiscovering,
+                            border = BorderStroke(1.dp, accent),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Tv, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isDiscovering) "Đang tìm Android TV..." else "Tìm Android TV cùng Wi-Fi", color = accent, fontWeight = FontWeight.Bold)
+                        }
+                        if (discoveredTvs.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(discoveredTvs, key = { it.ip }) { tv ->
+                                    Surface(
+                                        onClick = { onTvIpChange(tv.baseUrl) },
+                                        color = if (tvIpInput == tv.baseUrl) accent.copy(alpha = 0.2f) else colors.surface800,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, if (tvIpInput == tv.baseUrl) accent else colors.borderSubtle)
+                                    ) {
+                                        Text(
+                                            text = "${tv.name} (${tv.ip})",
+                                            color = colors.textPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = tvIpInput,
+                            onValueChange = onTvIpChange,
+                            label = { Text("IP Android TV (VD: 192.168.1.50)") },
+                            singleLine = true,
+                            colors = tfColors,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = onPushToTv,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("📲 Gửi danh sách nguồn sang TV", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodToggleSettingRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    accent: Color,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Surface(
+        color = colors.surface900,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = colors.textSecondary, fontSize = 11.sp, lineHeight = 14.sp)
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(checkedTrackColor = accent)
+            )
+        }
+    }
+}
+
+@Composable
+private fun VodEditSourceDialog(
+    source: VodApiSource,
+    accent: Color,
+    onSave: (String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    var name by remember(source.id) { mutableStateOf(source.name) }
+    var url by remember(source.id) { mutableStateOf(source.baseUrl) }
+    val tfColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accent,
+        unfocusedBorderColor = colors.borderSubtle,
+        focusedTextColor = colors.textPrimary,
+        unfocusedTextColor = colors.textPrimary
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface900,
+        title = { Text("Sửa nguồn API phim", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Tên hiển thị") },
+                    singleLine = true,
+                    colors = tfColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("URL API") },
+                    singleLine = true,
+                    colors = tfColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, url) },
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
+            ) {
+                Text("Lưu", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Hủy", color = colors.textSecondary) }
+        }
+    )
+}

@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,14 +22,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
@@ -68,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.core.data.UpscaleMode
+import com.quangln.tv.core.data.VideoQualityCap
 import com.quangln.tv.core.player.SlotPlaybackState
 import com.quangln.tv.core.player.VOD_PLAYBACK_SPEEDS
 import com.quangln.tv.core.player.formatPlaybackSpeed
@@ -105,6 +111,9 @@ fun MobileVodExoPlayerBox(
     val activeAspectMode = remember(settings.channelAspectModes, activeChannel?.id) {
         viewModel.getChannelAspectMode(activeChannel?.id)
     }
+    val activeQualityCap = remember(settings.channelQualityCaps, activeChannel?.id) {
+        viewModel.getChannelQualityCap(activeChannel?.id)
+    }
     val isVerticalVideo = (slotState?.videoHeight ?: 0) > (slotState?.videoWidth ?: 0) &&
         (slotState?.videoWidth ?: 0) > 0
 
@@ -112,6 +121,7 @@ fun MobileVodExoPlayerBox(
     var hudInteractionTick by remember { mutableIntStateOf(0) }
     var isTouchLocked by remember { mutableStateOf(false) }
     var showSpeedMenu by remember { mutableStateOf(false) }
+    var showQualityMenu by remember { mutableStateOf(false) }
     var userScrubValue by remember { mutableFloatStateOf(-1f) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
     var brightnessLevel by remember {
@@ -120,8 +130,8 @@ fun MobileVodExoPlayerBox(
     }
     var volumeLevel by remember { mutableFloatStateOf(0.85f) }
 
-    LaunchedEffect(showHud, hudInteractionTick, isTouchLocked, showSpeedMenu, slotState?.isPaused, userScrubValue) {
-        if (showHud && !isTouchLocked && !showSpeedMenu && slotState?.isPaused != true && userScrubValue < 0f) {
+    LaunchedEffect(showHud, hudInteractionTick, isTouchLocked, showSpeedMenu, showQualityMenu, slotState?.isPaused, userScrubValue) {
+        if (showHud && !isTouchLocked && !showSpeedMenu && !showQualityMenu && slotState?.isPaused != true && userScrubValue < 0f) {
             delay(4500)
             showHud = false
         }
@@ -287,7 +297,15 @@ fun MobileVodExoPlayerBox(
                         }
                         hudInteractionTick++
                     },
-                    onToggleSpeedMenu = { showSpeedMenu = !showSpeedMenu },
+                    onToggleSpeedMenu = {
+                        showQualityMenu = false
+                        showSpeedMenu = !showSpeedMenu
+                    },
+                    onToggleQualityMenu = {
+                        showSpeedMenu = false
+                        showQualityMenu = !showQualityMenu
+                        hudInteractionTick++
+                    },
                     onEnterFullscreen = { onEnterFullscreen(isVerticalVideo) }
                 )
             } else {
@@ -296,6 +314,7 @@ fun MobileVodExoPlayerBox(
                     episodeLabel = episodeLabel,
                     slotState = slotState,
                     activeAspectLabel = activeAspectMode.label,
+                    activeQualityLabel = activeQualityCap.label,
                     sliderValue = sliderValue,
                     accent = accent,
                     isLandscape = isLandscape,
@@ -327,7 +346,15 @@ fun MobileVodExoPlayerBox(
                     onLockTouch = { isTouchLocked = true },
                     onRotateOrientation = onRotateOrientation,
                     onCycleAspectMode = { activeChannel?.let { viewModel.cycleChannelAspectMode(it.id) } },
-                    onToggleSpeedMenu = { showSpeedMenu = !showSpeedMenu }
+                    onToggleSpeedMenu = {
+                        showQualityMenu = false
+                        showSpeedMenu = !showSpeedMenu
+                    },
+                    onToggleQualityMenu = {
+                        showSpeedMenu = false
+                        showQualityMenu = !showQualityMenu
+                        hudInteractionTick++
+                    }
                 )
             }
         }
@@ -342,6 +369,27 @@ fun MobileVodExoPlayerBox(
                     hudInteractionTick++
                 },
                 onDismiss = { showSpeedMenu = false }
+            )
+        }
+
+        if (showQualityMenu) {
+            VodExoQualityOverlay(
+                realQualityBadge = slotState?.realQualityBadge?.ifBlank { "HD" } ?: "HD",
+                availableVideoHeights = slotState?.availableVideoHeights.orEmpty(),
+                upscaleBadge = slotState?.upscaleBadge.orEmpty(),
+                selectedQualityCap = activeQualityCap,
+                selectedUpscaleMode = settings.upscaleMode,
+                accent = accent,
+                onSelectQualityCap = { cap ->
+                    val targetId = activeChannel?.id ?: "vod_default"
+                    viewModel.setChannelQualityCap(targetId, cap)
+                    hudInteractionTick++
+                },
+                onSelectUpscaleMode = { mode ->
+                    viewModel.setUpscaleMode(mode)
+                    hudInteractionTick++
+                },
+                onDismiss = { showQualityMenu = false }
             )
         }
     }
@@ -364,6 +412,7 @@ private fun VodExoPortraitHud(
     onScrubChange: (Float) -> Unit,
     onScrubFinish: () -> Unit,
     onToggleSpeedMenu: () -> Unit,
+    onToggleQualityMenu: () -> Unit,
     onEnterFullscreen: () -> Unit
 ) {
     Box(
@@ -386,6 +435,7 @@ private fun VodExoPortraitHud(
             modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            VodCircleBtn(Icons.Rounded.HighQuality, "Chất lượng & Tăng nét", onClick = onToggleQualityMenu)
             VodCircleBtn(Icons.Rounded.LockOpen, "Khóa cảm ứng", onClick = onLockTouch)
             VodCircleBtn(Icons.Rounded.AspectRatio, "Tỷ lệ khung hình", onClick = onCycleAspectMode)
         }
@@ -478,6 +528,7 @@ private fun VodExoFullscreenHud(
     episodeLabel: String,
     slotState: SlotPlaybackState?,
     activeAspectLabel: String,
+    activeQualityLabel: String,
     sliderValue: Float,
     accent: Color,
     isLandscape: Boolean,
@@ -493,11 +544,13 @@ private fun VodExoFullscreenHud(
     onLockTouch: () -> Unit,
     onRotateOrientation: () -> Unit,
     onCycleAspectMode: () -> Unit,
-    onToggleSpeedMenu: () -> Unit
+    onToggleSpeedMenu: () -> Unit,
+    onToggleQualityMenu: () -> Unit
 ) {
     val isPaused = slotState?.isPaused == true
     val speedStr = formatPlaybackSpeed(slotState?.playbackSpeed ?: 1.0f)
     val qualityLabel = slotState?.realQualityBadge?.ifBlank { "HD" } ?: "HD"
+    val upscalePart = slotState?.upscaleBadge?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
 
     Box(
         modifier = Modifier
@@ -532,7 +585,7 @@ private fun VodExoFullscreenHud(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "$episodeLabel • $qualityLabel • Tốc độ $speedStr",
+                    text = "$episodeLabel • $qualityLabel$upscalePart • Tốc độ $speedStr",
                     color = Color(0xFFCBD5E1),
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -623,15 +676,21 @@ private fun VodExoFullscreenHud(
                 )
             }
 
-            Row(
+            Box(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
+                contentAlignment = Alignment.Center
             ) {
-                VodBottomPill(Icons.Rounded.Lock, "Khóa", compact = !isLandscape, onClick = onLockTouch)
-                VodBottomPill(Icons.Rounded.ScreenRotation, "Xoay", compact = !isLandscape, onClick = onRotateOrientation)
-                VodBottomPill(Icons.Rounded.AspectRatio, activeAspectLabel, compact = !isLandscape, onClick = onCycleAspectMode)
-                VodBottomPill(Icons.Rounded.Speed, speedStr, compact = !isLandscape, onClick = onToggleSpeedMenu)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    VodBottomPill(Icons.Rounded.Lock, "Khóa", compact = !isLandscape, onClick = onLockTouch)
+                    VodBottomPill(Icons.Rounded.ScreenRotation, "Xoay", compact = !isLandscape, onClick = onRotateOrientation)
+                    VodBottomPill(Icons.Rounded.AspectRatio, activeAspectLabel, compact = !isLandscape, onClick = onCycleAspectMode)
+                    VodBottomPill(Icons.Rounded.Speed, speedStr, compact = !isLandscape, onClick = onToggleSpeedMenu)
+                    VodBottomPill(Icons.Rounded.HighQuality, activeQualityLabel, compact = !isLandscape, onClick = onToggleQualityMenu)
+                }
             }
         }
     }
@@ -704,6 +763,167 @@ private fun VodExoSpeedOverlay(
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodExoQualityOverlay(
+    realQualityBadge: String,
+    availableVideoHeights: List<Int>,
+    upscaleBadge: String,
+    selectedQualityCap: VideoQualityCap,
+    selectedUpscaleMode: UpscaleMode,
+    accent: Color,
+    onSelectQualityCap: (VideoQualityCap) -> Unit,
+    onSelectUpscaleMode: (UpscaleMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val trackInfo = remember(availableVideoHeights) {
+        when {
+            availableVideoHeights.size > 1 ->
+                "Luồng hỗ trợ: ${availableVideoHeights.joinToString(" / ") { "${it}p" }}"
+            availableVideoHeights.size == 1 ->
+                "Nguồn đơn ${availableVideoHeights.first()}p • Bật Tăng nét GPU bên dưới để ảnh nét hơn"
+            else ->
+                "Đang nhận diện luồng video từ máy chủ..."
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.62f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.5.dp, accent),
+            modifier = Modifier
+                .widthIn(max = 430.dp)
+                .fillMaxWidth(0.92f)
+                .clickable(enabled = false) {}
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Chất lượng & Tăng nét",
+                            color = colors.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (upscaleBadge.isNotBlank()) {
+                                "Đang phát: $realQualityBadge • $upscaleBadge"
+                            } else {
+                                "Đang phát: $realQualityBadge"
+                            },
+                            color = accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = colors.textSecondary)
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "1. Độ phân giải luồng",
+                        color = colors.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = trackInfo,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        VideoQualityCap.entries.forEach { cap ->
+                            val selected = selectedQualityCap == cap
+                            Surface(
+                                onClick = { onSelectQualityCap(cap) },
+                                color = if (selected) accent else colors.surface800,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, if (selected) accent else colors.borderSubtle)
+                            ) {
+                                Text(
+                                    text = cap.label,
+                                    color = if (selected) Color.White else colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "2. Tăng nét GPU (Upscaler)",
+                        color = colors.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = selectedUpscaleMode.description,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        UpscaleMode.entries.forEach { mode ->
+                            val selected = selectedUpscaleMode == mode
+                            Surface(
+                                onClick = { onSelectUpscaleMode(mode) },
+                                color = if (selected) accent else colors.surface800,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, if (selected) accent else colors.borderSubtle)
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    color = if (selected) Color.White else colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                 )
                             }
                         }

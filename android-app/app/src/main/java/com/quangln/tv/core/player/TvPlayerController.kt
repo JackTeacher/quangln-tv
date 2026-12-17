@@ -11,6 +11,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -79,7 +80,8 @@ data class SlotPlaybackState(
     val isAudioOnly: Boolean = false,
     val routeSummary: String = "",
     val upscaleBadge: String = "",
-    val playbackSpeed: Float = 1.0f
+    val playbackSpeed: Float = 1.0f,
+    val availableVideoHeights: List<Int> = emptyList()
 ) {
     val activeStream: StreamSource?
         get() = channel?.streams?.getOrNull(activeStreamIndex)
@@ -167,6 +169,8 @@ class TvPlayerController(
     private var raceJob: Job? = null
     private var currentVolume: Float = 0f
     private var currentPlaybackSpeed: Float = 1.0f
+    private var pendingResumePositionMs: Long = 0L
+    private var pendingResumePaused: Boolean = false
     private var isSlotActive: Boolean = false
     private var currentNetworkProfile: NetworkProfile = NetworkProfile()
     private var activeRouteOrder: List<Int> = emptyList()
@@ -201,17 +205,9 @@ class TvPlayerController(
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        val ts = DefaultTrackSelector(context).apply {
-            val builder = buildUponParameters()
-                .setExceedVideoConstraintsIfNecessary(true)
-            if (dataSaver5g && isCellularMode) {
-                builder.setMaxVideoBitrate(4_800_000)
-            } else {
-                builder.setMaxVideoBitrate(Int.MAX_VALUE)
-            }
-            parameters = builder.build()
-        }
+        val ts = DefaultTrackSelector(context)
         trackSelector = ts
+        applyTrackSelectorParams()
 
         val renderersFactory = DefaultRenderersFactory(context).apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
@@ -332,6 +328,28 @@ class TvPlayerController(
                 )
             }
         }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            val heights = tracks.groups
+                .asSequence()
+                .filter { it.type == C.TRACK_TYPE_VIDEO }
+                .flatMap { group ->
+                    (0 until group.length).asSequence().mapNotNull { i ->
+                        if (!group.isTrackSupported(i)) return@mapNotNull null
+                        val fmt = group.getTrackFormat(i)
+                        when {
+                            fmt.width > 0 && fmt.height > 0 -> minOf(fmt.width, fmt.height)
+                            fmt.height > 0 -> fmt.height
+                            else -> null
+                        }
+                    }
+                }
+                .filter { it >= 144 }
+                .distinct()
+                .sortedDescending()
+                .toList()
+            _state.update { it.copy(availableVideoHeights = heights) }
+        }
     }
 
     private val analyticsListener = object : AnalyticsListener {
@@ -392,7 +410,14 @@ class TvPlayerController(
         val prevChannel = _state.value.channel
         val prevStreamIdx = _state.value.activeStreamIndex
         val wasAudioOnly = _state.value.isAudioOnly
+        val wasPaused = _state.value.isPaused
         mainHandler.post {
+            pendingResumePositionMs = if (prevChannel?.id?.startsWith("vod_") == true) {
+                oldPlayer.currentPosition.coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            pendingResumePaused = wasPaused
             oldPlayer.removeListener(playerListener)
             oldPlayer.removeAnalyticsListener(analyticsListener)
             oldPlayer.release()
@@ -456,21 +481,33 @@ class TvPlayerController(
 
     private fun applyTrackSelectorParams() {
         val ts = trackSelector ?: return
-        val dataCap = if (dataSaver5g && isCellularMode) 4_800_000 else Int.MAX_VALUE
-        val effectiveBitrate = minOf(dataCap, videoQualityCap.maxBitrate)
+        val forceHighest = (videoQualityCap == VideoQualityCap.HIGHEST) && !(dataSaver5g && isCellularMode)
         val builder = ts.buildUponParameters()
-            .setMaxVideoBitrate(effectiveBitrate)
             .setExceedVideoConstraintsIfNecessary(true)
-        if (videoQualityCap.maxHeight < Int.MAX_VALUE) {
-            val maxW = when (videoQualityCap) {
-                VideoQualityCap.P1080 -> 1920
-                VideoQualityCap.P720 -> 1280
-                VideoQualityCap.P480 -> 854
-                VideoQualityCap.AUTO -> Int.MAX_VALUE
-            }
-            builder.setMaxVideoSize(maxW, videoQualityCap.maxHeight)
+        if (forceHighest) {
+            builder
+                .setForceHighestSupportedBitrate(true)
+                .setMaxVideoBitrate(Int.MAX_VALUE)
+                .clearVideoSizeConstraints()
+                .clearViewportSizeConstraints()
         } else {
-            builder.clearVideoSizeConstraints()
+            val dataCap = if (dataSaver5g && isCellularMode) 4_800_000 else Int.MAX_VALUE
+            val effectiveBitrate = minOf(dataCap, videoQualityCap.maxBitrate)
+            builder
+                .setForceHighestSupportedBitrate(false)
+                .setMaxVideoBitrate(effectiveBitrate)
+            if (videoQualityCap.maxHeight < Int.MAX_VALUE) {
+                val maxW = when (videoQualityCap) {
+                    VideoQualityCap.HIGHEST -> Int.MAX_VALUE
+                    VideoQualityCap.P1080 -> 1920
+                    VideoQualityCap.P720 -> 1280
+                    VideoQualityCap.P480 -> 854
+                    VideoQualityCap.AUTO -> Int.MAX_VALUE
+                }
+                builder.setMaxVideoSize(maxW, videoQualityCap.maxHeight)
+            } else {
+                builder.clearVideoSizeConstraints()
+            }
         }
         ts.parameters = builder.build()
     }
@@ -563,7 +600,8 @@ class TvPlayerController(
                 bitrateKbps = 0,
                 droppedFrames = 0,
                 routeSummary = routeText,
-                upscaleBadge = ""
+                upscaleBadge = "",
+                availableVideoHeights = emptyList()
             )
         }
 
@@ -638,7 +676,8 @@ class TvPlayerController(
                 bitrateKbps = 0,
                 droppedFrames = 0,
                 routeSummary = routeLabel,
-                upscaleBadge = ""
+                upscaleBadge = "",
+                availableVideoHeights = emptyList()
             )
         }
         prepareStream(channel, safeIdx)
@@ -717,6 +756,10 @@ class TvPlayerController(
         if (!channel.id.startsWith("vod_")) {
             currentPlaybackSpeed = 1.0f
         }
+        val resumePos = pendingResumePositionMs
+        pendingResumePositionMs = 0L
+        val resumePaused = pendingResumePaused
+        pendingResumePaused = false
         _state.update {
             it.copy(
                 activeStreamIndex = streamIndex,
@@ -725,17 +768,22 @@ class TvPlayerController(
                 youtubeVideoId = null,
                 isBuffering = true,
                 isReady = false,
-                isPaused = false,
-                playbackSpeed = currentPlaybackSpeed
+                isPaused = resumePaused,
+                playbackSpeed = currentPlaybackSpeed,
+                availableVideoHeights = emptyList()
             )
         }
+        applyTrackSelectorParams()
 
         runCatching {
             val exo = player
             exo.setMediaSource(mediaSource)
+            if (resumePos > 1_000L && channel.id.startsWith("vod_")) {
+                exo.seekTo(resumePos)
+            }
             exo.prepare()
             exo.setPlaybackSpeed(currentPlaybackSpeed)
-            exo.playWhenReady = true
+            exo.playWhenReady = !resumePaused
             exo.volume = currentVolume
 
             onLog(

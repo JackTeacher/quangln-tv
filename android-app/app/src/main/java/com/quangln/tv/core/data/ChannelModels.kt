@@ -1,5 +1,6 @@
 package com.quangln.tv.core.data
 
+import com.quangln.tv.core.vod.VodApiSource
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -243,6 +244,7 @@ enum class VideoAspectMode(val id: String, val label: String) {
 }
 
 enum class VideoQualityCap(val id: String, val label: String, val maxHeight: Int, val maxBitrate: Int) {
+    HIGHEST("highest", "Cao nhất", Int.MAX_VALUE, Int.MAX_VALUE),
     AUTO("auto", "Tự động", Int.MAX_VALUE, Int.MAX_VALUE),
     P1080("1080p", "1080p", 1080, 10_000_000),
     P720("720p", "720p", 720, 4_500_000),
@@ -276,7 +278,9 @@ data class CompanionSyncPayload(
     val customChannels: List<Channel> = emptyList(),
     val seniorMode: Boolean? = null,
     val themeModeId: String? = null,
-    val profiles: List<UserProfile> = emptyList()
+    val profiles: List<UserProfile> = emptyList(),
+    val vodSources: List<VodApiSource> = emptyList(),
+    val activeVodSourceId: String? = null
 )
 
 @Serializable

@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.vod.VodDetailAlternative
 import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
@@ -93,6 +94,9 @@ fun MobileVodDetailScreen(
     isEmbedFullscreen: Boolean,
     activeEpisode: VodEpisode?,
     activeEpisodeIsExo: Boolean,
+    detailAlternatives: List<VodDetailAlternative> = emptyList(),
+    searchingAlternatives: Boolean = false,
+    onSwitchAlternative: (VodDetailAlternative) -> Unit = {},
     onSetVodFullscreen: (fullscreen: Boolean, preferPortrait: Boolean) -> Unit,
     onRotateVodOrientation: () -> Unit,
     onPlayEpisode: (VodEpisode) -> Unit,
@@ -385,6 +389,18 @@ fun MobileVodDetailScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (detailAlternatives.isNotEmpty() || searchingAlternatives) {
+                item(key = "detail_alt_sources") {
+                    MobileVodAltSourcesBar(
+                        currentSourceName = activeSourceLabel,
+                        alternatives = detailAlternatives,
+                        searching = searchingAlternatives,
+                        accent = accent,
+                        onSwitch = onSwitchAlternative
+                    )
                 }
             }
 
@@ -950,6 +966,82 @@ private fun MobileVodDetailSuggestedRail(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         lineHeight = 15.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileVodAltSourcesBar(
+    currentSourceName: String,
+    alternatives: List<VodDetailAlternative>,
+    searching: Boolean,
+    accent: Color,
+    onSwitch: (VodDetailAlternative) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Đổi nguồn phát:",
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (searching && alternatives.isEmpty()) {
+                Text(
+                    text = "Đang kiểm tra nguồn khác...",
+                    color = accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "alt_cur") {
+                Surface(
+                    color = accent.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, accent)
+                ) {
+                    Text(
+                        text = "✓ $currentSourceName",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            items(alternatives, key = { "alt_${it.source.id}_${it.item.id}" }) { alt ->
+                val pingPart = if (alt.pingMs > 0) " • ${alt.pingMs}ms" else ""
+                val qualPart = alt.item.remarks.takeIf { it.isNotBlank() }?.let { " • ${it.take(10)}" } ?: ""
+                Surface(
+                    onClick = { onSwitch(alt) },
+                    color = colors.surface800,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, colors.borderSubtle)
+                ) {
+                    Text(
+                        text = "↻ ${alt.source.name}$pingPart$qualPart",
+                        color = colors.textPrimary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }

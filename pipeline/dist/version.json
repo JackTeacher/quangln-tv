@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "4.2.6",
-  "releaseNotes": "v4.2.6: Tự động Việt hóa toàn bộ Kho Phim VOD (thể loại, quốc gia, trạng thái, tập phim, tên phim & nội dung) khi thêm bất kỳ nguồn API nào (cả Mobile và Android TV).",
+  "versionCode": 13,
+  "versionName": "4.2.7",
+  "releaseNotes": "v4.2.7: Mặc định chất lượng cao nhất cho VOD & bảng chọn Độ phân giải + Tăng nét GPU; nâng cấp toàn diện Trung tâm quản lý & chuyển nguồn API phim P1+P2 (Pill + Bottom Sheet, đo Ping, tự nhận diện URL, nguồn mẫu 1 chạm, ưu tiên dự phòng, tìm kiếm gộp đa nguồn, đổi nguồn trong chi tiết & đồng bộ QR/LAN Mobile ↔ TV).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk"
 }

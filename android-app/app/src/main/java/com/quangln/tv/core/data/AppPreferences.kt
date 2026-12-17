@@ -61,7 +61,9 @@ data class UserSettings(
     val vodSources: List<VodApiSource> = emptyList(),
     val activeVodSourceId: String = BUILTIN_ARCHIVE_ID,
     val vodLockEnabled: Boolean = true,
-    val vodPin: String = "000000"
+    val vodPin: String = "000000",
+    val vodAutoFailover: Boolean = true,
+    val vodMultiSourceSearch: Boolean = true
 ) {
     companion object {
         const val DEFAULT_PLAYLIST_URL =
@@ -135,6 +137,10 @@ data class UserSettings(
 
 class AppPreferences(private val context: Context) {
 
+    companion object {
+        const val VOD_QUALITY_PREF_KEY = "__vod_default__"
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -177,6 +183,8 @@ class AppPreferences(private val context: Context) {
         val ACTIVE_VOD_SOURCE_ID = stringPreferencesKey("active_vod_source_id")
         val VOD_LOCK_ENABLED = booleanPreferencesKey("vod_lock_enabled")
         val VOD_PIN = stringPreferencesKey("vod_pin_6")
+        val VOD_AUTO_FAILOVER = booleanPreferencesKey("vod_auto_failover")
+        val VOD_MULTI_SOURCE_SEARCH = booleanPreferencesKey("vod_multi_source_search")
     }
 
     val settingsFlow: Flow<UserSettings> = context.quanglnDataStore.data
@@ -251,7 +259,9 @@ class AppPreferences(private val context: Context) {
                     vodSources = resolvedVodSources,
                     activeVodSourceId = resolvedActiveVodId,
                     vodLockEnabled = prefs[Keys.VOD_LOCK_ENABLED] ?: true,
-                    vodPin = resolvedVodPin
+                    vodPin = resolvedVodPin,
+                    vodAutoFailover = prefs[Keys.VOD_AUTO_FAILOVER] ?: true,
+                    vodMultiSourceSearch = prefs[Keys.VOD_MULTI_SOURCE_SEARCH] ?: true
                 )
             }.getOrElse { UserSettings() }
         }
@@ -437,7 +447,8 @@ class AppPreferences(private val context: Context) {
     suspend fun setChannelQualityCap(channelId: String, cap: VideoQualityCap) {
         context.quanglnDataStore.edit { prefs ->
             val map = decodeMap(prefs[Keys.CHANNEL_QUALITY_CAPS]).toMutableMap()
-            if (cap == VideoQualityCap.AUTO) map.remove(channelId) else map[channelId] = cap.id
+            val defaultCap = if (channelId == VOD_QUALITY_PREF_KEY) VideoQualityCap.HIGHEST else VideoQualityCap.AUTO
+            if (cap == defaultCap) map.remove(channelId) else map[channelId] = cap.id
             prefs[Keys.CHANNEL_QUALITY_CAPS] = json.encodeToString(map)
         }
     }
@@ -491,6 +502,18 @@ class AppPreferences(private val context: Context) {
     suspend fun setVodLockEnabled(enabled: Boolean) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.VOD_LOCK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setVodAutoFailover(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.VOD_AUTO_FAILOVER] = enabled
+        }
+    }
+
+    suspend fun setVodMultiSourceSearch(enabled: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.VOD_MULTI_SOURCE_SEARCH] = enabled
         }
     }
 

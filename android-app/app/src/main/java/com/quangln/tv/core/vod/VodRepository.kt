@@ -150,6 +150,120 @@ class VodRepository {
         }
     }
 
+    fun detectProtocolLabelSync(rawUrl: String): String {
+        val lower = rawUrl.trim().lowercase(Locale.US)
+        return when {
+            "archive.org" in lower -> "Archive"
+            "nguonc" in lower || "/api/films" in lower || "/api/film" in lower -> "NguonC"
+            "phimapi.com" in lower -> "KKPhim"
+            "ophim" in lower -> "OPhim"
+            "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> "MacCMS"
+            else -> ""
+        }
+    }
+
+    suspend fun probeSource(source: VodApiSource): VodSourceHealth = withContext(Dispatchers.IO) {
+        val started = System.currentTimeMillis()
+        val syncTag = detectProtocolLabelSync(source.baseUrl)
+        val result = if (source.resolvedMode == VodSourceMode.ARCHIVE_ORG) {
+            fetchArchiveList(1, ARCHIVE_VOD_CATEGORIES.first(), "", false)
+        } else {
+            fetchCustomList(source.baseUrl, 1, "all", "")
+        }
+        val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
+        result.fold(
+            onSuccess = { page ->
+                val protoLabel = syncTag.ifBlank {
+                    when (protocolCache[normalizeBaseUrl(source.baseUrl)]) {
+                        CustomVodProtocol.NGUONC_REST -> "NguonC"
+                        CustomVodProtocol.KKPHIM_REST -> "KKPhim"
+                        CustomVodProtocol.MACCMS -> "MacCMS"
+                        null -> if (source.isBuiltIn) "Archive" else "REST"
+                    }
+                }
+                val catCount = when {
+                    page.dynamicCategories.size > 1 -> page.dynamicCategories.size
+                    source.resolvedMode == VodSourceMode.ARCHIVE_ORG -> ARCHIVE_VOD_CATEGORIES.size
+                    else -> fetchCustomCategories(source.baseUrl).getOrNull()?.size ?: 0
+                }
+                VodSourceHealth(
+                    sourceId = source.id,
+                    status = if (ping <= 950) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
+                    pingMs = ping,
+                    protocolLabel = protoLabel,
+                    totalItems = page.total.coerceAtLeast(page.items.size),
+                    categoryCount = catCount,
+                    checkedAtMs = System.currentTimeMillis()
+                )
+            },
+            onFailure = { err ->
+                VodSourceHealth(
+                    sourceId = source.id,
+                    status = VodHealthStatus.ERROR,
+                    pingMs = -1,
+                    protocolLabel = syncTag.ifBlank { "API" },
+                    errorMessage = err.message ?: "Không kết nối được",
+                    checkedAtMs = System.currentTimeMillis()
+                )
+            }
+        )
+    }
+
+    suspend fun probeUrl(rawUrl: String): VodUrlProbeResult = withContext(Dispatchers.IO) {
+        val clean = rawUrl.trim()
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+            return@withContext VodUrlProbeResult(
+                url = clean,
+                ok = false,
+                protocolLabel = "",
+                suggestedName = "",
+                errorMessage = "URL phải bắt đầu bằng http:// hoặc https://"
+            )
+        }
+        val temp = VodApiSource(id = "probe_tmp", name = "", baseUrl = clean)
+        val health = probeSource(temp)
+        val host = runCatching { URI(clean).host.orEmpty() }.getOrDefault("")
+            .removePrefix("www.")
+        val suggested = when (health.protocolLabel) {
+            "NguonC" -> "Nguồn C (NguonC)"
+            "KKPhim" -> "KKPhim"
+            "OPhim" -> "OPhim"
+            "Archive" -> "Archive.org"
+            else -> host.substringBefore('.').replaceFirstChar { it.uppercaseChar() }.ifBlank { "API Phim" }
+        }
+        VodUrlProbeResult(
+            url = clean,
+            ok = health.status == VodHealthStatus.ALIVE || health.status == VodHealthStatus.SLOW,
+            protocolLabel = health.protocolLabel,
+            suggestedName = suggested,
+            pingMs = health.pingMs,
+            totalItems = health.totalItems,
+            categoryCount = health.categoryCount,
+            errorMessage = health.errorMessage
+        )
+    }
+
+    suspend fun searchInSource(
+        source: VodApiSource,
+        keyword: String,
+        kidsOnly: Boolean
+    ): Result<List<VodItem>> = withContext(Dispatchers.IO) {
+        val res = if (source.resolvedMode == VodSourceMode.ARCHIVE_ORG) {
+            fetchArchiveList(1, ARCHIVE_VOD_CATEGORIES.first(), keyword, kidsOnly)
+        } else {
+            fetchCustomList(source.baseUrl, 1, "all", keyword)
+        }
+        res.map { page ->
+            page.items.map { item ->
+                item.copy(
+                    sourceId = source.id,
+                    sourceName = source.name,
+                    sourceBaseUrl = source.baseUrl
+                )
+            }
+        }
+    }
+
     suspend fun fetchCustomCategories(baseUrl: String): Result<List<VodCategory>> = withContext(Dispatchers.IO) {
         runCatching {
             val clean = normalizeBaseUrl(baseUrl)

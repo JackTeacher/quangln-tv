@@ -3,10 +3,18 @@ package com.quangln.tv.core.vod
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.text.Normalizer
+import java.util.Locale
 
 data class VodUiState(
     val activeSourceId: String = BUILTIN_ARCHIVE_ID,
@@ -26,10 +34,19 @@ data class VodUiState(
     val error: String? = null,
     val detail: VodItem? = null,
     val detailLoading: Boolean = false,
-    val detailError: String? = null
+    val detailError: String? = null,
+    val healthMap: Map<String, VodSourceHealth> = emptyMap(),
+    val isCheckingHealth: Boolean = false,
+    val urlProbeResult: VodUrlProbeResult? = null,
+    val isProbingUrl: Boolean = false,
+    val isMultiSourceResult: Boolean = false,
+    val detailSourceName: String = "",
+    val detailAlternatives: List<VodDetailAlternative> = emptyList(),
+    val searchingAlternatives: Boolean = false,
+    val failoverNotice: String? = null
 ) {
     val canLoadMore: Boolean
-        get() = !loading && !loadingMore && page in 1 until pageCount
+        get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
 
     val activeSourceLabel: String
         get() = when (sourceMode) {
@@ -54,9 +71,29 @@ class VodViewModel(
     private var catTranslateJob: Job? = null
     private var listTranslateJob: Job? = null
     private var detailTranslateJob: Job? = null
+    private var healthJob: Job? = null
+    private var probeJob: Job? = null
+    private var altSearchJob: Job? = null
     private var initialized = false
+    private var detailRequestSeq = 0L
 
-    fun syncSource(activeSource: VodApiSource, kidsOnly: Boolean) {
+    private var allKnownSources: List<VodApiSource> = listOf(BUILTIN_ARCHIVE_SOURCE)
+    private var autoFailoverEnabled: Boolean = true
+    private var multiSourceSearchEnabled: Boolean = true
+
+    var onAutoFailoverSourceSelected: ((VodApiSource) -> Unit)? = null
+
+    fun syncSource(
+        activeSource: VodApiSource,
+        allSources: List<VodApiSource> = listOf(activeSource),
+        kidsOnly: Boolean = false,
+        autoFailover: Boolean = true,
+        multiSourceSearch: Boolean = true
+    ) {
+        allKnownSources = allSources.ifEmpty { listOf(BUILTIN_ARCHIVE_SOURCE) }
+        autoFailoverEnabled = autoFailover
+        multiSourceSearchEnabled = multiSourceSearch
+
         val cleanCustomUrl = activeSource.baseUrl.trim()
         val hasValidUrl = cleanCustomUrl.startsWith("http://") || cleanCustomUrl.startsWith("https://")
         val targetSource = if (kidsOnly || activeSource.isBuiltIn || !hasValidUrl) {
@@ -82,6 +119,7 @@ class VodViewModel(
         listTranslateJob?.cancel()
         detailJob?.cancel()
         detailTranslateJob?.cancel()
+        altSearchJob?.cancel()
 
         val targetCategories = if (targetMode == VodSourceMode.ARCHIVE_ORG) {
             if (kidsOnly) ARCHIVE_VOD_CATEGORIES.filter { it.kidsSafe } else ARCHIVE_VOD_CATEGORIES
@@ -105,7 +143,10 @@ class VodViewModel(
             error = null,
             detail = null,
             detailLoading = false,
-            detailError = null
+            detailError = null,
+            isMultiSourceResult = false,
+            detailAlternatives = emptyList(),
+            searchingAlternatives = false
         )
 
         if (targetMode == VodSourceMode.CUSTOM_MACCMS) {
@@ -122,6 +163,67 @@ class VodViewModel(
         refresh()
     }
 
+    fun dismissFailoverNotice() {
+        _state.update { it.copy(failoverNotice = null) }
+    }
+
+    fun checkAllSourcesHealth(sources: List<VodApiSource>) {
+        if (sources.isEmpty()) return
+        healthJob?.cancel()
+        _state.update { st ->
+            val checkingMap = st.healthMap.toMutableMap()
+            sources.forEach { src ->
+                checkingMap[src.id] = (checkingMap[src.id] ?: VodSourceHealth(src.id))
+                    .copy(status = VodHealthStatus.CHECKING)
+            }
+            st.copy(isCheckingHealth = true, healthMap = checkingMap)
+        }
+        healthJob = viewModelScope.launch {
+            coroutineScope {
+                sources.map { src ->
+                    async {
+                        val h = repository.probeSource(src)
+                        _state.update { st -> st.copy(healthMap = st.healthMap + (src.id to h)) }
+                    }
+                }.awaitAll()
+            }
+            _state.update { it.copy(isCheckingHealth = false) }
+        }
+    }
+
+    fun checkSingleSourceHealth(source: VodApiSource) {
+        _state.update { st ->
+            val cur = st.healthMap[source.id] ?: VodSourceHealth(source.id)
+            st.copy(healthMap = st.healthMap + (source.id to cur.copy(status = VodHealthStatus.CHECKING)))
+        }
+        viewModelScope.launch {
+            val h = repository.probeSource(source)
+            _state.update { st -> st.copy(healthMap = st.healthMap + (source.id to h)) }
+        }
+    }
+
+    fun probeCandidateUrl(rawUrl: String) {
+        probeJob?.cancel()
+        val trimmed = rawUrl.trim()
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            _state.update { it.copy(isProbingUrl = false, urlProbeResult = null) }
+            return
+        }
+        _state.update { it.copy(isProbingUrl = true) }
+        probeJob = viewModelScope.launch {
+            delay(350)
+            val res = repository.probeUrl(trimmed)
+            _state.update { it.copy(isProbingUrl = false, urlProbeResult = res) }
+        }
+    }
+
+    fun clearUrlProbe() {
+        probeJob?.cancel()
+        _state.update { it.copy(isProbingUrl = false, urlProbeResult = null) }
+    }
+
+    fun detectProtocolLabel(rawUrl: String): String = repository.detectProtocolLabelSync(rawUrl)
+
     fun refresh() {
         listJob?.cancel()
         listTranslateJob?.cancel()
@@ -130,23 +232,77 @@ class VodViewModel(
             ?: s.categories.firstOrNull()
             ?: VodCategory("all", "Nổi bật", "collection:(feature_films)")
 
-        _state.value = s.copy(loading = true, loadingMore = false, error = null)
+        val enabledSources = allKnownSources.filter { it.enabled }.ifEmpty { listOf(BUILTIN_ARCHIVE_SOURCE) }
+        val useMultiSearch = s.keyword.isNotBlank() && multiSourceSearchEnabled && !s.kidsOnly && enabledSources.size > 1
+
+        _state.value = s.copy(
+            loading = true,
+            loadingMore = false,
+            error = null,
+            isMultiSourceResult = useMultiSearch
+        )
+
+        if (useMultiSearch) {
+            listJob = viewModelScope.launch {
+                val perSourceLists = coroutineScope {
+                    enabledSources.take(5).map { src ->
+                        async {
+                            withTimeoutOrNull(8_500L) {
+                                repository.searchInSource(src, s.keyword, s.kidsOnly).getOrNull()
+                            }.orEmpty().map { translator.localizeItemInstant(it) }
+                        }
+                    }.awaitAll()
+                }
+                val merged = mergeAndDedupeSearchItems(perSourceLists.flatten())
+                if (_state.value.keyword != s.keyword) return@launch
+                _state.value = _state.value.copy(
+                    items = merged,
+                    page = 1,
+                    pageCount = 1,
+                    total = merged.size,
+                    loading = false,
+                    error = if (merged.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" ở các nguồn đang bật" else null
+                )
+            }
+            return
+        }
+
         listJob = viewModelScope.launch {
+            val startedMs = System.currentTimeMillis()
             val result = when (s.sourceMode) {
                 VodSourceMode.ARCHIVE_ORG ->
                     repository.fetchArchiveList(1, activeCat, s.keyword, s.kidsOnly)
                 VodSourceMode.CUSTOM_MACCMS ->
                     repository.fetchCustomList(s.customApiUrl, 1, s.selectedCategoryId, s.keyword)
             }
+            val ping = (System.currentTimeMillis() - startedMs).toInt().coerceAtLeast(1)
+
             result.onSuccess { page ->
                 if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
-                val instantItems = page.items.map { translator.localizeItemInstant(it) }
+                val instantItems = page.items.map { raw ->
+                    translator.localizeItemInstant(raw).copy(
+                        sourceId = s.activeSourceId,
+                        sourceName = s.activeSourceName,
+                        sourceBaseUrl = s.customApiUrl
+                    )
+                }
                 val shouldUpdateCats = page.dynamicCategories.size > 1 && _state.value.categories.size <= 1
                 val updatedCats = if (shouldUpdateCats) {
                     translator.localizeCategoriesInstant(page.dynamicCategories)
                 } else {
                     _state.value.categories
                 }
+                val updatedHealth = VodSourceHealth(
+                    sourceId = s.activeSourceId,
+                    status = if (ping <= 950) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
+                    pingMs = ping,
+                    protocolLabel = repository.detectProtocolLabelSync(s.customApiUrl).ifBlank {
+                        if (s.sourceMode == VodSourceMode.ARCHIVE_ORG) "Archive" else "MacCMS"
+                    },
+                    totalItems = page.total.coerceAtLeast(page.items.size),
+                    categoryCount = updatedCats.size,
+                    checkedAtMs = System.currentTimeMillis()
+                )
                 _state.value = _state.value.copy(
                     categories = updatedCats,
                     items = instantItems,
@@ -154,13 +310,81 @@ class VodViewModel(
                     pageCount = page.pageCount,
                     total = page.total,
                     loading = false,
-                    error = null
+                    error = null,
+                    healthMap = _state.value.healthMap + (s.activeSourceId to updatedHealth)
                 )
                 if (shouldUpdateCats) {
                     launchCategoryTranslation(s.activeSourceId, updatedCats)
                 }
                 launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.keyword, instantItems)
             }.onFailure { err ->
+                val failedHealth = VodSourceHealth(
+                    sourceId = s.activeSourceId,
+                    status = VodHealthStatus.ERROR,
+                    pingMs = -1,
+                    protocolLabel = repository.detectProtocolLabelSync(s.customApiUrl).ifBlank { "API" },
+                    errorMessage = err.message ?: "Lỗi kết nối",
+                    checkedAtMs = System.currentTimeMillis()
+                )
+                _state.update { it.copy(healthMap = it.healthMap + (s.activeSourceId to failedHealth)) }
+
+                // Auto-Failover to priority backup source when browsing fails
+                if (autoFailoverEnabled && s.keyword.isBlank() && !s.kidsOnly) {
+                    val candidates = enabledSources.filter { it.id != s.activeSourceId }
+                    for (cand in candidates) {
+                        val fbStart = System.currentTimeMillis()
+                        val fbRes = if (cand.resolvedMode == VodSourceMode.ARCHIVE_ORG) {
+                            repository.fetchArchiveList(1, ARCHIVE_VOD_CATEGORIES.first(), "", false)
+                        } else {
+                            repository.fetchCustomList(cand.baseUrl, 1, "all", "")
+                        }
+                        val fbPing = (System.currentTimeMillis() - fbStart).toInt().coerceAtLeast(1)
+                        val fbPage = fbRes.getOrNull()
+                        if (fbPage != null && fbPage.items.isNotEmpty()) {
+                            val fbItems = fbPage.items.map { raw ->
+                                translator.localizeItemInstant(raw).copy(
+                                    sourceId = cand.id,
+                                    sourceName = cand.name,
+                                    sourceBaseUrl = cand.baseUrl
+                                )
+                            }
+                            val fbCats = when {
+                                cand.resolvedMode == VodSourceMode.ARCHIVE_ORG -> ARCHIVE_VOD_CATEGORIES
+                                fbPage.dynamicCategories.size > 1 -> translator.localizeCategoriesInstant(fbPage.dynamicCategories)
+                                else -> listOf(VodCategory("all", "Tất cả", ""))
+                            }
+                            val fbHealth = VodSourceHealth(
+                                sourceId = cand.id,
+                                status = if (fbPing <= 950) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
+                                pingMs = fbPing,
+                                protocolLabel = repository.detectProtocolLabelSync(cand.baseUrl).ifBlank { "API" },
+                                totalItems = fbPage.total.coerceAtLeast(fbItems.size),
+                                categoryCount = fbCats.size,
+                                checkedAtMs = System.currentTimeMillis()
+                            )
+                            _state.value = _state.value.copy(
+                                activeSourceId = cand.id,
+                                activeSourceName = cand.name,
+                                sourceMode = cand.resolvedMode,
+                                customApiUrl = cand.baseUrl,
+                                categories = fbCats,
+                                selectedCategoryId = fbCats.firstOrNull()?.id ?: "all",
+                                items = fbItems,
+                                page = fbPage.page,
+                                pageCount = fbPage.pageCount,
+                                total = fbPage.total,
+                                loading = false,
+                                error = null,
+                                healthMap = _state.value.healthMap + (cand.id to fbHealth),
+                                failoverNotice = "Nguồn ${s.activeSourceName} lỗi → đã tự chuyển sang ${cand.name}"
+                            )
+                            onAutoFailoverSourceSelected?.invoke(cand)
+                            launchItemListTranslation(cand.id, _state.value.selectedCategoryId, "", fbItems)
+                            return@launch
+                        }
+                    }
+                }
+
                 _state.value = _state.value.copy(
                     loading = false,
                     error = err.message ?: "Không tải được danh sách phim"
@@ -186,7 +410,13 @@ class VodViewModel(
             }
             result.onSuccess { page ->
                 if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
-                val instantPageItems = page.items.map { translator.localizeItemInstant(it) }
+                val instantPageItems = page.items.map { raw ->
+                    translator.localizeItemInstant(raw).copy(
+                        sourceId = s.activeSourceId,
+                        sourceName = s.activeSourceName,
+                        sourceBaseUrl = s.customApiUrl
+                    )
+                }
                 val merged = (_state.value.items + instantPageItems).distinctBy { it.id }
                 _state.value = _state.value.copy(
                     items = merged,
@@ -227,45 +457,68 @@ class VodViewModel(
     fun openDetail(item: VodItem) {
         detailJob?.cancel()
         detailTranslateJob?.cancel()
+        altSearchJob?.cancel()
         val s = _state.value
-        val sourceId = s.activeSourceId
+        val reqId = ++detailRequestSeq
+        val effectiveSourceId = item.sourceId.ifBlank { s.activeSourceId }
+        val effectiveSourceName = item.sourceName.ifBlank { s.activeSourceName }
+        val effectiveBaseUrl = item.sourceBaseUrl.ifBlank { s.customApiUrl }
         val translateLatin = !translator.isPagePredominantlyVietnamese(s.items)
-        val instantItem = translator.localizeItemInstant(item)
+        val instantItem = translator.localizeItemInstant(item).copy(
+            sourceId = effectiveSourceId,
+            sourceName = effectiveSourceName,
+            sourceBaseUrl = effectiveBaseUrl
+        )
+        val seededAlts = mapItemsToAlternatives(instantItem.altSources, effectiveSourceId)
         val needsResolve = instantItem.sourceMode == VodSourceMode.ARCHIVE_ORG || instantItem.episodes.isEmpty()
 
         _state.value = s.copy(
             detail = instantItem,
+            detailSourceName = effectiveSourceName,
             detailLoading = needsResolve,
-            detailError = null
+            detailError = null,
+            detailAlternatives = seededAlts,
+            searchingAlternatives = false
         )
 
+        if (seededAlts.isEmpty() && !s.kidsOnly) {
+            launchBackgroundAlternativeSearch(reqId, instantItem, effectiveSourceId)
+        }
+
         if (!needsResolve) {
-            launchDetailTranslation(sourceId, instantItem, translateLatin)
+            launchDetailTranslation(reqId, instantItem, translateLatin)
             return
         }
 
         detailJob = viewModelScope.launch {
             val result = when (instantItem.sourceMode) {
                 VodSourceMode.ARCHIVE_ORG -> repository.fetchArchiveDetail(instantItem)
-                VodSourceMode.CUSTOM_MACCMS -> repository.fetchCustomDetail(s.customApiUrl, instantItem)
+                VodSourceMode.CUSTOM_MACCMS -> repository.fetchCustomDetail(effectiveBaseUrl, instantItem)
             }
             result.onSuccess { full ->
-                if (_state.value.activeSourceId != sourceId) return@onSuccess
+                if (detailRequestSeq != reqId) return@onSuccess
                 val instantFull = translator.localizeItemInstant(full).let { f ->
-                    if (!translator.hasVietnameseDiacritics(f.title) && translator.hasVietnameseDiacritics(instantItem.title)) {
-                        f.copy(title = instantItem.title)
+                    val preservedTitle = if (!translator.hasVietnameseDiacritics(f.title) && translator.hasVietnameseDiacritics(instantItem.title)) {
+                        instantItem.title
                     } else {
-                        f
+                        f.title
                     }
+                    f.copy(
+                        title = preservedTitle,
+                        sourceId = effectiveSourceId,
+                        sourceName = effectiveSourceName,
+                        sourceBaseUrl = effectiveBaseUrl,
+                        altSources = instantItem.altSources
+                    )
                 }
                 _state.value = _state.value.copy(
                     detail = instantFull,
                     detailLoading = false,
                     detailError = if (instantFull.episodes.isEmpty()) "Phim chưa có nguồn phát khả dụng" else null
                 )
-                launchDetailTranslation(sourceId, instantFull, translateLatin)
+                launchDetailTranslation(reqId, instantFull, translateLatin)
             }.onFailure { err ->
-                if (_state.value.activeSourceId != sourceId) return@onFailure
+                if (detailRequestSeq != reqId) return@onFailure
                 _state.value = _state.value.copy(
                     detailLoading = false,
                     detailError = err.message ?: "Không tải được chi tiết phim"
@@ -274,10 +527,117 @@ class VodViewModel(
         }
     }
 
+    fun switchDetailToAlternative(alt: VodDetailAlternative) {
+        val current = _state.value.detail ?: return
+        val combinedAlts = (listOf(current) + _state.value.detailAlternatives.map { it.item })
+            .filterNot { it.sourceId == alt.source.id && it.id == alt.item.id }
+            .distinctBy { "${it.sourceId}_${it.id}" }
+        val nextItem = alt.item.copy(
+            sourceId = alt.source.id,
+            sourceName = alt.source.name,
+            sourceBaseUrl = alt.source.baseUrl,
+            altSources = combinedAlts
+        )
+        openDetail(nextItem)
+    }
+
     fun closeDetail() {
+        detailRequestSeq++
         detailJob?.cancel()
         detailTranslateJob?.cancel()
-        _state.value = _state.value.copy(detail = null, detailLoading = false, detailError = null)
+        altSearchJob?.cancel()
+        _state.value = _state.value.copy(
+            detail = null,
+            detailLoading = false,
+            detailError = null,
+            detailAlternatives = emptyList(),
+            searchingAlternatives = false
+        )
+    }
+
+    private fun launchBackgroundAlternativeSearch(
+        reqId: Long,
+        targetItem: VodItem,
+        currentSourceId: String
+    ) {
+        val queryTitle = targetItem.title.substringBefore(" - ").substringBefore("(").trim()
+        if (queryTitle.length < 2) return
+        val otherSources = allKnownSources
+            .filter { it.enabled && it.id != currentSourceId && !it.isBuiltIn }
+            .take(3)
+        if (otherSources.isEmpty()) return
+
+        _state.update { it.copy(searchingAlternatives = true) }
+        val normTarget = normalizeVodTitleKey(queryTitle)
+        altSearchJob = viewModelScope.launch {
+            val found = coroutineScope {
+                otherSources.map { src ->
+                    async {
+                        val list = withTimeoutOrNull(5_500L) {
+                            repository.searchInSource(src, queryTitle, false).getOrNull()
+                        }.orEmpty()
+                        val match = list.firstOrNull { normalizeVodTitleKey(it.title) == normTarget }
+                            ?: list.firstOrNull {
+                                val k = normalizeVodTitleKey(it.title)
+                                k.isNotEmpty() && (k in normTarget || normTarget in k)
+                            }
+                        match?.let { m ->
+                            VodDetailAlternative(
+                                source = src,
+                                item = translator.localizeItemInstant(m),
+                                pingMs = _state.value.healthMap[src.id]?.pingMs ?: -1
+                            )
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            if (detailRequestSeq == reqId) {
+                _state.update { it.copy(detailAlternatives = found, searchingAlternatives = false) }
+            }
+        }
+    }
+
+    private fun mapItemsToAlternatives(alts: List<VodItem>, excludeSourceId: String): List<VodDetailAlternative> {
+        if (alts.isEmpty()) return emptyList()
+        val healthSnapshot = _state.value.healthMap
+        return alts.filter { it.sourceId.isNotBlank() && it.sourceId != excludeSourceId }
+            .distinctBy { it.sourceId }
+            .mapNotNull { alt ->
+                val src = allKnownSources.firstOrNull { it.id == alt.sourceId } ?: VodApiSource(
+                    id = alt.sourceId,
+                    name = alt.sourceName.ifBlank { "API khác" },
+                    baseUrl = alt.sourceBaseUrl
+                )
+                VodDetailAlternative(
+                    source = src,
+                    item = alt,
+                    pingMs = healthSnapshot[src.id]?.pingMs ?: -1
+                )
+            }
+    }
+
+    private fun mergeAndDedupeSearchItems(items: List<VodItem>): List<VodItem> {
+        if (items.isEmpty()) return emptyList()
+        val buckets = LinkedHashMap<String, MutableList<VodItem>>()
+        for (it in items) {
+            val key = normalizeVodTitleKey(it.title).ifBlank { "${it.sourceId}_${it.id}" }
+            buckets.getOrPut(key) { mutableListOf() }.add(it)
+        }
+        return buckets.values.map { group ->
+            val primary = group.first()
+            val alts = group.drop(1).distinctBy { it.sourceId }
+            primary.copy(altSources = alts)
+        }
+    }
+
+    private fun normalizeVodTitleKey(raw: String): String {
+        val noParens = raw.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ").trim()
+        val decomposed = Normalizer.normalize(noParens, Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace('đ', 'd')
+            .replace('Đ', 'd')
+            .lowercase(Locale.US)
+        return decomposed.replace(Regex("[^a-z0-9]"), "")
     }
 
     private fun launchCategoryTranslation(sourceId: String, rawCats: List<VodCategory>) {
@@ -327,13 +687,13 @@ class VodViewModel(
         }
     }
 
-    private fun launchDetailTranslation(sourceId: String, target: VodItem, translateLatin: Boolean) {
+    private fun launchDetailTranslation(reqId: Long, target: VodItem, translateLatin: Boolean) {
         detailTranslateJob?.cancel()
         detailTranslateJob = viewModelScope.launch {
             val translated = translator.translateDetail(target, translateLatin)
             val cur = _state.value
-            if (cur.activeSourceId == sourceId && cur.detail?.id == target.id) {
-                _state.value = cur.copy(detail = translated)
+            if (detailRequestSeq == reqId && cur.detail?.id == target.id) {
+                _state.value = cur.copy(detail = translated.copy(altSources = target.altSources))
             }
         }
     }

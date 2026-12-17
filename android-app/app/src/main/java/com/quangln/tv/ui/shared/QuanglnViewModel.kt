@@ -46,7 +46,9 @@ import com.quangln.tv.core.network.OtaDownloadState
 import com.quangln.tv.core.network.TvCompanionServer
 import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_ID
 import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
+import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodApiSource
+import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.network.UpdateCheckResult
 import com.quangln.tv.core.player.DeviceUpscaleProfile
 import com.quangln.tv.core.player.DeviceUpscaleProfiler
@@ -348,11 +350,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 val resolvedMode = if (isAuto) hw.recommendedMode else s.upscaleMode
                 val activeChId = coordinator.uiState.value.slotStates
                     .getOrNull(coordinator.uiState.value.activeAudioSlot)?.channel?.id
-                val activeCap = if (activeChId != null) {
-                    VideoQualityCap.fromId(s.channelQualityCaps[activeChId] ?: "auto")
-                } else {
-                    VideoQualityCap.AUTO
-                }
+                val activeCap = resolveQualityCap(s.channelQualityCaps, activeChId)
                 coordinator.updatePlayerSettings(
                     failFastSec = s.failFastSeconds,
                     hwDecode = s.hardwareDecode,
@@ -515,7 +513,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         val currentSettings = settings.value
-        val cap = VideoQualityCap.fromId(currentSettings.channelQualityCaps[channel.id] ?: "auto")
+        val cap = resolveQualityCap(currentSettings.channelQualityCaps, channel.id)
         coordinator.controllers.getOrNull(slotIndex)?.updateSettings(
             failFastSec = currentSettings.failFastSeconds,
             hwDecode = currentSettings.hardwareDecode,
@@ -1070,20 +1068,34 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun getChannelQualityCap(channelId: String?): VideoQualityCap {
+    private fun resolveQualityCap(caps: Map<String, String>, channelId: String?): VideoQualityCap {
         if (channelId.isNullOrBlank()) return VideoQualityCap.AUTO
-        return VideoQualityCap.fromId(settings.value.channelQualityCaps[channelId] ?: "auto")
+        if (channelId.startsWith("vod_")) {
+            return caps[AppPreferences.VOD_QUALITY_PREF_KEY]?.let { VideoQualityCap.fromId(it) }
+                ?: VideoQualityCap.HIGHEST
+        }
+        return VideoQualityCap.fromId(caps[channelId] ?: "auto")
+    }
+
+    fun getChannelQualityCap(channelId: String?): VideoQualityCap =
+        resolveQualityCap(settings.value.channelQualityCaps, channelId)
+
+    fun setChannelQualityCap(channelId: String, cap: VideoQualityCap) {
+        val storageKey = if (channelId.startsWith("vod_")) AppPreferences.VOD_QUALITY_PREF_KEY else channelId
+        viewModelScope.launch {
+            preferences.setChannelQualityCap(storageKey, cap)
+            coordinator.controllers.forEach {
+                it.updateSettings(settings.value.failFastSeconds, settings.value.hardwareDecode, qualityCap = cap)
+            }
+            showToast("Chất lượng phát: ${cap.label}")
+        }
     }
 
     fun cycleChannelQualityCap(channelId: String) {
         val cur = getChannelQualityCap(channelId)
         val entries = VideoQualityCap.entries
         val next = entries[(entries.indexOf(cur) + 1) % entries.size]
-        viewModelScope.launch {
-            preferences.setChannelQualityCap(channelId, next)
-            coordinator.controllers.forEach { it.updateSettings(settings.value.failFastSeconds, settings.value.hardwareDecode, qualityCap = next) }
-            showToast("Khóa chất lượng: ${next.label}")
-        }
+        setChannelQualityCap(channelId, next)
     }
 
     fun addScheduledReminder(channel: Channel, timeHHmm: String, title: String, autoSwitch: Boolean = true) {
@@ -1312,7 +1324,16 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     if (payload.profiles.isNotEmpty()) {
                         preferences.saveProfiles(payload.profiles)
                     }
-                    showToast("Đã nhận đồng bộ từ Điện thoại (${payload.profiles.size} hồ sơ, ${payload.favoriteIds.size} Yêu thích)")
+                    if (payload.vodSources.isNotEmpty()) {
+                        val mergedVod = (settings.value.vodSources.filterNot { it.isBuiltIn } + payload.vodSources.filterNot { it.isBuiltIn })
+                            .distinctBy { it.baseUrl.trim().trimEnd('/') }
+                        val nextActive = payload.activeVodSourceId?.takeIf { id ->
+                            id == BUILTIN_ARCHIVE_ID || mergedVod.any { it.id == id }
+                        } ?: settings.value.activeVodSourceId
+                        preferences.saveVodSources(mergedVod, nextActive)
+                    }
+                    val vodMsg = if (payload.vodSources.isNotEmpty()) ", ${payload.vodSources.size} nguồn VOD" else ""
+                    showToast("Đã nhận đồng bộ từ Điện thoại (${payload.profiles.size} hồ sơ, ${payload.favoriteIds.size} Yêu thích$vodMsg)")
                 }
                 "Đồng bộ thành công vào Android TV"
             },
@@ -1343,6 +1364,12 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     showToast("Đang phát từ Điện thoại: ${target.name}")
                 }
                 "Đã phát ${pushedChannel.name} lên TV!"
+            },
+            onVodSourcePush = { pushName, pushUrl ->
+                viewModelScope.launch(Dispatchers.Main) {
+                    addVodSource(pushName, pushUrl)
+                }
+                "Đã thêm nguồn phim lên TV!"
             }
         )
         tvCompanionServer = srv
@@ -1865,37 +1892,135 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     fun exportChannelsJsonString(): String = channelRepo.exportChannelsJson(allChannels.value)
 
     fun getAllVodSources(prefs: UserSettings = settings.value): List<VodApiSource> =
-        listOf(BUILTIN_ARCHIVE_SOURCE) + prefs.vodSources.filterNot { it.isBuiltIn }
+        prefs.vodSources.filterNot { it.isBuiltIn } + listOf(BUILTIN_ARCHIVE_SOURCE)
 
-    fun selectVodSource(sourceId: String) {
+    fun selectVodSource(sourceId: String, silent: Boolean = false) {
         val all = getAllVodSources()
         val target = all.firstOrNull { it.id == sourceId } ?: BUILTIN_ARCHIVE_SOURCE
         viewModelScope.launch {
             preferences.saveVodSources(settings.value.vodSources, target.id)
-            showToast("Đang dùng nguồn: ${target.name}")
+            if (!silent) {
+                showToast("Đang dùng nguồn: ${target.name}")
+            }
         }
     }
 
     fun addVodSource(name: String, baseUrl: String): VodApiSource? {
-        val cleanUrl = baseUrl.trim()
+        val cleanUrl = baseUrl.trim().trimEnd('/')
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
             showToast("URL API phải bắt đầu bằng http:// hoặc https://")
             return null
+        }
+        val existing = settings.value.vodSources.firstOrNull {
+            it.baseUrl.trim().trimEnd('/').equals(cleanUrl, ignoreCase = true)
+        }
+        if (existing != null) {
+            selectVodSource(existing.id)
+            return existing
         }
         val hostFallback = cleanUrl.substringAfter("://").substringBefore("/").ifBlank { "API Phim" }
         val cleanName = name.trim().ifBlank { hostFallback }
         val newSrc = VodApiSource(
             id = "vod_src_${System.currentTimeMillis()}",
             name = cleanName,
-            baseUrl = cleanUrl
+            baseUrl = cleanUrl,
+            enabled = true
         )
-        val updated = (settings.value.vodSources.filterNot { it.isBuiltIn } + newSrc).distinctBy { it.baseUrl }
-        val activeSrc = updated.firstOrNull { it.baseUrl == cleanUrl } ?: newSrc
+        val updated = (listOf(newSrc) + settings.value.vodSources.filterNot { it.isBuiltIn })
+            .distinctBy { it.baseUrl.trim().trimEnd('/') }
         viewModelScope.launch {
-            preferences.saveVodSources(updated, activeSrc.id)
-            showToast("Đã thêm & chuyển sang: ${activeSrc.name}")
+            preferences.saveVodSources(updated, newSrc.id)
+            showToast("Đã thêm & chuyển sang: ${newSrc.name}")
         }
-        return activeSrc
+        return newSrc
+    }
+
+    fun addPresetVodSource(preset: VodPresetSource): VodApiSource? =
+        addVodSource(preset.name, preset.baseUrl)
+
+    fun updateVodSource(sourceId: String, name: String, baseUrl: String): Boolean {
+        if (sourceId == BUILTIN_ARCHIVE_ID) return false
+        val cleanUrl = baseUrl.trim().trimEnd('/')
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+            showToast("URL API phải bắt đầu bằng http:// hoặc https://")
+            return false
+        }
+        val cleanName = name.trim().ifBlank { cleanUrl.substringAfter("://").substringBefore("/") }
+        val updated = settings.value.vodSources.map {
+            if (it.id == sourceId) it.copy(name = cleanName, baseUrl = cleanUrl) else it
+        }
+        viewModelScope.launch {
+            preferences.saveVodSources(updated, settings.value.activeVodSourceId)
+            showToast("Đã cập nhật nguồn $cleanName")
+        }
+        return true
+    }
+
+    fun moveVodSource(sourceId: String, direction: Int) {
+        if (sourceId == BUILTIN_ARCHIVE_ID) return
+        val list = settings.value.vodSources.filterNot { it.isBuiltIn }.toMutableList()
+        val idx = list.indexOfFirst { it.id == sourceId }
+        val targetIdx = idx + direction
+        if (idx < 0 || targetIdx !in list.indices) return
+        val item = list.removeAt(idx)
+        list.add(targetIdx, item)
+        viewModelScope.launch {
+            preferences.saveVodSources(list, settings.value.activeVodSourceId)
+        }
+    }
+
+    fun toggleVodSourceEnabled(sourceId: String) {
+        if (sourceId == BUILTIN_ARCHIVE_ID) {
+            showToast("Archive.org là nguồn mặc định của hệ thống")
+            return
+        }
+        val updated = settings.value.vodSources.map {
+            if (it.id == sourceId) it.copy(enabled = !it.enabled) else it
+        }
+        val toggled = updated.firstOrNull { it.id == sourceId }
+        var nextActive = settings.value.activeVodSourceId
+        if (toggled != null && !toggled.enabled && nextActive == sourceId) {
+            nextActive = updated.firstOrNull { it.enabled }?.id ?: BUILTIN_ARCHIVE_ID
+        }
+        viewModelScope.launch {
+            preferences.saveVodSources(updated, nextActive)
+            showToast(if (toggled?.enabled == true) "Đã bật nguồn ${toggled.name}" else "Đã tắt nguồn ${toggled?.name.orEmpty()}")
+        }
+    }
+
+    fun setVodAutoFailover(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setVodAutoFailover(enabled)
+            showToast(if (enabled) "Đã bật tự chuyển nguồn dự phòng" else "Đã tắt tự chuyển nguồn dự phòng")
+        }
+    }
+
+    fun setVodMultiSourceSearch(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setVodMultiSourceSearch(enabled)
+            showToast(if (enabled) "Đã bật tìm kiếm gộp đa nguồn" else "Tìm kiếm chỉ trên nguồn hiện tại")
+        }
+    }
+
+    fun syncVodSourcesToTv(baseUrl: String) {
+        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
+        if (safeUrl.isBlank()) {
+            showToast("Chưa chọn hoặc nhập IP của Android TV")
+            return
+        }
+        val s = settings.value
+        val payload = CompanionSyncPayload(
+            vodSources = s.vodSources,
+            activeVodSourceId = s.activeVodSourceId
+        )
+        viewModelScope.launch {
+            MobileCompanionClient.pushSyncPayload(safeUrl, payload)
+                .onSuccess {
+                    _lastConnectedTvUrl.value = safeUrl
+                    showToast("Đã gửi ${s.vodSources.size} nguồn API phim sang TV")
+                }
+                .onFailure { err -> showToast("Lỗi gửi sang TV: ${err.message}") }
+        }
     }
 
     fun removeVodSource(sourceId: String) {

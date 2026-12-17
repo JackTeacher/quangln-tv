@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -168,17 +170,22 @@ fun TvRootScreen(
     val activeController = viewModel.coordinator.controllers.first()
     val activeChannel = activeSlotState.channel
     val isVodPlayback = activeSlotState.isVodPlayback
+    val activeQualityCap = remember(settings.channelQualityCaps, activeChannel?.id) {
+        viewModel.getChannelQualityCap(activeChannel?.id)
+    }
 
     var vodActionHint by remember { mutableStateOf<String?>(null) }
     var vodHudInteractionTick by remember { mutableIntStateOf(0) }
     var activeVodSession by remember { mutableStateOf<TvVodPlaybackSession?>(null) }
     var showVodEpisodePicker by remember { mutableStateOf(false) }
+    var showVodQualityPicker by remember { mutableStateOf(false) }
 
     val playVodSessionAt: (TvVodPlaybackSession, Int) -> Unit = { session, idx ->
         val ep = session.episodes.getOrNull(idx)
         if (ep != null) {
             activeVodSession = session.copy(currentIndex = idx)
             showVodEpisodePicker = false
+            showVodQualityPicker = false
             viewModel.selectChannel(session.item.toPlaybackChannel(ep))
             overlayMode = TvOverlayMode.NONE
             showChannelOsd = true
@@ -222,8 +229,8 @@ fun TvRootScreen(
         }
     }
 
-    LaunchedEffect(activeChannel?.id, showChannelOsd, activeSlotState.isPaused, vodHudInteractionTick, isVodPlayback, showVodEpisodePicker) {
-        if (showChannelOsd && !(isVodPlayback && activeSlotState.isPaused) && !showVodEpisodePicker) {
+    LaunchedEffect(activeChannel?.id, showChannelOsd, activeSlotState.isPaused, vodHudInteractionTick, isVodPlayback, showVodEpisodePicker, showVodQualityPicker) {
+        if (showChannelOsd && !(isVodPlayback && activeSlotState.isPaused) && !showVodEpisodePicker && !showVodQualityPicker) {
             delay(if (isVodPlayback) 6000L else 5000L)
             showChannelOsd = false
         }
@@ -253,7 +260,8 @@ fun TvRootScreen(
             kidsLockReason == KidsLockReason.NONE &&
             !showStartupUpdateModal &&
             !(isVodPlayback && showChannelOsd) &&
-            !showVodEpisodePicker
+            !showVodEpisodePicker &&
+            !showVodQualityPicker
     var rootHasFocus by remember { mutableStateOf(false) }
     var focusRestoreTick by remember { mutableIntStateOf(0) }
 
@@ -262,6 +270,10 @@ fun TvRootScreen(
             kidsLockReason != KidsLockReason.NONE && overlayMode != TvOverlayMode.PROFILE_PICKER -> Unit
             pendingLocked != null -> viewModel.dismissPinModal()
             showStartupUpdateModal -> viewModel.dismissUpdatePrompt()
+            showVodQualityPicker -> {
+                showVodQualityPicker = false
+                vodHudInteractionTick++
+            }
             showVodEpisodePicker -> {
                 showVodEpisodePicker = false
                 vodHudInteractionTick++
@@ -296,12 +308,13 @@ fun TvRootScreen(
         }
     }
 
-    LaunchedEffect(overlayMode, isFullscreenPlayerInputActive, rootHasFocus, focusRestoreTick, isVodPlayback, showChannelOsd, showVodEpisodePicker) {
+    LaunchedEffect(overlayMode, isFullscreenPlayerInputActive, rootHasFocus, focusRestoreTick, isVodPlayback, showChannelOsd, showVodEpisodePicker, showVodQualityPicker) {
         if (overlayMode == TvOverlayMode.VOD && !isVodPlayback) {
             viewModel.coordinator.controllers.forEach { it.setPaused(true) }
         }
-        if (overlayMode != TvOverlayMode.NONE && showVodEpisodePicker) {
-            showVodEpisodePicker = false
+        if (overlayMode != TvOverlayMode.NONE) {
+            if (showVodEpisodePicker) showVodEpisodePicker = false
+            if (showVodQualityPicker) showVodQualityPicker = false
         }
         when {
             isFullscreenPlayerInputActive -> {
@@ -310,7 +323,7 @@ fun TvRootScreen(
                     runCatching { rootFocusRequester.requestFocus() }
                 }
             }
-            isVodPlayback && overlayMode == TvOverlayMode.NONE && showChannelOsd && !showVodEpisodePicker -> {
+            isVodPlayback && overlayMode == TvOverlayMode.NONE && showChannelOsd && !showVodEpisodePicker && !showVodQualityPicker -> {
                 delay(80)
                 runCatching { vodPlayPauseFocus.requestFocus() }
             }
@@ -677,6 +690,7 @@ fun TvRootScreen(
                 isVodPlayback = isVodPlayback,
                 showChannelOsd = showChannelOsd,
                 activeVodSession = activeVodSession,
+                activeQualityCapLabel = activeQualityCap.label,
                 vodPlayPauseFocus = vodPlayPauseFocus,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onSeekRelative = { deltaMs, hint ->
@@ -710,6 +724,11 @@ fun TvRootScreen(
                 onCycleSpeed = {
                     val next = activeController.cyclePlaybackSpeed()
                     vodActionHint = "Tốc độ phát: ${formatPlaybackSpeed(next)}"
+                    vodHudInteractionTick++
+                },
+                onOpenQualityPicker = {
+                    showVodEpisodePicker = false
+                    showVodQualityPicker = true
                     vodHudInteractionTick++
                 },
                 onOpenHome = { overlayMode = TvOverlayMode.HOME },
@@ -898,6 +917,30 @@ fun TvRootScreen(
             )
         }
 
+        // 3.2 Quality & GPU Upscaler Modal while watching VOD on TV
+        if (showVodQualityPicker && isVodPlayback && overlayMode == TvOverlayMode.NONE && activeChannel != null) {
+            TvVodQualityOverlay(
+                realQualityBadge = activeSlotState.realQualityBadge.ifBlank { activeChannel.quality },
+                availableVideoHeights = activeSlotState.availableVideoHeights,
+                upscaleBadge = activeSlotState.upscaleBadge,
+                selectedQualityCap = activeQualityCap,
+                selectedUpscaleMode = settings.upscaleMode,
+                accent = Color(0xFF8B5CF6),
+                onSelectQualityCap = { cap ->
+                    viewModel.setChannelQualityCap(activeChannel.id, cap)
+                    vodHudInteractionTick++
+                },
+                onSelectUpscaleMode = { mode ->
+                    viewModel.setUpscaleMode(mode)
+                    vodHudInteractionTick++
+                },
+                onDismiss = {
+                    showVodQualityPicker = false
+                    vodHudInteractionTick++
+                }
+            )
+        }
+
         // 6. Smart TV Horizontal Bottom Action Bar
         if (overlayMode == TvOverlayMode.QUICK_MENU) {
             TvBottomActionBar(
@@ -1045,6 +1088,7 @@ private fun TvPlayerOsdOverlay(
     isVodPlayback: Boolean,
     showChannelOsd: Boolean,
     activeVodSession: TvVodPlaybackSession?,
+    activeQualityCapLabel: String,
     vodPlayPauseFocus: FocusRequester,
     modifier: Modifier = Modifier,
     onSeekRelative: (Long, String) -> Unit,
@@ -1053,6 +1097,7 @@ private fun TvPlayerOsdOverlay(
     onNextEpisode: () -> Unit,
     onOpenEpisodePicker: () -> Unit,
     onCycleSpeed: () -> Unit,
+    onOpenQualityPicker: () -> Unit,
     onOpenHome: () -> Unit,
     onOpenMiniDrawer: () -> Unit,
     onLaunchVoiceSearch: () -> Unit,
@@ -1255,60 +1300,69 @@ private fun TvPlayerOsdOverlay(
             }
 
             if (isVodPlayback) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onPreviewKeyEvent { ev ->
-                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
-                                onHideOsd()
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (activeVodSession != null && activeVodSession.currentIndex > 0) {
+                    Row(
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
+                                    onHideOsd()
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (activeVodSession != null && activeVodSession.currentIndex > 0) {
+                            TvFocusButton(
+                                label = "⏮ Tập trước",
+                                onClick = onPrevEpisode
+                            )
+                        }
                         TvFocusButton(
-                            label = "⏮ Tập trước",
-                            onClick = onPrevEpisode
+                            label = "⏪ -10s",
+                            onClick = { onSeekRelative(-10_000L, "⏪ Lùi 10 giây") }
+                        )
+                        TvFocusButton(
+                            label = if (activeSlotState.isPaused) "▶ Tiếp tục" else "⏸ Tạm dừng",
+                            selected = true,
+                            modifier = Modifier.focusRequester(vodPlayPauseFocus),
+                            onClick = onTogglePlayPause
+                        )
+                        TvFocusButton(
+                            label = "⏩ +10s",
+                            onClick = { onSeekRelative(10_000L, "⏩ Tua 10 giây") }
+                        )
+                        if (activeVodSession != null && activeVodSession.currentIndex < activeVodSession.episodes.lastIndex) {
+                            TvFocusButton(
+                                label = "⏭ Tập sau",
+                                onClick = onNextEpisode
+                            )
+                        }
+                        if (activeVodSession != null && activeVodSession.episodes.size > 1) {
+                            TvFocusButton(
+                                label = "Chọn tập",
+                                onClick = onOpenEpisodePicker
+                            )
+                        }
+                        TvFocusButton(
+                            label = "Tốc độ: ${formatPlaybackSpeed(activeSlotState.playbackSpeed)}",
+                            onClick = onCycleSpeed
+                        )
+                        TvFocusButton(
+                            label = "Chất lượng: $activeQualityCapLabel",
+                            onClick = onOpenQualityPicker
+                        )
+                        TvFocusButton(
+                            label = "Kho Phim",
+                            onClick = onOpenVod
                         )
                     }
-                    TvFocusButton(
-                        label = "⏪ -10s",
-                        onClick = { onSeekRelative(-10_000L, "⏪ Lùi 10 giây") }
-                    )
-                    TvFocusButton(
-                        label = if (activeSlotState.isPaused) "▶ Tiếp tục" else "⏸ Tạm dừng",
-                        selected = true,
-                        modifier = Modifier.focusRequester(vodPlayPauseFocus),
-                        onClick = onTogglePlayPause
-                    )
-                    TvFocusButton(
-                        label = "⏩ +10s",
-                        onClick = { onSeekRelative(10_000L, "⏩ Tua 10 giây") }
-                    )
-                    if (activeVodSession != null && activeVodSession.currentIndex < activeVodSession.episodes.lastIndex) {
-                        TvFocusButton(
-                            label = "⏭ Tập sau",
-                            onClick = onNextEpisode
-                        )
-                    }
-                    if (activeVodSession != null && activeVodSession.episodes.size > 1) {
-                        TvFocusButton(
-                            label = "Chọn tập",
-                            onClick = onOpenEpisodePicker
-                        )
-                    }
-                    TvFocusButton(
-                        label = "Tốc độ: ${formatPlaybackSpeed(activeSlotState.playbackSpeed)}",
-                        onClick = onCycleSpeed
-                    )
-                    TvFocusButton(
-                        label = "Kho Phim",
-                        onClick = onOpenVod
-                    )
                 }
 
                 Text(

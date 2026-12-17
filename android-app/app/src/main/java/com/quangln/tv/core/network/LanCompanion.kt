@@ -50,7 +50,8 @@ class TvCompanionServer(
     private val onRemoteCommand: (action: String, value: String) -> String,
     private val onSyncPayload: (CompanionSyncPayload) -> String,
     private val onM3uImport: (rawOrUrl: String, ispTag: String) -> String,
-    private val onCastChannel: (channel: Channel, streamIndex: Int) -> String = { ch, _ -> "Đã phát ${ch.name} lên TV" }
+    private val onCastChannel: (channel: Channel, streamIndex: Int) -> String = { ch, _ -> "Đã phát ${ch.name} lên TV" },
+    private val onVodSourcePush: (name: String, url: String) -> String = { _, _ -> "Đã nhận nguồn API phim" }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -176,6 +177,14 @@ class TvCompanionServer(
                 val msg = if (raw.isNotBlank()) onM3uImport(raw, isp) else "Chưa nhập link hoặc nội dung M3U"
                 Triple("200 OK", "application/json", """{"ok":true,"message":"${msg.replace("\"", "'")}"}""")
             }
+            req.method == "POST" && req.path == "/api/vod-source" -> {
+                val parsed = runCatching { json.parseToJsonElement(req.body).jsonObject }.getOrNull()
+                val name = parsed?.get("name")?.jsonPrimitive?.content.orEmpty()
+                val url = parsed?.get("url")?.jsonPrimitive?.content.orEmpty()
+                val ok = url.startsWith("http://") || url.startsWith("https://")
+                val msg = if (ok) onVodSourcePush(name, url) else "URL API phim phải bắt đầu bằng http:// hoặc https://"
+                Triple("200 OK", "application/json", """{"ok":$ok,"message":"${msg.replace("\"", "'")}"}""")
+            }
             else -> Triple("404 Not Found", "text/plain", "Not Found")
         }
     }
@@ -289,6 +298,12 @@ class TvCompanionServer(
                 </select>
                 <button style="width:100%" onclick="pushM3u()">Gửi danh sách sang TV</button>
               </div>
+              <div class="card">
+                <h2>Gửi nguồn API phim (VOD) sang TV</h2>
+                <input id="vodName" placeholder="Tên nguồn (VD: Nguồn C, KKPhim)" />
+                <input id="vodUrl" placeholder="https://phim.nguonc.com/api" />
+                <button style="width:100%;background:#7c3aed" onclick="pushVod()">Thêm nguồn phim lên TV</button>
+              </div>
               <script>
                 async function cmd(action,value){
                   const r = await fetch('/api/remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})});
@@ -301,6 +316,13 @@ class TvCompanionServer(
                   const r = await fetch('/api/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({m3u,isp})});
                   const j = await r.json();
                   document.getElementById('status').textContent = j.message || 'Đã gửi M3U';
+                }
+                async function pushVod(){
+                  const name = document.getElementById('vodName').value;
+                  const url = document.getElementById('vodUrl').value;
+                  const r = await fetch('/api/vod-source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,url})});
+                  const j = await r.json();
+                  document.getElementById('status').textContent = j.message || 'Đã gửi nguồn phim';
                 }
               </script>
             </body>

@@ -27,7 +27,8 @@ data class VodApiSource(
     val id: String,
     val name: String,
     val baseUrl: String,
-    val modeId: String = VodSourceMode.CUSTOM_MACCMS.id
+    val modeId: String = VodSourceMode.CUSTOM_MACCMS.id,
+    val enabled: Boolean = true
 ) {
     val isBuiltIn: Boolean
         get() = id == BUILTIN_ARCHIVE_ID
@@ -39,6 +40,55 @@ data class VodApiSource(
             VodSourceMode.CUSTOM_MACCMS
         }
 }
+
+enum class VodHealthStatus {
+    UNKNOWN,
+    CHECKING,
+    ALIVE,
+    SLOW,
+    ERROR
+}
+
+data class VodSourceHealth(
+    val sourceId: String,
+    val status: VodHealthStatus = VodHealthStatus.UNKNOWN,
+    val pingMs: Int = -1,
+    val protocolLabel: String = "",
+    val totalItems: Int = 0,
+    val categoryCount: Int = 0,
+    val errorMessage: String? = null,
+    val checkedAtMs: Long = 0L
+)
+
+data class VodUrlProbeResult(
+    val url: String,
+    val ok: Boolean,
+    val protocolLabel: String,
+    val suggestedName: String,
+    val pingMs: Int = -1,
+    val totalItems: Int = 0,
+    val categoryCount: Int = 0,
+    val errorMessage: String? = null
+)
+
+data class VodPresetSource(
+    val name: String,
+    val baseUrl: String,
+    val protocolLabel: String,
+    val tags: List<String>
+)
+
+val VOD_PRESET_SOURCES: List<VodPresetSource> = listOf(
+    VodPresetSource("KKPhim", "https://phimapi.com", "KKPhim", listOf("Vietsub", "Thuyết minh", "FHD")),
+    VodPresetSource("Nguồn C (NguonC)", "https://phim.nguonc.com/api", "NguonC", listOf("Vietsub", "4K", "Phim bộ")),
+    VodPresetSource("OPhim", "https://ophim1.com", "OPhim", listOf("Vietsub", "FHD", "Đa server"))
+)
+
+data class VodDetailAlternative(
+    val source: VodApiSource,
+    val item: VodItem,
+    val pingMs: Int = -1
+)
 
 val BUILTIN_ARCHIVE_SOURCE = VodApiSource(
     id = BUILTIN_ARCHIVE_ID,
@@ -79,7 +129,11 @@ data class VodItem(
     val remarks: String = "",
     val description: String = "",
     val episodes: List<VodEpisode> = emptyList(),
-    val referer: String = ""
+    val referer: String = "",
+    val sourceId: String = "",
+    val sourceName: String = "",
+    val sourceBaseUrl: String = "",
+    val altSources: List<VodItem> = emptyList()
 ) {
     val displayMeta: String
         get() = listOf(year, area, categoryName, remarks)

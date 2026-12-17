@@ -91,6 +91,7 @@ fun TvVodOverlay(
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val isKids = activeProfile.resolvedMode == ProfileMode.KIDS
     val state by vodViewModel.state.collectAsStateWithLifecycle()
+    val tvCompanionUrl by viewModel.tvCompanionUrl.collectAsStateWithLifecycle()
 
     val allSources = remember(settings.vodSources) { viewModel.getAllVodSources(settings) }
     val activeSource = remember(allSources, settings.activeVodSourceId, isKids) {
@@ -119,9 +120,18 @@ fun TvVodOverlay(
 
     val vodAccent = Color(0xFF8B5CF6)
 
-    LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked) {
+    LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked, allSources, settings.vodAutoFailover, settings.vodMultiSourceSearch) {
         if (!isVodLocked) {
-            vodViewModel.syncSource(activeSource, isKids)
+            vodViewModel.onAutoFailoverSourceSelected = { fb ->
+                viewModel.selectVodSource(fb.id, silent = true)
+            }
+            vodViewModel.syncSource(
+                activeSource = activeSource,
+                allSources = allSources,
+                kidsOnly = isKids,
+                autoFailover = settings.vodAutoFailover,
+                multiSourceSearch = settings.vodMultiSourceSearch
+            )
         }
     }
 
@@ -303,7 +313,10 @@ fun TvVodOverlay(
                     if (!isKids) {
                         TvFocusButton(
                             label = "Quản lý API",
-                            onClick = { showSourceModal = true }
+                            onClick = {
+                                showSourceModal = true
+                                vodViewModel.checkAllSourcesHealth(allSources)
+                            }
                         )
                     }
                     TvFocusButton(
@@ -435,9 +448,11 @@ fun TvVodOverlay(
                 item = picked,
                 detailLoading = state.detailLoading,
                 detailError = state.detailError,
-                activeSourceLabel = state.activeSourceLabel,
+                activeSourceLabel = state.detailSourceName.ifBlank { state.activeSourceLabel },
                 activeEpisodeUrl = activeVodEpisodeUrl ?: activeEmbedRequest?.episode?.url,
                 relatedItems = state.items.filter { it.id != picked.id },
+                detailAlternatives = state.detailAlternatives,
+                searchingAlternatives = state.searchingAlternatives,
                 accent = vodAccent,
                 firstFocusRequester = detailFirstFocus,
                 onPlayEpisode = { movie, serverName, serverEps, epIdx ->
@@ -450,39 +465,58 @@ fun TvVodOverlay(
                         onPlayVodSession(TvVodPlaybackSession(movie, serverName, serverEps, epIdx))
                     }
                 },
+                onSwitchAlternative = { alt -> vodViewModel.switchDetailToAlternative(alt) },
                 onSelectRelated = { rel -> vodViewModel.openDetail(rel) },
                 onReloadDetail = { vodViewModel.openDetail(picked) },
                 onClose = { vodViewModel.closeDetail() }
             )
         }
 
-        // MULTI-API SOURCE MANAGER MODAL
+        // MULTI-API SOURCE MANAGER OVERLAY (10-FOOT + QR LAN)
         if (showSourceModal) {
-            TvVodSourceManagerModal(
+            TvVodSourceManagerOverlay(
                 allSources = allSources,
                 activeSourceId = activeSource.id,
+                healthMap = state.healthMap,
+                isCheckingHealth = state.isCheckingHealth,
+                urlProbeResult = state.urlProbeResult,
+                isProbingUrl = state.isProbingUrl,
                 newSourceName = newSourceName,
                 newSourceUrl = newSourceUrl,
+                vodAutoFailover = settings.vodAutoFailover,
+                vodMultiSourceSearch = settings.vodMultiSourceSearch,
+                tvCompanionUrl = tvCompanionUrl,
                 accent = vodAccent,
                 sourceFirstFocus = sourceFirstFocus,
                 sourceNameFieldFocus = sourceNameFieldFocus,
                 sourceUrlFieldFocus = sourceUrlFieldFocus,
+                detectProtocol = { vodViewModel.detectProtocolLabel(it) },
                 onSelectSource = { id ->
                     viewModel.selectVodSource(id)
                     showSourceModal = false
                 },
-                onRemoveSource = { id -> viewModel.removeVodSource(id) },
+                onCheckAllHealth = { vodViewModel.checkAllSourcesHealth(allSources) },
+                onCheckSingleHealth = { vodViewModel.checkSingleSourceHealth(it) },
+                onMoveSource = { id, dir -> viewModel.moveVodSource(id, dir) },
+                onToggleEnabled = { viewModel.toggleVodSourceEnabled(it) },
+                onRemoveSource = { viewModel.removeVodSource(it) },
+                onAddPreset = { viewModel.addPresetVodSource(it) },
+                onToggleAutoFailover = { viewModel.setVodAutoFailover(it) },
+                onToggleMultiSearch = { viewModel.setVodMultiSourceSearch(it) },
                 onOpenKeyboard = { fld -> sourceKeyboardField = fld },
                 onAddSource = {
-                    val added = viewModel.addVodSource(newSourceName, newSourceUrl)
+                    val resolvedName = newSourceName.ifBlank { state.urlProbeResult?.suggestedName.orEmpty() }
+                    val added = viewModel.addVodSource(resolvedName, newSourceUrl)
                     if (added != null) {
                         newSourceName = ""
                         newSourceUrl = ""
+                        vodViewModel.clearUrlProbe()
                         lastEditedSourceField = null
                         showSourceModal = false
                     }
                 },
                 onDismiss = {
+                    vodViewModel.clearUrlProbe()
                     lastEditedSourceField = null
                     showSourceModal = false
                 }
@@ -497,6 +531,7 @@ fun TvVodOverlay(
                 onConfirm = { entered ->
                     if (isUrlField) {
                         newSourceUrl = entered
+                        vodViewModel.probeCandidateUrl(entered)
                     } else {
                         newSourceName = entered
                     }
@@ -623,6 +658,26 @@ private fun TvVodPosterCard(
                             color = Color.White,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (item.altSources.isNotEmpty() || item.sourceName.isNotBlank()) {
+                    val srcBadge = if (item.altSources.isNotEmpty()) {
+                        "✦ ${item.altSources.size + 1} nguồn"
+                    } else {
+                        item.sourceName.take(10)
+                    }
+                    M3Surface(
+                        color = if (item.altSources.isNotEmpty()) Color(0xDDF59E0B) else Color(0xCC020617),
+                        shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                    ) {
+                        Text(
+                            text = srcBadge,
+                            color = if (item.altSources.isNotEmpty()) Color(0xFF0B1120) else Color.White,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
                     }

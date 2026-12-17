@@ -59,7 +59,10 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface as TvSurface
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.quangln.tv.core.data.UpscaleMode
+import com.quangln.tv.core.data.VideoQualityCap
 import com.quangln.tv.core.vod.VodApiSource
+import com.quangln.tv.core.vod.VodDetailAlternative
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.ui.theme.LocalQuanglnColors
@@ -233,9 +236,12 @@ fun TvVodDetailOverlay(
     activeSourceLabel: String,
     activeEpisodeUrl: String?,
     relatedItems: List<VodItem>,
+    detailAlternatives: List<VodDetailAlternative> = emptyList(),
+    searchingAlternatives: Boolean = false,
     accent: Color,
     firstFocusRequester: FocusRequester,
     onPlayEpisode: (item: VodItem, serverName: String, serverEpisodes: List<VodEpisode>, episodeIndex: Int) -> Unit,
+    onSwitchAlternative: (VodDetailAlternative) -> Unit = {},
     onSelectRelated: (VodItem) -> Unit,
     onReloadDetail: () -> Unit,
     onClose: () -> Unit
@@ -297,6 +303,43 @@ fun TvVodDetailOverlay(
                     onReloadDetail = onReloadDetail,
                     onClose = onClose
                 )
+            }
+
+            if (detailAlternatives.isNotEmpty() || searchingAlternatives) {
+                item(key = "tv_detail_alts") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Đổi nguồn phát:",
+                            color = colors.textSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (searchingAlternatives && detailAlternatives.isEmpty()) {
+                            Text("Đang tìm nguồn thay thế...", color = accent, fontSize = 12.sp)
+                        } else {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item(key = "tv_alt_cur") {
+                                    TvFocusButton(
+                                        label = "✓ $activeSourceLabel",
+                                        selected = true,
+                                        onClick = {}
+                                    )
+                                }
+                                items(detailAlternatives, key = { "tv_alt_${it.source.id}_${it.item.id}" }) { alt ->
+                                    val pingPart = if (alt.pingMs > 0) " (${alt.pingMs}ms)" else ""
+                                    TvFocusButton(
+                                        label = "↻ ${alt.source.name}$pingPart",
+                                        onClick = { onSwitchAlternative(alt) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (serverGroups.size > 1) {
@@ -818,121 +861,149 @@ fun TvVodQuickEpisodeOverlay(
 }
 
 @Composable
-fun TvVodSourceManagerModal(
-    allSources: List<VodApiSource>,
-    activeSourceId: String,
-    newSourceName: String,
-    newSourceUrl: String,
+fun TvVodQualityOverlay(
+    realQualityBadge: String,
+    availableVideoHeights: List<Int>,
+    upscaleBadge: String,
+    selectedQualityCap: VideoQualityCap,
+    selectedUpscaleMode: UpscaleMode,
     accent: Color,
-    sourceFirstFocus: FocusRequester,
-    sourceNameFieldFocus: FocusRequester,
-    sourceUrlFieldFocus: FocusRequester,
-    onSelectSource: (String) -> Unit,
-    onRemoveSource: (String) -> Unit,
-    onOpenKeyboard: (String) -> Unit,
-    onAddSource: () -> Unit,
+    onSelectQualityCap: (VideoQualityCap) -> Unit,
+    onSelectUpscaleMode: (UpscaleMode) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val initialFocus = remember { FocusRequester() }
+    val trackSummary = remember(availableVideoHeights) {
+        when {
+            availableVideoHeights.size > 1 ->
+                "Luồng hỗ trợ: ${availableVideoHeights.joinToString(" / ") { "${it}p" }}"
+            availableVideoHeights.size == 1 ->
+                "Nguồn đơn ${availableVideoHeights.first()}p • Bật Tăng nét GPU bên dưới để ảnh sắc nét hơn"
+            else ->
+                "Đang nhận diện luồng video từ máy chủ..."
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(60)
+        runCatching { initialFocus.requestFocus() }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f)),
+            .background(Color.Black.copy(alpha = 0.72f))
+            .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Back || ev.key == Key.Escape)) {
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         M3Surface(
-            color = colors.surface900,
+            color = colors.surface900.copy(alpha = 0.96f),
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(2.dp, accent),
-            modifier = Modifier.widthIn(min = 520.dp, max = 680.dp)
+            modifier = Modifier.widthIn(min = 580.dp, max = 820.dp)
         ) {
             Column(
                 modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = "CHUYỂN ĐỔI & QUẢN LÝ NGUỒN API PHIM",
-                    color = colors.textPrimary,
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height((allSources.size.coerceAtMost(4) * 52).dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(allSources.indices.toList(), key = { idx -> allSources[idx].id }) { idx ->
-                        val src = allSources[idx]
-                        val selected = src.id == activeSourceId
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "Chất lượng & Tăng nét hình ảnh",
+                            color = colors.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (upscaleBadge.isNotBlank()) {
+                                "Đang phát: $realQualityBadge • $upscaleBadge"
+                            } else {
+                                "Đang phát: $realQualityBadge"
+                            },
+                            color = accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    TvFocusButton(
+                        label = "Đóng (BACK)",
+                        onClick = onDismiss
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "1. Độ phân giải luồng (Mặc định Cao nhất trên Wi-Fi/LAN)",
+                        color = colors.textPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = trackSummary,
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        VideoQualityCap.entries.forEach { cap ->
+                            val selected = selectedQualityCap == cap
                             TvFocusButton(
-                                label = "${if (selected) "✓ " else ""}${src.name}",
+                                label = cap.label,
                                 selected = selected,
-                                modifier = if (idx == 0) {
-                                    Modifier.weight(1f).focusRequester(sourceFirstFocus)
+                                modifier = if (selected) {
+                                    Modifier.weight(1f).focusRequester(initialFocus)
                                 } else {
                                     Modifier.weight(1f)
                                 },
-                                onClick = { onSelectSource(src.id) }
+                                onClick = { onSelectQualityCap(cap) }
                             )
-                            if (!src.isBuiltIn) {
-                                TvFocusButton(
-                                    label = "Xóa",
-                                    onClick = { onRemoveSource(src.id) }
-                                )
-                            }
                         }
                     }
                 }
 
                 HorizontalDivider(color = colors.borderSubtle)
-                Text(
-                    text = "+ Thêm nguồn API mới (MacCMS / KKPhim / Nguồn C) — Nhấn OK vào ô để mở bàn phím",
-                    color = accent,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    TvVodFieldTrigger(
-                        label = "Tên nguồn",
-                        value = newSourceName,
-                        placeholder = "Nhấn OK để nhập tên...",
-                        accent = accent,
-                        modifier = Modifier
-                            .weight(0.38f)
-                            .focusRequester(sourceNameFieldFocus),
-                        onClick = { onOpenKeyboard("name") }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "2. Tăng nét GPU (Upscaler GLES)",
+                        color = colors.textPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                    TvVodFieldTrigger(
-                        label = "URL API (phim.nguonc.com/api, phimapi.com, .../provide/vod/)",
-                        value = newSourceUrl,
-                        placeholder = "Nhấn OK để nhập URL...",
-                        accent = accent,
-                        modifier = Modifier
-                            .weight(0.62f)
-                            .focusRequester(sourceUrlFieldFocus),
-                        onClick = { onOpenKeyboard("url") }
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    TvFocusButton(
-                        label = "Thêm & Dùng ngay",
-                        selected = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = onAddSource
-                    )
-                    TvFocusButton(
-                        label = "Đóng (BACK)",
-                        modifier = Modifier.weight(1f),
-                        onClick = onDismiss
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        UpscaleMode.entries.forEach { mode ->
+                            val selected = selectedUpscaleMode == mode
+                            TvFocusButton(
+                                label = mode.label,
+                                selected = selected,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onSelectUpscaleMode(mode) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = selectedUpscaleMode.description,
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
                     )
                 }
             }
@@ -942,7 +1013,7 @@ fun TvVodSourceManagerModal(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvVodFieldTrigger(
+fun TvVodFieldTrigger(
     label: String,
     value: String,
     placeholder: String,

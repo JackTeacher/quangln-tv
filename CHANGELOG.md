@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.6`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.7`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.6`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.7`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.6`** *(Hiện tại)* | `12` | Tự động Việt hóa Kho Phim VOD 2 tầng (thể loại, quốc gia, trạng thái, nhãn tập, tên phim & tóm tắt) cho mọi nguồn API thêm vào trên cả Mobile và TV. |
+| **`v4.2.7`** *(Hiện tại)* | `13` | Mặc định chất lượng cao nhất cho VOD + bảng chọn **Chất lượng & Tăng nét GPU**; nâng cấp toàn diện **Trung tâm quản lý & chuyển nguồn API phim (P1+P2)** trên cả Mobile và TV. |
+| **`v4.2.6`** | `12` | Tự động Việt hóa Kho Phim VOD 2 tầng (thể loại, quốc gia, trạng thái, nhãn tập, tên phim & tóm tắt) cho mọi nguồn API thêm vào trên cả Mobile và TV. |
 | **`v4.2.5`** | `11` | Sửa triệt để lỗi kênh truyền hình phát song song với phim VOD khi chuyển từ TV sang Phim (cả Mobile và Android TV). |
 | **`v4.2.4`** | `10` | Đồng bộ nâng cấp Kho Phim VOD chuẩn 10-foot lên Android TV: Hero Spotlight, trang chi tiết toàn màn hình tách Server + lưới tập 6 cột + Phim đề xuất, chuyển tập & chọn tập nhanh trên OSD. |
 | **`v4.2.3`** | `9` | Tách nút **Xoay** dọc ↔ ngang ngay trong chế độ toàn màn hình (kiểu Cốc Cốc), tự nhận diện phim dọc `9:16` khi phóng toàn màn hình. |
@@ -22,6 +23,17 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.7` (`versionCode = 13`) — Chọn chất lượng VOD, Tăng nét GPU & Quản lý nguồn API phim (P1+P2)
+- **Chất lượng VOD tối đa mặc định & Hộp thoại Chất lượng + Tăng nét GPU (Mobile & TV)**:
+  - Thêm mức `Cao nhất` (`VideoQualityCap.HIGHEST`) làm mặc định cho VOD trên Wi-Fi/LAN (`setForceHighestSupportedBitrate(true)`), nhận diện độ phân giải các track thực tế trong luồng (`onTracksChanged`).
+  - Nút **Chất lượng** ngay trên trình phát VOD Mobile & OSD Android TV cho phép chuyển độ phân giải (`Cao nhất`, `Tự động`, `1080p`, `720p`, `480p`) và bật nhanh **Tăng nét GPU (Upscaler)** (`Tự động`, `Tắt`, `CAS`, `FSR 1080p`, `FSR 4K`), tự nhớ vị trí đang xem khi đổi shader.
+- **Trung tâm quản lý & chuyển nguồn API phim P1 + P2 (Mobile & TV)**:
+  - **Mobile**: Thay hàng chip cắt chữ bằng Pill gọn + Bottom Sheet chọn nhanh có avatar, badge chuẩn API, chấm trạng thái + đo **Ping (ms)** song song; màn hình **Trung tâm nguồn API** hỗ trợ sắp xếp thứ tự ưu tiên, bật/tắt, sửa/xóa, thêm nguồn 3 cách (**Dán URL tự nhận diện & thử sống**, **Thư viện mẫu 1 chạm** KKPhim / Nguồn C / OPhim, **Gửi sang TV qua Wi-Fi LAN**).
+  - **Android TV (10-foot D-Pad)**: Giao diện 2 cột điều khiển remote (trái: danh sách + ping; phải: chi tiết, `Dùng / Ping / ▲ Lên / ▼ Xuống / Bật-Tắt / Xóa`), thêm nhanh nguồn mẫu 1 chạm & thẻ **QR Wi-Fi LAN** quét bằng điện thoại để bắn link sang TV.
+  - **Tự chuyển nguồn dự phòng (Auto-Failover) & Tìm kiếm gộp đa nguồn**: Tự động fallback sang nguồn kế tiếp khi nguồn chính lỗi; tìm kiếm gộp song song nhiều API kèm huy hiệu `✦ X nguồn` và hàng nút **Đổi nguồn phát** ngay trong trang chi tiết phim.
+
+---
 
 ### `v4.2.6` (`versionCode = 12`) — Tự động Việt hóa Kho Phim VOD cho mọi nguồn API
 - **Việt hóa tức thì `0ms` (Tầng 1 — Từ điển & Regex offline)**: Tự chuyển `80+` thể loại (`电影` → `Phim lẻ`, `连续剧` → `Phim bộ`, `综艺` → `TV Show`, `动漫` → `Hoạt hình`, `日韩综艺` → `TV Show Nhật - Hàn`...), `25+` quốc gia (`韩国` → `Hàn Quốc`, `中国大陆` → `Trung Quốc`...), trạng thái & nhãn tập (`更新至06集` → `Cập nhật Tập 06`, `第01集` → `Tập 01`), vẫn giữ nguyên liên kết phát & tách Server.
