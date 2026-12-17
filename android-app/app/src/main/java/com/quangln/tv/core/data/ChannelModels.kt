@@ -288,7 +288,8 @@ data class CompanionSyncPayload(
     val themeModeId: String? = null,
     val profiles: List<UserProfile> = emptyList(),
     val vodSources: List<VodApiSource> = emptyList(),
-    val activeVodSourceId: String? = null
+    val activeVodSourceId: String? = null,
+    val vodDubbingConfig: com.quangln.tv.core.vod.VodDubbingConfig? = null
 )
 
 @Serializable

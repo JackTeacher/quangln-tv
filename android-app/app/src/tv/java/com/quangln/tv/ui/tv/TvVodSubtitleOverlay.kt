@@ -1,0 +1,290 @@
+package com.quangln.tv.ui.tv
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface as M3Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.core.vod.VodVoiceEngine
+import com.quangln.tv.core.vod.VodVoiceGenderMode
+import com.quangln.tv.ui.shared.QuanglnViewModel
+import com.quangln.tv.ui.theme.LocalQuanglnColors
+import kotlinx.coroutines.delay
+
+@Composable
+fun TvVodSubtitleOverlay(
+    viewModel: QuanglnViewModel,
+    movieTitle: String,
+    episodeLabel: String,
+    accent: Color,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val subState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
+    val cfg = settings.vodDubbingConfig
+    val firstFocus = remember { FocusRequester() }
+
+    BackHandler(onBack = onDismiss)
+
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { firstFocus.requestFocus() }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.78f))
+            .padding(28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        M3Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(2.dp, accent),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .fillMaxHeight(0.88f)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PHỤ ĐỀ TIẾNG VIỆT & THUYẾT MINH AI",
+                            color = colors.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (subState.selectedTrackLabel.isNotBlank()) {
+                                "${subState.selectedTrackLabel} (${subState.cues.size} dòng)"
+                            } else {
+                                "$movieTitle • $episodeLabel"
+                            },
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TvFocusButton(label = "Đóng (BACK)", onClick = onDismiss)
+                }
+
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // LEFT CONTROLS (10-FOOT D-PAD)
+                    LazyColumn(
+                        modifier = Modifier.width(380.dp).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(4.dp)
+                    ) {
+                        item(key = "tv_sub_enable") {
+                            TvFocusButton(
+                                label = if (cfg.subtitlesEnabled) "✓ Phụ đề Tiếng Việt: ĐANG BẬT" else "Phụ đề Tiếng Việt: TẮT",
+                                selected = cfg.subtitlesEnabled,
+                                modifier = Modifier.fillMaxWidth().focusRequester(firstFocus),
+                                onClick = { viewModel.updateVodDubbingConfig { it.copy(subtitlesEnabled = !it.subtitlesEnabled) } }
+                            )
+                        }
+                        item(key = "tv_sub_autotrans") {
+                            TvFocusButton(
+                                label = if (cfg.autoTranslateForeignSub) "✓ Tự dịch phụ đề ngoại ngữ: BẬT" else "Tự dịch phụ đề ngoại ngữ: TẮT",
+                                selected = cfg.autoTranslateForeignSub,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.updateVodDubbingConfig { it.copy(autoTranslateForeignSub = !it.autoTranslateForeignSub) } }
+                            )
+                        }
+                        item(key = "tv_dub_enable") {
+                            TvFocusButton(
+                                label = if (cfg.dubbingEnabled) "✓ Thuyết minh Tiếng Việt: ĐANG BẬT" else "Thuyết minh Tiếng Việt: TẮT",
+                                selected = cfg.dubbingEnabled,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.updateVodDubbingConfig { it.copy(dubbingEnabled = !it.dubbingEnabled) } }
+                            )
+                        }
+                        item(key = "tv_dub_engine") {
+                            TvFocusButton(
+                                label = "Engine: ${cfg.resolvedVoiceEngine.label}",
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    val all = VodVoiceEngine.entries
+                                    val next = all[(all.indexOf(cfg.resolvedVoiceEngine) + 1) % all.size]
+                                    viewModel.updateVodDubbingConfig { it.copy(voiceEngineId = next.id) }
+                                }
+                            )
+                        }
+                        item(key = "tv_dub_gender") {
+                            TvFocusButton(
+                                label = "Giọng: ${cfg.resolvedVoiceGender.label}",
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    val all = VodVoiceGenderMode.entries
+                                    val next = all[(all.indexOf(cfg.resolvedVoiceGender) + 1) % all.size]
+                                    viewModel.updateVodDubbingConfig { it.copy(voiceGenderId = next.id) }
+                                }
+                            )
+                        }
+                        item(key = "tv_dub_emotion") {
+                            TvFocusButton(
+                                label = if (cfg.prosodyEmotionEnabled) "✓ Ngữ điệu cảm xúc: BẬT" else "Ngữ điệu cảm xúc: TẮT",
+                                selected = cfg.prosodyEmotionEnabled,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.updateVodDubbingConfig { it.copy(prosodyEmotionEnabled = !it.prosodyEmotionEnabled) } }
+                            )
+                        }
+                        item(key = "tv_sub_size_offset") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvFocusButton(
+                                    label = "Cỡ chữ: ${cfg.subtitleSizeSp.toInt()}sp",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        val sizes = listOf(15f, 18f, 21f, 24f)
+                                        val curIdx = sizes.indexOfFirst { kotlin.math.abs(it - cfg.subtitleSizeSp) < 1.2f }
+                                        val next = sizes[if (curIdx >= 0) (curIdx + 1) % sizes.size else 1]
+                                        viewModel.updateVodDubbingConfig { it.copy(subtitleSizeSp = next) }
+                                    }
+                                )
+                                TvFocusButton(
+                                    label = "Tốc độ: ${"%.2fx".format(cfg.baseSpeechRate)}",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        val rates = listOf(0.95f, 1.05f, 1.15f, 1.25f)
+                                        val curIdx = rates.indexOfFirst { kotlin.math.abs(it - cfg.baseSpeechRate) < 0.04f }
+                                        val next = rates[if (curIdx >= 0) (curIdx + 1) % rates.size else 1]
+                                        viewModel.updateVodDubbingConfig { it.copy(baseSpeechRate = next) }
+                                    }
+                                )
+                            }
+                        }
+                        item(key = "tv_sub_offset_row") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvFocusButton(
+                                    label = "Sớm -0.5s",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.updateVodDubbingConfig { it.copy(subtitleOffsetMs = (it.subtitleOffsetMs - 500L).coerceIn(-15_000L, 15_000L)) } }
+                                )
+                                TvFocusButton(
+                                    label = "Nhịp: ${cfg.subtitleOffsetMs / 1000f}s",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.updateVodDubbingConfig { it.copy(subtitleOffsetMs = 0L) } }
+                                )
+                                TvFocusButton(
+                                    label = "Trễ +0.5s",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.updateVodDubbingConfig { it.copy(subtitleOffsetMs = (it.subtitleOffsetMs + 500L).coerceIn(-15_000L, 15_000L)) } }
+                                )
+                            }
+                        }
+                        item(key = "tv_sub_actions") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvFocusButton(
+                                    label = if (subState.loading) "Đang tìm..." else "🔍 Tìm phụ đề",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.searchVodSubtitles(movieTitle, "", episodeLabel) }
+                                )
+                                TvFocusButton(
+                                    label = "▶ Nghe thử giọng",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.previewVodDubbingVoice() }
+                                )
+                            }
+                        }
+                    }
+
+                    // RIGHT PANEL: ONLINE TRACKS & VOICE CLONING SYNC NOTE
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(4.dp)
+                    ) {
+                        item(key = "tv_sub_right_hdr") {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("DANH SÁCH PHỤ ĐỀ TÌM ĐƯỢC", color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    text = subState.statusText.ifBlank {
+                                        "Bấm \"🔍 Tìm phụ đề\" để tìm Vietsub hoặc phụ đề ngoại ngữ tự động dịch sang tiếng Việt."
+                                    },
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+
+                        items(subState.availableOnlineTracks, key = { "tv_trk_${it.id}_${it.fileName}" }) { track ->
+                            TvFocusButton(
+                                label = "${if (track.isVietnamese) "★ " else ""}[${track.languageLabel}] ${track.fileName.take(44)}",
+                                selected = subState.selectedTrackLabel.contains(track.fileName),
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.selectVodSubtitleTrack(track) }
+                            )
+                        }
+
+                        if (subState.cues.isNotEmpty()) {
+                            item(key = "tv_sub_clear") {
+                                TvFocusButton(
+                                    label = "Xóa phụ đề đang nạp (${subState.cues.size} dòng)",
+                                    onClick = { viewModel.clearVodSubtitles() }
+                                )
+                            }
+                        }
+
+                        item(key = "tv_voice_clone_tip") {
+                            M3Surface(
+                                color = colors.background950,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, colors.borderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Mẹo giọng mẫu (ElevenLabs / F5-TTS): Nhập API Key & Voice ID hoặc URL Server TTS trên app Điện thoại rồi bấm \"Gửi sang TV\" để đồng bộ qua Wi-Fi LAN.",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

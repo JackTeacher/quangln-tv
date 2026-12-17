@@ -1,0 +1,519 @@
+package com.quangln.tv.core.vod
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.PlaybackParams
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.File
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+data class ProsodyPlan(
+    val cleanedText: String,
+    val rate: Float,
+    val pitch: Float,
+    val isMale: Boolean,
+    val speakerLabel: String
+)
+
+class VodDubbingEngine(
+    private val context: Context,
+    private val onDuckingChanged: (ducked: Boolean, duckFactor: Float) -> Unit,
+    private val onSpeakingStateChanged: (isSpeaking: Boolean, speakerLabel: String) -> Unit
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val cacheDir = File(context.cacheDir, "vod_dub").apply { mkdirs() }
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var activeMediaPlayer: MediaPlayer? = null
+    private var speakJob: Job? = null
+    private var duckReleaseJob: Job? = null
+    private var activeCueKey: String = ""
+    private var prevWasMale: Boolean = false
+    private var lastCueStartMs: Long = -1L
+
+    @Volatile
+    private var ttsPendingDeferred: CompletableDeferred<Unit>? = null
+
+    private fun ensureTtsInitialized(): Boolean {
+        if (tts != null) return ttsReady
+        tts = TextToSpeech(context.applicationContext) { status ->
+            ttsReady = (status == TextToSpeech.SUCCESS)
+            if (ttsReady) {
+                val viLocale = Locale("vi", "VN")
+                tts?.language = viLocale
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) {
+                        ttsPendingDeferred?.complete(Unit)
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        ttsPendingDeferred?.complete(Unit)
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        ttsPendingDeferred?.complete(Unit)
+                    }
+                })
+            }
+        }
+        return ttsReady
+    }
+
+    fun analyzeProsody(
+        rawText: String,
+        durationMs: Long,
+        config: VodDubbingConfig,
+        cueStartMs: Long = -1L
+    ): ProsodyPlan {
+        var cleaned = rawText
+            .replace(STAGE_BRACKETS_REGEX, " ")
+            .replace(MUSIC_NOTE_REGEX, " ")
+            .trim()
+        val hasDialogueDash = cleaned.startsWith("-") || cleaned.startsWith("—")
+        cleaned = cleaned.trimStart('-', '—', ' ')
+            .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+
+        val gapMs = if (lastCueStartMs >= 0L && cueStartMs > lastCueStartMs) {
+            cueStartMs - lastCueStartMs
+        } else {
+            99_999L
+        }
+
+        val isMale = when (config.resolvedVoiceGender) {
+            VodVoiceGenderMode.FEMALE -> false
+            VodVoiceGenderMode.MALE -> true
+            VodVoiceGenderMode.DUAL_DIALOGUE -> {
+                val lower = cleaned.lowercase(Locale.ROOT)
+                when {
+                    FEMALE_CUES_REGEX.containsMatchIn(lower) -> false
+                    MALE_CUES_REGEX.containsMatchIn(lower) -> true
+                    hasDialogueDash || gapMs in 1L..2_400L -> !prevWasMale
+                    else -> prevWasMale
+                }
+            }
+        }
+        prevWasMale = isMale
+        if (cueStartMs >= 0L) lastCueStartMs = cueStartMs
+
+        var pitch = if (isMale) 0.91f else 1.06f
+        var rate = config.baseSpeechRate.coerceIn(0.85f, 1.4f)
+
+        if (config.prosodyEmotionEnabled) {
+            val lower = cleaned.lowercase(Locale.ROOT)
+            when {
+                cleaned.contains('!') || URGENT_CUES_REGEX.containsMatchIn(lower) -> {
+                    rate *= 1.07f
+                    pitch += 0.05f
+                }
+                cleaned.contains('?') -> {
+                    pitch += 0.03f
+                }
+                cleaned.contains("...") || cleaned.contains('…') || cleaned.contains('—') -> {
+                    rate *= 0.92f
+                    pitch -= 0.04f
+                }
+            }
+        }
+
+        // Auto Pace Control: adjust speed so narration fits cleanly inside the subtitle slot
+        val words = cleaned.split(' ').count { it.isNotBlank() }.coerceAtLeast(1)
+        val estimatedMs = (words / 3.1f) * 1000f
+        if (durationMs in 900L..12_000L && estimatedMs > durationMs * 0.92f) {
+            val neededBoost = (estimatedMs / (durationMs * 0.92f)).coerceIn(1.0f, 1.38f)
+            rate = maxOf(rate, neededBoost)
+        }
+
+        val clampedRate = rate.coerceIn(0.88f, 1.42f)
+        val clampedPitch = pitch.coerceIn(0.80f, 1.22f)
+        val speakerLabel = if (isMale) "Giọng Nam" else "Giọng Nữ"
+        return ProsodyPlan(
+            cleanedText = cleaned,
+            rate = clampedRate,
+            pitch = clampedPitch,
+            isMale = isMale,
+            speakerLabel = speakerLabel
+        )
+    }
+
+    fun speakCue(
+        cueKey: String,
+        rawText: String,
+        durationMs: Long,
+        cueStartMs: Long,
+        config: VodDubbingConfig
+    ) {
+        if (!config.dubbingEnabled) return
+        if (cueKey == activeCueKey) return
+        activeCueKey = cueKey
+
+        val plan = analyzeProsody(rawText, durationMs, config, cueStartMs)
+        if (plan.cleanedText.isBlank()) return
+
+        duckReleaseJob?.cancel()
+        speakJob?.cancel()
+        stopMediaAndTtsOnly()
+
+        speakJob = scope.launch {
+            onSpeakingStateChanged(true, plan.speakerLabel)
+            onDuckingChanged(true, config.duckingLevel.coerceIn(0.10f, 0.70f))
+
+            val engine = config.resolvedVoiceEngine
+            val playedAudio = when (engine) {
+                VodVoiceEngine.ELEVENLABS -> {
+                    if (config.elevenLabsApiKey.isNotBlank() && config.elevenLabsVoiceId.isNotBlank()) {
+                        playSynthesizedClips(plan, config, VodVoiceEngine.ELEVENLABS)
+                    } else {
+                        false
+                    }
+                }
+                VodVoiceEngine.CUSTOM_URL -> {
+                    if (config.customTtsUrl.isNotBlank()) {
+                        playSynthesizedClips(plan, config, VodVoiceEngine.CUSTOM_URL)
+                    } else {
+                        false
+                    }
+                }
+                VodVoiceEngine.NEURAL_ONLINE -> playSynthesizedClips(plan, config, VodVoiceEngine.NEURAL_ONLINE)
+                VodVoiceEngine.ANDROID_TTS -> false
+            }
+
+            if (!playedAudio && engine != VodVoiceEngine.ANDROID_TTS && engine != VodVoiceEngine.NEURAL_ONLINE) {
+                // Fallback to free Google MP3 before falling back to local Android TTS
+                val fallbackMp3 = playSynthesizedClips(plan, config, VodVoiceEngine.NEURAL_ONLINE)
+                if (!fallbackMp3) {
+                    speakViaAndroidTts(plan)
+                }
+            } else if (!playedAudio) {
+                speakViaAndroidTts(plan)
+            }
+
+            onSpeakingStateChanged(false, "")
+            scheduleSmoothDuckRelease(config.duckingLevel)
+        }
+    }
+
+    fun prefetchCue(rawText: String, config: VodDubbingConfig) {
+        if (!config.dubbingEnabled) return
+        val engine = config.resolvedVoiceEngine
+        if (engine != VodVoiceEngine.NEURAL_ONLINE && engine != VodVoiceEngine.CUSTOM_URL) return
+        val cleaned = rawText
+            .replace(STAGE_BRACKETS_REGEX, " ")
+            .replace(MUSIC_NOTE_REGEX, " ")
+            .trimStart('-', '—', ' ')
+            .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+        if (cleaned.isBlank()) return
+
+        scope.launch(Dispatchers.IO) {
+            splitTtsChunks(cleaned, 180).take(2).forEach { chunk ->
+                fetchOrLoadCachedAudio(chunk, ProsodyPlan(chunk, 1.0f, 1.0f, false, ""), config, engine)
+            }
+        }
+    }
+
+    fun speakPreviewSample(config: VodDubbingConfig) {
+        val sample = "Chào bạn! Đây là giọng thuyết minh tiếng Việt cảm xúc trên QUANGLN TV. Hãy sẵn sàng nhé!"
+        activeCueKey = ""
+        val previewConfig = config.copy(dubbingEnabled = true)
+        speakCue(
+            cueKey = "preview_${System.currentTimeMillis()}",
+            rawText = sample,
+            durationMs = 5_000L,
+            cueStartMs = -1L,
+            config = previewConfig
+        )
+    }
+
+    fun stopAndFlush() {
+        activeCueKey = ""
+        speakJob?.cancel()
+        speakJob = null
+        duckReleaseJob?.cancel()
+        duckReleaseJob = null
+        stopMediaAndTtsOnly()
+        onSpeakingStateChanged(false, "")
+        onDuckingChanged(false, 1.0f)
+    }
+
+    fun release() {
+        stopAndFlush()
+        scope.cancel()
+        runCatching { tts?.stop(); tts?.shutdown() }
+        tts = null
+        ttsReady = false
+    }
+
+    private fun scheduleSmoothDuckRelease(duckFactor: Float) {
+        duckReleaseJob?.cancel()
+        duckReleaseJob = scope.launch {
+            // Keep gentle ducking hold across quick dialogue gaps to prevent volume pumping
+            delay(360L)
+            onDuckingChanged(false, duckFactor)
+        }
+    }
+
+    private fun stopMediaAndTtsOnly() {
+        ttsPendingDeferred?.complete(Unit)
+        ttsPendingDeferred = null
+        runCatching { tts?.stop() }
+        activeMediaPlayer?.let { mp ->
+            runCatching {
+                if (mp.isPlaying) mp.stop()
+                mp.release()
+            }
+        }
+        activeMediaPlayer = null
+    }
+
+    private suspend fun playSynthesizedClips(
+        plan: ProsodyPlan,
+        config: VodDubbingConfig,
+        engine: VodVoiceEngine
+    ): Boolean {
+        val chunks = splitTtsChunks(plan.cleanedText, if (engine == VodVoiceEngine.NEURAL_ONLINE) 180 else 420)
+        if (chunks.isEmpty()) return false
+        for (chunk in chunks) {
+            val file = withContext(Dispatchers.IO) {
+                fetchOrLoadCachedAudio(chunk, plan, config, engine)
+            } ?: return false
+            val played = playAudioFile(file, plan.rate, plan.pitch)
+            if (!played) return false
+        }
+        return true
+    }
+
+    private suspend fun playAudioFile(file: File, rate: Float, pitch: Float): Boolean {
+        if (!file.exists() || file.length() <= 64L) return false
+        val done = CompletableDeferred<Boolean>()
+        val mp = MediaPlayer()
+        activeMediaPlayer = mp
+        runCatching {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
+            mp.setDataSource(file.absolutePath)
+            mp.setOnPreparedListener { readyMp ->
+                runCatching {
+                    val params = PlaybackParams()
+                        .setSpeed(rate.coerceIn(0.75f, 1.5f))
+                        .setPitch(pitch.coerceIn(0.78f, 1.25f))
+                    readyMp.playbackParams = params
+                }
+                readyMp.start()
+            }
+            mp.setOnCompletionListener { done.complete(true) }
+            mp.setOnErrorListener { _, _, _ ->
+                done.complete(false)
+                true
+            }
+            mp.prepareAsync()
+        }.onFailure {
+            done.complete(false)
+        }
+        val ok = withTimeoutOrNull(14_000L) { done.await() } ?: false
+        runCatching {
+            if (activeMediaPlayer === mp) activeMediaPlayer = null
+            mp.release()
+        }
+        return ok
+    }
+
+    private suspend fun speakViaAndroidTts(plan: ProsodyPlan) {
+        ensureTtsInitialized()
+        if (!ttsReady) delay(280L)
+        val engine = tts ?: return
+        if (!ttsReady) return
+
+        val viLocale = Locale("vi", "VN")
+        runCatching {
+            val matchedVoice = engine.voices?.firstOrNull { v ->
+                v.locale.language == "vi" && !v.isNetworkConnectionRequired
+            } ?: engine.voices?.firstOrNull { it.locale.language == "vi" }
+            if (matchedVoice != null) {
+                engine.voice = matchedVoice
+            } else {
+                engine.language = viLocale
+            }
+            engine.setSpeechRate(plan.rate)
+            engine.setPitch(plan.pitch)
+        }
+
+        val deferred = CompletableDeferred<Unit>()
+        ttsPendingDeferred = deferred
+        val utteranceId = "vod_dub_${System.currentTimeMillis()}"
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+        }
+        val rc = engine.speak(plan.cleanedText, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+        if (rc == TextToSpeech.SUCCESS) {
+            withTimeoutOrNull(12_000L) { deferred.await() }
+        }
+        if (ttsPendingDeferred === deferred) {
+            ttsPendingDeferred = null
+        }
+    }
+
+    private fun fetchOrLoadCachedAudio(
+        chunkText: String,
+        plan: ProsodyPlan,
+        config: VodDubbingConfig,
+        engine: VodVoiceEngine
+    ): File? {
+        val voiceTag = when (engine) {
+            VodVoiceEngine.ELEVENLABS -> config.elevenLabsVoiceId.trim()
+            VodVoiceEngine.CUSTOM_URL -> config.customTtsUrl.trim()
+            else -> if (plan.isMale) "vi_male" else "vi_female"
+        }
+        val cacheKey = sha256("${engine.id}|$voiceTag|$chunkText")
+        val target = File(cacheDir, "$cacheKey.mp3")
+        if (target.exists() && target.length() > 128L) return target
+
+        val bytes = when (engine) {
+            VodVoiceEngine.NEURAL_ONLINE -> fetchGoogleTtsMp3(chunkText)
+            VodVoiceEngine.ELEVENLABS -> fetchElevenLabsMp3(chunkText, config)
+            VodVoiceEngine.CUSTOM_URL -> fetchCustomTtsAudio(chunkText, plan, config)
+            VodVoiceEngine.ANDROID_TTS -> null
+        } ?: return null
+
+        if (bytes.size <= 128) return null
+        trimCacheIfNeeded()
+        runCatching { target.writeBytes(bytes) }.getOrNull() ?: return null
+        return target
+    }
+
+    private fun fetchGoogleTtsMp3(text: String): ByteArray? = runCatching {
+        val q = URLEncoder.encode(text, "UTF-8")
+        val url = "https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q=$q"
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+            .header("Referer", "https://translate.google.com/")
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) null else resp.body?.bytes()
+        }
+    }.getOrNull()
+
+    private fun fetchElevenLabsMp3(text: String, config: VodDubbingConfig): ByteArray? = runCatching {
+        val apiKey = config.elevenLabsApiKey.trim()
+        val voiceId = config.elevenLabsVoiceId.trim()
+        if (apiKey.isBlank() || voiceId.isBlank()) return@runCatching null
+        val payload = JSONObject()
+            .put("text", text)
+            .put("model_id", "eleven_flash_v2_5")
+            .toString()
+        val req = Request.Builder()
+            .url("https://api.elevenlabs.io/v1/text-to-speech/$voiceId")
+            .header("xi-api-key", apiKey)
+            .header("Accept", "audio/mpeg")
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) null else resp.body?.bytes()
+        }
+    }.getOrNull()
+
+    private fun fetchCustomTtsAudio(text: String, plan: ProsodyPlan, config: VodDubbingConfig): ByteArray? {
+        val baseUrl = config.customTtsUrl.trim()
+        if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) return null
+        val postBytes = runCatching {
+            val payload = JSONObject()
+                .put("text", text)
+                .put("lang", "vi")
+                .put("rate", plan.rate.toDouble())
+                .put("pitch", plan.pitch.toDouble())
+                .put("speaker", if (plan.isMale) "male" else "female")
+                .toString()
+            val req = Request.Builder()
+                .url(baseUrl)
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.bytes() else null
+            }
+        }.getOrNull()
+        if (postBytes != null && postBytes.size > 128) return postBytes
+
+        return runCatching {
+            val sep = if ('?' in baseUrl) '&' else '?'
+            val q = URLEncoder.encode(text, "UTF-8")
+            val req = Request.Builder().url("${baseUrl}${sep}text=$q&lang=vi").build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.bytes() else null
+            }
+        }.getOrNull()
+    }
+
+    private fun trimCacheIfNeeded() {
+        runCatching {
+            val files = cacheDir.listFiles() ?: return
+            if (files.size > 40) {
+                files.sortedBy { it.lastModified() }
+                    .take(files.size - 32)
+                    .forEach { it.delete() }
+            }
+        }
+    }
+
+    private fun splitTtsChunks(text: String, maxChars: Int): List<String> {
+        if (text.length <= maxChars) return listOf(text)
+        val out = mutableListOf<String>()
+        var remaining = text.trim()
+        while (remaining.length > maxChars) {
+            val slice = remaining.take(maxChars)
+            val cut = slice.lastIndexOfAny(charArrayOf('.', '!', '?', ';', ',', ' '))
+                .takeIf { it >= maxChars / 2 } ?: maxChars
+            out.add(remaining.take(cut).trim())
+            remaining = remaining.drop(cut).trim()
+        }
+        if (remaining.isNotBlank()) out.add(remaining)
+        return out
+    }
+
+    private fun sha256(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(24)
+    }
+
+    companion object {
+        private val STAGE_BRACKETS_REGEX = Regex("\\[[^\\]]*]|\\([^)]*\\)")
+        private val MUSIC_NOTE_REGEX = Regex("[♪♫]+")
+        private val MULTI_SPACE_REGEX = Regex("\\s+")
+        private val URGENT_CUES_REGEX = Regex("\\b(cẩn thận|dừng lại|chạy đi|nhanh lên|nguy hiểm|không thể|cứu)\\b")
+        private val FEMALE_CUES_REGEX = Regex("\\b(em|chị|cô ấy|bà|mẹ|nàng)\\b")
+        private val MALE_CUES_REGEX = Regex("\\b(anh|chú|bác|ông|bố|cha|hắn)\\b")
+    }
+}

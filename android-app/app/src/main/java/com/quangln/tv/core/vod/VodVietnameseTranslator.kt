@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
@@ -23,7 +24,23 @@ class VodVietnameseTranslator {
         .build()
 
     private val translationCache = ConcurrentHashMap<String, String>()
-    private val failedKeys = ConcurrentHashMap.newKeySet<String>()
+    private val failedTimestamps = ConcurrentHashMap<String, Long>()
+
+    private fun isRecentlyFailed(key: String): Boolean {
+        val ts = failedTimestamps[key] ?: return false
+        if (System.currentTimeMillis() - ts > FAILED_TTL_MS) {
+            failedTimestamps.remove(key)
+            return false
+        }
+        return true
+    }
+
+    private fun markFailed(key: String) {
+        if (failedTimestamps.size > 1500) {
+            failedTimestamps.clear()
+        }
+        failedTimestamps[key] = System.currentTimeMillis()
+    }
 
     fun hasVietnameseDiacritics(text: String): Boolean {
         for (ch in text) {
@@ -61,10 +78,8 @@ class VodVietnameseTranslator {
         val sample = items.take(24)
         var viCount = 0
         for (item in sample) {
-            if (hasVietnameseDiacritics(item.title) ||
-                hasVietnameseDiacritics(item.categoryName) ||
-                hasVietnameseDiacritics(item.remarks)
-            ) {
+            // Check raw/title Vietnamese diacritics only so instant category/remarks localization never suppresses title translation.
+            if (hasVietnameseDiacritics(item.title)) {
                 viCount++
             }
         }
@@ -76,11 +91,19 @@ class VodVietnameseTranslator {
         if (clean.isEmpty()) return rawName
         CATEGORY_DICT[clean]?.let { return it }
         CATEGORY_DICT_LOWER[clean.lowercase()]?.let { return it }
-        cachedValue(clean)?.let { return it }
-        if (clean.contains('/') || clean.contains(',') || clean.contains('·')) {
+        AREA_DICT[clean]?.let { return it }
+        AREA_DICT_LOWER[clean.lowercase()]?.let { return it }
+        cachedValue(clean)?.let { return formatCategoryLabel(it) }
+        if (clean.contains('/') || clean.contains(',') || clean.contains('·') || clean.contains('，')) {
             val parts = clean.split(MULTI_SEP_REGEX).map { it.trim() }.filter { it.isNotEmpty() }
             if (parts.size > 1) {
-                val mapped = parts.map { p -> CATEGORY_DICT[p] ?: CATEGORY_DICT_LOWER[p.lowercase()] ?: p }
+                val mapped = parts.map { p ->
+                    CATEGORY_DICT[p]
+                        ?: CATEGORY_DICT_LOWER[p.lowercase()]
+                        ?: AREA_DICT[p]
+                        ?: AREA_DICT_LOWER[p.lowercase()]
+                        ?: p
+                }
                 val joined = mapped.joinToString(" / ")
                 if (joined != clean && detectForeignScriptLang(joined) == null) return joined
             }
@@ -156,7 +179,7 @@ class VodVietnameseTranslator {
         }
         return instant.map { cat ->
             val translated = cachedValue(cat.name)
-            if (!translated.isNullOrBlank()) cat.copy(name = translated) else cat
+            if (!translated.isNullOrBlank()) cat.copy(name = formatCategoryLabel(translated)) else cat
         }
     }
 
@@ -176,6 +199,25 @@ class VodVietnameseTranslator {
         return instant.map { item -> applyCachedToItem(item) }
     }
 
+    suspend fun translateLinesToVietnamese(
+        lines: List<String>,
+        forceLatin: Boolean = true
+    ): Map<String, String> {
+        if (lines.isEmpty()) return emptyMap()
+        val cleanLines = lines.map { it.trim().replace("\r", " ").replace("\n", " ") }.filter { it.isNotEmpty() }
+        val pending = cleanLines.filter { needsTranslation(it, translateLatin = forceLatin) }.distinct()
+        if (pending.isNotEmpty()) {
+            translateTextsByDetectedLang(pending, allowLatinFallback = forceLatin)
+        }
+        val out = LinkedHashMap<String, String>()
+        cleanLines.forEach { src ->
+            cachedValue(src)?.takeIf { it.isNotBlank() }?.let { dst ->
+                out[src] = dst
+            }
+        }
+        return out
+    }
+
     suspend fun translateDetail(item: VodItem, translateLatin: Boolean): VodItem {
         val instant = localizeItemInstant(item)
         val pool = LinkedHashSet<String>()
@@ -184,12 +226,12 @@ class VodVietnameseTranslator {
         if (needsTranslation(instant.area, translateLatin)) pool.add(instant.area.trim())
         if (needsTranslation(instant.remarks, translateLatin)) pool.add(instant.remarks.trim())
 
-        val descKey = clipForApi(instant.description.trim(), 440)
+        val descKey = clipForApi(instant.description.trim(), 1200)
         if (descKey.isNotBlank() && needsTranslation(descKey, translateLatin)) {
             pool.add(descKey)
         }
 
-        instant.episodes.take(12).forEach { ep ->
+        instant.episodes.take(40).forEach { ep ->
             if (needsTranslation(ep.label, translateLatin = false)) {
                 pool.add(ep.label.trim())
             }
@@ -241,7 +283,7 @@ class VodVietnameseTranslator {
             val srcLang = detectForeignScriptLang(clean) ?: if (allowLatinFallback) "en" else null
             if (srcLang != null) {
                 val cacheKey = makeKey(srcLang, clean)
-                if (!translationCache.containsKey(cacheKey) && !failedKeys.contains(cacheKey)) {
+                if (!translationCache.containsKey(cacheKey) && !isRecentlyFailed(cacheKey)) {
                     grouped.getOrPut(srcLang) { mutableListOf() }.add(clean)
                 }
             }
@@ -269,7 +311,7 @@ class VodVietnameseTranslator {
         var curChars = 0
         for (txt in items) {
             val itemLen = txt.length + 1
-            if (cur.isNotEmpty() && (cur.size >= 8 || curChars + itemLen > 340)) {
+            if (cur.isNotEmpty() && (cur.size >= 12 || curChars + itemLen > 950)) {
                 batches.add(cur)
                 cur = mutableListOf()
                 curChars = 0
@@ -281,34 +323,87 @@ class VodVietnameseTranslator {
         return batches
     }
 
-    private suspend fun translateBatch(batch: List<String>, srcLang: String) = withContext(Dispatchers.IO) {
-        if (batch.isEmpty()) return@withContext
-        val joined = batch.joinToString("\n")
-        val translated = requestMyMemory(joined, srcLang)
-        if (translated != null) {
-            val lines = translated.split("\n").map { it.trim() }
-            if (lines.size == batch.size) {
-                batch.forEachIndexed { idx, src ->
-                    val dst = lines[idx]
-                    if (isAcceptableTranslation(src, dst)) {
-                        putCache(srcLang, src, dst)
+    private suspend fun translateBatch(batch: List<String>, srcLang: String) {
+        withContext(Dispatchers.IO) {
+            if (batch.isEmpty()) return@withContext
+            val joined = batch.joinToString("\n")
+            val translated = requestTranslate(joined, srcLang)
+            if (translated != null) {
+                val lines = translated.split("\n").map { it.trim() }
+                if (lines.size == batch.size) {
+                    batch.forEachIndexed { idx, src ->
+                        val dst = lines[idx]
+                        if (isAcceptableTranslation(src, dst)) {
+                            putCache(srcLang, src, dst)
+                        } else {
+                            markFailed(makeKey(srcLang, src))
+                        }
+                    }
+                    return@withContext
+                }
+            }
+            when {
+                batch.size > 2 -> {
+                    val mid = batch.size / 2
+                    translateBatch(batch.subList(0, mid), srcLang)
+                    translateBatch(batch.subList(mid, batch.size), srcLang)
+                }
+                batch.size == 2 -> {
+                    batch.forEach { single ->
+                        val singleRes = requestTranslate(single, srcLang)?.trim()
+                        if (singleRes != null && isAcceptableTranslation(single, singleRes)) {
+                            putCache(srcLang, single, singleRes)
+                        } else {
+                            markFailed(makeKey(srcLang, single))
+                        }
                     }
                 }
-                return@withContext
+                else -> markFailed(makeKey(srcLang, batch[0]))
             }
         }
-        if (batch.size > 1 && batch.size <= 4) {
-            batch.forEach { single ->
-                val singleRes = requestMyMemory(single, srcLang)?.trim()
-                if (singleRes != null && isAcceptableTranslation(single, singleRes)) {
-                    putCache(srcLang, single, singleRes)
-                } else {
-                    failedKeys.add(makeKey(srcLang, single))
+    }
+
+    private fun requestTranslate(text: String, srcLang: String): String? =
+        requestGoogleTranslateGtx(text, srcLang) ?: requestMyMemory(text, srcLang)
+
+    private fun requestGoogleTranslateGtx(text: String, srcLang: String): String? {
+        val clipped = clipForApi(text, 950)
+        if (clipped.isBlank()) return null
+        val sl = when (srcLang) {
+            "zh-CN", "ja", "ko", "th", "ru", "en" -> srcLang
+            else -> "auto"
+        }
+        return runCatching {
+            val q = URLEncoder.encode(clipped, "UTF-8")
+            val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=$sl&tl=vi&dt=t&q=$q"
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@use null
+                val root = JSONArray(body)
+                val segs = root.optJSONArray(0) ?: return@use null
+                val sb = StringBuilder()
+                for (i in 0 until segs.length()) {
+                    val seg = segs.optJSONArray(i) ?: continue
+                    val piece = seg.optString(0, "")
+                    if (piece.isNotEmpty() && piece != "null") {
+                        sb.append(piece)
+                    }
                 }
+                decodeHtmlEntities(sb.toString()).trim().ifBlank { null }
             }
-        } else if (batch.size == 1) {
-            failedKeys.add(makeKey(srcLang, batch[0]))
-        }
+        }.getOrNull()
+    }
+
+    private fun formatCategoryLabel(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return t
+        val first = t[0]
+        return if (first.isLowerCase()) first.titlecaseChar() + t.substring(1) else t
     }
 
     private fun requestMyMemory(text: String, srcLang: String): String? {
@@ -415,6 +510,7 @@ class VodVietnameseTranslator {
     }
 
     companion object {
+        private const val FAILED_TTL_MS = 60_000L
         private val SERVER_PREFIX_REGEX = Regex("^\\[([^\\]]+)]\\s*(.+)$")
         private val MULTI_SEP_REGEX = Regex("[/,，·|]+")
         private val AREA_SEP_REGEX = Regex("[,，/|、]+")
@@ -525,7 +621,81 @@ class VodVietnameseTranslator {
             "解说" to "Thuyết minh tóm tắt",
             "电影解说" to "Review Phim",
             "明星资讯" to "Tin Sao",
-            "影视资讯" to "Tin Điện ảnh"
+            "影视资讯" to "Tin Điện ảnh",
+            "国产" to "Nội địa",
+            "國產" to "Nội địa",
+            "传媒" to "Truyền thông",
+            "傳媒" to "Truyền thông",
+            "精品" to "Tinh phẩm",
+            "精选" to "Chọn lọc",
+            "精選" to "Chọn lọc",
+            "自拍" to "Tự quay",
+            "偷拍" to "Quay lén",
+            "中文字幕" to "Phụ đề",
+            "中文" to "Phụ đề",
+            "无码" to "Không che",
+            "無碼" to "Không che",
+            "有码" to "Có che",
+            "有碼" to "Có che",
+            "伦理" to "Tâm lý 18+",
+            "倫理" to "Tâm lý 18+",
+            "三级" to "Phim 18+",
+            "三級" to "Phim 18+",
+            "福利" to "Giải trí 18+",
+            "港台" to "Hồng Kông - Đài",
+            "港臺" to "Hồng Kông - Đài",
+            "亚洲" to "Châu Á",
+            "亞洲" to "Châu Á",
+            "剧情" to "Chính kịch",
+            "劇情" to "Chính kịch",
+            "动作" to "Hành động",
+            "喜剧" to "Hài hước",
+            "爱情" to "Tình cảm",
+            "科幻" to "Viễn tưởng",
+            "恐怖" to "Kinh dị",
+            "犯罪" to "Hình sự",
+            "悬疑" to "Bí ẩn",
+            "热门" to "Nổi bật",
+            "熱門" to "Nổi bật",
+            "最新" to "Mới nhất",
+            "推荐" to "Đề xuất",
+            "综合" to "Tổng hợp",
+            "綜合" to "Tổng hợp",
+            "经典" to "Kinh điển",
+            "經典" to "Kinh điển",
+            "主播" to "Livestream",
+            "网红" to "Hotgirl",
+            "素人" to "Nghiệp dư",
+            "制服" to "Đồng phục",
+            "丝袜" to "Tất lưới",
+            "短视频" to "Video ngắn",
+            "国产精品" to "Nội địa Tinh phẩm",
+            "国产传媒" to "Truyền thông Nội địa",
+            "国产自拍" to "Nội địa Tự quay",
+            "国产原创" to "Nội địa Gốc",
+            "日本无码" to "Nhật Bản Không che",
+            "日本有码" to "Nhật Bản Có che",
+            "欧美无码" to "Âu Mỹ Không che",
+            "日韩无码" to "Nhật - Hàn Không che",
+            "日韩有码" to "Nhật - Hàn Có che",
+            "亚洲无码" to "Châu Á Không che",
+            "亚洲有码" to "Châu Á Có che",
+            "中文无码" to "Phụ đề Không che",
+            "中文有码" to "Phụ đề Có che",
+            "动漫卡通" to "Hoạt hình",
+            "卡通动漫" to "Hoạt hình",
+            "成人动漫" to "Anime 18+",
+            "麻豆传媒" to "Truyền thông Ma Đậu",
+            "果冻传媒" to "Truyền thông Quả Đông",
+            "天美传媒" to "Truyền thông Thiên Mỹ",
+            "星空传媒" to "Truyền thông Tinh Không",
+            "蜜桃传媒" to "Truyền thông Mật Đào",
+            "糖心" to "Đường Tâm",
+            "糖心Vlog" to "Đường Tâm Vlog",
+            "探花" to "Khám phá",
+            "黑料" to "Hậu trường",
+            "吃瓜" to "Giải trí",
+            "网曝" to "Tin nóng"
         )
 
         private val CATEGORY_DICT_LOWER: Map<String, String> = mapOf(
@@ -575,6 +745,9 @@ class VodVietnameseTranslator {
             "美国" to "Mỹ",
             "美國" to "Mỹ",
             "欧美" to "Âu Mỹ",
+            "歐美" to "Âu Mỹ",
+            "亚洲" to "Châu Á",
+            "亞洲" to "Châu Á",
             "英国" to "Anh",
             "法國" to "Pháp",
             "法国" to "Pháp",

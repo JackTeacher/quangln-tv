@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import com.quangln.tv.core.vod.VodApiSource
+import com.quangln.tv.core.vod.VodDubbingConfig
 
 private val Context.quanglnDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "quangln_tv_prefs",
@@ -62,7 +63,8 @@ data class UserSettings(
     val vodLockEnabled: Boolean = true,
     val vodPin: String = "000000",
     val vodAutoFailover: Boolean = true,
-    val vodMultiSourceSearch: Boolean = true
+    val vodMultiSourceSearch: Boolean = true,
+    val vodDubbingConfig: VodDubbingConfig = VodDubbingConfig()
 ) {
     companion object {
         const val DEFAULT_PLAYLIST_URL =
@@ -184,6 +186,7 @@ class AppPreferences(private val context: Context) {
         val VOD_PIN = stringPreferencesKey("vod_pin_6")
         val VOD_AUTO_FAILOVER = booleanPreferencesKey("vod_auto_failover")
         val VOD_MULTI_SOURCE_SEARCH = booleanPreferencesKey("vod_multi_source_search")
+        val VOD_DUBBING_CONFIG_JSON = stringPreferencesKey("vod_dubbing_config_json")
     }
 
     val settingsFlow: Flow<UserSettings> = context.quanglnDataStore.data
@@ -261,7 +264,10 @@ class AppPreferences(private val context: Context) {
                     vodLockEnabled = prefs[Keys.VOD_LOCK_ENABLED] ?: true,
                     vodPin = resolvedVodPin,
                     vodAutoFailover = prefs[Keys.VOD_AUTO_FAILOVER] ?: true,
-                    vodMultiSourceSearch = prefs[Keys.VOD_MULTI_SOURCE_SEARCH] ?: true
+                    vodMultiSourceSearch = prefs[Keys.VOD_MULTI_SOURCE_SEARCH] ?: true,
+                    vodDubbingConfig = prefs[Keys.VOD_DUBBING_CONFIG_JSON]?.let { raw ->
+                        runCatching { json.decodeFromString<VodDubbingConfig>(raw) }.getOrNull()
+                    } ?: VodDubbingConfig()
                 )
             }.getOrElse { UserSettings() }
         }
@@ -511,6 +517,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setVodMultiSourceSearch(enabled: Boolean) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.VOD_MULTI_SOURCE_SEARCH] = enabled
+        }
+    }
+
+    suspend fun setVodDubbingConfig(config: VodDubbingConfig) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.VOD_DUBBING_CONFIG_JSON] = json.encodeToString(config)
         }
     }
 

@@ -13,6 +13,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -81,7 +82,9 @@ data class SlotPlaybackState(
     val routeSummary: String = "",
     val upscaleBadge: String = "",
     val playbackSpeed: Float = 1.0f,
-    val availableVideoHeights: List<Int> = emptyList()
+    val availableVideoHeights: List<Int> = emptyList(),
+    val liveSubtitleText: String = "",
+    val hasEmbeddedSubtitles: Boolean = false
 ) {
     val activeStream: StreamSource?
         get() = channel?.streams?.getOrNull(activeStreamIndex)
@@ -168,6 +171,8 @@ class TvPlayerController(
     private var ytResolveJob: Job? = null
     private var raceJob: Job? = null
     private var currentVolume: Float = 0f
+    private var dubDuckMultiplier: Float = 1f
+    private var duckJob: Job? = null
     private var currentPlaybackSpeed: Float = 1.0f
     private var pendingResumePositionMs: Long = 0L
     private var pendingResumePaused: Boolean = false
@@ -239,7 +244,7 @@ class TvPlayerController(
             .setVideoChangeFrameRateStrategy(frameRateStrategy)
             .build()
             .apply {
-                volume = currentVolume
+                volume = currentVolume * dubDuckMultiplier
                 if (upscaleMode != UpscaleMode.OFF) {
                     runCatching {
                         setVideoEffects(
@@ -348,7 +353,19 @@ class TvPlayerController(
                 .distinct()
                 .sortedDescending()
                 .toList()
-            _state.update { it.copy(availableVideoHeights = heights) }
+            _state.update {
+                it.copy(
+                    availableVideoHeights = heights,
+                    hasEmbeddedSubtitles = tracks.groups.any { g -> g.type == C.TRACK_TYPE_TEXT }
+                )
+            }
+        }
+
+        override fun onCues(cueGroup: CueGroup) {
+            val txt = cueGroup.cues
+                .mapNotNull { it.text?.toString()?.trim()?.takeIf { line -> line.isNotEmpty() } }
+                .joinToString(" ")
+            _state.update { if (it.liveSubtitleText == txt) it else it.copy(liveSubtitleText = txt) }
         }
     }
 
@@ -535,7 +552,25 @@ class TvPlayerController(
 
     fun setVolume(volume: Float) {
         currentVolume = volume
-        _player?.volume = volume
+        _player?.volume = volume * dubDuckMultiplier
+    }
+
+    fun setDubDucking(ducked: Boolean, duckFactor: Float = 0.25f) {
+        val target = if (ducked) duckFactor.coerceIn(0.10f, 0.85f) else 1.0f
+        if (abs(dubDuckMultiplier - target) < 0.02f) return
+        duckJob?.cancel()
+        val start = dubDuckMultiplier
+        duckJob = scope.launch {
+            val steps = 6
+            for (step in 1..steps) {
+                val frac = step.toFloat() / steps.toFloat()
+                dubDuckMultiplier = start + (target - start) * frac
+                _player?.volume = currentVolume * dubDuckMultiplier
+                delay(24L)
+            }
+            dubDuckMultiplier = target
+            _player?.volume = currentVolume * target
+        }
     }
 
     fun setSlotActive(active: Boolean) {
@@ -755,6 +790,7 @@ class TvPlayerController(
 
         if (!channel.id.startsWith("vod_")) {
             currentPlaybackSpeed = 1.0f
+            dubDuckMultiplier = 1f
         }
         val resumePos = pendingResumePositionMs
         pendingResumePositionMs = 0L
@@ -770,7 +806,9 @@ class TvPlayerController(
                 isReady = false,
                 isPaused = resumePaused,
                 playbackSpeed = currentPlaybackSpeed,
-                availableVideoHeights = emptyList()
+                availableVideoHeights = emptyList(),
+                liveSubtitleText = "",
+                hasEmbeddedSubtitles = false
             )
         }
         applyTrackSelectorParams()
@@ -784,7 +822,7 @@ class TvPlayerController(
             exo.prepare()
             exo.setPlaybackSpeed(currentPlaybackSpeed)
             exo.playWhenReady = !resumePaused
-            exo.volume = currentVolume
+            exo.volume = currentVolume * dubDuckMultiplier
 
             onLog(
                 LogLevel.INFO,
@@ -1141,12 +1179,15 @@ class TvPlayerController(
                         }
                     }
                 }
-                delay(1000)
+                val delayMs = if (_state.value.isVodPlayback) 250L else 1000L
+                delay(delayMs)
             }
         }
     }
 
     fun release() {
+        duckJob?.cancel()
+        dubDuckMultiplier = 1f
         cancelWatchdog()
         raceJob?.cancel()
         statsJob?.cancel()

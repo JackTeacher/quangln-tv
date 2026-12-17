@@ -688,13 +688,13 @@ private fun MobileVodCompactTopBar(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isKids) "Phim Thiếu nhi" else "Kho Phim VOD",
                         color = colors.textPrimary,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 17.sp,
+                        fontSize = 15.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -707,22 +707,22 @@ private fun MobileVodCompactTopBar(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!showSearchBar) {
-                    IconButton(onClick = onOpenSearch) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Tìm phim", tint = colors.textPrimary)
+                    IconButton(onClick = onOpenSearch, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Search, contentDescription = "Tìm phim", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
                     }
                 }
                 if (!isKids) {
-                    IconButton(onClick = onOpenSourceDialog) {
-                        Icon(Icons.Rounded.Tune, contentDescription = "Quản lý API", tint = accent)
+                    IconButton(onClick = onOpenSourceDialog, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Tune, contentDescription = "Quản lý API", tint = accent, modifier = Modifier.size(20.dp))
                     }
                 }
-                IconButton(onClick = onOpenSecurityDialog) {
-                    Icon(Icons.Rounded.Lock, contentDescription = "Khóa VOD", tint = if (vodLockEnabled) accent else colors.textSecondary)
+                IconButton(onClick = onOpenSecurityDialog, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Lock, contentDescription = "Khóa VOD", tint = if (vodLockEnabled) accent else colors.textSecondary, modifier = Modifier.size(19.dp))
                 }
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = colors.textPrimary)
+                IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
                 }
             }
         }

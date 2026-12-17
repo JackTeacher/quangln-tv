@@ -278,6 +278,7 @@ class VodViewModel(
                     loading = false,
                     error = if (merged.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" ở các nguồn đang bật" else null
                 )
+                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.keyword, merged)
             }
             return
         }
@@ -321,7 +322,7 @@ class VodViewModel(
                     error = null,
                     healthMap = _state.value.healthMap + (s.activeSourceId to updatedHealth)
                 )
-                if (shouldUpdateCats) {
+                if (shouldUpdateCats || updatedCats.any { translator.detectForeignScriptLang(it.name) != null }) {
                     launchCategoryTranslation(s.activeSourceId, updatedCats)
                 }
                 launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.keyword, instantItems)
@@ -383,6 +384,7 @@ class VodViewModel(
                                 failoverNotice = "Nguồn ${s.activeSourceName} lỗi → đã tự chuyển sang ${cand.name}"
                             )
                             onAutoFailoverSourceSelected?.invoke(cand)
+                            launchCategoryTranslation(cand.id, fbCats)
                             launchItemListTranslation(cand.id, _state.value.selectedCategoryId, "", fbItems)
                             return@launch
                         }

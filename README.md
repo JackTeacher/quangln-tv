@@ -1,4 +1,4 @@
-# QUANGLN TV (`v4.2.8`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
+# QUANGLN TV (`v4.2.9`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
 
 [![Release APK](https://img.shields.io/github/v/release/JackTeacher/quangln-tv?label=Release&color=06B6D4)](https://github.com/JackTeacher/quangln-tv/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](https://github.com/JackTeacher/quangln-tv/releases/latest)
@@ -8,7 +8,7 @@
 **QUANGLN TV** (`com.quangln.tv`, tác giả **Lương Ngọc Quảng**) là ứng dụng xem truyền hình trực tuyến IPTV, trung tâm bóng đá, và kho phim VOD dành riêng cho **Android Mobile / Tablet** (`mobile`) và **Android TV / TV Box** (`tv`).
 
 - **Tải bản cài đặt APK mới nhất (TV & Mobile)**: [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest)
-- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.8`)**: [CHANGELOG.md](CHANGELOG.md)
+- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.9`)**: [CHANGELOG.md](CHANGELOG.md)
 - **Kiểm tra phiên bản OTA (`version.json`)**: https://jackteacher.github.io/quangln-tv/version.json
 - **Danh sách kênh đồng bộ (`channels.json`)**: https://jackteacher.github.io/quangln-tv/channels.json
 
@@ -32,6 +32,7 @@
 - **Đa nguồn phim chuẩn hóa, Tự động Việt hóa & Trung tâm quản lý P1+P2**: Hỗ trợ tự nhận diện API khi dán URL (**MacCMS**, **KKPhim / OPhim**, **NguonC**), thư viện nguồn mẫu 1 chạm ngay khi mở lần đầu, đo Ping/sức khỏe nguồn, sắp xếp ưu tiên & **Auto-Failover**, tìm kiếm gộp đa nguồn, đổi nguồn phát ngay trong trang chi tiết, **quét mã QR bằng camera trên Mobile ↔ Android TV** qua Wi-Fi LAN, đồng bộ bảng màu theo chủ đề ứng dụng, kèm **bộ tự động Việt hóa 2 tầng** (thể loại, quốc gia, trạng thái, tập phim, tên phim & tóm tắt).
 - **Chọn Chất lượng VOD tối đa mặc định & Tăng nét GPU**: VOD mặc định mở chất lượng cao nhất trên Wi-Fi/LAN và có bảng **Chất lượng & Tăng nét GPU** (`Cao nhất`/`Tự động`/`1080p`/`720p`/`480p` + `CAS`/`FSR`) ngay trong trình phát Mobile và OSD Android TV.
 - **Kho Phim VOD trên Android TV (10-foot UI)**: Có khung **Hero Spotlight** đổi theo poster đang chọn, trang chi tiết toàn màn hình tách **Server** + **lưới tập 6 cột** + hàng **Phim đề xuất**, cùng nút **Tập trước / Tập sau / Chọn tập nhanh** ngay trên thanh OSD khi đang phát.
+- **Phụ đề Tiếng Việt (`Auto-Vietsub`) & Thuyết minh AI Tiếng Việt**: Hỗ trợ bắt track phụ đề trong luồng, tìm phụ đề trực tuyến **OpenSubtitles** hoặc nạp tệp `.srt/.vtt` & URL rồi tự dịch cuốn chiếu sang tiếng Việt; tích hợp **Thuyết minh AI** có bộ điều khiển ngữ điệu theo dấu câu, chế độ **2 giọng đối thoại (`Nữ ↔ Nam`)**, **Smooth Audio Ducking** hạ mượt tiếng phim gốc, đa engine (**Google MP3**, **Android TTS**, **Giọng mẫu ElevenLabs** & **Server F5-TTS**).
 - **Trình phát VOD linh hoạt (`ExoPlayer` + `WebView` + khung `16:9` / Xoay ngang & dọc)**:
   - Phát trực tiếp tập phim ngay trong khung **16:9** ở đầu trang chi tiết cho cả **ExoPlayer** lẫn **WebView** (kèm lưới tập phim & dải **Phim đề xuất** bên dưới), hỗ trợ nút **Xoay** dọc/ngang trực tiếp và toàn màn hình theo cảm biến xoay mà không tải lại video.
   - Trình phát nhúng **WebView** chặn tên miền quảng cáo chuyển hướng, hỗ trợ toàn màn hình HTML5 và tự bắt luồng `.m3u8` để chuyển sang **ExoPlayer** chỉ với 1 chạm.

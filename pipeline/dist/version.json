@@ -1,10 +1,15 @@
 {
-  "versionCode": 14,
-  "versionName": "4.2.8",
-  "releaseNotes": "• v4.2.8: Gỡ bỏ nguồn Archive.org (thêm chọn nhanh nguồn mẫu 1 chạm & tự dọn cấu hình cũ); đồng bộ màu sắc/icon/bố cục Kho Phim VOD theo chủ đề ứng dụng; bổ sung quét mã QR bằng camera trên Mobile ↔ Android TV và sửa hiển thị thẻ QR + phóng to QR trên TV.\n• v4.2.7: Mặc định chất lượng cao nhất cho VOD & bảng chọn Độ phân giải + Tăng nét GPU; nâng cấp Trung tâm quản lý & chuyển nguồn API phim P1+P2.",
+  "versionCode": 15,
+  "versionName": "4.2.9",
+  "releaseNotes": "• v4.2.9: Nâng cấp toàn diện Việt hóa VOD (Google GTX + tách lô thông minh + từ điển MacCMS mở rộng, sửa cắt chữ Mobile); bổ sung Phụ đề Tiếng Việt (tự dịch track luồng / OpenSubtitles / .SRT/.VTT) & Thuyết minh AI tiếng Việt (ngữ điệu cảm xúc, 2 giọng đối thoại, hạ mượt tiếng phim gốc & hỗ trợ Giọng mẫu ElevenLabs / F5-TTS).\n• v4.2.8: Gỡ bỏ nguồn Archive.org, đồng bộ màu sắc/icon VOD & quét QR Mobile ↔ TV.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 15,
+      "versionName": "4.2.9",
+      "notes": "Nâng cấp triệt để Việt hóa VOD (Google Translate GTX + MyMemory fallback, từ điển MacCMS mở rộng, sửa cắt chữ tiêu đề Mobile); bổ sung Phụ đề Tiếng Việt tự động (track HLS/MP4, OpenSubtitles, tệp .srt/.vtt/URL) và Thuyết minh Tiếng Việt AI (ngữ điệu cảm xúc, 2 giọng đối thoại Nữ ↔ Nam, hạ tiếng phim gốc mượt, hỗ trợ Google MP3 / Android TTS / Giọng mẫu ElevenLabs & Server F5-TTS)."
+    },
     {
       "versionCode": 14,
       "versionName": "4.2.8",

@@ -93,6 +93,7 @@ import com.quangln.tv.ui.shared.LivePulseDot
 import com.quangln.tv.ui.shared.LunarCalendarUtil
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VideoSlotSurface
+import com.quangln.tv.ui.shared.VodSubtitleCaptionBar
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -142,6 +143,7 @@ fun TvRootScreen(
     val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val otaDownload by viewModel.otaDownloadState.collectAsStateWithLifecycle()
     val updatePromptDismissed by viewModel.updatePromptDismissed.collectAsStateWithLifecycle()
+    val vodSubState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
 
     var overlayMode by remember {
         mutableStateOf(
@@ -181,6 +183,7 @@ fun TvRootScreen(
     var activeVodSession by remember { mutableStateOf<TvVodPlaybackSession?>(null) }
     var showVodEpisodePicker by remember { mutableStateOf(false) }
     var showVodQualityPicker by remember { mutableStateOf(false) }
+    var showVodSubtitleModal by remember { mutableStateOf(false) }
 
     val playVodSessionAt: (TvVodPlaybackSession, Int) -> Unit = { session, idx ->
         val ep = session.episodes.getOrNull(idx)
@@ -231,8 +234,8 @@ fun TvRootScreen(
         }
     }
 
-    LaunchedEffect(activeChannel?.id, showChannelOsd, activeSlotState.isPaused, vodHudInteractionTick, isVodPlayback, showVodEpisodePicker, showVodQualityPicker) {
-        if (showChannelOsd && !(isVodPlayback && activeSlotState.isPaused) && !showVodEpisodePicker && !showVodQualityPicker) {
+    LaunchedEffect(activeChannel?.id, showChannelOsd, activeSlotState.isPaused, vodHudInteractionTick, isVodPlayback, showVodEpisodePicker, showVodQualityPicker, showVodSubtitleModal) {
+        if (showChannelOsd && !(isVodPlayback && activeSlotState.isPaused) && !showVodEpisodePicker && !showVodQualityPicker && !showVodSubtitleModal) {
             delay(if (isVodPlayback) 6000L else 5000L)
             showChannelOsd = false
         }
@@ -263,7 +266,8 @@ fun TvRootScreen(
             !showStartupUpdateModal &&
             !(isVodPlayback && showChannelOsd) &&
             !showVodEpisodePicker &&
-            !showVodQualityPicker
+            !showVodQualityPicker &&
+            !showVodSubtitleModal
     var rootHasFocus by remember { mutableStateOf(false) }
     var focusRestoreTick by remember { mutableIntStateOf(0) }
 
@@ -274,6 +278,10 @@ fun TvRootScreen(
             showStartupUpdateModal -> viewModel.dismissUpdatePrompt()
             showVodQualityPicker -> {
                 showVodQualityPicker = false
+                vodHudInteractionTick++
+            }
+            showVodSubtitleModal -> {
+                showVodSubtitleModal = false
                 vodHudInteractionTick++
             }
             showVodEpisodePicker -> {
@@ -310,13 +318,14 @@ fun TvRootScreen(
         }
     }
 
-    LaunchedEffect(overlayMode, isFullscreenPlayerInputActive, rootHasFocus, focusRestoreTick, isVodPlayback, showChannelOsd, showVodEpisodePicker, showVodQualityPicker) {
+    LaunchedEffect(overlayMode, isFullscreenPlayerInputActive, rootHasFocus, focusRestoreTick, isVodPlayback, showChannelOsd, showVodEpisodePicker, showVodQualityPicker, showVodSubtitleModal) {
         if (overlayMode == TvOverlayMode.VOD && !isVodPlayback) {
             viewModel.coordinator.controllers.forEach { it.setPaused(true) }
         }
         if (overlayMode != TvOverlayMode.NONE) {
             if (showVodEpisodePicker) showVodEpisodePicker = false
             if (showVodQualityPicker) showVodQualityPicker = false
+            if (showVodSubtitleModal) showVodSubtitleModal = false
         }
         when {
             isFullscreenPlayerInputActive -> {
@@ -325,7 +334,7 @@ fun TvRootScreen(
                     runCatching { rootFocusRequester.requestFocus() }
                 }
             }
-            isVodPlayback && overlayMode == TvOverlayMode.NONE && showChannelOsd && !showVodEpisodePicker && !showVodQualityPicker -> {
+            isVodPlayback && overlayMode == TvOverlayMode.NONE && showChannelOsd && !showVodEpisodePicker && !showVodQualityPicker && !showVodSubtitleModal -> {
                 delay(80)
                 runCatching { vodPlayPauseFocus.requestFocus() }
             }
@@ -659,6 +668,21 @@ fun TvRootScreen(
             }
         }
 
+        // 2b. Vietnamese VOD Subtitle & Expressive Dubbing Caption Bar
+        val dubCfg = settings.vodDubbingConfig
+        if (isVodPlayback && overlayMode == TvOverlayMode.NONE && (dubCfg.subtitlesEnabled || vodSubState.isSpeakingDub)) {
+            VodSubtitleCaptionBar(
+                cueText = if (dubCfg.subtitlesEnabled) vodSubState.activeCueText else "",
+                fontSizeSp = dubCfg.subtitleSizeSp,
+                isSpeakingDub = vodSubState.isSpeakingDub,
+                speakerLabel = vodSubState.activeSpeakerLabel,
+                accent = colors.accent,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (showChannelOsd) 196.dp else 36.dp)
+            )
+        }
+
         // Centered VOD Action Feedback Pill
         vodActionHint?.let { hint ->
             if (overlayMode == TvOverlayMode.NONE) {
@@ -730,7 +754,14 @@ fun TvRootScreen(
                 },
                 onOpenQualityPicker = {
                     showVodEpisodePicker = false
+                    showVodSubtitleModal = false
                     showVodQualityPicker = true
+                    vodHudInteractionTick++
+                },
+                onOpenSubtitleModal = {
+                    showVodEpisodePicker = false
+                    showVodQualityPicker = false
+                    showVodSubtitleModal = true
                     vodHudInteractionTick++
                 },
                 onOpenHome = { overlayMode = TvOverlayMode.HOME },
@@ -943,6 +974,20 @@ fun TvRootScreen(
             )
         }
 
+        // 3.3 VOD Vietnamese Subtitle & Dubbing Modal on TV
+        if (showVodSubtitleModal && isVodPlayback && overlayMode == TvOverlayMode.NONE && activeChannel != null) {
+            TvVodSubtitleOverlay(
+                viewModel = viewModel,
+                movieTitle = activeVodSession?.item?.title ?: activeChannel.name.substringBefore(" - "),
+                episodeLabel = activeVodSession?.let { it.episodes.getOrNull(it.currentIndex)?.label }.orEmpty(),
+                accent = colors.accent,
+                onDismiss = {
+                    showVodSubtitleModal = false
+                    vodHudInteractionTick++
+                }
+            )
+        }
+
         // 6. Smart TV Horizontal Bottom Action Bar
         if (overlayMode == TvOverlayMode.QUICK_MENU) {
             TvBottomActionBar(
@@ -1100,6 +1145,7 @@ private fun TvPlayerOsdOverlay(
     onOpenEpisodePicker: () -> Unit,
     onCycleSpeed: () -> Unit,
     onOpenQualityPicker: () -> Unit,
+    onOpenSubtitleModal: () -> Unit,
     onOpenHome: () -> Unit,
     onOpenMiniDrawer: () -> Unit,
     onLaunchVoiceSearch: () -> Unit,
@@ -1359,6 +1405,10 @@ private fun TvPlayerOsdOverlay(
                         TvFocusButton(
                             label = "Chất lượng: $activeQualityCapLabel",
                             onClick = onOpenQualityPicker
+                        )
+                        TvFocusButton(
+                            label = if (settings.vodDubbingConfig.dubbingEnabled) "Phụ đề / TM ✓" else "Phụ đề / TM",
+                            onClick = onOpenSubtitleModal
                         )
                         TvFocusButton(
                             label = "Kho Phim",

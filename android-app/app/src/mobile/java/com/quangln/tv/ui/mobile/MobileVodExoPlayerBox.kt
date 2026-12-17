@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +80,7 @@ import com.quangln.tv.core.player.VOD_PLAYBACK_SPEEDS
 import com.quangln.tv.core.player.formatPlaybackSpeed
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VideoSlotSurface
+import com.quangln.tv.ui.shared.VodSubtitleCaptionBar
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -87,6 +89,7 @@ import kotlin.math.abs
 fun MobileVodExoPlayerBox(
     viewModel: QuanglnViewModel,
     title: String,
+    movieYear: String = "",
     episodeLabel: String,
     accent: Color,
     isFullscreen: Boolean,
@@ -106,6 +109,8 @@ fun MobileVodExoPlayerBox(
     val controller = viewModel.coordinator.controllers.first()
     val uiState by viewModel.coordinator.uiState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val vodSubState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
+    val dubConfig = settings.vodDubbingConfig
     val slotState = uiState.slotStates.firstOrNull()
     val activeChannel = slotState?.channel
     val activeAspectMode = remember(settings.channelAspectModes, activeChannel?.id) {
@@ -122,6 +127,7 @@ fun MobileVodExoPlayerBox(
     var isTouchLocked by remember { mutableStateOf(false) }
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showQualityMenu by remember { mutableStateOf(false) }
+    var showSubtitleMenu by remember { mutableStateOf(false) }
     var userScrubValue by remember { mutableFloatStateOf(-1f) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
     var brightnessLevel by remember {
@@ -130,8 +136,8 @@ fun MobileVodExoPlayerBox(
     }
     var volumeLevel by remember { mutableFloatStateOf(0.85f) }
 
-    LaunchedEffect(showHud, hudInteractionTick, isTouchLocked, showSpeedMenu, showQualityMenu, slotState?.isPaused, userScrubValue) {
-        if (showHud && !isTouchLocked && !showSpeedMenu && !showQualityMenu && slotState?.isPaused != true && userScrubValue < 0f) {
+    LaunchedEffect(showHud, hudInteractionTick, isTouchLocked, showSpeedMenu, showQualityMenu, showSubtitleMenu, slotState?.isPaused, userScrubValue) {
+        if (showHud && !isTouchLocked && !showSpeedMenu && !showQualityMenu && !showSubtitleMenu && slotState?.isPaused != true && userScrubValue < 0f) {
             delay(4500)
             showHud = false
         }
@@ -220,6 +226,26 @@ fun MobileVodExoPlayerBox(
         }
         Box(modifier = gestureModifier)
 
+        if (dubConfig.subtitlesEnabled || vodSubState.isSpeakingDub) {
+            VodSubtitleCaptionBar(
+                cueText = if (dubConfig.subtitlesEnabled) vodSubState.activeCueText else "",
+                fontSizeSp = if (isFullscreen) dubConfig.subtitleSizeSp else (dubConfig.subtitleSizeSp * 0.86f),
+                isSpeakingDub = vodSubState.isSpeakingDub,
+                speakerLabel = vodSubState.activeSpeakerLabel,
+                accent = accent,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        bottom = when {
+                            isFullscreen && showHud -> 108.dp
+                            isFullscreen -> 22.dp
+                            showHud -> 46.dp
+                            else -> 12.dp
+                        }
+                    )
+            )
+        }
+
         if (gestureHint != null) {
             Surface(
                 color = Color(0xD8020617),
@@ -306,6 +332,12 @@ fun MobileVodExoPlayerBox(
                         showQualityMenu = !showQualityMenu
                         hudInteractionTick++
                     },
+                    onOpenSubtitles = {
+                        showSpeedMenu = false
+                        showQualityMenu = false
+                        showSubtitleMenu = true
+                        hudInteractionTick++
+                    },
                     onEnterFullscreen = { onEnterFullscreen(isVerticalVideo) }
                 )
             } else {
@@ -354,6 +386,12 @@ fun MobileVodExoPlayerBox(
                         showSpeedMenu = false
                         showQualityMenu = !showQualityMenu
                         hudInteractionTick++
+                    },
+                    onOpenSubtitles = {
+                        showSpeedMenu = false
+                        showQualityMenu = false
+                        showSubtitleMenu = true
+                        hudInteractionTick++
                     }
                 )
             }
@@ -392,6 +430,17 @@ fun MobileVodExoPlayerBox(
                 onDismiss = { showQualityMenu = false }
             )
         }
+
+        if (showSubtitleMenu) {
+            MobileVodSubtitleModal(
+                viewModel = viewModel,
+                movieTitle = title,
+                movieYear = movieYear,
+                episodeLabel = episodeLabel,
+                accent = accent,
+                onDismiss = { showSubtitleMenu = false }
+            )
+        }
     }
 }
 
@@ -413,6 +462,7 @@ private fun VodExoPortraitHud(
     onScrubFinish: () -> Unit,
     onToggleSpeedMenu: () -> Unit,
     onToggleQualityMenu: () -> Unit,
+    onOpenSubtitles: () -> Unit,
     onEnterFullscreen: () -> Unit
 ) {
     Box(
@@ -436,6 +486,7 @@ private fun VodExoPortraitHud(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             VodCircleBtn(Icons.Rounded.HighQuality, "Chất lượng & Tăng nét", onClick = onToggleQualityMenu)
+            VodCircleBtn(Icons.Rounded.Subtitles, "Phụ đề & Thuyết minh", onClick = onOpenSubtitles)
             VodCircleBtn(Icons.Rounded.LockOpen, "Khóa cảm ứng", onClick = onLockTouch)
             VodCircleBtn(Icons.Rounded.AspectRatio, "Tỷ lệ khung hình", onClick = onCycleAspectMode)
         }
@@ -545,7 +596,8 @@ private fun VodExoFullscreenHud(
     onRotateOrientation: () -> Unit,
     onCycleAspectMode: () -> Unit,
     onToggleSpeedMenu: () -> Unit,
-    onToggleQualityMenu: () -> Unit
+    onToggleQualityMenu: () -> Unit,
+    onOpenSubtitles: () -> Unit
 ) {
     val isPaused = slotState?.isPaused == true
     val speedStr = formatPlaybackSpeed(slotState?.playbackSpeed ?: 1.0f)
@@ -691,6 +743,7 @@ private fun VodExoFullscreenHud(
                     VodBottomPill(Icons.Rounded.AspectRatio, activeAspectLabel, compact = !isLandscape, onClick = onCycleAspectMode)
                     VodBottomPill(Icons.Rounded.Speed, speedStr, compact = !isLandscape, onClick = onToggleSpeedMenu)
                     VodBottomPill(Icons.Rounded.HighQuality, activeQualityLabel, compact = !isLandscape, onClick = onToggleQualityMenu)
+                    VodBottomPill(Icons.Rounded.Subtitles, "Phụ đề / TM", compact = !isLandscape, onClick = onOpenSubtitles)
                 }
             }
         }

@@ -193,6 +193,7 @@ fun VideoSlotSurface(
                             resizeMode = targetResize
                             keepScreenOn = true
                             setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            subtitleView?.visibility = if (slotState.isVodPlayback) android.view.View.GONE else android.view.View.VISIBLE
                             player = controller.player
                             videoSurfaceView?.let { sv ->
                                 sv.isFocusable = false
@@ -208,6 +209,7 @@ fun VideoSlotSurface(
                         if (view.resizeMode != targetResize) {
                             view.resizeMode = targetResize
                         }
+                        view.subtitleView?.visibility = if (slotState.isVodPlayback) android.view.View.GONE else android.view.View.VISIBLE
                         view.keepScreenOn = !slotState.isPaused
                         (view.videoSurfaceView as? SurfaceView)?.let(onSurfaceReady)
                     }

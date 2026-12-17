@@ -163,6 +163,7 @@ fun MobileVodDetailScreen(
                 MobileVodExoPlayerBox(
                     viewModel = viewModel,
                     title = item.title,
+                    movieYear = item.year,
                     episodeLabel = playingEpLabel ?: activeEpisode.label,
                     accent = accent,
                     isFullscreen = effectivePlayerFullscreen,

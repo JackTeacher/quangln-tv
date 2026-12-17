@@ -46,7 +46,11 @@ import com.quangln.tv.core.network.OtaDownloadState
 import com.quangln.tv.core.network.TvCompanionServer
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodApiSource
+import com.quangln.tv.core.vod.VodDubbingConfig
 import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodSubtitleController
+import com.quangln.tv.core.vod.VodSubtitleTrackOption
+import com.quangln.tv.core.vod.VodSubtitleUiState
 import com.quangln.tv.core.network.UpdateCheckResult
 import com.quangln.tv.core.player.DeviceUpscaleProfile
 import com.quangln.tv.core.player.DeviceUpscaleProfiler
@@ -91,6 +95,13 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     val deviceUpscaleProfile: StateFlow<DeviceUpscaleProfile> = upscaleProfiler.profile
     val preferences = AppPreferences(application)
     val coordinator = MultiWindowPlayerCoordinator(application)
+    private val vodSubtitleController = VodSubtitleController(
+        context = application,
+        onDuckingChanged = { ducked, factor ->
+            coordinator.controllers.firstOrNull()?.setDubDucking(ducked, factor)
+        }
+    )
+    val vodSubtitleState: StateFlow<VodSubtitleUiState> = vodSubtitleController.state
 
     private val _baseChannels = MutableStateFlow<List<Channel>>(emptyList())
     private val _epgTimeline = MutableStateFlow<Map<String, List<EpgProgram>>>(emptyMap())
@@ -361,6 +372,13 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     upscaleSharpness = s.upscaleSharpness,
                     qualityCap = activeCap
                 )
+            }
+        }
+        viewModelScope.launch {
+            combine(coordinator.uiState, settings) { playerUi, prefs ->
+                playerUi.slotStates.firstOrNull() to prefs.vodDubbingConfig
+            }.collect { (slot0, dubCfg) ->
+                vodSubtitleController.onPlaybackTick(slot0, dubCfg)
             }
         }
         // Program reminder scheduler (checks HH:mm every 25s)
@@ -1338,6 +1356,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         } ?: (mergedVod.firstOrNull { it.enabled }?.id ?: mergedVod.firstOrNull()?.id.orEmpty())
                         preferences.saveVodSources(mergedVod, nextActive)
                     }
+                    payload.vodDubbingConfig?.let { preferences.setVodDubbingConfig(it) }
                     val vodMsg = if (payload.vodSources.isNotEmpty()) ", ${payload.vodSources.size} nguồn VOD" else ""
                     showToast("Đã nhận đồng bộ từ Điện thoại (${payload.profiles.size} hồ sơ, ${payload.favoriteIds.size} Yêu thích$vodMsg)")
                 }
@@ -2004,6 +2023,37 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateVodDubbingConfig(transform: (VodDubbingConfig) -> VodDubbingConfig) {
+        val next = transform(settings.value.vodDubbingConfig)
+        viewModelScope.launch {
+            preferences.setVodDubbingConfig(next)
+        }
+    }
+
+    fun searchVodSubtitles(title: String, year: String, episodeLabel: String) {
+        vodSubtitleController.searchOnlineSubtitles(title, year, episodeLabel)
+    }
+
+    fun selectVodSubtitleTrack(track: VodSubtitleTrackOption) {
+        vodSubtitleController.selectOnlineTrack(track, settings.value.vodDubbingConfig)
+    }
+
+    fun loadVodSubtitleUrl(url: String) {
+        vodSubtitleController.loadFromUrl(url, settings.value.vodDubbingConfig)
+    }
+
+    fun loadVodSubtitleText(rawText: String, fileLabel: String) {
+        vodSubtitleController.loadFromRawText(rawText, fileLabel, settings.value.vodDubbingConfig)
+    }
+
+    fun clearVodSubtitles() {
+        vodSubtitleController.clearLoadedSubtitles()
+    }
+
+    fun previewVodDubbingVoice() {
+        vodSubtitleController.previewVoice(settings.value.vodDubbingConfig)
+    }
+
     fun syncVodSourcesToTv(baseUrl: String) {
         val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
         if (safeUrl.isBlank()) {
@@ -2013,7 +2063,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val s = settings.value
         val payload = CompanionSyncPayload(
             vodSources = s.vodSources,
-            activeVodSourceId = s.activeVodSourceId
+            activeVodSourceId = s.activeVodSourceId,
+            vodDubbingConfig = s.vodDubbingConfig
         )
         viewModelScope.launch {
             MobileCompanionClient.pushSyncPayload(safeUrl, payload)
@@ -2117,6 +2168,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
         networkDetector.release()
         upscaleProfiler.release()
+        vodSubtitleController.release()
         coordinator.release()
     }
 }
