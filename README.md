@@ -1,4 +1,4 @@
-# QUANGLN TV (`v4.1.0`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
+# QUANGLN TV (`v4.2.1`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
 
 [![Release APK](https://img.shields.io/github/v/release/JackTeacher/quangln-tv?label=Release&color=06B6D4)](https://github.com/JackTeacher/quangln-tv/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](https://github.com/JackTeacher/quangln-tv/releases/latest)
@@ -8,6 +8,7 @@
 **QUANGLN TV** (`com.quangln.tv`, tác giả **Lương Ngọc Quảng**) là ứng dụng xem truyền hình trực tuyến IPTV, trung tâm bóng đá, và kho phim VOD dành riêng cho **Android Mobile / Tablet** (`mobile`) và **Android TV / TV Box** (`tv`).
 
 - **Tải bản cài đặt APK mới nhất (TV & Mobile)**: [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest)
+- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.1`)**: [CHANGELOG.md](CHANGELOG.md)
 - **Kiểm tra phiên bản OTA (`version.json`)**: https://jackteacher.github.io/quangln-tv/version.json
 - **Danh sách kênh đồng bộ (`channels.json`)**: https://jackteacher.github.io/quangln-tv/channels.json
 
@@ -26,8 +27,12 @@
 - **GPU Video Upscaler (OpenGL ES 3.0 — `Media3 GlEffect`)**: Hỗ trợ 5 chế độ: `Tự động` (chấm điểm màn hình 4K/1080p, RAM, nhiệt độ thiết bị), `Tắt`, `Tăng nét CAS`, `FSR 1080p (EASU + RCAS)` và `FSR 4K`, kèm thanh chỉnh độ sắc nét `20%–100%` và cơ chế tự hạ mức nếu rớt khung hình.
 - **Tiện ích khi xem**: Đa màn hình **Multi-View** (`1 Ô`, `2 Ô`, `1+2 Ô`, `4 Ô 2×2` trên Mobile với 4 bộ Preset), **Picture-in-Picture (PiP)**, **Chỉ nghe âm thanh (Audio-Only)**, **Ghi hình DVR cục bộ**, **Chụp ảnh màn hình PNG**, tùy chỉnh **Tỷ lệ khung hình** (`Vừa màn`, `Phóng kín`, `Zoom 16:9`, `4:3`) và **Giới hạn độ phân giải** theo từng kênh.
 
-### Kho Phim VOD Đa Nguồn API & Bảo Mật Riêng 6 Chữ Số
-- **Đa nguồn phim**: Tích hợp sẵn kho phim công cộng miễn phí **Archive.org** và cho phép thêm / chuyển đổi nhanh qua lại nhiều nguồn **MacCMS / JSON API** tùy chỉnh (`Quản lý API` & nút `Đổi nhanh API` 1 chạm).
+### Kho Phim VOD Đa Nguồn API, Giao diện TV360/FPT Play & Bảo Mật 6 Chữ Số
+- **Tab `Phim` riêng trên Mobile & Trang chi tiết hiện đại**: Hỗ trợ giao diện Mobile 6 tab (`Trang chủ`, `TV`, `Phim`, `Yêu thích`, `Tiện ích`, `Cài đặt`) với Hero Banner Carousel, dải **Phim đề xuất**, lưới poster `3` cột (`5` cột trên Tablet) và trang chi tiết chia server/tập phim, tóm tắt, phim liên quan.
+- **Đa nguồn phim chuẩn hóa**: Tích hợp sẵn kho phim công cộng miễn phí **Archive.org** và hỗ trợ tự nhận diện, thêm mới, chuyển đổi nhanh 1 chạm nhiều chuẩn API: **MacCMS**, **KKPhim / OPhim** (`phimapi.com`) và **NguonC** (`phim.nguonc.com/api`).
+- **Trình phát VOD linh hoạt (`ExoPlayer` + `WebView` + khung `16:9` / Xoay ngang)**:
+  - Phát trực tiếp tập phim ngay trong khung **16:9** ở đầu trang chi tiết (không che thanh trạng thái hệ thống), hỗ trợ xoay ngang toàn màn hình 1 chạm hoặc theo cảm biến xoay mà không tải lại video.
+  - Trình phát nhúng **WebView** chặn tên miền quảng cáo chuyển hướng, hỗ trợ toàn màn hình HTML5 và tự bắt luồng `.m3u8` để chuyển sang **ExoPlayer** chỉ với 1 chạm.
 - **Lớp khóa mật khẩu riêng 6 chữ số**:
   - Độc lập hoàn toàn với mã PIN Trẻ em 4 số; yêu cầu nhập đúng mật khẩu **6 chữ số** trước khi tải danh sách/API phim.
   - Tự động khóa lại khi khởi động lại ứng dụng, khi đổi hồ sơ hoặc khi bấm **Khóa Kho Phim ngay**.
@@ -99,8 +104,11 @@ QUANGLN TV/
 │   ├── build_playlist.py             # Thu thập & kiểm tra luồng kênh sống
 │   └── dist/                         # Dữ liệu xuất lên GitHub Pages (channels.json, version.json)
 ├── .github/workflows/
+│   ├── deploy-pages.yml              # Tự động cập nhật GitHub Pages khi push lên main
 │   ├── update-channels.yml           # Tự động cập nhật channels.json lên GitHub Pages mỗi 4 giờ
 │   └── release-apk.yml               # Tự build APK Mobile/TV Release, tạo Release & cập nhật Pages OTA
+├── CHANGELOG.md                      # Lịch sử nâng cấp đầy đủ từ v3.0.0 đến v4.2.1
+├── README.md                         # Tài liệu tổng quan dự án & hướng dẫn OTA
 ├── docs/                             # Tài liệu thiết kế hệ thống & Jetpack Compose blueprint
 └── index.html                        # Bản xem trước Studio Web tương tác (offline HTML/CSS/JS)
 ```
@@ -126,7 +134,7 @@ Các file APK xuất ra nằm tại `android-app/app/build/outputs/apk/{mobile|t
 3. Bật **Settings → Pages → Source: GitHub Actions**.
 4. Commit thay đổi, gắn tag theo định dạng `v*` và đẩy lên GitHub:
    ```powershell
-   git tag v4.2.0
-   git push origin v4.2.0
+   git tag v4.2.2
+   git push origin v4.2.2
    ```
    Workflow [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) sẽ tự động build 2 file APK Release, đính kèm vào **GitHub Releases**, và cập nhật `version.json` trên **GitHub Pages** để các thiết bị TV/Mobile kiểm tra và cài đặt OTA ngay trong ứng dụng.

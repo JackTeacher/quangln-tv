@@ -1,0 +1,104 @@
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.1`)
+
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.1`).
+
+---
+
+## Tóm tắt các mốc phiên bản
+
+| Phiên bản | `versionCode` | Điểm nhấn chính |
+| :--- | :---: | :--- |
+| **`v4.2.1`** *(Hiện tại)* | `7` | Phát VOD trực tiếp trong khung 16:9 ở đầu trang chi tiết, không che thanh trạng thái, xoay ngang toàn màn hình mượt mà không tải lại video. |
+| **`v4.2.0`** | `6` | Tab **Phim** riêng trên Mobile (UI kiểu TV360 / FPT Play), chuẩn bị & ký APK bằng Release Keystore cố định (`quangln_release`). |
+| **`v4.1.0`** | `5` | Kho Phim VOD đa nguồn API (`Archive.org`, `MacCMS`, `KKPhim/OPhim`, `NguonC`), khóa riêng 6 số, phát WebView/ExoPlayer, OTA GitHub & sửa lỗi `VerifyError`. |
+| **`v4.0.0`** | `4` | GPU Video Upscaler, 565+ kênh (đủ 13 VTV, 16+, Pickleball), Đa Hồ sơ & PIN riêng, giao diện TV dọc + EPG, Trung tâm Bóng đá, Lịch + Thời tiết, Cast Mobile → TV. |
+| **`v3.0.0`** *(Bản đầu tiên)* | `1` | Phiên bản Android đầu tiên (kế thừa từ nguyên mẫu `V-TV Pro Studio v3.0`), lõi Media3 ExoPlayer 1.5.1, Smart Multi-ISP & 50fps Router, 329 kênh, 5 tab Mobile & Android TV 10-foot UI. |
+
+---
+
+## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.1` (`versionCode = 7`) — Trình phát VOD 16:9 & Xoay ngang toàn màn hình
+- **Phát inline khung 16:9 trên Mobile**: Khi chọn tập phim trên trang chi tiết VOD (`MobileVodDetailScreen`), video/embed WebView phát trực tiếp ở khung `16:9` ngay đầu trang thay vì bung toàn màn hình ngay lập tức, vẫn giữ khoảng đệm an toàn dưới thanh trạng thái hệ thống.
+- **Xoay ngang toàn màn hình mượt mà**:
+  - Hỗ trợ nút xoay ngang/dọc 1 chạm (`Xoay ngang` / `Dọc`) trên thanh điều khiển phát.
+  - Tự động xoay ngang khi bấm nút toàn màn hình HTML5 (`⤢`) bên trong trình phát nhúng.
+  - Khi người dùng xoay ngang điện thoại vật lý, giao diện tự chuyển sang toàn màn hình và tái sử dụng cùng một phiên `WebView` mà không tải lại video từ đầu.
+- **Chuyển tập liền mạch**: Chọn tập khác ngay trong trang chi tiết khi đang phát mà không gián đoạn bố cục.
+
+---
+
+### `v4.2.0` (`versionCode = 6`) — Tab `Phim` riêng trên Mobile & Keystore Release cố định
+- **Tab `Phim` độc lập trên thanh điều hướng Mobile**: Điều hướng Mobile mở rộng lên 6 tab (`Trang chủ`, `TV`, `Phim`, `Yêu thích`, `Tiện ích`, `Cài đặt`), truy cập Kho Phim VOD ngay từ màn hình chính.
+- **Thiết kế lại giao diện Kho Phim Mobile (kiểu TV360 / FPT Play)**:
+  - Banner **Hero Carousel** vuốt ngang toàn chiều rộng màn hình kèm thanh công cụ nổi trong suốt (khắc phục lỗi chữ tiêu đề bị cắt ngắn).
+  - Khung tìm kiếm đóng/mở gọn gàng, nút chuyển nguồn API 1 chạm, dải **Phim đề xuất** vuốt ngang và lưới poster đều 3 cột trên điện thoại (5 cột trên Tablet).
+  - Trang chi tiết phim đầy đủ với ảnh nền `16:9` ở đầu trang, huy hiệu thông tin, các tab **Tập phim / Thông tin / Liên quan**, danh sách tập phân theo server dạng lưới 4/6 cột, nội dung tóm tắt và phim liên quan.
+- **Keystore Release cố định (`quangln_release`)**: Thiết lập chữ ký phát hành cố định qua GitHub Actions Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`) để mọi bản Release `mobile` và `tv` về sau đều có thể cập nhật đè trực tiếp (OTA).
+
+---
+
+### `v4.1.0` (`versionCode = 5`) — Kho Phim VOD Đa API, Bảo mật 6 số, OTA & Sửa lỗi `VerifyError`
+- **Mở rộng Kho Phim VOD Đa Nguồn API**:
+  - Hỗ trợ tự động nhận diện và chuyển đổi nhanh giữa nhiều chuẩn nguồn: **Archive.org** (công cộng), **MacCMS**, **KKPhim / OPhim REST** (`phimapi.com`, tự động lấy `link_m3u8` và dự phòng `link_embed`), và **NguonC REST** (`phim.nguonc.com/api` với 12 danh mục tiếng Việt).
+  - Trình phát nhúng **WebView** (`VodEmbedPlayerOverlay`) dùng chung cho cả Mobile và TV: tự chặn tên miền quảng cáo chuyển hướng, hỗ trợ toàn màn hình HTML5, tự dò bắt luồng `.m3u8` để chuyển sang **ExoPlayer** chỉ với 1 chạm (`Phát ExoPlayer`) và hỗ trợ đầy đủ D-Pad trên Android TV.
+- **Lớp khóa mật khẩu riêng 6 chữ số**:
+  - Độc lập hoàn toàn với PIN Trẻ em 4 số (mặc định `000000`), yêu cầu mở khóa trước khi tải danh sách/API phim.
+  - Tự động khóa lại khi mở lại app, khi đổi hồ sơ hoặc khi bấm **Khóa Kho Phim ngay**; hỗ trợ đổi mật khẩu và bật/tắt khóa ngay trong Kho Phim hoặc Cài đặt.
+- **Bộ điều khiển phát phim VOD chuyên biệt**: Lùi `10 giây` (`-10s`), tua tới `10 giây` (`+10s`), Tạm dừng/Phát tiếp, 6 mức tốc độ (`0.5x`, `0.75x`, `1.0x`, `1.25x`, `1.5x`, `2.0x` — tự trả về `1.0x` khi quay lại TV), thanh kéo tua tiến trình kèm điều khiển D-Pad trên TV.
+- **Hệ thống Cập nhật OTA & GitHub Pages**:
+  - Thêm kiểm tra phiên bản từ `version.json` trên GitHub Pages (`https://jackteacher.github.io/quangln-tv/version.json`, kèm dự phòng trực tiếp từ `raw.githubusercontent.com`), tự thông báo khi mở app nếu có bản mới, tải file `.apk` kèm tiến trình `%` và mở trình cài đặt qua `FileProvider` (`REQUEST_INSTALL_PACKAGES`).
+  - Tự động hóa build APK & deploy `channels.json` / `version.json` qua `.github/workflows/release-apk.yml` và `.github/workflows/deploy-pages.yml`.
+- **Sửa lỗi & Ổn định hệ thống**:
+  - Khắc phục triệt để lỗi crash `java.lang.VerifyError` (vượt ngưỡng 255 thanh ghi Dalvik trong bản Debug không rút gọn) ở `TvRootScreen` và `MobileLiveScreen`.
+  - Sửa lỗi kẹt điều hướng D-Pad tại 2 ô nhập `Tên nguồn` / `URL API` trong hộp thoại Quản lý API trên Android TV.
+
+---
+
+### `v4.0.0` (`versionCode = 4`) — GPU Upscaler, TV Dọc + EPG, Đa Hồ sơ, Bóng đá & Cast
+- **GPU Video Upscaler (OpenGL ES 3.0 — `Media3 GlEffect`)**:
+  - 5 chế độ xử lý hình ảnh thời gian thực: `Tự động` (chấm điểm màn hình 4K/1080p, RAM, nhiệt độ thiết bị), `Tắt`, `Tăng nét CAS`, `FSR 1080p (EASU + RCAS)` và `FSR 4K`.
+  - Tùy chỉnh độ sắc nét `20%–100%` và cơ chế tự động phát hiện rớt khung hình để hạ mức, giữ video mượt mà trên cả TV 4K lẫn máy cấu hình vừa.
+- **Kho kênh mở rộng lên `565+` kênh & Đồng bộ Logo**:
+  - Bổ sung đầy đủ **13 kênh VTV**, **50 kênh địa phương**, nhóm **Giải trí `16+`** (`31` kênh có gắn nhãn và tự động ẩn ở hồ sơ Trẻ em), cùng **2 kênh Pickleball 24/7**.
+  - Kiểm tra và bổ sung toàn bộ logo còn thiếu (SVG/PNG cache qua Coil), chỉnh khớp logo hiển thị trên banner Android TV.
+  - Quét kiểm tra kênh sống (`Channel Health`) và tùy chọn tự đẩy kênh lỗi xuống cuối danh sách.
+- **Giao diện Android TV (10-foot) thiết kế mới & Lịch phát sóng EPG**:
+  - Thanh điều hướng dọc bên trái tự thu gọn/mở rộng, đưa danh sách **Thể loại truyền hình** ra thẳng Trang chủ TV, sửa lỗi giao diện bị che và lỗi nhấn mũi tên lên không cuộn được lên đầu trang.
+  - Hiển thị **EPG Đang phát & Sắp phát** (tên sự kiện/chương trình hiện tại, tiến độ %, thời gian còn lại và khung giờ kế tiếp) trên Hero Banner Trang chủ, Mini Drawer, Kho kênh và thanh OSD khi xem.
+  - Tối ưu vòng lặp nhận lệnh phím Remote D-Pad (`▲/▼/◀/▶/OK/BACK`) chống mất phản hồi khi thao tác liên tục; bổ sung **Bàn phím ảo trên TV** (có chế độ nhập URL nhanh).
+- **Quản lý Đa Hồ sơ & Bảo vệ Trẻ em nâng cao**:
+  - Hỗ trợ 4 chế độ hồ sơ gia đình: **Tiêu chuẩn**, **Cao tuổi** (chữ phóng to, ẩn thông số kỹ thuật rối mắt, ưu tiên VTV & Địa phương), **Trẻ em** (chỉ mở kênh phù hợp, ẩn kênh `16+`), và **Khách**.
+  - Tách riêng **mã PIN cho từng hồ sơ**, đặt giới hạn thời lượng xem mỗi ngày (`Daily Quota`), giờ đi ngủ (`Bedtime Curfew`) và khóa kênh riêng lẻ.
+- **Trung tâm Bóng đá (Football Hub)**:
+  - Theo dõi lịch thi đấu, tỷ số trực tiếp / sắp diễn ra và bảng xếp hạng qua ESPN Web API (Ngoại Hạng Anh, Champions League, La Liga, Serie A, Bundesliga, Ligue 1, V.League / Đội tuyển...), gợi ý chuyển nhanh tới kênh thể thao đang phát.
+- **Cụm Lịch Âm & Thời tiết kết hợp**: Thiết kế lại gọn gàng, trực quan hơn trên cả Mobile và TV.
+- **Cast Mobile → TV & Kết nối LAN Companion**: Quét **mã QR** hoặc dò thiết bị TV cùng Wi-Fi để **phát (Cast) kênh đang xem từ điện thoại lên TV**, dùng điện thoại làm remote điều khiển D-Pad/bàn phím và đồng bộ Yêu thích / Hồ sơ / PIN.
+
+---
+
+### `v3.0.0` (`versionCode = 1`) — Phiên bản Android đầu tiên (Nền tảng `V-TV Pro Studio v3.0`)
+- **Chuyển thể từ nguyên mẫu Web `V-TV Pro Studio v3.0`** (`index.html`, `DESIGN_SYSTEM.md`, `FEATURE_MATRIX.md`) sang ứng dụng Android thuần bằng **Kotlin + Jetpack Compose (Material 3 & Compose for TV)** với 2 biến thể `mobile` và `tv`.
+- **Lõi phát Media3 ExoPlayer (`1.5.1`)**: Hỗ trợ HLS (`.m3u8`), MPEG-TS (`udpxy`/DVB-T2 nội mạng), MP4/MKV/WebM và dự phòng YouTube Live; cơ chế Fail-Fast Auto-Failover (`2s–10s`).
+- **Smart Multi-ISP & 50fps Router**: Tự nhận diện loại mạng (`Wi-Fi`, `LAN`, `4G/5G`, `VPN`) và nhà mạng (`VNPT`, `FPT`, `Viettel`, `MobiFone`), lọc luồng nội bộ `lanOnly`, tự học độ ổn định **EWMA**, ngắt mạch **Circuit Breaker** 5 phút, đua kết nối **Happy Eyeballs Top-2**, tự khớp tần số quét `50Hz/100Hz` và tiết kiệm data 5G (`~720p`).
+- **Kho kênh khởi điểm `329` kênh**: Bao gồm `VTV1 HD`–`VTV9 HD`, `VTV Cần Thơ HD`, `50` kênh địa phương phủ `34/34` tỉnh/thành phố và các nhóm thể loại thuần tiếng Việt.
+- **Bộ tính năng cốt lõi ban đầu**:
+  - **Mobile (5 tab)**: `Trang chủ`, `TV` (Multi-View `1 / 2 / 1+2 / 4` ô, Picture-in-Picture, khóa cảm ứng, Audio-Only, ghi hình DVR cục bộ, chụp PNG, tỷ lệ khung hình), `Yêu thích`, `Tiện ích` (Thời tiết tự định vị, Lịch Âm Việt Nam, Ghi chú nhanh, Speedtest/Bitrate), `Cài đặt` (Khóa trẻ em PIN 4 số mặc định `1234`, Giao diện Tối/Sáng/Hệ thống + 4 màu nhấn, nhập kênh/M3U8 kèm Custom `Referer`/`User-Agent`/tag ISP).
+  - **Android TV (10-foot UI)**: Điều khiển bằng Remote D-Pad, bấm phím số `0–9` nhảy kênh, thanh công cụ nhanh dưới màn hình, chọn luồng dự phòng, hẹn giờ tắt (Sleep Timer) và xem nhật ký chẩn đoán Media3.
+
+---
+
+## Hướng dẫn nâng cấp từ phiên bản cũ lên `v4.2.1`
+
+### 1. Nâng cấp từ `v3.0.0` (hoặc bản Debug cũ trước `v4.2.0`) lên `v4.2.1`
+- **Tự động chuyển đổi cấu hình**: `AppPreferences` trong bản mới tự động chuyển các đường dẫn cấu hình cũ (`quangln.github.io` → `jackteacher.github.io`) và giữ tương thích dữ liệu cấu hình.
+- **Lưu ý cài đặt một lần duy nhất**: Các thiết bị đang cài `v3.0.0` **không thể cập nhật OTA tự động** lên `v4.2.1` vì:
+  1. Bản `v3.0.0` chưa tích hợp trình tải & cài đặt APK OTA trong ứng dụng (`FileProvider` + `REQUEST_INSTALL_PACKAGES` được thêm từ `v4.1.0`).
+  2. Bản `v3.0.0` được ký bằng khóa debug cũ, còn từ `v4.2.0` / `v4.2.1` ứng dụng dùng khóa phát hành cố định (`quangln_release`), nên Android sẽ chặn cài đè khác chữ ký.
+- **Thao tác nâng cấp chuẩn**:
+  1. Gỡ cài đặt bản `v3.0.0` (hoặc bản debug cũ) trên điện thoại / Android TV.
+  2. Tải và cài đặt bản Release mới nhất (`app-mobile-release.apk` cho điện thoại/máy tính bảng hoặc `app-tv-release.apk` cho Android TV / TV Box) tại [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest).
+
+### 2. Nâng cấp từ `v4.2.0` / `v4.2.1` trở về sau
+- Toàn bộ các bản phát hành từ `v4.2.0` trở đi đều dùng chung chữ ký `quangln_release` và trỏ về `https://jackteacher.github.io/quangln-tv/version.json`.
+- Khi mở ứng dụng hoặc vào **Cài đặt → Kiểm tra cập nhật (OTA)**, người dùng có thể bấm **Tải & Cài đặt ngay** để cập nhật đè trực tiếp mà không mất dữ liệu hồ sơ, kênh yêu thích hay cài đặt cá nhân.
