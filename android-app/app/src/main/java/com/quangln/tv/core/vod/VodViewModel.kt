@@ -41,7 +41,8 @@ data class VodUiState(
 }
 
 class VodViewModel(
-    private val repository: VodRepository = VodRepository()
+    private val repository: VodRepository = VodRepository(),
+    private val translator: VodVietnameseTranslator = VodVietnameseTranslator()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(VodUiState())
@@ -50,6 +51,9 @@ class VodViewModel(
     private var listJob: Job? = null
     private var detailJob: Job? = null
     private var catJob: Job? = null
+    private var catTranslateJob: Job? = null
+    private var listTranslateJob: Job? = null
+    private var detailTranslateJob: Job? = null
     private var initialized = false
 
     fun syncSource(activeSource: VodApiSource, kidsOnly: Boolean) {
@@ -71,6 +75,13 @@ class VodViewModel(
 
         if (!changed) return
         initialized = true
+
+        catJob?.cancel()
+        catTranslateJob?.cancel()
+        listJob?.cancel()
+        listTranslateJob?.cancel()
+        detailJob?.cancel()
+        detailTranslateJob?.cancel()
 
         val targetCategories = if (targetMode == VodSourceMode.ARCHIVE_ORG) {
             if (kidsOnly) ARCHIVE_VOD_CATEGORIES.filter { it.kidsSafe } else ARCHIVE_VOD_CATEGORIES
@@ -97,12 +108,13 @@ class VodViewModel(
             detailError = null
         )
 
-        catJob?.cancel()
         if (targetMode == VodSourceMode.CUSTOM_MACCMS) {
             catJob = viewModelScope.launch {
                 repository.fetchCustomCategories(targetSource.baseUrl).onSuccess { cats ->
                     if (cats.size > 1 && _state.value.activeSourceId == targetSource.id) {
-                        _state.value = _state.value.copy(categories = cats)
+                        val instantCats = translator.localizeCategoriesInstant(cats)
+                        _state.value = _state.value.copy(categories = instantCats)
+                        launchCategoryTranslation(targetSource.id, instantCats)
                     }
                 }
             }
@@ -112,6 +124,7 @@ class VodViewModel(
 
     fun refresh() {
         listJob?.cancel()
+        listTranslateJob?.cancel()
         val s = _state.value
         val activeCat = s.categories.firstOrNull { it.id == s.selectedCategoryId }
             ?: s.categories.firstOrNull()
@@ -126,20 +139,27 @@ class VodViewModel(
                     repository.fetchCustomList(s.customApiUrl, 1, s.selectedCategoryId, s.keyword)
             }
             result.onSuccess { page ->
-                val updatedCats = if (page.dynamicCategories.size > 1 && _state.value.categories.size <= 1) {
-                    page.dynamicCategories
+                if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
+                val instantItems = page.items.map { translator.localizeItemInstant(it) }
+                val shouldUpdateCats = page.dynamicCategories.size > 1 && _state.value.categories.size <= 1
+                val updatedCats = if (shouldUpdateCats) {
+                    translator.localizeCategoriesInstant(page.dynamicCategories)
                 } else {
                     _state.value.categories
                 }
                 _state.value = _state.value.copy(
                     categories = updatedCats,
-                    items = page.items,
+                    items = instantItems,
                     page = page.page,
                     pageCount = page.pageCount,
                     total = page.total,
                     loading = false,
                     error = null
                 )
+                if (shouldUpdateCats) {
+                    launchCategoryTranslation(s.activeSourceId, updatedCats)
+                }
+                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.keyword, instantItems)
             }.onFailure { err ->
                 _state.value = _state.value.copy(
                     loading = false,
@@ -165,7 +185,9 @@ class VodViewModel(
                     repository.fetchCustomList(s.customApiUrl, s.page + 1, s.selectedCategoryId, s.keyword)
             }
             result.onSuccess { page ->
-                val merged = (_state.value.items + page.items).distinctBy { it.id }
+                if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
+                val instantPageItems = page.items.map { translator.localizeItemInstant(it) }
+                val merged = (_state.value.items + instantPageItems).distinctBy { it.id }
                 _state.value = _state.value.copy(
                     items = merged,
                     page = page.page,
@@ -173,6 +195,7 @@ class VodViewModel(
                     total = page.total,
                     loadingMore = false
                 )
+                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.keyword, instantPageItems)
             }.onFailure {
                 _state.value = _state.value.copy(loadingMore = false)
             }
@@ -203,27 +226,46 @@ class VodViewModel(
 
     fun openDetail(item: VodItem) {
         detailJob?.cancel()
-        val needsResolve = item.sourceMode == VodSourceMode.ARCHIVE_ORG || item.episodes.isEmpty()
-        _state.value = _state.value.copy(
-            detail = item,
+        detailTranslateJob?.cancel()
+        val s = _state.value
+        val sourceId = s.activeSourceId
+        val translateLatin = !translator.isPagePredominantlyVietnamese(s.items)
+        val instantItem = translator.localizeItemInstant(item)
+        val needsResolve = instantItem.sourceMode == VodSourceMode.ARCHIVE_ORG || instantItem.episodes.isEmpty()
+
+        _state.value = s.copy(
+            detail = instantItem,
             detailLoading = needsResolve,
             detailError = null
         )
-        if (!needsResolve) return
 
-        val s = _state.value
+        if (!needsResolve) {
+            launchDetailTranslation(sourceId, instantItem, translateLatin)
+            return
+        }
+
         detailJob = viewModelScope.launch {
-            val result = when (item.sourceMode) {
-                VodSourceMode.ARCHIVE_ORG -> repository.fetchArchiveDetail(item)
-                VodSourceMode.CUSTOM_MACCMS -> repository.fetchCustomDetail(s.customApiUrl, item)
+            val result = when (instantItem.sourceMode) {
+                VodSourceMode.ARCHIVE_ORG -> repository.fetchArchiveDetail(instantItem)
+                VodSourceMode.CUSTOM_MACCMS -> repository.fetchCustomDetail(s.customApiUrl, instantItem)
             }
             result.onSuccess { full ->
+                if (_state.value.activeSourceId != sourceId) return@onSuccess
+                val instantFull = translator.localizeItemInstant(full).let { f ->
+                    if (!translator.hasVietnameseDiacritics(f.title) && translator.hasVietnameseDiacritics(instantItem.title)) {
+                        f.copy(title = instantItem.title)
+                    } else {
+                        f
+                    }
+                }
                 _state.value = _state.value.copy(
-                    detail = full,
+                    detail = instantFull,
                     detailLoading = false,
-                    detailError = if (full.episodes.isEmpty()) "Phim chưa có nguồn phát khả dụng" else null
+                    detailError = if (instantFull.episodes.isEmpty()) "Phim chưa có nguồn phát khả dụng" else null
                 )
+                launchDetailTranslation(sourceId, instantFull, translateLatin)
             }.onFailure { err ->
+                if (_state.value.activeSourceId != sourceId) return@onFailure
                 _state.value = _state.value.copy(
                     detailLoading = false,
                     detailError = err.message ?: "Không tải được chi tiết phim"
@@ -234,6 +276,65 @@ class VodViewModel(
 
     fun closeDetail() {
         detailJob?.cancel()
+        detailTranslateJob?.cancel()
         _state.value = _state.value.copy(detail = null, detailLoading = false, detailError = null)
+    }
+
+    private fun launchCategoryTranslation(sourceId: String, rawCats: List<VodCategory>) {
+        catTranslateJob?.cancel()
+        catTranslateJob = viewModelScope.launch {
+            val viCats = translator.translateCategories(rawCats)
+            if (_state.value.activeSourceId == sourceId) {
+                _state.value = _state.value.copy(categories = viCats)
+            }
+        }
+    }
+
+    private fun launchItemListTranslation(
+        sourceId: String,
+        categoryId: String,
+        keyword: String,
+        batchItems: List<VodItem>
+    ) {
+        if (batchItems.isEmpty()) return
+        val translateLatin = !translator.isPagePredominantlyVietnamese(_state.value.items.ifEmpty { batchItems })
+        listTranslateJob?.cancel()
+        listTranslateJob = viewModelScope.launch {
+            val translated = translator.translateItems(batchItems, translateLatin)
+            val cur = _state.value
+            if (cur.activeSourceId != sourceId || cur.selectedCategoryId != categoryId || cur.keyword != keyword) {
+                return@launch
+            }
+            val mapById = translated.associateBy { it.id }
+            val updatedList = cur.items.map { mapById[it.id] ?: it }
+            val curDetail = cur.detail
+            val updatedDetail = if (curDetail != null) {
+                val match = mapById[curDetail.id]
+                if (match != null) {
+                    curDetail.copy(
+                        title = match.title.ifBlank { curDetail.title },
+                        area = match.area.ifBlank { curDetail.area },
+                        categoryName = match.categoryName.ifBlank { curDetail.categoryName },
+                        remarks = match.remarks.ifBlank { curDetail.remarks }
+                    )
+                } else {
+                    curDetail
+                }
+            } else {
+                null
+            }
+            _state.value = cur.copy(items = updatedList, detail = updatedDetail)
+        }
+    }
+
+    private fun launchDetailTranslation(sourceId: String, target: VodItem, translateLatin: Boolean) {
+        detailTranslateJob?.cancel()
+        detailTranslateJob = viewModelScope.launch {
+            val translated = translator.translateDetail(target, translateLatin)
+            val cur = _state.value
+            if (cur.activeSourceId == sourceId && cur.detail?.id == target.id) {
+                _state.value = cur.copy(detail = translated)
+            }
+        }
     }
 }
