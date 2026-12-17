@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.9`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.10`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.9`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.10`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.9`** *(Hiện tại)* | `15` | Bổ sung **Phụ đề Tiếng Việt (Auto-Vietsub)** & **Thuyết minh Tiếng Việt AI** (ngữ điệu cảm xúc, 2 giọng đối thoại, hạ mượt tiếng phim gốc, hỗ trợ Giọng mẫu ElevenLabs / F5-TTS); nâng cấp triệt để **Việt hóa VOD** (Google GTX + tách lô thông minh + từ điển MacCMS mở rộng). |
+| **`v4.2.10`** *(Hiện tại — Hotfix)* | `16` | Sửa lỗi văng ứng dụng ngay khi khởi động trên `v4.2.9` (`PatternSyntaxException` trên engine Regex ICU của Android) và gia cố trình xem nhật ký lỗi khi mở app. |
+| **`v4.2.9`** | `15` | Bổ sung **Phụ đề Tiếng Việt (Auto-Vietsub)** & **Thuyết minh Tiếng Việt AI** (ngữ điệu cảm xúc, 2 giọng đối thoại, hạ mượt tiếng phim gốc, hỗ trợ Giọng mẫu ElevenLabs / F5-TTS); nâng cấp triệt để **Việt hóa VOD** (Google GTX + tách lô thông minh + từ điển MacCMS mở rộng). |
 | **`v4.2.8`** | `14` | Gỡ bỏ nguồn `Archive.org` & thêm chọn nhanh nguồn mẫu 1 chạm; đồng bộ màu sắc/icon/bố cục Kho Phim VOD; thêm máy quét mã QR bằng camera trên Mobile và sửa thẻ QR + phóng to QR trên TV. |
 | **`v4.2.7`** | `13` | Mặc định chất lượng cao nhất cho VOD + bảng chọn **Chất lượng & Tăng nét GPU**; nâng cấp toàn diện **Trung tâm quản lý & chuyển nguồn API phim (P1+P2)** trên cả Mobile và TV. |
 | **`v4.2.6`** | `12` | Tự động Việt hóa Kho Phim VOD 2 tầng (thể loại, quốc gia, trạng thái, nhãn tập, tên phim & tóm tắt) cho mọi nguồn API thêm vào trên cả Mobile và TV. |
@@ -25,6 +26,12 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.10` (`versionCode = 16`) — Hotfix lỗi khởi động v4.2.9
+- **Sửa lỗi Regex trên Android ART/ICU (`VodSubtitleRepository`, `VodDubbingEngine`, `VodVietnameseTranslator`)**: Escape đầy đủ dấu `}` và `\]` trong lớp phủ định (`ASS_TAG_REGEX`, `BRACKETS_REGEX`, `STAGE_BRACKETS_REGEX`, `SERVER_PREFIX_REGEX`), khắc phục triệt để lỗi `PatternSyntaxException` khi khởi tạo `VodSubtitleController` trong `QuanglnViewModel`.
+- **Gia cố màn hình xem nhật ký lỗi (`MainActivity` Mobile & TV)**: Hiển thị hộp thoại nhật ký lỗi trước khi chạm tới `viewModel` để tránh lặp lại crash nếu quá trình khởi tạo gặp sự cố.
+
+---
 
 ### `v4.2.9` (`versionCode = 15`) — Phụ đề Tiếng Việt, Thuyết minh AI cảm xúc & Nâng cấp Việt hóa VOD
 - **Hệ thống Phụ đề Tiếng Việt (`Auto-Vietsub` cho Mobile & Android TV)**:

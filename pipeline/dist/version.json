@@ -1,10 +1,15 @@
 {
-  "versionCode": 15,
-  "versionName": "4.2.9",
-  "releaseNotes": "• v4.2.9: Nâng cấp toàn diện Việt hóa VOD (Google GTX + tách lô thông minh + từ điển MacCMS mở rộng, sửa cắt chữ Mobile); bổ sung Phụ đề Tiếng Việt (tự dịch track luồng / OpenSubtitles / .SRT/.VTT) & Thuyết minh AI tiếng Việt (ngữ điệu cảm xúc, 2 giọng đối thoại, hạ mượt tiếng phim gốc & hỗ trợ Giọng mẫu ElevenLabs / F5-TTS).\n• v4.2.8: Gỡ bỏ nguồn Archive.org, đồng bộ màu sắc/icon VOD & quét QR Mobile ↔ TV.",
+  "versionCode": 16,
+  "versionName": "4.2.10",
+  "releaseNotes": "• v4.2.10 (Hotfix): Sửa lỗi văng ứng dụng ngay khi mở ở v4.2.9 (lỗi Regex ICU trong bộ phân tích phụ đề VodSubtitleRepository) và gia cố màn hình hiển thị nhật ký lỗi khi khởi động.\n• v4.2.9: Phụ đề Tiếng Việt (Auto-Vietsub), Thuyết minh Tiếng Việt AI cảm xúc (2 giọng đối thoại, hạ mượt tiếng phim gốc, hỗ trợ Giọng mẫu ElevenLabs / F5-TTS) & nâng cấp triệt để Việt hóa VOD.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 16,
+      "versionName": "4.2.10",
+      "notes": "Hotfix: Sửa lỗi văng app khi khởi động trên v4.2.9 do biểu thức Regex trên Android ICU trong VodSubtitleRepository và gia cố màn hình xem nhật ký lỗi ở MainActivity Mobile & TV."
+    },
     {
       "versionCode": 15,
       "versionName": "4.2.9",

@@ -511,7 +511,7 @@ class VodVietnameseTranslator {
 
     companion object {
         private const val FAILED_TTL_MS = 60_000L
-        private val SERVER_PREFIX_REGEX = Regex("^\\[([^\\]]+)]\\s*(.+)$")
+        private val SERVER_PREFIX_REGEX = Regex("^\\[([^\\]]+)\\]\\s*(.+)$")
         private val MULTI_SEP_REGEX = Regex("[/,，·|]+")
         private val AREA_SEP_REGEX = Regex("[,，/|、]+")
         private val UPDATE_EP_REGEX = Regex("更新至\\s*第?(\\d+)\\s*集|更至\\s*第?(\\d+)\\s*集|连载至\\s*第?(\\d+)\\s*集")

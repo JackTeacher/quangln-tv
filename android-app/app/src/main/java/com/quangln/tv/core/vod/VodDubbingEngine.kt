@@ -509,7 +509,7 @@ class VodDubbingEngine(
     }
 
     companion object {
-        private val STAGE_BRACKETS_REGEX = Regex("\\[[^\\]]*]|\\([^)]*\\)")
+        private val STAGE_BRACKETS_REGEX = Regex("\\[[^\\]]*\\]|\\([^\\)]*\\)")
         private val MUSIC_NOTE_REGEX = Regex("[♪♫]+")
         private val MULTI_SPACE_REGEX = Regex("\\s+")
         private val URGENT_CUES_REGEX = Regex("\\b(cẩn thận|dừng lại|chạy đi|nhanh lên|nguy hiểm|không thể|cứu)\\b")

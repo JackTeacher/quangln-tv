@@ -274,10 +274,10 @@ class VodSubtitleRepository {
 
     companion object {
         private val BLOCK_SPLIT_REGEX = Regex("\\n\\s*\\n+")
-        private val ASS_TAG_REGEX = Regex("\\{\\\\[^}]*}")
+        private val ASS_TAG_REGEX = Regex("\\{\\\\[^\\}]*\\}")
         private val HTML_TAG_REGEX = Regex("<[^>]+>")
         private val MULTI_SPACE_REGEX = Regex("\\s+")
-        private val BRACKETS_REGEX = Regex("\\([^)]*\\)|\\[[^]]*]")
+        private val BRACKETS_REGEX = Regex("\\([^\\)]*\\)|\\[[^\\]]*\\]")
         private val EP_NUMBER_REGEX = Regex("(\\d+)")
         private val SUPPORTED_FORMATS = setOf("srt", "vtt", "webvtt")
         private val PRIORITY_FOREIGN_ISO = setOf("zh", "ko", "ja", "th", "fr", "es")

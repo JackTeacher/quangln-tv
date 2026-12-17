@@ -93,39 +93,12 @@ class MainActivity : ComponentActivity() {
         val previousCrash = QuanglnApp.readLastCrash(this)
 
         setContent {
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
-            val showLaunchSplash by viewModel.showLaunchSplash.collectAsStateWithLifecycle()
             var crashText by remember { mutableStateOf(previousCrash) }
+            val trace = crashText
 
-            val systemDark = isSystemInDarkTheme()
-            val isDark = when (settings.themeMode) {
-                ThemeMode.DARK -> true
-                ThemeMode.LIGHT -> false
-                ThemeMode.SYSTEM -> systemDark
-            }
-
-            LaunchedEffect(Unit) {
-                updatePipParamsIfSupported()
-            }
-
-            LaunchedEffect(isDark, isImmersiveState) {
-                lastIsDarkBars = isDark
-                val barStyle = if (isDark || isImmersiveState) {
-                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                }
-                runCatching { enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle) }
-                applySystemBarAppearance(isDark = isDark, immersive = isImmersiveState)
-            }
-
-            QuanglnTvTheme(
-                accentTheme = settings.accentTheme,
-                themeMode = settings.themeMode
-            ) {
-                val colors = LocalQuanglnColors.current
-                val trace = crashText
-                if (trace != null) {
+            if (trace != null) {
+                QuanglnTvTheme {
+                    val colors = LocalQuanglnColors.current
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -181,7 +154,37 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                } else {
+                }
+            } else {
+                val settings by viewModel.settings.collectAsStateWithLifecycle()
+                val showLaunchSplash by viewModel.showLaunchSplash.collectAsStateWithLifecycle()
+
+                val systemDark = isSystemInDarkTheme()
+                val isDark = when (settings.themeMode) {
+                    ThemeMode.DARK -> true
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.SYSTEM -> systemDark
+                }
+
+                LaunchedEffect(Unit) {
+                    updatePipParamsIfSupported()
+                }
+
+                LaunchedEffect(isDark, isImmersiveState) {
+                    lastIsDarkBars = isDark
+                    val barStyle = if (isDark || isImmersiveState) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                    runCatching { enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle) }
+                    applySystemBarAppearance(isDark = isDark, immersive = isImmersiveState)
+                }
+
+                QuanglnTvTheme(
+                    accentTheme = settings.accentTheme,
+                    themeMode = settings.themeMode
+                ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         MobileRootScreen(
                             viewModel = viewModel,

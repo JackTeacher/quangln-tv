@@ -127,21 +127,16 @@ class MainActivity : ComponentActivity() {
         val previousCrash = QuanglnApp.readLastCrash(this)
 
         setContent {
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
-            val showLaunchSplash by viewModel.showLaunchSplash.collectAsStateWithLifecycle()
             var crashText by remember { mutableStateOf(previousCrash) }
+            val trace = crashText
 
             LaunchedEffect(Unit) {
                 hideSystemBars()
             }
 
-            QuanglnTvTheme(
-                accentTheme = settings.accentTheme,
-                themeMode = settings.themeMode
-            ) {
-                val colors = LocalQuanglnColors.current
-                val trace = crashText
-                if (trace != null) {
+            if (trace != null) {
+                QuanglnTvTheme {
+                    val colors = LocalQuanglnColors.current
                     val primaryBtnFocus = remember { FocusRequester() }
                     LaunchedEffect(trace) {
                         runCatching { primaryBtnFocus.requestFocus() }
@@ -204,7 +199,15 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                } else {
+                }
+            } else {
+                val settings by viewModel.settings.collectAsStateWithLifecycle()
+                val showLaunchSplash by viewModel.showLaunchSplash.collectAsStateWithLifecycle()
+
+                QuanglnTvTheme(
+                    accentTheme = settings.accentTheme,
+                    themeMode = settings.themeMode
+                ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         TvRootScreen(
                             viewModel = viewModel,
