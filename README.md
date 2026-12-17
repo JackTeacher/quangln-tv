@@ -1,4 +1,4 @@
-# QUANGLN TV (`v4.2.3`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
+# QUANGLN TV (`v4.2.4`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
 
 [![Release APK](https://img.shields.io/github/v/release/JackTeacher/quangln-tv?label=Release&color=06B6D4)](https://github.com/JackTeacher/quangln-tv/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](https://github.com/JackTeacher/quangln-tv/releases/latest)
@@ -8,7 +8,7 @@
 **QUANGLN TV** (`com.quangln.tv`, tác giả **Lương Ngọc Quảng**) là ứng dụng xem truyền hình trực tuyến IPTV, trung tâm bóng đá, và kho phim VOD dành riêng cho **Android Mobile / Tablet** (`mobile`) và **Android TV / TV Box** (`tv`).
 
 - **Tải bản cài đặt APK mới nhất (TV & Mobile)**: [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest)
-- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.3`)**: [CHANGELOG.md](CHANGELOG.md)
+- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.4`)**: [CHANGELOG.md](CHANGELOG.md)
 - **Kiểm tra phiên bản OTA (`version.json`)**: https://jackteacher.github.io/quangln-tv/version.json
 - **Danh sách kênh đồng bộ (`channels.json`)**: https://jackteacher.github.io/quangln-tv/channels.json
 
@@ -30,7 +30,8 @@
 ### Kho Phim VOD Đa Nguồn API, Giao diện TV360/FPT Play & Bảo Mật 6 Chữ Số
 - **Tab `Phim` riêng trên Mobile & Trang chi tiết hiện đại**: Hỗ trợ giao diện Mobile 6 tab (`Trang chủ`, `TV`, `Phim`, `Yêu thích`, `Tiện ích`, `Cài đặt`) với Hero Banner Carousel, dải **Phim đề xuất**, lưới poster `3` cột (`5` cột trên Tablet) và trang chi tiết chia server/tập phim, tóm tắt, phim liên quan.
 - **Đa nguồn phim chuẩn hóa**: Tích hợp sẵn kho phim công cộng miễn phí **Archive.org** và hỗ trợ tự nhận diện, thêm mới, chuyển đổi nhanh 1 chạm nhiều chuẩn API: **MacCMS**, **KKPhim / OPhim** (`phimapi.com`) và **NguonC** (`phim.nguonc.com/api`).
-- **Trình phát VOD linh hoạt (`ExoPlayer` + `WebView` + khung `16:9` / Xoay ngang)**:
+- **Kho Phim VOD trên Android TV (10-foot UI)**: Có khung **Hero Spotlight** đổi theo poster đang chọn, trang chi tiết toàn màn hình tách **Server** + **lưới tập 6 cột** + hàng **Phim đề xuất**, cùng nút **Tập trước / Tập sau / Chọn tập nhanh** ngay trên thanh OSD khi đang phát.
+- **Trình phát VOD linh hoạt (`ExoPlayer` + `WebView` + khung `16:9` / Xoay ngang & dọc)**:
   - Phát trực tiếp tập phim ngay trong khung **16:9** ở đầu trang chi tiết cho cả **ExoPlayer** lẫn **WebView** (kèm lưới tập phim & dải **Phim đề xuất** bên dưới), hỗ trợ nút **Xoay** dọc/ngang trực tiếp và toàn màn hình theo cảm biến xoay mà không tải lại video.
   - Trình phát nhúng **WebView** chặn tên miền quảng cáo chuyển hướng, hỗ trợ toàn màn hình HTML5 và tự bắt luồng `.m3u8` để chuyển sang **ExoPlayer** chỉ với 1 chạm.
 - **Lớp khóa mật khẩu riêng 6 chữ số**:
@@ -107,7 +108,7 @@ QUANGLN TV/
 │   ├── deploy-pages.yml              # Tự động cập nhật GitHub Pages khi push lên main
 │   ├── update-channels.yml           # Tự động cập nhật channels.json lên GitHub Pages mỗi 4 giờ
 │   └── release-apk.yml               # Tự build APK Mobile/TV Release, tạo Release & cập nhật Pages OTA
-├── CHANGELOG.md                      # Lịch sử nâng cấp đầy đủ từ v3.0.0 đến v4.2.3
+├── CHANGELOG.md                      # Lịch sử nâng cấp đầy đủ từ v3.0.0 đến v4.2.4
 ├── README.md                         # Tài liệu tổng quan dự án & hướng dẫn OTA
 ├── docs/                             # Tài liệu thiết kế hệ thống & Jetpack Compose blueprint
 └── index.html                        # Bản xem trước Studio Web tương tác (offline HTML/CSS/JS)
@@ -134,7 +135,7 @@ Các file APK xuất ra nằm tại `android-app/app/build/outputs/apk/{mobile|t
 3. Bật **Settings → Pages → Source: GitHub Actions**.
 4. Commit thay đổi, gắn tag theo định dạng `v*` và đẩy lên GitHub:
    ```powershell
-   git tag v4.2.4
-   git push origin v4.2.4
+   git tag v4.2.5
+   git push origin v4.2.5
    ```
    Workflow [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) sẽ tự động build 2 file APK Release, đính kèm vào **GitHub Releases**, và cập nhật `version.json` trên **GitHub Pages** để các thiết bị TV/Mobile kiểm tra và cài đặt OTA ngay trong ứng dụng.

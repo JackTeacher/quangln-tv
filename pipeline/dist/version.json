@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "4.2.3",
-  "releaseNotes": "v4.2.3: Nút Xoay dọc/ngang ngay trong chế độ toàn màn hình (kiểu Cốc Cốc), tự nhận diện phim dọc 9:16 khi mở toàn màn hình.",
+  "versionCode": 10,
+  "versionName": "4.2.4",
+  "releaseNotes": "v4.2.4: Nâng cấp Kho Phim VOD 10-foot trên Android TV (Hero Spotlight, trang chi tiết toàn màn hình tách Server, lưới tập 6 cột & Phim đề xuất; thêm Tập trước/sau & Chọn tập nhanh ngay khi đang phát).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk"
 }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -26,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.material3.Text
@@ -42,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -79,6 +78,8 @@ fun TvVodOverlay(
     viewModel: QuanglnViewModel,
     vodViewModel: VodViewModel,
     focusRestoreTick: Int = 0,
+    activeVodEpisodeUrl: String? = null,
+    onPlayVodSession: (TvVodPlaybackSession) -> Unit = {},
     onPlayChannel: (Channel) -> Unit,
     onClose: () -> Unit,
     onRegisterBackInterceptor: ((() -> Boolean)?) -> Unit = {}
@@ -108,6 +109,7 @@ fun TvVodOverlay(
     var newSourceUrl by remember { mutableStateOf("") }
     var vodSecurityFlow by remember { mutableStateOf<String?>(null) }
     var activeEmbedRequest by remember { mutableStateOf<VodEmbedRequest?>(null) }
+    var focusedPosterItem by remember(state.items) { mutableStateOf(state.items.firstOrNull()) }
 
     val topFocus = remember { FocusRequester() }
     val detailFirstFocus = remember { FocusRequester() }
@@ -377,30 +379,45 @@ fun TvVodOverlay(
                             }
                         }
                         else -> {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(5),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                                modifier = Modifier.fillMaxSize()
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                itemsIndexed(state.items, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
-                                    TvVodPosterCard(
-                                        item = item,
+                                val heroItem = focusedPosterItem ?: state.items.firstOrNull()
+                                if (heroItem != null && state.detail == null) {
+                                    TvVodHeroSpotlight(
+                                        item = heroItem,
+                                        activeSourceLabel = state.activeSourceLabel,
                                         accent = vodAccent,
-                                        onClick = { vodViewModel.openDetail(item) }
+                                        onOpenDetail = { vodViewModel.openDetail(heroItem) }
                                     )
                                 }
-                                if (state.canLoadMore) {
-                                    item(span = { GridItemSpan(maxLineSpan) }) {
-                                        Box(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            TvFocusButton(
-                                                label = if (state.loadingMore) "Đang tải thêm..." else "Tải thêm trang ${state.page + 1}",
-                                                onClick = { vodViewModel.loadMore() }
-                                            )
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(5),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                ) {
+                                    itemsIndexed(state.items, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
+                                        TvVodPosterCard(
+                                            item = item,
+                                            accent = vodAccent,
+                                            onFocused = { focusedPosterItem = item },
+                                            onClick = { vodViewModel.openDetail(item) }
+                                        )
+                                    }
+                                    if (state.canLoadMore) {
+                                        item(span = { GridItemSpan(maxLineSpan) }) {
+                                            Box(
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                TvFocusButton(
+                                                    label = if (state.loadingMore) "Đang tải thêm..." else "Tải thêm trang ${state.page + 1}",
+                                                    onClick = { vodViewModel.loadMore() }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -411,230 +428,65 @@ fun TvVodOverlay(
             }
         }
 
-        // DETAIL OVERLAY MODAL
+        // 10-FOOT FULLSCREEN DETAIL OVERLAY
         val picked = state.detail
         if (picked != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f)),
-                contentAlignment = Alignment.Center
-            ) {
-                M3Surface(
-                    color = colors.surface900,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(2.dp, vodAccent),
-                    modifier = Modifier.widthIn(min = 480.dp, max = 660.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = picked.title,
-                            color = colors.textPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (picked.displayMeta.isNotBlank()) {
-                            Text(
-                                text = picked.displayMeta,
-                                color = vodAccent,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        if (picked.description.isNotBlank()) {
-                            Text(
-                                text = picked.description,
-                                color = colors.textSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        when {
-                            state.detailLoading -> {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(vertical = 8.dp)
-                                ) {
-                                    CircularProgressIndicator(color = vodAccent, modifier = Modifier.size(22.dp))
-                                    Text("Đang lấy luồng phát...", color = colors.textPrimary, fontSize = 13.sp)
-                                }
-                            }
-                            state.detailError != null -> {
-                                Text(state.detailError.orEmpty(), color = colors.warning, fontSize = 13.sp)
-                            }
-                            picked.episodes.isEmpty() -> {
-                                Text("Không tìm thấy tệp/luồng phát hợp lệ", color = colors.warning, fontSize = 13.sp)
-                            }
-                            else -> {
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height((picked.episodes.size.coerceAtMost(5) * 46).dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    items(picked.episodes.indices.toList(), key = { idx -> "${idx}_${picked.episodes[idx].url}" }) { idx ->
-                                        val ep = picked.episodes[idx]
-                                        TvFocusButton(
-                                            label = "▶ ${ep.label}",
-                                            selected = idx == 0,
-                                            modifier = if (idx == 0) Modifier.fillMaxWidth().focusRequester(detailFirstFocus) else Modifier.fillMaxWidth(),
-                                            onClick = {
-                                                vodViewModel.closeDetail()
-                                                if (ep.isEmbed) {
-                                                    viewModel.coordinator.controllers.forEach { it.setPaused(true) }
-                                                    activeEmbedRequest = VodEmbedRequest(picked, ep)
-                                                } else {
-                                                    onPlayChannel(picked.toPlaybackChannel(ep))
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        TvFocusButton(
-                            label = "Đóng (BACK)",
-                            modifier = if (state.detailLoading || picked.episodes.isEmpty()) {
-                                Modifier.fillMaxWidth().focusRequester(detailFirstFocus)
-                            } else {
-                                Modifier.fillMaxWidth()
-                            },
-                            onClick = { vodViewModel.closeDetail() }
-                        )
+            TvVodDetailOverlay(
+                item = picked,
+                detailLoading = state.detailLoading,
+                detailError = state.detailError,
+                activeSourceLabel = state.activeSourceLabel,
+                activeEpisodeUrl = activeVodEpisodeUrl ?: activeEmbedRequest?.episode?.url,
+                relatedItems = state.items.filter { it.id != picked.id },
+                accent = vodAccent,
+                firstFocusRequester = detailFirstFocus,
+                onPlayEpisode = { movie, serverName, serverEps, epIdx ->
+                    val ep = serverEps.getOrNull(epIdx) ?: return@TvVodDetailOverlay
+                    if (ep.isEmbed) {
+                        viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                        activeEmbedRequest = VodEmbedRequest(movie, ep)
+                    } else {
+                        vodViewModel.closeDetail()
+                        onPlayVodSession(TvVodPlaybackSession(movie, serverName, serverEps, epIdx))
                     }
-                }
-            }
+                },
+                onSelectRelated = { rel -> vodViewModel.openDetail(rel) },
+                onReloadDetail = { vodViewModel.openDetail(picked) },
+                onClose = { vodViewModel.closeDetail() }
+            )
         }
 
         // MULTI-API SOURCE MANAGER MODAL
         if (showSourceModal) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f)),
-                contentAlignment = Alignment.Center
-            ) {
-                M3Surface(
-                    color = colors.surface900,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(2.dp, vodAccent),
-                    modifier = Modifier.widthIn(min = 520.dp, max = 680.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = "CHUYỂN ĐỔI & QUẢN LÝ NGUỒN API PHIM",
-                            color = colors.textPrimary,
-                            fontSize = 16.5.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height((allSources.size.coerceAtMost(4) * 52).dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(allSources.indices.toList(), key = { idx -> allSources[idx].id }) { idx ->
-                                val src = allSources[idx]
-                                val selected = src.id == activeSource.id
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    TvFocusButton(
-                                        label = "${if (selected) "✓ " else ""}${src.name}",
-                                        selected = selected,
-                                        modifier = if (idx == 0) {
-                                            Modifier.weight(1f).focusRequester(sourceFirstFocus)
-                                        } else {
-                                            Modifier.weight(1f)
-                                        },
-                                        onClick = {
-                                            viewModel.selectVodSource(src.id)
-                                            showSourceModal = false
-                                        }
-                                    )
-                                    if (!src.isBuiltIn) {
-                                        TvFocusButton(
-                                            label = "Xóa",
-                                            onClick = { viewModel.removeVodSource(src.id) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = colors.borderSubtle)
-                        Text(
-                            text = "+ Thêm nguồn API mới (MacCMS / KKPhim / Nguồn C) — Nhấn OK vào ô để mở bàn phím",
-                            color = vodAccent,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            TvVodFieldTrigger(
-                                label = "Tên nguồn",
-                                value = newSourceName,
-                                placeholder = "Nhấn OK để nhập tên...",
-                                accent = vodAccent,
-                                modifier = Modifier
-                                    .weight(0.38f)
-                                    .focusRequester(sourceNameFieldFocus),
-                                onClick = { sourceKeyboardField = "name" }
-                            )
-                            TvVodFieldTrigger(
-                                label = "URL API (phim.nguonc.com/api, phimapi.com, .../provide/vod/)",
-                                value = newSourceUrl,
-                                placeholder = "Nhấn OK để nhập URL...",
-                                accent = vodAccent,
-                                modifier = Modifier
-                                    .weight(0.62f)
-                                    .focusRequester(sourceUrlFieldFocus),
-                                onClick = { sourceKeyboardField = "url" }
-                            )
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            TvFocusButton(
-                                label = "Thêm & Dùng ngay",
-                                selected = true,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    val added = viewModel.addVodSource(newSourceName, newSourceUrl)
-                                    if (added != null) {
-                                        newSourceName = ""
-                                        newSourceUrl = ""
-                                        lastEditedSourceField = null
-                                        showSourceModal = false
-                                    }
-                                }
-                            )
-                            TvFocusButton(
-                                label = "Đóng (BACK)",
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    lastEditedSourceField = null
-                                    showSourceModal = false
-                                }
-                            )
-                        }
+            TvVodSourceManagerModal(
+                allSources = allSources,
+                activeSourceId = activeSource.id,
+                newSourceName = newSourceName,
+                newSourceUrl = newSourceUrl,
+                accent = vodAccent,
+                sourceFirstFocus = sourceFirstFocus,
+                sourceNameFieldFocus = sourceNameFieldFocus,
+                sourceUrlFieldFocus = sourceUrlFieldFocus,
+                onSelectSource = { id ->
+                    viewModel.selectVodSource(id)
+                    showSourceModal = false
+                },
+                onRemoveSource = { id -> viewModel.removeVodSource(id) },
+                onOpenKeyboard = { fld -> sourceKeyboardField = fld },
+                onAddSource = {
+                    val added = viewModel.addVodSource(newSourceName, newSourceUrl)
+                    if (added != null) {
+                        newSourceName = ""
+                        newSourceUrl = ""
+                        lastEditedSourceField = null
+                        showSourceModal = false
                     }
+                },
+                onDismiss = {
+                    lastEditedSourceField = null
+                    showSourceModal = false
                 }
-            }
+            )
         }
 
         // VIRTUAL KEYBOARD FOR SOURCE API FIELDS (D-PAD FRIENDLY)
@@ -707,67 +559,17 @@ fun TvVodOverlay(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvVodFieldTrigger(
-    label: String,
-    value: String,
-    placeholder: String,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val colors = LocalQuanglnColors.current
-    TvSurface(
-        onClick = onClick,
-        modifier = modifier,
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        glow = rememberBrandFocusGlow(accent),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, colors.borderSubtle), shape = RoundedCornerShape(10.dp)),
-            focusedBorder = Border(BorderStroke(3.dp, accent), shape = RoundedCornerShape(10.dp))
-        ),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = colors.background950,
-            focusedContainerColor = colors.surface800
-        ),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = label,
-                color = accent,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = value.ifBlank { placeholder },
-                color = if (value.isBlank()) colors.textSecondary else colors.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
 private fun TvVodPosterCard(
     item: VodItem,
     accent: Color,
+    onFocused: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     val context = LocalContext.current
     TvSurface(
         onClick = onClick,
+        modifier = Modifier.onFocusChanged { if (it.isFocused) onFocused() },
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
         glow = rememberBrandFocusGlow(accent),
         border = ClickableSurfaceDefaults.border(
