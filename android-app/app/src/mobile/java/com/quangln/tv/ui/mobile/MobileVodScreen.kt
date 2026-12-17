@@ -106,7 +106,8 @@ fun MobileVodScreen(
     onOverlayVisibilityChanged: (Boolean) -> Unit = {},
     isLandscape: Boolean = false,
     isEmbedFullscreen: Boolean = false,
-    onSetEmbedFullscreen: (Boolean) -> Unit = {},
+    onSetVodFullscreen: (fullscreen: Boolean, preferPortrait: Boolean) -> Unit = { _, _ -> },
+    onRotateVodOrientation: () -> Unit = {},
     onEmbedPlayingChanged: (Boolean) -> Unit = {}
 ) {
     val colors = LocalQuanglnColors.current
@@ -165,7 +166,7 @@ fun MobileVodScreen(
             activeEpisode = null
             activeEpisodeIsExo = false
             onEmbedPlayingChanged(false)
-            onSetEmbedFullscreen(false)
+            onSetVodFullscreen(false, true)
         }
     }
 
@@ -425,7 +426,8 @@ fun MobileVodScreen(
             isEmbedFullscreen = isEmbedFullscreen,
             activeEpisode = activeEpisode,
             activeEpisodeIsExo = activeEpisodeIsExo,
-            onSetEmbedFullscreen = onSetEmbedFullscreen,
+            onSetVodFullscreen = onSetVodFullscreen,
+            onRotateVodOrientation = onRotateVodOrientation,
             onPlayEpisode = { ep ->
                 if (ep.isEmbed) {
                     stopExoIfVodPlaying()
@@ -441,7 +443,7 @@ fun MobileVodScreen(
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
                 activeEpisode = null
                 activeEpisodeIsExo = false
-                onSetEmbedFullscreen(false)
+                onSetVodFullscreen(false, true)
             },
             onSwitchEmbedToExoPlayer = { ch ->
                 activeEpisodeIsExo = true
@@ -451,7 +453,7 @@ fun MobileVodScreen(
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
                 activeEpisode = null
                 activeEpisodeIsExo = false
-                onSetEmbedFullscreen(false)
+                onSetVodFullscreen(false, true)
                 vodViewModel.openDetail(rel)
             },
             onReloadDetail = { vodViewModel.openDetail(picked) },
@@ -459,7 +461,7 @@ fun MobileVodScreen(
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
                 activeEpisode = null
                 activeEpisodeIsExo = false
-                onSetEmbedFullscreen(false)
+                onSetVodFullscreen(false, true)
                 vodViewModel.closeDetail()
             }
         )

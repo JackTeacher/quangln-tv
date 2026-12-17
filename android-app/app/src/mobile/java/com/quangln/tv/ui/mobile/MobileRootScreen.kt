@@ -265,6 +265,14 @@ fun MobileRootScreen(
                             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                         }
                     },
+                    onRotateOrientation = {
+                        isFullscreenVideo = true
+                        activity?.requestedOrientation = if (isLandscape) {
+                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        } else {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        }
+                    },
                     onOpenUtilitiesTab = { selectedTab = 4 }
                 )
                 2 -> {
@@ -274,12 +282,20 @@ fun MobileRootScreen(
                         vodViewModel = lazyVodVm,
                         isLandscape = isLandscape,
                         isEmbedFullscreen = isVodFullscreen,
-                        onSetEmbedFullscreen = { next ->
-                            isVodFullscreen = next
-                            activity?.requestedOrientation = if (next) {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            } else {
+                        onSetVodFullscreen = { fullscreen, preferPortrait ->
+                            isVodFullscreen = fullscreen
+                            activity?.requestedOrientation = when {
+                                fullscreen && preferPortrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                fullscreen -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                            }
+                        },
+                        onRotateVodOrientation = {
+                            isVodFullscreen = true
+                            activity?.requestedOrientation = if (isLandscape) {
                                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                            } else {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                             }
                         },
                         onEmbedPlayingChanged = { playing ->

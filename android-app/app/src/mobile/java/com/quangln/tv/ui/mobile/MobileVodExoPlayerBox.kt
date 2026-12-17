@@ -1,6 +1,7 @@
 package com.quangln.tv.ui.mobile
 
 import android.app.Activity
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
@@ -57,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -84,12 +88,15 @@ fun MobileVodExoPlayerBox(
     hasNextEpisode: Boolean,
     onPrevEpisode: () -> Unit,
     onNextEpisode: () -> Unit,
-    onToggleFullscreen: (Boolean) -> Unit,
+    onEnterFullscreen: (preferPortrait: Boolean) -> Unit,
+    onExitFullscreen: () -> Unit,
+    onRotateOrientation: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val controller = viewModel.coordinator.controllers.first()
     val uiState by viewModel.coordinator.uiState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -98,6 +105,8 @@ fun MobileVodExoPlayerBox(
     val activeAspectMode = remember(settings.channelAspectModes, activeChannel?.id) {
         viewModel.getChannelAspectMode(activeChannel?.id)
     }
+    val isVerticalVideo = (slotState?.videoHeight ?: 0) > (slotState?.videoWidth ?: 0) &&
+        (slotState?.videoWidth ?: 0) > 0
 
     var showHud by remember { mutableStateOf(true) }
     var hudInteractionTick by remember { mutableIntStateOf(0) }
@@ -279,7 +288,7 @@ fun MobileVodExoPlayerBox(
                         hudInteractionTick++
                     },
                     onToggleSpeedMenu = { showSpeedMenu = !showSpeedMenu },
-                    onRotateFullscreen = { onToggleFullscreen(true) }
+                    onEnterFullscreen = { onEnterFullscreen(isVerticalVideo) }
                 )
             } else {
                 VodExoFullscreenHud(
@@ -289,9 +298,10 @@ fun MobileVodExoPlayerBox(
                     activeAspectLabel = activeAspectMode.label,
                     sliderValue = sliderValue,
                     accent = accent,
+                    isLandscape = isLandscape,
                     hasPrevEpisode = hasPrevEpisode,
                     hasNextEpisode = hasNextEpisode,
-                    onExitFullscreen = { onToggleFullscreen(false) },
+                    onExitFullscreen = onExitFullscreen,
                     onPrevEpisode = onPrevEpisode,
                     onNextEpisode = onNextEpisode,
                     onSeekRelative = { delta ->
@@ -315,7 +325,7 @@ fun MobileVodExoPlayerBox(
                         hudInteractionTick++
                     },
                     onLockTouch = { isTouchLocked = true },
-                    onRotateExit = { onToggleFullscreen(false) },
+                    onRotateOrientation = onRotateOrientation,
                     onCycleAspectMode = { activeChannel?.let { viewModel.cycleChannelAspectMode(it.id) } },
                     onToggleSpeedMenu = { showSpeedMenu = !showSpeedMenu }
                 )
@@ -354,7 +364,7 @@ private fun VodExoPortraitHud(
     onScrubChange: (Float) -> Unit,
     onScrubFinish: () -> Unit,
     onToggleSpeedMenu: () -> Unit,
-    onRotateFullscreen: () -> Unit
+    onEnterFullscreen: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -456,7 +466,7 @@ private fun VodExoPortraitHud(
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                 )
             }
-            VodCircleBtn(Icons.Rounded.ScreenRotation, "Xoay ngang", onClick = onRotateFullscreen)
+            VodCircleBtn(Icons.Rounded.Fullscreen, "Toàn màn hình", onClick = onEnterFullscreen)
         }
     }
 }
@@ -470,6 +480,7 @@ private fun VodExoFullscreenHud(
     activeAspectLabel: String,
     sliderValue: Float,
     accent: Color,
+    isLandscape: Boolean,
     hasPrevEpisode: Boolean,
     hasNextEpisode: Boolean,
     onExitFullscreen: () -> Unit,
@@ -480,7 +491,7 @@ private fun VodExoFullscreenHud(
     onScrubChange: (Float) -> Unit,
     onScrubFinish: () -> Unit,
     onLockTouch: () -> Unit,
-    onRotateExit: () -> Unit,
+    onRotateOrientation: () -> Unit,
     onCycleAspectMode: () -> Unit,
     onToggleSpeedMenu: () -> Unit
 ) {
@@ -502,7 +513,7 @@ private fun VodExoFullscreenHud(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 14.dp),
+                .padding(horizontal = if (isLandscape) 22.dp else 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -532,29 +543,29 @@ private fun VodExoFullscreenHud(
 
         Row(
             modifier = Modifier.align(Alignment.Center),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 20.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             VodSeekBtn(
                 icon = Icons.Rounded.SkipPrevious,
                 contentDescription = "Tập trước",
-                sizeDp = 44,
+                sizeDp = if (isLandscape) 44 else 40,
                 enabled = hasPrevEpisode,
                 onClick = onPrevEpisode
             )
-            VodSeekBtn(Icons.Rounded.Replay10, "Lùi 10 giây", 50) { onSeekRelative(-10_000L) }
+            VodSeekBtn(Icons.Rounded.Replay10, "Lùi 10 giây", if (isLandscape) 50 else 46) { onSeekRelative(-10_000L) }
             VodSeekBtn(
                 icon = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                 contentDescription = "Phát/Tạm dừng",
-                sizeDp = 62,
+                sizeDp = if (isLandscape) 62 else 58,
                 bgColor = accent.copy(alpha = 0.88f),
                 onClick = onTogglePlayPause
             )
-            VodSeekBtn(Icons.Rounded.Forward10, "Tua 10 giây", 50) { onSeekRelative(10_000L) }
+            VodSeekBtn(Icons.Rounded.Forward10, "Tua 10 giây", if (isLandscape) 50 else 46) { onSeekRelative(10_000L) }
             VodSeekBtn(
                 icon = Icons.Rounded.SkipNext,
                 contentDescription = "Tập tiếp theo",
-                sizeDp = 44,
+                sizeDp = if (isLandscape) 44 else 40,
                 enabled = hasNextEpisode,
                 onClick = onNextEpisode
             )
@@ -564,7 +575,8 @@ private fun VodExoFullscreenHud(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 26.dp, end = 26.dp, bottom = 14.dp),
+                .then(if (!isLandscape) Modifier.navigationBarsPadding() else Modifier)
+                .padding(start = if (isLandscape) 26.dp else 12.dp, end = if (isLandscape) 26.dp else 12.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -613,13 +625,13 @@ private fun VodExoFullscreenHud(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                VodBottomPill(Icons.Rounded.Lock, "Khóa", onClick = onLockTouch)
-                VodBottomPill(Icons.Rounded.ScreenRotation, "Xoay", onClick = onRotateExit)
-                VodBottomPill(Icons.Rounded.AspectRatio, activeAspectLabel, onClick = onCycleAspectMode)
-                VodBottomPill(Icons.Rounded.Speed, speedStr, onClick = onToggleSpeedMenu)
+                VodBottomPill(Icons.Rounded.Lock, "Khóa", compact = !isLandscape, onClick = onLockTouch)
+                VodBottomPill(Icons.Rounded.ScreenRotation, "Xoay", compact = !isLandscape, onClick = onRotateOrientation)
+                VodBottomPill(Icons.Rounded.AspectRatio, activeAspectLabel, compact = !isLandscape, onClick = onCycleAspectMode)
+                VodBottomPill(Icons.Rounded.Speed, speedStr, compact = !isLandscape, onClick = onToggleSpeedMenu)
             }
         }
     }
@@ -751,6 +763,7 @@ private fun VodSeekBtn(
 private fun VodBottomPill(
     icon: ImageVector,
     label: String,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
@@ -760,15 +773,15 @@ private fun VodBottomPill(
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 9.dp else 13.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
         ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(if (compact) 15.dp else 16.dp))
             Text(
                 text = label,
                 color = Color.White,
-                fontSize = 12.5.sp,
+                fontSize = if (compact) 11.5.sp else 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false

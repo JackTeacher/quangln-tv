@@ -1,4 +1,4 @@
-# QUANGLN TV (`v4.2.2`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
+# QUANGLN TV (`v4.2.3`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
 
 [![Release APK](https://img.shields.io/github/v/release/JackTeacher/quangln-tv?label=Release&color=06B6D4)](https://github.com/JackTeacher/quangln-tv/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](https://github.com/JackTeacher/quangln-tv/releases/latest)
@@ -8,7 +8,7 @@
 **QUANGLN TV** (`com.quangln.tv`, tác giả **Lương Ngọc Quảng**) là ứng dụng xem truyền hình trực tuyến IPTV, trung tâm bóng đá, và kho phim VOD dành riêng cho **Android Mobile / Tablet** (`mobile`) và **Android TV / TV Box** (`tv`).
 
 - **Tải bản cài đặt APK mới nhất (TV & Mobile)**: [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest)
-- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.2`)**: [CHANGELOG.md](CHANGELOG.md)
+- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.3`)**: [CHANGELOG.md](CHANGELOG.md)
 - **Kiểm tra phiên bản OTA (`version.json`)**: https://jackteacher.github.io/quangln-tv/version.json
 - **Danh sách kênh đồng bộ (`channels.json`)**: https://jackteacher.github.io/quangln-tv/channels.json
 
@@ -107,7 +107,7 @@ QUANGLN TV/
 │   ├── deploy-pages.yml              # Tự động cập nhật GitHub Pages khi push lên main
 │   ├── update-channels.yml           # Tự động cập nhật channels.json lên GitHub Pages mỗi 4 giờ
 │   └── release-apk.yml               # Tự build APK Mobile/TV Release, tạo Release & cập nhật Pages OTA
-├── CHANGELOG.md                      # Lịch sử nâng cấp đầy đủ từ v3.0.0 đến v4.2.2
+├── CHANGELOG.md                      # Lịch sử nâng cấp đầy đủ từ v3.0.0 đến v4.2.3
 ├── README.md                         # Tài liệu tổng quan dự án & hướng dẫn OTA
 ├── docs/                             # Tài liệu thiết kế hệ thống & Jetpack Compose blueprint
 └── index.html                        # Bản xem trước Studio Web tương tác (offline HTML/CSS/JS)
@@ -134,7 +134,7 @@ Các file APK xuất ra nằm tại `android-app/app/build/outputs/apk/{mobile|t
 3. Bật **Settings → Pages → Source: GitHub Actions**.
 4. Commit thay đổi, gắn tag theo định dạng `v*` và đẩy lên GitHub:
    ```powershell
-   git tag v4.2.3
-   git push origin v4.2.3
+   git tag v4.2.4
+   git push origin v4.2.4
    ```
    Workflow [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml) sẽ tự động build 2 file APK Release, đính kèm vào **GitHub Releases**, và cập nhật `version.json` trên **GitHub Pages** để các thiết bị TV/Mobile kiểm tra và cài đặt OTA ngay trong ứng dụng.

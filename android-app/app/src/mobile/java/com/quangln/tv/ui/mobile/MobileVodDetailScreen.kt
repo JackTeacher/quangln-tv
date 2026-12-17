@@ -28,10 +28,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,7 +93,8 @@ fun MobileVodDetailScreen(
     isEmbedFullscreen: Boolean,
     activeEpisode: VodEpisode?,
     activeEpisodeIsExo: Boolean,
-    onSetEmbedFullscreen: (Boolean) -> Unit,
+    onSetVodFullscreen: (fullscreen: Boolean, preferPortrait: Boolean) -> Unit,
+    onRotateVodOrientation: () -> Unit,
     onPlayEpisode: (VodEpisode) -> Unit,
     onStopPlayback: () -> Unit,
     onSwitchEmbedToExoPlayer: (Channel) -> Unit,
@@ -110,7 +111,7 @@ fun MobileVodDetailScreen(
 
     BackHandler {
         if (effectivePlayerFullscreen) {
-            onSetEmbedFullscreen(false)
+            onSetVodFullscreen(false, true)
         } else {
             onBack()
         }
@@ -165,10 +166,12 @@ fun MobileVodDetailScreen(
                     hasNextEpisode = nextEpisode != null,
                     onPrevEpisode = { prevEpisode?.let(onPlayEpisode) },
                     onNextEpisode = { nextEpisode?.let(onPlayEpisode) },
-                    onToggleFullscreen = onSetEmbedFullscreen,
+                    onEnterFullscreen = { preferPortrait -> onSetVodFullscreen(true, preferPortrait) },
+                    onExitFullscreen = { onSetVodFullscreen(false, true) },
+                    onRotateOrientation = onRotateVodOrientation,
                     onBack = {
                         if (effectivePlayerFullscreen) {
-                            onSetEmbedFullscreen(false)
+                            onSetVodFullscreen(false, true)
                         } else {
                             onBack()
                         }
@@ -181,11 +184,12 @@ fun MobileVodDetailScreen(
                     isTv = false,
                     isFullscreen = effectivePlayerFullscreen,
                     modifier = playerModifier,
-                    onToggleFullscreen = onSetEmbedFullscreen,
+                    onToggleFullscreen = { next -> onSetVodFullscreen(next, !next) },
+                    onRotateOrientation = onRotateVodOrientation,
                     onSwitchToExoPlayer = onSwitchEmbedToExoPlayer,
                     onClose = {
                         if (effectivePlayerFullscreen) {
-                            onSetEmbedFullscreen(false)
+                            onSetVodFullscreen(false, true)
                         } else {
                             onStopPlayback()
                         }
@@ -305,7 +309,11 @@ fun MobileVodDetailScreen(
                         Button(
                             onClick = {
                                 if (activeEpisode != null) {
-                                    onSetEmbedFullscreen(true)
+                                    val slot = viewModel.coordinator.uiState.value.slotStates.firstOrNull()
+                                    val isVert = activeEpisodeIsExo &&
+                                        (slot?.videoHeight ?: 0) > (slot?.videoWidth ?: 0) &&
+                                        (slot?.videoWidth ?: 0) > 0
+                                    onSetVodFullscreen(true, isVert)
                                 } else {
                                     firstPlayable?.let(onPlayEpisode)
                                 }
@@ -321,7 +329,7 @@ fun MobileVodDetailScreen(
                             modifier = Modifier.weight(1f).height(42.dp)
                         ) {
                             Icon(
-                                imageVector = if (activeEpisode != null) Icons.Rounded.ScreenRotation else Icons.Rounded.PlayArrow,
+                                imageVector = if (activeEpisode != null) Icons.Rounded.Fullscreen else Icons.Rounded.PlayArrow,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -329,7 +337,7 @@ fun MobileVodDetailScreen(
                             val firstLbl = activeEpisodes.firstOrNull()?.shortLabel
                             Text(
                                 text = when {
-                                    playingEpLabel != null -> "Đang phát $playingEpLabel • Xoay"
+                                    playingEpLabel != null -> "Đang phát $playingEpLabel • Toàn màn hình"
                                     detailLoading -> "Đang tải tập..."
                                     firstLbl != null && item.episodes.size > 1 -> formatEpisodeActionLabel(firstLbl)
                                     firstLbl != null -> "Xem ngay"

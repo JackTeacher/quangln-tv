@@ -1,6 +1,7 @@
 package com.quangln.tv.ui.mobile
 
 import android.app.Activity
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,6 +150,7 @@ fun MobileLiveScreen(
     onEnterPip: () -> Unit,
     onToggleFullscreen: (Boolean) -> Unit,
     onOpenUtilitiesTab: () -> Unit,
+    onRotateOrientation: () -> Unit = {},
     initialShowSearch: Boolean = false,
     onConsumeInitialSearch: () -> Unit = {}
 ) {
@@ -448,6 +451,7 @@ fun MobileLiveScreen(
                         vodAccent = vodAccent,
                         liveRed = liveRed,
                         onExitFullscreen = { onToggleFullscreen(false) },
+                        onRotateOrientation = onRotateOrientation,
                         onOpenCastSheet = { showCastSheet = true },
                         onLockTouch = { isTouchLocked = true },
                         onToggleFavorite = { activeChannel?.let { viewModel.toggleFavorite(it.id) } },
@@ -615,6 +619,7 @@ private fun MobilePortraitVideoHud(
     onSeekToLiveEdge: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -852,6 +857,7 @@ private fun MobileFullscreenVideoHud(
     vodAccent: Color,
     liveRed: Color,
     onExitFullscreen: () -> Unit,
+    onRotateOrientation: () -> Unit,
     onOpenCastSheet: () -> Unit,
     onLockTouch: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -867,6 +873,7 @@ private fun MobileFullscreenVideoHud(
     onOpenToolsSheet: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -965,7 +972,8 @@ private fun MobileFullscreenVideoHud(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(start = 28.dp, end = 28.dp, bottom = 18.dp),
+                .then(if (!isLandscape) Modifier.navigationBarsPadding() else Modifier)
+                .padding(start = if (isLandscape) 28.dp else 12.dp, end = if (isLandscape) 28.dp else 12.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (activeChannel != null) {
@@ -1073,68 +1081,82 @@ private fun MobileFullscreenVideoHud(
             }
 
             if (isVod) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    GlassControlPill(
-                        icon = Icons.Rounded.Lock,
-                        label = "Khóa",
-                        onClick = onLockTouch
-                    )
-                    GlassControlPill(
-                        icon = Icons.Rounded.ScreenRotation,
-                        label = "Xoay",
-                        onClick = onExitFullscreen
-                    )
-                    GlassControlPill(
-                        icon = Icons.Rounded.AspectRatio,
-                        label = activeAspectMode.label,
-                        onClick = onCycleAspectMode
-                    )
-                    GlassControlPill(
-                        icon = Icons.Rounded.Speed,
-                        label = formatPlaybackSpeed(slotState?.playbackSpeed ?: 1.0f),
-                        onClick = onToggleSpeedMenu
-                    )
-                    GlassControlPill(
-                        icon = Icons.Rounded.Settings,
-                        label = "Chất lượng",
-                        onClick = onOpenToolsSheet
-                    )
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlassControlPill(
+                            icon = Icons.Rounded.Lock,
+                            label = "Khóa",
+                            compact = !isLandscape,
+                            onClick = onLockTouch
+                        )
+                        GlassControlPill(
+                            icon = Icons.Rounded.ScreenRotation,
+                            label = "Xoay",
+                            compact = !isLandscape,
+                            onClick = onRotateOrientation
+                        )
+                        GlassControlPill(
+                            icon = Icons.Rounded.AspectRatio,
+                            label = activeAspectMode.label,
+                            compact = !isLandscape,
+                            onClick = onCycleAspectMode
+                        )
+                        GlassControlPill(
+                            icon = Icons.Rounded.Speed,
+                            label = formatPlaybackSpeed(slotState?.playbackSpeed ?: 1.0f),
+                            compact = !isLandscape,
+                            onClick = onToggleSpeedMenu
+                        )
+                        GlassControlPill(
+                            icon = Icons.Rounded.Settings,
+                            label = "Chất lượng",
+                            compact = !isLandscape,
+                            onClick = onOpenToolsSheet
+                        )
+                    }
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    GlassControlPill(
-                        icon = Icons.Rounded.History,
-                        label = "Nguồn phát",
-                        onClick = onOpenSourceSheet
-                    )
-                    GlassControlPill(
-                        icon = Icons.Rounded.GridView,
-                        label = "Chọn kênh",
-                        onClick = onOpenChannelDrawer
-                    )
-                    GlassControlPill(
-                        icon = Icons.Rounded.ScreenRotation,
-                        label = "Xoay",
-                        onClick = onExitFullscreen
-                    )
-                    GlassControlPill(
-                        icon = Icons.Rounded.AspectRatio,
-                        label = activeAspectMode.label,
-                        onClick = onCycleAspectMode
-                    )
-                    GlassControlPill(
-                        icon = Icons.Rounded.Settings,
-                        label = "Cài đặt",
-                        onClick = onOpenToolsSheet
-                    )
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlassControlPill(
+                            icon = Icons.Rounded.History,
+                            label = "Nguồn phát",
+                            compact = !isLandscape,
+                            onClick = onOpenSourceSheet
+                        )
+                        GlassControlPill(
+                            icon = Icons.Rounded.GridView,
+                            label = "Chọn kênh",
+                            compact = !isLandscape,
+                            onClick = onOpenChannelDrawer
+                        )
+                        GlassControlPill(
+                            icon = Icons.Rounded.ScreenRotation,
+                            label = "Xoay",
+                            compact = !isLandscape,
+                            onClick = onRotateOrientation
+                        )
+                        GlassControlPill(
+                            icon = Icons.Rounded.AspectRatio,
+                            label = activeAspectMode.label,
+                            compact = !isLandscape,
+                            onClick = onCycleAspectMode
+                        )
+                        GlassControlPill(
+                            icon = Icons.Rounded.Settings,
+                            label = "Cài đặt",
+                            compact = !isLandscape,
+                            onClick = onOpenToolsSheet
+                        )
+                    }
                 }
             }
         }
@@ -1149,6 +1171,7 @@ private fun MobileVodSpeedOverlay(
     onDismiss: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2472,6 +2495,7 @@ private fun HudIconCircle(
 private fun GlassControlPill(
     icon: ImageVector,
     label: String,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
@@ -2481,15 +2505,15 @@ private fun GlassControlPill(
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = if (compact) 8.dp else 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp)
         ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(17.dp))
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(if (compact) 15.dp else 17.dp))
             Text(
                 text = label,
                 color = Color.White,
-                fontSize = 13.sp,
+                fontSize = if (compact) 11.sp else 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false

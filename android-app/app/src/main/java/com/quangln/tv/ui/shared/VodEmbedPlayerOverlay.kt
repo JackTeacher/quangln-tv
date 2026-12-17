@@ -78,6 +78,7 @@ fun VodEmbedPlayerOverlay(
     isFullscreen: Boolean = true,
     modifier: Modifier = Modifier.fillMaxSize(),
     onToggleFullscreen: ((Boolean) -> Unit)? = null,
+    onRotateOrientation: (() -> Unit)? = null,
     onSwitchToExoPlayer: (Channel) -> Unit,
     onClose: () -> Unit
 ) {
@@ -102,9 +103,8 @@ fun VodEmbedPlayerOverlay(
     val rootFocus = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
 
-    val handleRotateToggle = {
-        val nextFullscreen = !isFullscreen
-        if (!nextFullscreen && customViewHolder[0] != null) {
+    val handleExitFullscreen = {
+        if (customViewHolder[0] != null) {
             runCatching {
                 customViewHolder[0]?.let { cv -> containerHolder[0]?.removeView(cv) }
                 customCallbackHolder[0]?.onCustomViewHidden()
@@ -112,13 +112,30 @@ fun VodEmbedPlayerOverlay(
             customViewHolder[0] = null
             customCallbackHolder[0] = null
         }
-        onToggleFullscreen?.invoke(nextFullscreen)
+        onToggleFullscreen?.invoke(false)
+    }
+
+    val handleRotateAction = {
+        if (isFullscreen && onRotateOrientation != null) {
+            onRotateOrientation()
+        } else {
+            val nextFullscreen = !isFullscreen
+            if (!nextFullscreen && customViewHolder[0] != null) {
+                runCatching {
+                    customViewHolder[0]?.let { cv -> containerHolder[0]?.removeView(cv) }
+                    customCallbackHolder[0]?.onCustomViewHidden()
+                }
+                customViewHolder[0] = null
+                customCallbackHolder[0] = null
+            }
+            onToggleFullscreen?.invoke(nextFullscreen)
+        }
     }
 
     if (!isTv && (isFullscreen || onToggleFullscreen == null)) {
         BackHandler {
             if (isFullscreen && onToggleFullscreen != null) {
-                handleRotateToggle()
+                handleExitFullscreen()
             } else {
                 onClose()
             }
@@ -397,7 +414,7 @@ fun VodEmbedPlayerOverlay(
                 accentColor = colors.accent,
                 closeFocus = closeFocus,
                 hasRotateToggle = onToggleFullscreen != null,
-                onRotate = { handleRotateToggle() },
+                onRotate = { handleRotateAction() },
                 onSwitchToExoPlayer = { directUrl ->
                     val hlsChannel = request.item.toPlaybackChannel(
                         episode = request.episode.copy(url = directUrl, streamType = "hls"),
@@ -410,7 +427,9 @@ fun VodEmbedPlayerOverlay(
                     webViewHolder[0]?.reload()
                     interactionTick++
                 },
-                onClose = onClose,
+                onClose = {
+                    if (isFullscreen) handleExitFullscreen() else onClose()
+                },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         } else {
@@ -424,7 +443,7 @@ fun VodEmbedPlayerOverlay(
             ) {
                 if (!isTv && onToggleFullscreen != null) {
                     Surface(
-                        onClick = { handleRotateToggle() },
+                        onClick = { handleRotateAction() },
                         color = Color(0x88020617),
                         shape = RoundedCornerShape(999.dp),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
