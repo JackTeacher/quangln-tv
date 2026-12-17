@@ -30,14 +30,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -104,10 +102,23 @@ fun VodEmbedPlayerOverlay(
     val rootFocus = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
 
+    val handleRotateToggle = {
+        val nextFullscreen = !isFullscreen
+        if (!nextFullscreen && customViewHolder[0] != null) {
+            runCatching {
+                customViewHolder[0]?.let { cv -> containerHolder[0]?.removeView(cv) }
+                customCallbackHolder[0]?.onCustomViewHidden()
+            }
+            customViewHolder[0] = null
+            customCallbackHolder[0] = null
+        }
+        onToggleFullscreen?.invoke(nextFullscreen)
+    }
+
     if (!isTv && (isFullscreen || onToggleFullscreen == null)) {
         BackHandler {
             if (isFullscreen && onToggleFullscreen != null) {
-                onToggleFullscreen(false)
+                handleRotateToggle()
             } else {
                 onClose()
             }
@@ -385,7 +396,8 @@ fun VodEmbedPlayerOverlay(
                 vodAccent = vodAccent,
                 accentColor = colors.accent,
                 closeFocus = closeFocus,
-                onToggleFullscreen = onToggleFullscreen,
+                hasRotateToggle = onToggleFullscreen != null,
+                onRotate = { handleRotateToggle() },
                 onSwitchToExoPlayer = { directUrl ->
                     val hlsChannel = request.item.toPlaybackChannel(
                         episode = request.episode.copy(url = directUrl, streamType = "hls"),
@@ -412,18 +424,29 @@ fun VodEmbedPlayerOverlay(
             ) {
                 if (!isTv && onToggleFullscreen != null) {
                     Surface(
-                        onClick = { onToggleFullscreen(!isFullscreen) },
+                        onClick = { handleRotateToggle() },
                         color = Color(0x88020617),
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                        modifier = Modifier.size(30.dp)
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Icon(
-                                imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                                contentDescription = if (isFullscreen) "Thu nhỏ" else "Xoay ngang",
+                                imageVector = Icons.Rounded.ScreenRotation,
+                                contentDescription = "Xoay",
                                 tint = Color.White,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Xoay",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -468,7 +491,8 @@ private fun EmbedPlayerTopBar(
     vodAccent: Color,
     accentColor: Color,
     closeFocus: FocusRequester,
-    onToggleFullscreen: ((Boolean) -> Unit)?,
+    hasRotateToggle: Boolean,
+    onRotate: () -> Unit,
     onSwitchToExoPlayer: (String) -> Unit,
     onReload: () -> Unit,
     onClose: () -> Unit,
@@ -492,7 +516,7 @@ private fun EmbedPlayerTopBar(
         ) {
             EmbedActionPill(
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                label = if (isFullscreen && onToggleFullscreen != null) "Thu nhỏ" else "Đóng",
+                label = if (isFullscreen && hasRotateToggle) "Thu nhỏ" else "Đóng",
                 accent = vodAccent,
                 modifier = if (isTv) Modifier.focusRequester(closeFocus) else Modifier,
                 onClick = onClose
@@ -526,12 +550,12 @@ private fun EmbedPlayerTopBar(
                 )
             }
 
-            if (!isTv && onToggleFullscreen != null) {
+            if (!isTv && hasRotateToggle) {
                 EmbedActionPill(
-                    icon = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                    label = if (isFullscreen) "Dọc" else "Xoay ngang",
+                    icon = Icons.Rounded.ScreenRotation,
+                    label = "Xoay",
                     accent = vodAccent,
-                    onClick = { onToggleFullscreen(!isFullscreen) }
+                    onClick = onRotate
                 )
             }
 

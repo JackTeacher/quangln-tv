@@ -128,7 +128,8 @@ fun MobileRootScreen(
     var showKidsPinUnlockDialog by remember { mutableStateOf(false) }
 
     val activeSlot = uiState.slotStates.firstOrNull()
-    val isWatchingLiveVideo = selectedTab == 1 && activeSlot?.channel != null && !activeSlot.isPaused
+    val isWatchingLiveVideo = (selectedTab == 1 || (selectedTab == 2 && isVodPlayingEmbed)) &&
+        activeSlot?.channel != null && !activeSlot.isPaused
     val effectiveFullscreen = isInPipMode ||
         isFullscreenVideo ||
         isVodFullscreen ||
@@ -146,6 +147,7 @@ fun MobileRootScreen(
         onDispose {
             onPipEligibilityChanged(false)
             onToggleImmersive(false)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -180,28 +182,34 @@ fun MobileRootScreen(
 
     LaunchedEffect(selectedTab) {
         if (selectedTab == 1) {
-            viewModel.ensureChannelPlayingIfNeeded()
+            viewModel.ensureChannelPlayingIfNeeded(preferLiveTv = true)
+        } else {
+            isFullscreenVideo = false
+            if (!isVodFullscreen) {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         }
         if (selectedTab != 2) {
             isVodFullOverlayOpen = false
             isVodPlayingEmbed = false
-            if (isVodFullscreen) {
-                isVodFullscreen = false
-                if (!isFullscreenVideo) {
-                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                }
+            isVodFullscreen = false
+            if (!isFullscreenVideo) {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
     }
 
-    BackHandler(enabled = showFootballHub || isFullscreenVideo || selectedTab != 0) {
+    BackHandler(enabled = showFootballHub || (selectedTab == 1 && effectiveFullscreen) || selectedTab != 0) {
         when {
             showFootballHub -> showFootballHub = false
-            isFullscreenVideo -> {
+            selectedTab == 1 && effectiveFullscreen -> {
                 isFullscreenVideo = false
-                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
-            else -> selectedTab = 0
+            else -> {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                selectedTab = 0
+            }
         }
     }
 
@@ -254,7 +262,7 @@ fun MobileRootScreen(
                         activity?.requestedOrientation = if (next) {
                             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         } else {
-                            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                         }
                     },
                     onOpenUtilitiesTab = { selectedTab = 4 }
@@ -271,19 +279,15 @@ fun MobileRootScreen(
                             activity?.requestedOrientation = if (next) {
                                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                             } else {
-                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                             }
                         },
                         onEmbedPlayingChanged = { playing ->
                             isVodPlayingEmbed = playing
-                            if (!playing && isVodFullscreen) {
+                            if (!playing) {
                                 isVodFullscreen = false
                                 activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             }
-                        },
-                        onPlayChannel = { ch ->
-                            viewModel.selectChannel(ch, 0)
-                            selectedTab = 1
                         },
                         onBack = { selectedTab = 0 },
                         onOverlayVisibilityChanged = { isVodFullOverlayOpen = it }
@@ -319,7 +323,7 @@ fun MobileRootScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val miniChannel = activeSlot?.channel
-                if (selectedTab in listOf(3, 4, 5) && miniChannel != null) {
+                if (selectedTab in listOf(3, 4, 5) && miniChannel != null && !miniChannel.id.startsWith("vod_")) {
                     Surface(
                         color = colors.surface900.copy(alpha = 0.96f),
                         shape = RoundedCornerShape(16.dp),

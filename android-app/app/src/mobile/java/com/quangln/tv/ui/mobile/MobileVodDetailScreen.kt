@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +64,7 @@ import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 
@@ -80,6 +82,7 @@ private val SERVER_PREFIX_REGEX = Regex("^\\[([^\\]]+)]\\s*(.+)$")
 
 @Composable
 fun MobileVodDetailScreen(
+    viewModel: QuanglnViewModel,
     item: VodItem,
     detailLoading: Boolean,
     detailError: String?,
@@ -88,10 +91,11 @@ fun MobileVodDetailScreen(
     accent: Color,
     isLandscape: Boolean,
     isEmbedFullscreen: Boolean,
-    activeEmbedEpisode: VodEpisode?,
+    activeEpisode: VodEpisode?,
+    activeEpisodeIsExo: Boolean,
     onSetEmbedFullscreen: (Boolean) -> Unit,
     onPlayEpisode: (VodEpisode) -> Unit,
-    onStopEmbed: () -> Unit,
+    onStopPlayback: () -> Unit,
     onSwitchEmbedToExoPlayer: (Channel) -> Unit,
     onSelectRelated: (VodItem) -> Unit,
     onReloadDetail: () -> Unit,
@@ -102,10 +106,10 @@ fun MobileVodDetailScreen(
     val configuration = LocalConfiguration.current
     val epCols = if (configuration.screenWidthDp >= 640) 6 else 4
 
-    val effectiveEmbedFullscreen = activeEmbedEpisode != null && (isEmbedFullscreen || isLandscape)
+    val effectivePlayerFullscreen = activeEpisode != null && (isEmbedFullscreen || isLandscape)
 
     BackHandler {
-        if (effectiveEmbedFullscreen) {
+        if (effectivePlayerFullscreen) {
             onSetEmbedFullscreen(false)
         } else {
             onBack()
@@ -118,9 +122,12 @@ fun MobileVodDetailScreen(
     var selectedServerIdx by remember(item.id) { mutableIntStateOf(0) }
     val safeServerIdx = selectedServerIdx.coerceIn(0, (serverGroups.size - 1).coerceAtLeast(0))
     val activeServer = serverGroups.getOrNull(safeServerIdx)
-    val firstPlayable = activeServer?.episodes?.firstOrNull()?.episode ?: item.episodes.firstOrNull()
-    val playingEpLabel = activeServer?.episodes?.firstOrNull { it.episode.url == activeEmbedEpisode?.url }?.shortLabel
-        ?: activeEmbedEpisode?.label
+    val activeEpisodes = activeServer?.episodes.orEmpty()
+    val firstPlayable = activeEpisodes.firstOrNull()?.episode ?: item.episodes.firstOrNull()
+    val playingIdx = activeEpisodes.indexOfFirst { it.episode.url == activeEpisode?.url }
+    val playingEpLabel = activeEpisodes.getOrNull(playingIdx)?.shortLabel ?: activeEpisode?.label
+    val prevEpisode = if (playingIdx > 0) activeEpisodes[playingIdx - 1].episode else null
+    val nextEpisode = if (playingIdx >= 0 && playingIdx < activeEpisodes.lastIndex) activeEpisodes[playingIdx + 1].episode else null
 
     var selectedDetailTab by remember(item.id) { mutableIntStateOf(0) }
     val relatedList = remember(relatedItems, item.id) {
@@ -132,7 +139,7 @@ fun MobileVodDetailScreen(
             .fillMaxSize()
             .background(colors.background950)
     ) {
-        if (!effectiveEmbedFullscreen && activeEmbedEpisode != null) {
+        if (!effectivePlayerFullscreen && activeEpisode != null) {
             Spacer(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -141,28 +148,50 @@ fun MobileVodDetailScreen(
             )
         }
 
-        if (activeEmbedEpisode != null) {
-            VodEmbedPlayerOverlay(
-                request = VodEmbedRequest(item, activeEmbedEpisode),
-                isTv = false,
-                isFullscreen = effectiveEmbedFullscreen,
-                modifier = if (effectiveEmbedFullscreen) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                },
-                onToggleFullscreen = onSetEmbedFullscreen,
-                onSwitchToExoPlayer = onSwitchEmbedToExoPlayer,
-                onClose = {
-                    if (effectiveEmbedFullscreen) {
-                        onSetEmbedFullscreen(false)
-                    } else {
-                        onStopEmbed()
+        if (activeEpisode != null) {
+            val playerModifier = if (effectivePlayerFullscreen) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            }
+            if (activeEpisodeIsExo) {
+                MobileVodExoPlayerBox(
+                    viewModel = viewModel,
+                    title = item.title,
+                    episodeLabel = playingEpLabel ?: activeEpisode.label,
+                    accent = accent,
+                    isFullscreen = effectivePlayerFullscreen,
+                    hasPrevEpisode = prevEpisode != null,
+                    hasNextEpisode = nextEpisode != null,
+                    onPrevEpisode = { prevEpisode?.let(onPlayEpisode) },
+                    onNextEpisode = { nextEpisode?.let(onPlayEpisode) },
+                    onToggleFullscreen = onSetEmbedFullscreen,
+                    onBack = {
+                        if (effectivePlayerFullscreen) {
+                            onSetEmbedFullscreen(false)
+                        } else {
+                            onBack()
+                        }
+                    },
+                    modifier = playerModifier
+                )
+            } else {
+                VodEmbedPlayerOverlay(
+                    request = VodEmbedRequest(item, activeEpisode),
+                    isTv = false,
+                    isFullscreen = effectivePlayerFullscreen,
+                    modifier = playerModifier,
+                    onToggleFullscreen = onSetEmbedFullscreen,
+                    onSwitchToExoPlayer = onSwitchEmbedToExoPlayer,
+                    onClose = {
+                        if (effectivePlayerFullscreen) {
+                            onSetEmbedFullscreen(false)
+                        } else {
+                            onStopPlayback()
+                        }
                     }
-                }
-            )
+                )
+            }
         } else {
             MobileVodDetailBackdrop(
                 item = item,
@@ -174,7 +203,7 @@ fun MobileVodDetailScreen(
             )
         }
 
-        if (!effectiveEmbedFullscreen) {
+        if (!effectivePlayerFullscreen) {
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -194,7 +223,7 @@ fun MobileVodDetailScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (activeEmbedEpisode != null) {
+                            if (activeEpisode != null) {
                                 Surface(
                                     onClick = onBack,
                                     color = colors.surface800,
@@ -275,13 +304,13 @@ fun MobileVodDetailScreen(
                     ) {
                         Button(
                             onClick = {
-                                if (activeEmbedEpisode != null) {
+                                if (activeEpisode != null) {
                                     onSetEmbedFullscreen(true)
                                 } else {
                                     firstPlayable?.let(onPlayEpisode)
                                 }
                             },
-                            enabled = firstPlayable != null || activeEmbedEpisode != null,
+                            enabled = firstPlayable != null || activeEpisode != null,
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accent,
@@ -291,14 +320,18 @@ fun MobileVodDetailScreen(
                             ),
                             modifier = Modifier.weight(1f).height(42.dp)
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Icon(
+                                imageVector = if (activeEpisode != null) Icons.Rounded.ScreenRotation else Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
                             Spacer(Modifier.width(6.dp))
-                            val firstLbl = activeServer?.episodes?.firstOrNull()?.shortLabel
+                            val firstLbl = activeEpisodes.firstOrNull()?.shortLabel
                             Text(
                                 text = when {
-                                    playingEpLabel != null -> "Đang phát $playingEpLabel • Xoay ngang"
+                                    playingEpLabel != null -> "Đang phát $playingEpLabel • Xoay"
                                     detailLoading -> "Đang tải tập..."
-                                    firstLbl != null && item.episodes.size > 1 -> "Xem tập $firstLbl"
+                                    firstLbl != null && item.episodes.size > 1 -> formatEpisodeActionLabel(firstLbl)
                                     firstLbl != null -> "Xem ngay"
                                     else -> "Chưa có nguồn phát"
                                 },
@@ -443,7 +476,6 @@ fun MobileVodDetailScreen(
                             }
                         }
 
-                        val activeEpisodes = activeServer?.episodes.orEmpty()
                         val rows = activeEpisodes.chunked(epCols)
                         itemsIndexed(rows, key = { rIdx, _ -> "ep_row_${safeServerIdx}_$rIdx" }) { rIdx, rowEps ->
                             Row(
@@ -453,8 +485,8 @@ fun MobileVodDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 rowEps.forEachIndexed { cIdx, epDisp ->
-                                    val isPlaying = activeEmbedEpisode?.url == epDisp.episode.url
-                                    val isFirstHighlight = activeEmbedEpisode == null && rIdx == 0 && cIdx == 0
+                                    val isPlaying = activeEpisode?.url == epDisp.episode.url
+                                    val isFirstHighlight = activeEpisode == null && rIdx == 0 && cIdx == 0
                                     Surface(
                                         onClick = { onPlayEpisode(epDisp.episode) },
                                         color = when {
@@ -489,6 +521,17 @@ fun MobileVodDetailScreen(
                                     Spacer(Modifier.weight(1f))
                                 }
                             }
+                        }
+                    }
+
+                    if (relatedList.isNotEmpty()) {
+                        item(key = "detail_suggested_rail") {
+                            MobileVodDetailSuggestedRail(
+                                items = relatedList.take(10),
+                                accent = accent,
+                                onSelectItem = onSelectRelated,
+                                onViewAll = { selectedDetailTab = 2 }
+                            )
                         }
                     }
                 }
@@ -788,4 +831,120 @@ private fun groupVodEpisodesByServer(episodes: List<VodEpisode>): List<VodEpisod
         grouped.getOrPut(serverName) { mutableListOf() }.add(VodEpisodeDisplay(ep, shortLbl))
     }
     return grouped.map { (srv, list) -> VodEpisodeServerGroup(srv, list) }
+}
+
+private fun formatEpisodeActionLabel(rawLabel: String): String {
+    val clean = rawLabel.trim()
+    val lower = clean.lowercase()
+    return if (lower.startsWith("tập") || lower.startsWith("full") || lower.startsWith("hd") || lower.startsWith("vietsub")) {
+        "Xem $clean"
+    } else {
+        "Xem tập $clean"
+    }
+}
+
+@Composable
+private fun MobileVodDetailSuggestedRail(
+    items: List<VodItem>,
+    accent: Color,
+    onSelectItem: (VodItem) -> Unit,
+    onViewAll: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Phim đề xuất",
+                color = colors.textPrimary,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = "Xem tất cả",
+                color = accent,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable(onClick = onViewAll)
+            )
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(items, key = { "sug_${it.id}" }) { sug ->
+                Column(
+                    modifier = Modifier
+                        .width(108.dp)
+                        .clickable { onSelectItem(sug) },
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(0.68f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surface800)
+                    ) {
+                        if (sug.posterUrl.isNotBlank()) {
+                            val req = remember(sug.posterUrl, sug.referer, context) {
+                                ImageRequest.Builder(context)
+                                    .data(sug.posterUrl)
+                                    .apply { if (sug.referer.isNotBlank()) addHeader("Referer", sug.referer) }
+                                    .crossfade(true)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model = req,
+                                contentDescription = sug.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+                            }
+                        }
+                        val badge = sug.year.ifBlank { sug.remarks }
+                        if (badge.isNotBlank()) {
+                            Surface(
+                                color = accent.copy(alpha = 0.9f),
+                                shape = RoundedCornerShape(5.dp),
+                                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
+                            ) {
+                                Text(
+                                    text = badge.take(8),
+                                    color = Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = sug.title,
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+        }
+    }
 }

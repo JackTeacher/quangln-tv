@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Settings
@@ -777,8 +778,8 @@ private fun MobilePortraitVideoHud(
                     )
                 }
                 HudIconCircle(
-                    icon = Icons.Rounded.Fullscreen,
-                    contentDescription = "Toàn màn hình",
+                    icon = Icons.Rounded.ScreenRotation,
+                    contentDescription = "Xoay ngang",
                     tint = Color.White,
                     onClick = onToggleFullscreen
                 )
@@ -826,8 +827,8 @@ private fun MobilePortraitVideoHud(
                 }
 
                 HudIconCircle(
-                    icon = Icons.Rounded.Fullscreen,
-                    contentDescription = "Toàn màn hình",
+                    icon = Icons.Rounded.ScreenRotation,
+                    contentDescription = "Xoay ngang",
                     tint = Color.White,
                     onClick = onToggleFullscreen
                 )
@@ -1074,23 +1075,23 @@ private fun MobileFullscreenVideoHud(
             if (isVod) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GlassControlPill(
-                        icon = Icons.Rounded.Replay10,
-                        label = "-10s",
-                        onClick = { onSeekRelative(-10_000L) }
+                        icon = Icons.Rounded.Lock,
+                        label = "Khóa",
+                        onClick = onLockTouch
                     )
                     GlassControlPill(
-                        icon = if (slotState?.isPaused == true) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        label = if (slotState?.isPaused == true) "Phát" else "Tạm dừng",
-                        onClick = onTogglePlayPause
+                        icon = Icons.Rounded.ScreenRotation,
+                        label = "Xoay",
+                        onClick = onExitFullscreen
                     )
                     GlassControlPill(
-                        icon = Icons.Rounded.Forward10,
-                        label = "+10s",
-                        onClick = { onSeekRelative(10_000L) }
+                        icon = Icons.Rounded.AspectRatio,
+                        label = activeAspectMode.label,
+                        onClick = onCycleAspectMode
                     )
                     GlassControlPill(
                         icon = Icons.Rounded.Speed,
@@ -1098,15 +1099,15 @@ private fun MobileFullscreenVideoHud(
                         onClick = onToggleSpeedMenu
                     )
                     GlassControlPill(
-                        icon = Icons.Rounded.AspectRatio,
-                        label = activeAspectMode.label,
-                        onClick = onCycleAspectMode
+                        icon = Icons.Rounded.Settings,
+                        label = "Chất lượng",
+                        onClick = onOpenToolsSheet
                     )
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     GlassControlPill(
@@ -1118,6 +1119,11 @@ private fun MobileFullscreenVideoHud(
                         icon = Icons.Rounded.GridView,
                         label = "Chọn kênh",
                         onClick = onOpenChannelDrawer
+                    )
+                    GlassControlPill(
+                        icon = Icons.Rounded.ScreenRotation,
+                        label = "Xoay",
+                        onClick = onExitFullscreen
                     )
                     GlassControlPill(
                         icon = Icons.Rounded.AspectRatio,

@@ -462,9 +462,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun ensureChannelPlayingIfNeeded() {
+    fun ensureChannelPlayingIfNeeded(preferLiveTv: Boolean = false) {
         val currentSlot = coordinator.uiState.value.slotStates.firstOrNull()
-        if (currentSlot?.channel != null) {
+        val currentCh = currentSlot?.channel
+        if (currentCh != null && !(preferLiveTv && currentCh.id.startsWith("vod_"))) {
             if (currentSlot.isPaused) {
                 coordinator.controllers.firstOrNull()?.setPaused(false)
             }

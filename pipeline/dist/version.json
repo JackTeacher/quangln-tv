@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "4.2.1",
-  "releaseNotes": "v4.2.1: Xem phim VOD phát khung 16:9 trực tiếp trên trang chi tiết (không che thanh trạng thái), hỗ trợ xoay ngang toàn màn hình & chuyển tập mượt mà.",
+  "versionCode": 8,
+  "versionName": "4.2.2",
+  "releaseNotes": "v4.2.2: Phát phim VOD (ExoPlayer & WebView) ngay trong trang chi tiết kèm danh sách tập & phim đề xuất bên dưới; thêm nút Xoay dọc/ngang trực tiếp trong trình phát.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk"
 }

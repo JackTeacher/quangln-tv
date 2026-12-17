@@ -87,7 +87,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.BUILTIN_ARCHIVE_SOURCE
 import com.quangln.tv.core.vod.VodApiSource
@@ -103,7 +102,6 @@ import kotlinx.coroutines.delay
 fun MobileVodScreen(
     viewModel: QuanglnViewModel,
     vodViewModel: VodViewModel,
-    onPlayChannel: (Channel) -> Unit,
     onBack: () -> Unit,
     onOverlayVisibilityChanged: (Boolean) -> Unit = {},
     isLandscape: Boolean = false,
@@ -137,7 +135,15 @@ fun MobileVodScreen(
     var showSearchBar by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     var showSecurityDialog by remember { mutableStateOf(false) }
-    var activeEmbedEpisode by remember(state.detail?.id) { mutableStateOf<VodEpisode?>(null) }
+    var activeEpisode by remember(state.detail?.id) { mutableStateOf<VodEpisode?>(null) }
+    var activeEpisodeIsExo by remember(state.detail?.id) { mutableStateOf(false) }
+
+    val stopExoIfVodPlaying = {
+        val currentCh = viewModel.coordinator.uiState.value.slotStates.firstOrNull()?.channel
+        if (currentCh?.id?.startsWith("vod_") == true) {
+            viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+        }
+    }
 
     LaunchedEffect(activeSource.id, activeSource.baseUrl, isKids, isVodLocked) {
         if (!isVodLocked) {
@@ -149,12 +155,15 @@ fun MobileVodScreen(
         onOverlayVisibilityChanged(isVodLocked || state.detail != null)
     }
 
-    LaunchedEffect(activeEmbedEpisode != null, state.detail != null) {
-        onEmbedPlayingChanged(state.detail != null && activeEmbedEpisode != null)
+    LaunchedEffect(activeEpisode != null, state.detail != null) {
+        onEmbedPlayingChanged(state.detail != null && activeEpisode != null)
     }
 
     DisposableEffect(Unit) {
         onDispose {
+            stopExoIfVodPlaying()
+            activeEpisode = null
+            activeEpisodeIsExo = false
             onEmbedPlayingChanged(false)
             onSetEmbedFullscreen(false)
         }
@@ -405,6 +414,7 @@ fun MobileVodScreen(
     val picked = state.detail
     if (picked != null) {
         MobileVodDetailScreen(
+            viewModel = viewModel,
             item = picked,
             detailLoading = state.detailLoading,
             detailError = state.detailError,
@@ -413,35 +423,42 @@ fun MobileVodScreen(
             accent = vodAccent,
             isLandscape = isLandscape,
             isEmbedFullscreen = isEmbedFullscreen,
-            activeEmbedEpisode = activeEmbedEpisode,
+            activeEpisode = activeEpisode,
+            activeEpisodeIsExo = activeEpisodeIsExo,
             onSetEmbedFullscreen = onSetEmbedFullscreen,
             onPlayEpisode = { ep ->
                 if (ep.isEmbed) {
-                    viewModel.coordinator.controllers.forEach { it.setPaused(true) }
-                    activeEmbedEpisode = ep
+                    stopExoIfVodPlaying()
+                    activeEpisode = ep
+                    activeEpisodeIsExo = false
                 } else {
-                    activeEmbedEpisode = null
-                    vodViewModel.closeDetail()
-                    onPlayChannel(picked.toPlaybackChannel(ep))
+                    activeEpisode = ep
+                    activeEpisodeIsExo = true
+                    viewModel.selectChannel(picked.toPlaybackChannel(ep), 0)
                 }
             },
-            onStopEmbed = {
-                activeEmbedEpisode = null
+            onStopPlayback = {
+                if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                activeEpisode = null
+                activeEpisodeIsExo = false
                 onSetEmbedFullscreen(false)
             },
             onSwitchEmbedToExoPlayer = { ch ->
-                activeEmbedEpisode = null
-                onSetEmbedFullscreen(false)
-                vodViewModel.closeDetail()
-                onPlayChannel(ch)
+                activeEpisodeIsExo = true
+                viewModel.selectChannel(ch, 0)
             },
             onSelectRelated = { rel ->
-                activeEmbedEpisode = null
+                if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                activeEpisode = null
+                activeEpisodeIsExo = false
+                onSetEmbedFullscreen(false)
                 vodViewModel.openDetail(rel)
             },
             onReloadDetail = { vodViewModel.openDetail(picked) },
             onBack = {
-                activeEmbedEpisode = null
+                if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                activeEpisode = null
+                activeEpisodeIsExo = false
                 onSetEmbedFullscreen(false)
                 vodViewModel.closeDetail()
             }
