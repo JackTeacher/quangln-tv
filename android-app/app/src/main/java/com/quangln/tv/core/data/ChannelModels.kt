@@ -263,12 +263,20 @@ enum class ChannelHealth {
 }
 
 @Serializable
+data class AppVersionHistoryEntry(
+    val versionCode: Int = 0,
+    val versionName: String = "",
+    val notes: String = ""
+)
+
+@Serializable
 data class AppVersionInfo(
     val versionCode: Int = 4,
     val versionName: String = "4.0.0",
     val releaseNotes: String = "",
     val mobileApkUrl: String = "",
-    val tvApkUrl: String = ""
+    val tvApkUrl: String = "",
+    val history: List<AppVersionHistoryEntry> = emptyList()
 )
 
 @Serializable

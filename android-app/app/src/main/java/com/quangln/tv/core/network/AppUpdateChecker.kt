@@ -83,12 +83,21 @@ object AppUpdateChecker {
                         } else {
                             info.mobileApkUrl.ifBlank { info.tvApkUrl }
                         }
+                        val cumulativeNotes = if (info.versionCode > currentVersionCode && info.history.isNotEmpty()) {
+                            info.history
+                                .filter { it.versionCode > currentVersionCode && it.notes.isNotBlank() }
+                                .sortedByDescending { it.versionCode }
+                                .joinToString("\n") { "• v${it.versionName}: ${it.notes}" }
+                                .ifBlank { info.releaseNotes }
+                        } else {
+                            info.releaseNotes
+                        }
                         UpdateCheckResult(
                             hasUpdate = info.versionCode > currentVersionCode,
                             latestVersionName = info.versionName,
                             latestVersionCode = info.versionCode,
                             downloadUrl = targetUrl,
-                            releaseNotes = info.releaseNotes
+                            releaseNotes = cumulativeNotes
                         )
                     }
                 }

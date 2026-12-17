@@ -1,7 +1,59 @@
 {
   "versionCode": 13,
   "versionName": "4.2.7",
-  "releaseNotes": "v4.2.7: Mặc định chất lượng cao nhất cho VOD & bảng chọn Độ phân giải + Tăng nét GPU; nâng cấp toàn diện Trung tâm quản lý & chuyển nguồn API phim P1+P2 (Pill + Bottom Sheet, đo Ping, tự nhận diện URL, nguồn mẫu 1 chạm, ưu tiên dự phòng, tìm kiếm gộp đa nguồn, đổi nguồn trong chi tiết & đồng bộ QR/LAN Mobile ↔ TV).",
+  "releaseNotes": "• v4.2.7: Mặc định chất lượng cao nhất cho VOD & bảng chọn Độ phân giải + Tăng nét GPU; nâng cấp Trung tâm quản lý & chuyển nguồn API phim P1+P2 (Pill + Bottom Sheet, đo Ping, tự nhận diện URL, nguồn mẫu 1 chạm, ưu tiên dự phòng, tìm kiếm gộp đa nguồn, đổi nguồn trong chi tiết & đồng bộ QR/LAN Mobile ↔ TV).\n• v4.2.6: Tự động Việt hóa toàn bộ Kho Phim VOD (thể loại, quốc gia, trạng thái, tập phim, tên phim & nội dung) khi thêm bất kỳ nguồn API nào.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
-  "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk"
+  "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
+  "history": [
+    {
+      "versionCode": 13,
+      "versionName": "4.2.7",
+      "notes": "Mặc định chất lượng cao nhất cho VOD & bảng chọn Độ phân giải + Tăng nét GPU; nâng cấp Trung tâm quản lý & chuyển nguồn API phim P1+P2 (Pill + Bottom Sheet, đo Ping, tự nhận diện URL, nguồn mẫu 1 chạm, ưu tiên dự phòng, tìm kiếm gộp đa nguồn, đổi nguồn trong chi tiết & đồng bộ QR/LAN Mobile ↔ TV)."
+    },
+    {
+      "versionCode": 12,
+      "versionName": "4.2.6",
+      "notes": "Tự động Việt hóa toàn bộ Kho Phim VOD (thể loại, quốc gia, trạng thái, tập phim, tên phim & nội dung) khi thêm bất kỳ nguồn API nào trên cả Mobile và Android TV."
+    },
+    {
+      "versionCode": 11,
+      "versionName": "4.2.5",
+      "notes": "Sửa triệt để lỗi kênh truyền hình phát song song với phim VOD khi chuyển từ TV sang Phim."
+    },
+    {
+      "versionCode": 10,
+      "versionName": "4.2.4",
+      "notes": "Nâng cấp Kho Phim VOD chuẩn 10-foot lên Android TV: Hero Spotlight, trang chi tiết toàn màn hình tách Server + lưới tập 6 cột + Phim đề xuất, chuyển tập & chọn tập nhanh trên OSD."
+    },
+    {
+      "versionCode": 9,
+      "versionName": "4.2.3",
+      "notes": "Tách nút Xoay dọc ↔ ngang ngay trong chế độ toàn màn hình (kiểu Cốc Cốc), tự nhận diện phim dọc 9:16."
+    },
+    {
+      "versionCode": 8,
+      "versionName": "4.2.2",
+      "notes": "Phát phim VOD (ExoPlayer & WebView) ngay trên trang chi tiết kèm danh sách tập & dải Phim đề xuất; thêm nút Xoay màn hình."
+    },
+    {
+      "versionCode": 7,
+      "versionName": "4.2.1",
+      "notes": "Phát VOD trực tiếp trong khung 16:9 ở đầu trang chi tiết, không che thanh trạng thái, xoay ngang mượt mà."
+    },
+    {
+      "versionCode": 6,
+      "versionName": "4.2.0",
+      "notes": "Tab Phim riêng trên Mobile (giao diện TV360 / FPT Play), chuẩn hóa ký Release Keystore cố định."
+    },
+    {
+      "versionCode": 5,
+      "versionName": "4.1.0",
+      "notes": "Kho Phim VOD đa nguồn API (Archive.org, MacCMS, KKPhim/OPhim, NguonC), khóa riêng 6 chữ số & cập nhật OTA."
+    },
+    {
+      "versionCode": 4,
+      "versionName": "4.0.0",
+      "notes": "GPU Video Upscaler, 565+ kênh, Đa Hồ sơ & PIN riêng, giao diện TV dọc + EPG, Trung tâm Bóng đá, Lịch + Thời tiết & Cast Mobile → TV."
+    }
+  ]
 }
