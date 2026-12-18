@@ -92,11 +92,12 @@ fun TvVodOverlay(
     val isVodLocked = settings.vodLockEnabled && !vodUnlocked
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val isKids = activeProfile.resolvedMode == ProfileMode.KIDS
+    val allowAdultVod = !isKids && settings.vodShowAdultContent
     val state by vodViewModel.state.collectAsStateWithLifecycle()
     val tvCompanionUrl by viewModel.tvCompanionUrl.collectAsStateWithLifecycle()
 
-    val allSources = remember(settings.vodSources, isKids) {
-        viewModel.getAllVodSources(settings, includeAdult = !isKids)
+    val allSources = remember(settings.vodSources, allowAdultVod) {
+        viewModel.getAllVodSources(settings, includeAdult = allowAdultVod)
     }
     val enabledSources = remember(allSources) { allSources.filter { it.enabled } }
     val activeSource = remember(allSources, settings.activeVodSourceId, isKids) {
@@ -132,7 +133,7 @@ fun TvVodOverlay(
         }
     }
 
-    LaunchedEffect(activeSource?.id, activeSource?.baseUrl, isKids, isVodLocked, allSources, settings.vodAutoFailover, settings.vodMultiSourceSearch) {
+    LaunchedEffect(activeSource?.id, activeSource?.baseUrl, isKids, allowAdultVod, isVodLocked, allSources, settings.vodAutoFailover, settings.vodMultiSourceSearch) {
         if (!isVodLocked) {
             vodViewModel.onAutoFailoverSourceSelected = { fb ->
                 viewModel.selectVodSource(fb.id, silent = true)
@@ -141,6 +142,7 @@ fun TvVodOverlay(
                 activeSource = activeSource,
                 allSources = allSources,
                 kidsOnly = isKids,
+                hideAdultContent = !allowAdultVod,
                 autoFailover = settings.vodAutoFailover,
                 multiSourceSearch = settings.vodMultiSourceSearch
             )
@@ -507,7 +509,7 @@ fun TvVodOverlay(
                 vodAutoFailover = settings.vodAutoFailover,
                 vodMultiSourceSearch = settings.vodMultiSourceSearch,
                 tvCompanionUrl = tvCompanionUrl,
-                isKids = isKids,
+                isKids = !allowAdultVod,
                 savedVodRepos = settings.savedVodRepos,
                 accent = vodAccent,
                 sourceFirstFocus = sourceFirstFocus,
@@ -521,7 +523,7 @@ fun TvVodOverlay(
                 onCheckAllHealth = { vodViewModel.checkAllSourcesHealth(allSources) },
                 onCheckSingleHealth = { vodViewModel.checkSingleSourceHealth(it) },
                 onMoveSource = { id, dir -> viewModel.moveVodSource(id, dir) },
-                onCycleGroup = { id -> viewModel.cycleVodSourceGroup(id, isKids) },
+                onCycleGroup = { id -> viewModel.cycleVodSourceGroup(id, !allowAdultVod) },
                 onToggleEnabled = { viewModel.toggleVodSourceEnabled(it) },
                 onRemoveSource = { viewModel.removeVodSource(it) },
                 onAddPreset = { viewModel.addPresetVodSource(it) },
@@ -609,6 +611,7 @@ fun TvVodOverlay(
             TvVodPinFlowModal(
                 flowState = flow,
                 vodLockEnabled = settings.vodLockEnabled,
+                vodShowAdultContent = settings.vodShowAdultContent,
                 viewModel = viewModel,
                 onFlowChange = { vodSecurityFlow = it },
                 onDismiss = { vodSecurityFlow = null },

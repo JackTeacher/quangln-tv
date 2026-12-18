@@ -36,6 +36,7 @@ enum class VodSourceGroup(
         fun inferForUrl(url: String): VodSourceGroup {
             val lower = url.trim().lowercase()
             return when {
+                VodAdultContentFilter.isAdultUrl(lower) -> ADULT18
                 "manifest.json" in lower || "stremio" in lower -> ADDON
                 "phimapi.com" in lower || "nguonc" in lower || "ophim" in lower -> VIETSUB
                 "anime" in lower || "hoathinh" in lower || "hoat-hinh" in lower -> ANIME
@@ -122,7 +123,8 @@ data class VodSourceHealth(
     val totalItems: Int = 0,
     val categoryCount: Int = 0,
     val errorMessage: String? = null,
-    val checkedAtMs: Long = 0L
+    val checkedAtMs: Long = 0L,
+    val isAdultSampled: Boolean = false
 )
 
 data class VodUrlProbeResult(
@@ -135,7 +137,8 @@ data class VodUrlProbeResult(
     val categoryCount: Int = 0,
     val errorMessage: String? = null,
     val suggestedGroupId: String = VodSourceGroup.CUSTOM.id,
-    val isRepoUrl: Boolean = false
+    val isRepoUrl: Boolean = false,
+    val isAdultDetected: Boolean = false
 )
 
 data class VodPresetSource(

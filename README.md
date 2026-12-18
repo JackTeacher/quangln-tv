@@ -1,4 +1,4 @@
-# QUANGLN TV (`v4.2.12`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
+# QUANGLN TV (`v4.2.13`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
 
 [![Release APK](https://img.shields.io/github/v/release/JackTeacher/quangln-tv?label=Release&color=06B6D4)](https://github.com/JackTeacher/quangln-tv/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](https://github.com/JackTeacher/quangln-tv/releases/latest)
@@ -8,7 +8,7 @@
 **QUANGLN TV** (`com.quangln.tv`, tác giả **Lương Ngọc Quảng**) là ứng dụng xem truyền hình trực tuyến IPTV, trung tâm bóng đá, và kho phim VOD dành riêng cho **Android Mobile / Tablet** (`mobile`) và **Android TV / TV Box** (`tv`).
 
 - **Tải bản cài đặt APK mới nhất (TV & Mobile)**: [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest)
-- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.12`)**: [CHANGELOG.md](CHANGELOG.md)
+- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.13`)**: [CHANGELOG.md](CHANGELOG.md)
 - **Kiểm tra phiên bản OTA (`version.json`)**: https://jackteacher.github.io/quangln-tv/version.json
 - **Kho nguồn mẫu VOD (`vod_repo_sample.json`)**: https://jackteacher.github.io/quangln-tv/vod_repo_sample.json
 - **Danh sách kênh đồng bộ (`channels.json`)**: https://jackteacher.github.io/quangln-tv/channels.json
@@ -41,7 +41,7 @@
 - **Lớp khóa mật khẩu riêng 6 chữ số**:
   - Độc lập hoàn toàn với mã PIN Trẻ em 4 số; yêu cầu nhập đúng mật khẩu **6 chữ số** trước khi tải danh sách/API phim.
   - Tự động khóa lại khi khởi động lại ứng dụng, khi đổi hồ sơ hoặc khi bấm **Khóa Kho Phim ngay**.
-  - Cho phép đổi mật khẩu 6 số và bật/tắt khóa (cần xác nhận mật khẩu hiện tại) ngay trong Kho Phim hoặc mục Cài đặt.
+  - Cho phép đổi mật khẩu 6 số, bật/tắt khóa và **Ẩn / Hiện nội dung 18+ trong Kho Phim VOD** (bắt buộc nhập mật khẩu 6 số để xác nhận; tự nhận diện & lọc nguồn, thể loại, nhập Repo và kết quả sau khi dịch tiếng Việt mang nội dung 18+) ngay trong Kho Phim hoặc mục Cài đặt.
 - **Bộ điều khiển phát phim VOD chuyên biệt**:
   - **Lùi 10 giây** (`-10s`) / **Tua tới 10 giây** (`+10s`)
   - **Tạm dừng / Phát tiếp** & tự phát lại từ đầu khi hết phim

@@ -45,6 +45,7 @@ import com.quangln.tv.core.network.NetworkTransport
 import com.quangln.tv.core.network.OtaDownloadState
 import com.quangln.tv.core.network.TvCompanionServer
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
+import com.quangln.tv.core.vod.VodAdultContentFilter
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodDubbingConfig
 import com.quangln.tv.core.vod.VodPresetSource
@@ -1387,6 +1388,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         preferences.saveVodRepos(mergedRepos)
                     }
                     payload.vodDubbingConfig?.let { preferences.setVodDubbingConfig(it) }
+                    payload.vodShowAdultContent?.let { preferences.setVodShowAdultContent(it) }
                     payload.liveTvVietsubConfig?.let { preferences.setLiveTvVietsubConfig(it) }
                     val vodMsg = if (payload.vodSources.isNotEmpty()) ", ${payload.vodSources.size} nguồn VOD" else ""
                     showToast("Đã nhận đồng bộ từ Điện thoại (${payload.profiles.size} hồ sơ, ${payload.favoriteIds.size} Yêu thích$vodMsg)")
@@ -1512,6 +1514,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             seniorMode = s.seniorMode,
             themeModeId = s.themeMode.id,
             profiles = s.profiles,
+            vodShowAdultContent = s.vodShowAdultContent,
             liveTvVietsubConfig = s.liveTvVietsubConfig
         )
         viewModelScope.launch {
@@ -1955,9 +1958,13 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
 
     fun getAllVodSources(
         prefs: UserSettings = settings.value,
-        includeAdult: Boolean = true
+        includeAdult: Boolean = prefs.vodShowAdultContent
     ): List<VodApiSource> =
-        if (includeAdult) prefs.vodSources else prefs.vodSources.filterNot { it.resolvedGroup.isAdult }
+        if (includeAdult) {
+            prefs.vodSources
+        } else {
+            prefs.vodSources.filterNot { VodAdultContentFilter.isAdultSource(it) }
+        }
 
     fun selectVodSource(sourceId: String, silent: Boolean = false) {
         val all = getAllVodSources()
@@ -2263,7 +2270,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             vodSources = s.vodSources,
             activeVodSourceId = s.activeVodSourceId,
             savedVodRepos = s.savedVodRepos,
-            vodDubbingConfig = s.vodDubbingConfig
+            vodDubbingConfig = s.vodDubbingConfig,
+            vodShowAdultContent = s.vodShowAdultContent
         )
         viewModelScope.launch {
             MobileCompanionClient.pushSyncPayload(safeUrl, payload)
@@ -2291,6 +2299,34 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun isVodPinValid(pin: String): Boolean = pin == settings.value.vodPin
+
+    fun setVodShowAdultContent(show: Boolean, verifyPin: String): Boolean {
+        if (!isVodPinValid(verifyPin)) {
+            showToast("Mật khẩu Kho Phim 6 chữ số không đúng")
+            return false
+        }
+        viewModelScope.launch {
+            preferences.setVodShowAdultContent(show)
+            if (!show) {
+                val cur = settings.value
+                val activeSrc = cur.vodSources.firstOrNull { it.id == cur.activeVodSourceId }
+                if (activeSrc != null && VodAdultContentFilter.isAdultSource(activeSrc)) {
+                    val safeNext = cur.vodSources.firstOrNull {
+                        it.enabled && !VodAdultContentFilter.isAdultSource(it)
+                    }?.id.orEmpty()
+                    preferences.saveVodSources(cur.vodSources, safeNext)
+                }
+            }
+            showToast(
+                if (show) {
+                    "Đã HIỆN nội dung 18+ trong Kho Phim VOD"
+                } else {
+                    "Đã ẨN toàn bộ nguồn & nội dung 18+ trong Kho Phim VOD"
+                }
+            )
+        }
+        return true
+    }
 
     fun verifyAndUnlockVodPin(pin: String): Boolean {
         return if (pin == settings.value.vodPin) {

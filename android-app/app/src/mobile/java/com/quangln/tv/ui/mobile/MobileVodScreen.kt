@@ -27,10 +27,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -123,10 +125,11 @@ fun MobileVodScreen(
     val isVodLocked = settings.vodLockEnabled && !vodUnlocked
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val isKids = activeProfile.resolvedMode == ProfileMode.KIDS
+    val allowAdultVod = !isKids && settings.vodShowAdultContent
     val state by vodViewModel.state.collectAsStateWithLifecycle()
 
-    val allSources = remember(settings.vodSources, isKids) {
-        viewModel.getAllVodSources(settings, includeAdult = !isKids)
+    val allSources = remember(settings.vodSources, allowAdultVod) {
+        viewModel.getAllVodSources(settings, includeAdult = allowAdultVod)
     }
     val activeSource = remember(allSources, settings.activeVodSourceId, isKids) {
         if (isKids) {
@@ -156,7 +159,7 @@ fun MobileVodScreen(
         viewModel.coordinator.controllers.forEach { it.setPaused(true) }
     }
 
-    LaunchedEffect(activeSource?.id, activeSource?.baseUrl, isKids, isVodLocked, allSources, settings.vodAutoFailover, settings.vodMultiSourceSearch) {
+    LaunchedEffect(activeSource?.id, activeSource?.baseUrl, isKids, allowAdultVod, isVodLocked, allSources, settings.vodAutoFailover, settings.vodMultiSourceSearch) {
         if (!isVodLocked) {
             vodViewModel.onAutoFailoverSourceSelected = { fb ->
                 viewModel.selectVodSource(fb.id, silent = true)
@@ -165,6 +168,7 @@ fun MobileVodScreen(
                 activeSource = activeSource,
                 allSources = allSources,
                 kidsOnly = isKids,
+                hideAdultContent = !allowAdultVod,
                 autoFailover = settings.vodAutoFailover,
                 multiSourceSearch = settings.vodMultiSourceSearch
             )
@@ -546,7 +550,7 @@ fun MobileVodScreen(
             activeSourceId = activeSource?.id.orEmpty(),
             healthMap = state.healthMap,
             isCheckingHealth = state.isCheckingHealth,
-            isKids = isKids,
+            isKids = !allowAdultVod,
             accent = vodAccent,
             detectProtocol = { vodViewModel.detectProtocolLabel(it) },
             onSelectSource = { id ->
@@ -573,7 +577,7 @@ fun MobileVodScreen(
             isProbingUrl = state.isProbingUrl,
             vodAutoFailover = settings.vodAutoFailover,
             vodMultiSourceSearch = settings.vodMultiSourceSearch,
-            isKids = isKids,
+            isKids = !allowAdultVod,
             savedVodRepos = settings.savedVodRepos,
             repoPreview = state.repoPreview,
             isLoadingRepo = state.isLoadingRepo,
@@ -598,6 +602,7 @@ fun MobileVodScreen(
         MobileVodSecurityDialog(
             viewModel = viewModel,
             vodLockEnabled = settings.vodLockEnabled,
+            vodShowAdultContent = settings.vodShowAdultContent,
             accent = vodAccent,
             onDismiss = { showSecurityDialog = false }
         )
@@ -1201,6 +1206,7 @@ private fun MobileVodLockGate(
 private fun MobileVodSecurityDialog(
     viewModel: QuanglnViewModel,
     vodLockEnabled: Boolean,
+    vodShowAdultContent: Boolean,
     accent: Color,
     onDismiss: () -> Unit
 ) {
@@ -1215,16 +1221,19 @@ private fun MobileVodSecurityDialog(
             }
         },
         text = {
-            VodPinManagementContent(
-                viewModel = viewModel,
-                vodLockEnabled = vodLockEnabled,
-                accent = accent,
-                showLockNowButton = true,
-                onLockNow = {
-                    viewModel.lockVodNow()
-                    onDismiss()
-                }
-            )
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                VodPinManagementContent(
+                    viewModel = viewModel,
+                    vodLockEnabled = vodLockEnabled,
+                    vodShowAdultContent = vodShowAdultContent,
+                    accent = accent,
+                    showLockNowButton = true,
+                    onLockNow = {
+                        viewModel.lockVodNow()
+                        onDismiss()
+                    }
+                )
+            }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
@@ -1238,6 +1247,7 @@ private fun MobileVodSecurityDialog(
 fun VodPinManagementContent(
     viewModel: QuanglnViewModel,
     vodLockEnabled: Boolean,
+    vodShowAdultContent: Boolean = false,
     accent: Color,
     showLockNowButton: Boolean = false,
     onLockNow: () -> Unit = {}
@@ -1247,6 +1257,7 @@ fun VodPinManagementContent(
     var newPin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var showDisableVerifyDialog by remember { mutableStateOf(false) }
+    var pendingAdultToggleTarget by remember { mutableStateOf<Boolean?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(
@@ -1270,6 +1281,32 @@ fun VodPinManagementContent(
                     } else {
                         showDisableVerifyDialog = true
                     }
+                },
+                colors = SwitchDefaults.colors(checkedTrackColor = accent)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text("Hiện nội dung 18+ trong Kho Phim VOD", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (vodShowAdultContent) {
+                        "Đang HIỆN • Cần nhập mật khẩu 6 số để ẩn"
+                    } else {
+                        "Đang ẨN • Tự lọc nguồn, thể loại & kết quả dịch 18+"
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            Switch(
+                checked = vodShowAdultContent,
+                onCheckedChange = { targetShow ->
+                    pendingAdultToggleTarget = targetShow
                 },
                 colors = SwitchDefaults.colors(checkedTrackColor = accent)
             )
@@ -1352,7 +1389,10 @@ fun VodPinManagementContent(
     }
 
     if (showDisableVerifyDialog) {
-        DisableVodLockConfirmDialog(
+        VodPinConfirmDialog(
+            title = "Xác nhận tắt khóa VOD",
+            subtitle = "Nhập mật khẩu 6 chữ số hiện tại để tắt lớp khóa Kho Phim:",
+            confirmLabel = "Xác nhận tắt",
             accent = accent,
             onConfirm = { entered ->
                 val ok = viewModel.setVodLockEnabled(false, verifyPin = entered)
@@ -1362,10 +1402,32 @@ fun VodPinManagementContent(
             onDismiss = { showDisableVerifyDialog = false }
         )
     }
+
+    pendingAdultToggleTarget?.let { targetShow ->
+        VodPinConfirmDialog(
+            title = if (targetShow) "Xác nhận HIỆN nội dung 18+" else "Xác nhận ẨN nội dung 18+",
+            subtitle = if (targetShow) {
+                "Nhập mật khẩu Kho Phim 6 số hiện tại để cho phép hiển thị nguồn & phim 18+:"
+            } else {
+                "Nhập mật khẩu Kho Phim 6 số hiện tại để ẩn toàn bộ nguồn, thể loại & kết quả dịch 18+:"
+            },
+            confirmLabel = if (targetShow) "Xác nhận hiện 18+" else "Xác nhận ẩn 18+",
+            accent = accent,
+            onConfirm = { entered ->
+                val ok = viewModel.setVodShowAdultContent(targetShow, verifyPin = entered)
+                if (ok) pendingAdultToggleTarget = null
+                ok
+            },
+            onDismiss = { pendingAdultToggleTarget = null }
+        )
+    }
 }
 
 @Composable
-private fun DisableVodLockConfirmDialog(
+private fun VodPinConfirmDialog(
+    title: String,
+    subtitle: String,
+    confirmLabel: String,
     accent: Color,
     onConfirm: (String) -> Boolean,
     onDismiss: () -> Unit
@@ -1377,11 +1439,11 @@ private fun DisableVodLockConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface900,
-        title = { Text("Xác nhận tắt khóa VOD", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text(title, color = colors.textPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Nhập mật khẩu 6 chữ số hiện tại để tắt lớp khóa Kho Phim:",
+                    text = subtitle,
                     color = colors.textSecondary,
                     fontSize = 12.5.sp
                 )
@@ -1422,7 +1484,7 @@ private fun DisableVodLockConfirmDialog(
                 enabled = verifyPin.length == 6,
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent)
             ) {
-                Text("Xác nhận tắt")
+                Text(confirmLabel)
             }
         },
         dismissButton = {

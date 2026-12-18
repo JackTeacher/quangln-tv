@@ -57,19 +57,22 @@ class VodRepository {
                         null -> "REST"
                     }
                 }
-                val catCount = if (page.dynamicCategories.size > 1) {
-                    page.dynamicCategories.size
+                val resolvedCats = if (page.dynamicCategories.size > 1) {
+                    page.dynamicCategories
                 } else {
-                    fetchCustomCategories(source.baseUrl).getOrNull()?.size ?: 0
+                    fetchCustomCategories(source.baseUrl).getOrNull().orEmpty()
                 }
+                val isAdultProbe = VodAdultContentFilter.isAdultUrl(source.baseUrl) ||
+                    VodAdultContentFilter.isPagePredominantlyAdult(resolvedCats, page.items)
                 VodSourceHealth(
                     sourceId = source.id,
                     status = if (ping <= 950) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
                     pingMs = ping,
                     protocolLabel = protoLabel,
                     totalItems = page.total.coerceAtLeast(page.items.size),
-                    categoryCount = catCount,
-                    checkedAtMs = System.currentTimeMillis()
+                    categoryCount = resolvedCats.size,
+                    checkedAtMs = System.currentTimeMillis(),
+                    isAdultSampled = isAdultProbe
                 )
             },
             onFailure = { err ->
@@ -146,10 +149,10 @@ class VodRepository {
             health.protocolLabel == "OPhim" -> "OPhim"
             else -> host.substringBefore('.').replaceFirstChar { it.uppercaseChar() }.ifBlank { "API Phim" }
         }
-        val suggestedGroup = if (health.protocolLabel == "Stremio") {
-            VodSourceGroup.ADDON.id
-        } else {
-            VodSourceGroup.inferForUrl(clean).id
+        val suggestedGroup = when {
+            health.isAdultSampled -> VodSourceGroup.ADULT18.id
+            health.protocolLabel == "Stremio" -> VodSourceGroup.ADDON.id
+            else -> VodSourceGroup.inferForUrl(clean).id
         }
         VodUrlProbeResult(
             url = clean,
@@ -160,7 +163,8 @@ class VodRepository {
             totalItems = health.totalItems,
             categoryCount = health.categoryCount,
             errorMessage = health.errorMessage,
-            suggestedGroupId = suggestedGroup
+            suggestedGroupId = suggestedGroup,
+            isAdultDetected = health.isAdultSampled
         )
     }
 

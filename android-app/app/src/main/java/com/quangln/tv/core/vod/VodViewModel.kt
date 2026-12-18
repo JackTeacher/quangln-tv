@@ -22,6 +22,7 @@ data class VodUiState(
     val sourceMode: VodSourceMode = VodSourceMode.CUSTOM_MACCMS,
     val customApiUrl: String = "",
     val kidsOnly: Boolean = false,
+    val hideAdultContent: Boolean = true,
     val categories: List<VodCategory> = listOf(VodCategory("all", "Tất cả", "")),
     val selectedCategoryId: String = "all",
     val keyword: String = "",
@@ -81,6 +82,7 @@ class VodViewModel(
     private var allKnownSources: List<VodApiSource> = emptyList()
     private var autoFailoverEnabled: Boolean = true
     private var multiSourceSearchEnabled: Boolean = true
+    private var hideAdultEnabled: Boolean = true
 
     var onAutoFailoverSourceSelected: ((VodApiSource) -> Unit)? = null
 
@@ -88,15 +90,18 @@ class VodViewModel(
         activeSource: VodApiSource?,
         allSources: List<VodApiSource> = emptyList(),
         kidsOnly: Boolean = false,
+        hideAdultContent: Boolean = true,
         autoFailover: Boolean = true,
         multiSourceSearch: Boolean = true
     ) {
         allKnownSources = allSources
         autoFailoverEnabled = autoFailover
         multiSourceSearchEnabled = multiSourceSearch
+        hideAdultEnabled = hideAdultContent || kidsOnly
 
         val cleanCustomUrl = activeSource?.baseUrl?.trim().orEmpty()
         val hasValidUrl = cleanCustomUrl.startsWith("http://") || cleanCustomUrl.startsWith("https://")
+        val effectiveHide = hideAdultContent || kidsOnly
         val targetSource = if (kidsOnly || activeSource == null || !hasValidUrl) null else activeSource
         val targetId = targetSource?.id.orEmpty()
         val targetUrl = targetSource?.baseUrl.orEmpty()
@@ -105,7 +110,8 @@ class VodViewModel(
         val changed = !initialized ||
             prev.activeSourceId != targetId ||
             prev.customApiUrl != targetUrl ||
-            prev.kidsOnly != kidsOnly
+            prev.kidsOnly != kidsOnly ||
+            prev.hideAdultContent != effectiveHide
 
         if (!changed) return
         initialized = true
@@ -127,6 +133,7 @@ class VodViewModel(
                 sourceMode = VodSourceMode.CUSTOM_MACCMS,
                 customApiUrl = "",
                 kidsOnly = kidsOnly,
+                hideAdultContent = effectiveHide,
                 categories = defaultCategories,
                 selectedCategoryId = "all",
                 keyword = "",
@@ -153,6 +160,7 @@ class VodViewModel(
             sourceMode = VodSourceMode.CUSTOM_MACCMS,
             customApiUrl = targetSource.baseUrl,
             kidsOnly = kidsOnly,
+            hideAdultContent = effectiveHide,
             categories = defaultCategories,
             selectedCategoryId = "all",
             keyword = "",
@@ -172,7 +180,8 @@ class VodViewModel(
         catJob = viewModelScope.launch {
             repository.fetchCustomCategories(targetSource.baseUrl).onSuccess { cats ->
                 if (cats.size > 1 && _state.value.activeSourceId == targetSource.id) {
-                    val instantCats = translator.localizeCategoriesInstant(cats)
+                    val localized = translator.localizeCategoriesInstant(cats)
+                    val instantCats = filterAdultCategories(localized)
                     _state.value = _state.value.copy(categories = instantCats)
                     launchCategoryTranslation(targetSource.id, instantCats)
                 }
@@ -290,7 +299,9 @@ class VodViewModel(
             return
         }
 
-        val enabledSources = allKnownSources.filter { it.enabled }
+        val enabledSources = allKnownSources.filter {
+            it.enabled && (!hideAdultEnabled || !VodAdultContentFilter.isAdultSource(it))
+        }
         val useMultiSearch = s.keyword.isNotBlank() && multiSourceSearchEnabled && !s.kidsOnly && enabledSources.size > 1
 
         _state.value = s.copy(
@@ -311,7 +322,7 @@ class VodViewModel(
                         }
                     }.awaitAll()
                 }
-                val merged = mergeAndDedupeSearchItems(perSourceLists.flatten())
+                val merged = filterAdultItems(mergeAndDedupeSearchItems(perSourceLists.flatten()))
                 if (_state.value.keyword != s.keyword) return@launch
                 _state.value = _state.value.copy(
                     items = merged,
@@ -333,16 +344,17 @@ class VodViewModel(
 
             result.onSuccess { page ->
                 if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
-                val instantItems = page.items.map { raw ->
+                val rawInstantItems = page.items.map { raw ->
                     translator.localizeItemInstant(raw).copy(
                         sourceId = s.activeSourceId,
                         sourceName = s.activeSourceName,
                         sourceBaseUrl = s.customApiUrl
                     )
                 }
+                val instantItems = filterAdultItems(rawInstantItems)
                 val shouldUpdateCats = page.dynamicCategories.size > 1 && _state.value.categories.size <= 1
                 val updatedCats = if (shouldUpdateCats) {
-                    translator.localizeCategoriesInstant(page.dynamicCategories)
+                    filterAdultCategories(translator.localizeCategoriesInstant(page.dynamicCategories))
                 } else {
                     _state.value.categories
                 }
@@ -389,15 +401,17 @@ class VodViewModel(
                         val fbPing = (System.currentTimeMillis() - fbStart).toInt().coerceAtLeast(1)
                         val fbPage = fbRes.getOrNull()
                         if (fbPage != null && fbPage.items.isNotEmpty()) {
-                            val fbItems = fbPage.items.map { raw ->
-                                translator.localizeItemInstant(raw).copy(
-                                    sourceId = cand.id,
-                                    sourceName = cand.name,
-                                    sourceBaseUrl = cand.baseUrl
-                                )
-                            }
+                            val fbItems = filterAdultItems(
+                                fbPage.items.map { raw ->
+                                    translator.localizeItemInstant(raw).copy(
+                                        sourceId = cand.id,
+                                        sourceName = cand.name,
+                                        sourceBaseUrl = cand.baseUrl
+                                    )
+                                }
+                            )
                             val fbCats = if (fbPage.dynamicCategories.size > 1) {
-                                translator.localizeCategoriesInstant(fbPage.dynamicCategories)
+                                filterAdultCategories(translator.localizeCategoriesInstant(fbPage.dynamicCategories))
                             } else {
                                 listOf(VodCategory("all", "Tất cả", ""))
                             }
@@ -451,13 +465,15 @@ class VodViewModel(
             val result = repository.fetchCustomList(s.customApiUrl, s.page + 1, s.selectedCategoryId, s.keyword)
             result.onSuccess { page ->
                 if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
-                val instantPageItems = page.items.map { raw ->
-                    translator.localizeItemInstant(raw).copy(
-                        sourceId = s.activeSourceId,
-                        sourceName = s.activeSourceName,
-                        sourceBaseUrl = s.customApiUrl
-                    )
-                }
+                val instantPageItems = filterAdultItems(
+                    page.items.map { raw ->
+                        translator.localizeItemInstant(raw).copy(
+                            sourceId = s.activeSourceId,
+                            sourceName = s.activeSourceName,
+                            sourceBaseUrl = s.customApiUrl
+                        )
+                    }
+                )
                 val merged = (_state.value.items + instantPageItems).distinctBy { it.id }
                 _state.value = _state.value.copy(
                     items = merged,
@@ -510,6 +526,15 @@ class VodViewModel(
             sourceName = effectiveSourceName,
             sourceBaseUrl = effectiveBaseUrl
         )
+        if (hideAdultEnabled && VodAdultContentFilter.isAdultItem(instantItem)) {
+            _state.value = s.copy(
+                detail = instantItem.copy(episodes = emptyList()),
+                detailSourceName = effectiveSourceName,
+                detailLoading = false,
+                detailError = "Nội dung 18+ đang được ẩn trong Cài đặt"
+            )
+            return
+        }
         val seededAlts = mapItemsToAlternatives(instantItem.altSources, effectiveSourceId)
         val needsResolve = instantItem.episodes.isEmpty()
 
@@ -678,12 +703,23 @@ class VodViewModel(
         return decomposed.replace(Regex("[^a-z0-9]"), "")
     }
 
+    private fun filterAdultItems(items: List<VodItem>): List<VodItem> =
+        if (hideAdultEnabled) items.filterNot { VodAdultContentFilter.isAdultItem(it) } else items
+
+    private fun filterAdultCategories(categories: List<VodCategory>): List<VodCategory> =
+        if (hideAdultEnabled) categories.filterNot { VodAdultContentFilter.isAdultCategory(it) } else categories
+
     private fun launchCategoryTranslation(sourceId: String, rawCats: List<VodCategory>) {
         catTranslateJob?.cancel()
         catTranslateJob = viewModelScope.launch {
-            val viCats = translator.translateCategories(rawCats)
-            if (_state.value.activeSourceId == sourceId) {
-                _state.value = _state.value.copy(categories = viCats)
+            val viCats = filterAdultCategories(translator.translateCategories(rawCats))
+            val cur = _state.value
+            if (cur.activeSourceId == sourceId) {
+                val stillValidSelected = cur.selectedCategoryId == "all" || viCats.any { it.id == cur.selectedCategoryId }
+                _state.value = cur.copy(
+                    categories = viCats,
+                    selectedCategoryId = if (stillValidSelected) cur.selectedCategoryId else "all"
+                )
             }
         }
     }
@@ -704,7 +740,7 @@ class VodViewModel(
                 return@launch
             }
             val mapById = translated.associateBy { it.id }
-            val updatedList = cur.items.map { mapById[it.id] ?: it }
+            val updatedList = filterAdultItems(cur.items.map { mapById[it.id] ?: it })
             val curDetail = cur.detail
             val updatedDetail = if (curDetail != null) {
                 val match = mapById[curDetail.id]
@@ -731,7 +767,15 @@ class VodViewModel(
             val translated = translator.translateDetail(target, translateLatin)
             val cur = _state.value
             if (detailRequestSeq == reqId && cur.detail?.id == target.id) {
-                _state.value = cur.copy(detail = translated.copy(altSources = target.altSources))
+                if (hideAdultEnabled && VodAdultContentFilter.isAdultItem(translated)) {
+                    _state.value = cur.copy(
+                        detail = translated.copy(episodes = emptyList(), altSources = emptyList()),
+                        detailLoading = false,
+                        detailError = "Nội dung 18+ đang được ẩn trong Cài đặt"
+                    )
+                } else {
+                    _state.value = cur.copy(detail = translated.copy(altSources = target.altSources))
+                }
             }
         }
     }

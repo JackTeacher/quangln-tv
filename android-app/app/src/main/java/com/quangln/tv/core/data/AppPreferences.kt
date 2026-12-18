@@ -68,6 +68,7 @@ data class UserSettings(
     val vodAutoFailover: Boolean = true,
     val vodMultiSourceSearch: Boolean = true,
     val vodDubbingConfig: VodDubbingConfig = VodDubbingConfig(),
+    val vodShowAdultContent: Boolean = false,
     val liveTvVietsubConfig: LiveTvVietsubConfig = LiveTvVietsubConfig()
 ) {
     companion object {
@@ -192,6 +193,7 @@ class AppPreferences(private val context: Context) {
         val VOD_AUTO_FAILOVER = booleanPreferencesKey("vod_auto_failover")
         val VOD_MULTI_SOURCE_SEARCH = booleanPreferencesKey("vod_multi_source_search")
         val VOD_DUBBING_CONFIG_JSON = stringPreferencesKey("vod_dubbing_config_json")
+        val VOD_SHOW_ADULT_CONTENT = booleanPreferencesKey("vod_show_adult_content")
         val LIVE_TV_VIETSUB_JSON = stringPreferencesKey("live_tv_vietsub_json")
     }
 
@@ -275,6 +277,7 @@ class AppPreferences(private val context: Context) {
                     vodDubbingConfig = prefs[Keys.VOD_DUBBING_CONFIG_JSON]?.let { raw ->
                         runCatching { json.decodeFromString<VodDubbingConfig>(raw) }.getOrNull()
                     } ?: VodDubbingConfig(),
+                    vodShowAdultContent = prefs[Keys.VOD_SHOW_ADULT_CONTENT] ?: false,
                     liveTvVietsubConfig = prefs[Keys.LIVE_TV_VIETSUB_JSON]?.let { raw ->
                         runCatching { json.decodeFromString<LiveTvVietsubConfig>(raw) }.getOrNull()
                     } ?: LiveTvVietsubConfig()
@@ -546,6 +549,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setLiveTvVietsubConfig(config: LiveTvVietsubConfig) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.LIVE_TV_VIETSUB_JSON] = json.encodeToString(config)
+        }
+    }
+
+    suspend fun setVodShowAdultContent(show: Boolean) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.VOD_SHOW_ADULT_CONTENT] = show
         }
     }
 

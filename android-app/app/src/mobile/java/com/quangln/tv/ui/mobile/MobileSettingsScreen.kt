@@ -879,6 +879,7 @@ fun MobileSettingsScreen(
                     VodPinManagementContent(
                         viewModel = viewModel,
                         vodLockEnabled = settings.vodLockEnabled,
+                        vodShowAdultContent = settings.vodShowAdultContent,
                         accent = colors.accent
                     )
                 }

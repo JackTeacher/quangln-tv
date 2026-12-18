@@ -421,6 +421,16 @@ fun TvSettingsOverlay(
 
                 item {
                     TvMenuActionRow(
+                        title = "Nội dung 18+ trong Kho Phim VOD: ${if (settings.vodShowAdultContent) "ĐANG HIỆN" else "ĐANG ẨN"}",
+                        subtitle = "Tự lọc nguồn, thể loại & kết quả dịch 18+ • Nhấn OK & nhập mật khẩu 6 số",
+                        icon = Icons.Rounded.Visibility,
+                        selected = settings.vodShowAdultContent,
+                        onClick = { vodPinFlow = "toggle_adult_verify" }
+                    )
+                }
+
+                item {
+                    TvMenuActionRow(
                         title = "Đo tốc độ mạng (Speedtest)",
                         subtitle = speedtestStatus,
                         icon = Icons.Rounded.Speed,
@@ -659,6 +669,7 @@ fun TvSettingsOverlay(
             TvVodPinFlowModal(
                 flowState = currentFlow,
                 vodLockEnabled = settings.vodLockEnabled,
+                vodShowAdultContent = settings.vodShowAdultContent,
                 viewModel = viewModel,
                 onFlowChange = { vodPinFlow = it },
                 onDismiss = { vodPinFlow = null }
@@ -671,6 +682,7 @@ fun TvSettingsOverlay(
 fun TvVodPinFlowModal(
     flowState: String,
     vodLockEnabled: Boolean,
+    vodShowAdultContent: Boolean = false,
     viewModel: QuanglnViewModel,
     onFlowChange: (String?) -> Unit,
     onDismiss: () -> Unit,
@@ -782,6 +794,11 @@ fun TvVodPinFlowModal(
                             )
                         }
                         TvFocusButton(
+                            label = if (vodShowAdultContent) "Nội dung 18+: Đang HIỆN → Ẩn" else "Nội dung 18+: Đang ẨN → Hiện",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onFlowChange("toggle_adult_verify") }
+                        )
+                        TvFocusButton(
                             label = "Đóng (BACK)",
                             modifier = Modifier.fillMaxWidth(),
                             onClick = onDismiss
@@ -869,6 +886,29 @@ fun TvVodPinFlowModal(
                     ok
                 },
                 onDismiss = { onFlowChange("menu") }
+            )
+        }
+        "toggle_adult_verify" -> {
+            val targetShow = !vodShowAdultContent
+            TvPinModal(
+                channelName = "Kho Phim VOD",
+                titleOverride = if (targetShow) "Xác nhận HIỆN nội dung 18+" else "Xác nhận ẨN nội dung 18+",
+                subtitleOverride = if (targetShow) {
+                    "Nhập mật khẩu Kho Phim 6 chữ số để HIỆN nguồn & nội dung 18+"
+                } else {
+                    "Nhập mật khẩu Kho Phim 6 chữ số để ẨN toàn bộ nguồn & kết quả dịch 18+"
+                },
+                pinLength = 6,
+                accentOverride = vodAccent,
+                autoSubmitOnFull = true,
+                onSubmitPin = { entered ->
+                    val ok = viewModel.setVodShowAdultContent(targetShow, verifyPin = entered)
+                    if (ok) {
+                        onDismiss()
+                    }
+                    ok
+                },
+                onDismiss = onDismiss
             )
         }
     }

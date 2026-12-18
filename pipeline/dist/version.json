@@ -1,10 +1,15 @@
 {
-  "versionCode": 18,
-  "versionName": "4.2.12",
-  "releaseNotes": "• v4.2.12: Vietsub Live TV Hybrid 2 Tầng cho kênh truyền hình nước ngoài (Tầng 1 bắt phụ đề gốc 0đ qua Media3 onCues; Tầng 2 trích xuất PCM nội bộ ExoPlayer qua AudioProcessor + VAD gửi Gemini Flash Audio / Groq Whisper Turbo / Server LAN Whisper, kèm song ngữ, thuyết minh Live & script pipeline/live_whisper_server.py), đồng bộ Key Mobile → TV và sửa gọn tiêu đề Trung tâm nguồn phim Mobile.\n• v4.2.11: Phân nhóm nguồn VOD (6 nhóm, tự ẩn 18+ ở chế độ Trẻ em), bộ nhập Kho nguồn thuần HTTP JSON (vod_repo.json), hỗ trợ Stremio HTTP Addon (manifest.json) và 8 sửa lỗi giao diện Mobile & TV.",
+  "versionCode": 19,
+  "versionName": "4.2.13",
+  "releaseNotes": "• v4.2.13: Bổ sung nút Ẩn / Hiện nội dung 18+ trong Cài đặt Kho Phim VOD (yêu cầu nhập mật khẩu 6 số xác nhận khi bật hoặc tắt trên Mobile & Android TV); tự động nhận diện và lọc nguồn, thể loại, danh sách phim, nhập Repo và kết quả sau khi dịch tiếng Việt có chứa nội dung 18+.\n• v4.2.12: Vietsub Live TV Hybrid 2 Tầng cho kênh truyền hình nước ngoài (Media3 onCues + LiveAudioTapProcessor VAD → Gemini / Groq / Server LAN Whisper + Thuyết minh Live).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 19,
+      "versionName": "4.2.13",
+      "notes": "Bổ sung tùy chọn Ẩn / Hiện nội dung 18+ trong Cài đặt & Bảo mật Kho Phim VOD trên Mobile và Android TV (mặc định ẨN, yêu cầu nhập mật khẩu 6 chữ số ở cả hai chiều bật/tắt); xây dựng VodAdultContentFilter tự động phát hiện & lọc nội dung 18+ khi quét URL nguồn API, xem trước Repo JSON, tải thể loại/danh sách/tìm kiếm/chi tiết và lọc lại sau khi dịch tiếng Việt."
+    },
     {
       "versionCode": 18,
       "versionName": "4.2.12",

@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.12`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.13`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.12`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.13`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.12`** *(Hiện tại)* | `18` | **Vietsub Live TV Hybrid 2 Tầng (Hướng 4)** cho kênh quốc tế (`Media3 onCues` + `LiveAudioTapProcessor` VAD → Gemini / Groq / Server PC LAN Whisper + Thuyết minh Live) & sửa gọn tiêu đề Trung tâm nguồn Mobile. |
+| **`v4.2.13`** *(Hiện tại)* | `19` | **Ẩn / Hiện nội dung 18+ trong Kho Phim VOD** xác nhận bằng mật khẩu 6 số ở Cài đặt Mobile & TV; tự phát hiện & lọc 18+ khi quét nguồn, nhập Repo và sau khi dịch tiếng Việt. |
+| **`v4.2.12`** | `18` | **Vietsub Live TV Hybrid 2 Tầng (Hướng 4)** cho kênh quốc tế (`Media3 onCues` + `LiveAudioTapProcessor` VAD → Gemini / Groq / Server PC LAN Whisper + Thuyết minh Live) & sửa gọn tiêu đề Trung tâm nguồn Mobile. |
 | **`v4.2.11`** | `17` | **Phân nhóm nguồn VOD (6 nhóm)** + bộ nhập **Kho nguồn thuần HTTP JSON (`vod_repo.json`)** + hỗ trợ **Stremio HTTP Addon (`manifest.json`)** + **8 sửa lỗi giao diện Mobile & Android TV**. |
 | **`v4.2.10`** *(Hotfix)* | `16` | Sửa lỗi văng ứng dụng ngay khi khởi động trên `v4.2.9` (`PatternSyntaxException` trên engine Regex ICU của Android) và gia cố trình xem nhật ký lỗi khi mở app. |
 | **`v4.2.9`** | `15` | Bổ sung **Phụ đề Tiếng Việt (Auto-Vietsub)** & **Thuyết minh Tiếng Việt AI** (ngữ điệu cảm xúc, 2 giọng đối thoại, hạ mượt tiếng phim gốc, hỗ trợ Giọng mẫu ElevenLabs / F5-TTS); nâng cấp triệt để **Việt hóa VOD** (Google GTX + tách lô thông minh + từ điển MacCMS mở rộng). |
@@ -28,6 +29,16 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.13` (`versionCode = 19`) — Kiểm soát Ẩn / Hiện nội dung 18+ trong Kho Phim VOD
+- **Cài đặt Ẩn / Hiện nội dung 18+ có xác nhận mật khẩu 6 số**:
+  - Thêm công tắc kiểm soát `Hiện nội dung 18+ trong Kho Phim VOD` (mặc định **ẨN**) trong **Cài đặt → Bảo mật Kho Phim VOD** & **hộp thoại Bảo mật VOD** trên cả Mobile và Android TV, đồng bộ trạng thái qua Wi-Fi LAN.
+  - Bắt buộc nhập đúng mật khẩu Kho Phim 6 chữ số ở **cả hai chiều Bật (Hiện) và Tắt (Ẩn)**. Khi chuyển sang Ẩn mà nguồn đang xem thuộc nhóm 18+, ứng dụng tự động chuyển sang nguồn sạch khả dụng đầu tiên.
+- **Tự nhận diện & lọc 18+ toàn diện trong Kho Phim VOD (`VodAdultContentFilter`)**:
+  - Khi **quét URL nguồn API** hoặc **xem trước file Repo JSON**: tự phát hiện miền/từ khóa hoặc tỷ lệ phim/thể loại 18+ để cảnh báo và tự gắn nhóm `adult18` (ẩn khỏi danh sách nguồn khi 18+ đang tắt).
+  - Tự động lọc bỏ thể loại, danh sách phim, kết quả tìm kiếm đa nguồn, dự phòng Auto-Failover và **lọc lại lần nữa sau khi dịch tiếng Việt** (bắt các tiêu đề/thể loại ngoại ngữ sau khi Google Translate GTX dịch ra nghĩa 18+, đồng thời không nhận nhầm các từ bình thường).
+
+---
 
 ### `v4.2.12` (`versionCode = 18`) — Vietsub Live TV Hybrid 2 Tầng cho kênh nước ngoài
 - **Tầng 1 — Bắt phụ đề nhúng sống (`0đ`, độ trễ `< 0.5s`)**:

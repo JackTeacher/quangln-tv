@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quangln.tv.core.vod.DEFAULT_SAMPLE_VOD_REPO_URL
+import com.quangln.tv.core.vod.VodAdultContentFilter
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodRepoPreview
 import com.quangln.tv.core.vod.VodRepoSourceEntry
@@ -201,6 +202,7 @@ internal fun VodRepoImportTab(
     repoError: String?,
     savedRepos: List<VodRepoSubscription>,
     allSources: List<VodApiSource>,
+    hideAdultEntries: Boolean = true,
     accent: Color,
     onLoadPreview: (String) -> Unit,
     onImportSelected: (VodRepoPreview, List<VodRepoSourceEntry>) -> Unit,
@@ -291,6 +293,7 @@ internal fun VodRepoImportTab(
                 preview = repoPreview,
                 selectedUrls = selectedUrls,
                 allSources = allSources,
+                hideAdultEntries = hideAdultEntries,
                 accent = accent,
                 onToggleUrl = { url ->
                     selectedUrls = if (url in selectedUrls) selectedUrls - url else selectedUrls + url
@@ -347,12 +350,17 @@ private fun VodRepoPreviewCard(
     preview: VodRepoPreview,
     selectedUrls: Set<String>,
     allSources: List<VodApiSource>,
+    hideAdultEntries: Boolean = true,
     accent: Color,
     onToggleUrl: (String) -> Unit,
     onToggleAll: () -> Unit,
     onImport: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val visibleEntries = remember(preview.entries, hideAdultEntries) {
+        if (hideAdultEntries) preview.entries.filterNot { VodAdultContentFilter.isAdultRepoEntry(it) } else preview.entries
+    }
+    val hiddenAdultCount = (preview.entries.size - visibleEntries.size).coerceAtLeast(0)
     Surface(
         color = colors.surface800,
         shape = RoundedCornerShape(12.dp),
@@ -367,18 +375,25 @@ private fun VodRepoPreviewCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(preview.repoName, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${preview.entries.size} nguồn hợp lệ", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${visibleEntries.size} nguồn hợp lệ", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 TextButton(onClick = onToggleAll, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
                     Text(
-                        text = if (selectedUrls.size == preview.entries.size) "Bỏ chọn hết" else "Chọn tất cả",
+                        text = if (selectedUrls.size >= visibleEntries.size && visibleEntries.isNotEmpty()) "Bỏ chọn hết" else "Chọn tất cả",
                         color = accent,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
-            preview.entries.forEach { entry ->
+            if (hiddenAdultCount > 0) {
+                Text(
+                    text = "Đã tự ẩn $hiddenAdultCount nguồn 18+ (mở khóa trong Cài đặt để xem).",
+                    color = colors.warning,
+                    fontSize = 11.sp
+                )
+            }
+            visibleEntries.forEach { entry ->
                 val checked = entry.baseUrl in selectedUrls
                 val grp = VodSourceGroup.fromId(entry.groupId, entry.baseUrl)
                 val grpColor = vodGroupColor(grp, accent)

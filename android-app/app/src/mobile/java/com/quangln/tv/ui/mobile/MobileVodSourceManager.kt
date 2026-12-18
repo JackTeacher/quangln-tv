@@ -1058,6 +1058,8 @@ private fun VodAddSourceSection(
                     if (newUrl.isNotBlank()) {
                         val (bannerColor, bannerText) = when {
                             isProbingUrl -> accent to "Đang tự nhận diện${if (syncProto.isNotBlank()) " ($syncProto)" else ""}..."
+                            urlProbeResult != null && urlProbeResult.ok && urlProbeResult.isAdultDetected && isKids ->
+                                colors.warning to "⚠ Quét nguồn phát hiện nội dung 18+ (đang bị ẩn trong Cài đặt) • ${urlProbeResult.pingMs}ms"
                             urlProbeResult != null && urlProbeResult.ok && urlProbeResult.isRepoUrl ->
                                 Color(0xFF22C55E) to "✓ Phát hiện Repo: ${urlProbeResult.suggestedName} • ${urlProbeResult.totalItems} nguồn"
                             urlProbeResult != null && urlProbeResult.ok ->
@@ -1125,6 +1127,7 @@ private fun VodAddSourceSection(
                         repoError = repoError,
                         savedRepos = savedRepos,
                         allSources = allSources,
+                        hideAdultEntries = isKids,
                         accent = accent,
                         onLoadPreview = onLoadRepoPreview,
                         onImportSelected = onImportRepoSelected,
