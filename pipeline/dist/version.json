@@ -1,10 +1,15 @@
 {
-  "versionCode": 16,
-  "versionName": "4.2.10",
-  "releaseNotes": "• v4.2.10 (Hotfix): Sửa lỗi văng ứng dụng ngay khi mở ở v4.2.9 (lỗi Regex ICU trong bộ phân tích phụ đề VodSubtitleRepository) và gia cố màn hình hiển thị nhật ký lỗi khi khởi động.\n• v4.2.9: Phụ đề Tiếng Việt (Auto-Vietsub), Thuyết minh Tiếng Việt AI cảm xúc (2 giọng đối thoại, hạ mượt tiếng phim gốc, hỗ trợ Giọng mẫu ElevenLabs / F5-TTS) & nâng cấp triệt để Việt hóa VOD.",
+  "versionCode": 17,
+  "versionName": "4.2.11",
+  "releaseNotes": "• v4.2.11: Phân nhóm nguồn VOD (6 nhóm, tự ẩn 18+ ở chế độ Trẻ em), bộ nhập Kho nguồn thuần HTTP JSON (vod_repo.json kèm xem trước chọn lọc & cập nhật Repo), hỗ trợ Stremio HTTP Addon (manifest.json) và 8 sửa lỗi hiển thị / bố cục trên Mobile & Android TV.\n• v4.2.10 (Hotfix): Sửa lỗi văng ứng dụng ngay khi mở ở v4.2.9 (lỗi Regex ICU) và gia cố màn hình hiển thị nhật ký lỗi khi khởi động.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 17,
+      "versionName": "4.2.11",
+      "notes": "Phân nhóm nguồn Kho Phim VOD (Phim Vietsub, Anime & Hoạt hình, TV Show & Tài liệu, Stremio Addon, MacCMS / Tổng hợp, Nội dung 18+ tự ẩn với Trẻ em); bổ sung bộ nhập vod_repo.json thuần HTTP kèm xem trước chọn lọc & cập nhật Repo 1 chạm (đồng bộ qua Wi-Fi LAN & quét QR); hỗ trợ nguồn Stremio HTTP Addon (manifest.json phát luồng HTTP trực tiếp); và khắc phục 8 lỗi giao diện trên Mobile & Android TV (nút Hero TV, cắt chữ tên nguồn/thẻ, Profile Picker, Cài đặt cập nhật, Việt hóa TV Show, FlowRow/Tab Chi tiết, nút góc trình phát nhúng WebView, Trang chủ TV không bị ép chữ khi mở sidebar)."
+    },
     {
       "versionCode": 16,
       "versionName": "4.2.10",

@@ -43,7 +43,10 @@ data class VodUiState(
     val detailSourceName: String = "",
     val detailAlternatives: List<VodDetailAlternative> = emptyList(),
     val searchingAlternatives: Boolean = false,
-    val failoverNotice: String? = null
+    val failoverNotice: String? = null,
+    val repoPreview: VodRepoPreview? = null,
+    val isLoadingRepo: Boolean = false,
+    val repoError: String? = null
 ) {
     val canLoadMore: Boolean
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
@@ -70,6 +73,7 @@ class VodViewModel(
     private var detailTranslateJob: Job? = null
     private var healthJob: Job? = null
     private var probeJob: Job? = null
+    private var repoJob: Job? = null
     private var altSearchJob: Job? = null
     private var initialized = false
     private var detailRequestSeq = 0L
@@ -234,6 +238,45 @@ class VodViewModel(
     fun clearUrlProbe() {
         probeJob?.cancel()
         _state.update { it.copy(isProbingUrl = false, urlProbeResult = null) }
+    }
+
+    fun loadRepoPreview(repoUrl: String) {
+        val clean = repoUrl.trim()
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+            _state.update {
+                it.copy(
+                    isLoadingRepo = false,
+                    repoPreview = null,
+                    repoError = "URL Repo phải bắt đầu bằng http:// hoặc https://"
+                )
+            }
+            return
+        }
+        repoJob?.cancel()
+        _state.update { it.copy(isLoadingRepo = true, repoError = null, repoPreview = null) }
+        repoJob = viewModelScope.launch {
+            repository.fetchVodRepoPreview(clean).fold(
+                onSuccess = { preview ->
+                    _state.update {
+                        it.copy(isLoadingRepo = false, repoPreview = preview, repoError = null)
+                    }
+                },
+                onFailure = { err ->
+                    _state.update {
+                        it.copy(
+                            isLoadingRepo = false,
+                            repoPreview = null,
+                            repoError = err.message ?: "Không đọc được file Repo JSON"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun clearRepoPreview() {
+        repoJob?.cancel()
+        _state.update { it.copy(isLoadingRepo = false, repoPreview = null, repoError = null) }
     }
 
     fun detectProtocolLabel(rawUrl: String): String = repository.detectProtocolLabelSync(rawUrl)

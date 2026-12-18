@@ -1,7 +1,11 @@
 package com.quangln.tv.core.vod
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -16,6 +20,7 @@ import kotlin.math.ceil
 class VodRepository {
 
     private val protocolCache = ConcurrentHashMap<String, CustomVodProtocol>()
+    private val stremioManifestCache = ConcurrentHashMap<String, JSONObject>()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -27,6 +32,7 @@ class VodRepository {
     fun detectProtocolLabelSync(rawUrl: String): String {
         val lower = rawUrl.trim().lowercase(Locale.US)
         return when {
+            "manifest.json" in lower || "stremio" in lower -> "Stremio"
             "nguonc" in lower || "/api/films" in lower || "/api/film" in lower -> "NguonC"
             "phimapi.com" in lower -> "KKPhim"
             "ophim" in lower -> "OPhim"
@@ -47,6 +53,7 @@ class VodRepository {
                         CustomVodProtocol.NGUONC_REST -> "NguonC"
                         CustomVodProtocol.KKPHIM_REST -> "KKPhim"
                         CustomVodProtocol.MACCMS -> "MacCMS"
+                        CustomVodProtocol.STREMIO_ADDON -> "Stremio"
                         null -> "REST"
                     }
                 }
@@ -89,15 +96,60 @@ class VodRepository {
                 errorMessage = "URL phải bắt đầu bằng http:// hoặc https://"
             )
         }
+        val lowerClean = clean.lowercase(Locale.US)
+        val looksLikeRepo = lowerClean.endsWith("repo.json") || "vod_repo" in lowerClean
+        if (looksLikeRepo) {
+            val started = System.currentTimeMillis()
+            val repoRes = fetchVodRepoPreview(clean)
+            val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
+            return@withContext repoRes.fold(
+                onSuccess = { preview ->
+                    VodUrlProbeResult(
+                        url = clean,
+                        ok = true,
+                        protocolLabel = "Repo JSON",
+                        suggestedName = preview.repoName,
+                        pingMs = ping,
+                        totalItems = preview.entries.size,
+                        suggestedGroupId = VodSourceGroup.CUSTOM.id,
+                        isRepoUrl = true
+                    )
+                },
+                onFailure = { err ->
+                    VodUrlProbeResult(
+                        url = clean,
+                        ok = false,
+                        protocolLabel = "Repo",
+                        suggestedName = "",
+                        errorMessage = err.message ?: "Không đọc được file Repo JSON",
+                        suggestedGroupId = VodSourceGroup.CUSTOM.id,
+                        isRepoUrl = true
+                    )
+                }
+            )
+        }
+
         val temp = VodApiSource(id = "probe_tmp", name = "", baseUrl = clean)
         val health = probeSource(temp)
         val host = runCatching { URI(clean).host.orEmpty() }.getOrDefault("")
             .removePrefix("www.")
-        val suggested = when (health.protocolLabel) {
-            "NguonC" -> "Nguồn C (NguonC)"
-            "KKPhim" -> "KKPhim"
-            "OPhim" -> "OPhim"
+        val manifestTitle = if (health.protocolLabel == "Stremio") {
+            val root = normalizeStremioRoot(clean)
+            stremioManifestCache[root]?.let { optCleanString(it, "name") }.orEmpty()
+        } else {
+            ""
+        }
+        val suggested = when {
+            manifestTitle.isNotBlank() -> manifestTitle
+            health.protocolLabel == "NguonC" -> "Nguồn C (NguonC)"
+            health.protocolLabel == "KKPhim" -> "KKPhim"
+            health.protocolLabel == "OPhim" -> "OPhim"
             else -> host.substringBefore('.').replaceFirstChar { it.uppercaseChar() }.ifBlank { "API Phim" }
+        }
+        val suggestedGroup = if (health.protocolLabel == "Stremio") {
+            VodSourceGroup.ADDON.id
+        } else {
+            VodSourceGroup.inferForUrl(clean).id
         }
         VodUrlProbeResult(
             url = clean,
@@ -107,8 +159,97 @@ class VodRepository {
             pingMs = health.pingMs,
             totalItems = health.totalItems,
             categoryCount = health.categoryCount,
-            errorMessage = health.errorMessage
+            errorMessage = health.errorMessage,
+            suggestedGroupId = suggestedGroup
         )
+    }
+
+    suspend fun fetchVodRepoPreview(rawRepoUrl: String): Result<VodRepoPreview> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = rawRepoUrl.trim()
+            if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+                error("URL Repo phải bắt đầu bằng http:// hoặc https://")
+            }
+            val body = executeGet(clean, clean).trim()
+            if (!body.startsWith("{")) {
+                error("URL Repo không trả về dữ liệu JSON hợp lệ")
+            }
+            val root = JSONObject(body)
+            if (
+                root.has("pluginLists") ||
+                body.contains(".cs3", ignoreCase = true) ||
+                (body.contains("cloudstream", ignoreCase = true) && !root.has("sources"))
+            ) {
+                error("Repo CloudStream (.cs3) dùng bytecode DEX không tương thích chuẩn HTTP JSON thuần. Hãy dùng vod_repo.json hoặc Stremio manifest.json.")
+            }
+            val host = runCatching { URI(clean).host.orEmpty() }.getOrDefault("")
+                .removePrefix("www.")
+                .ifBlank { "Kho VOD" }
+
+            // Support pasting a Stremio manifest.json directly into the Repo importer
+            if (!root.has("sources") && root.has("catalogs") && root.has("id")) {
+                val addonName = optCleanString(root, "name").ifBlank { host }
+                stremioManifestCache[normalizeStremioRoot(clean)] = root
+                return@runCatching VodRepoPreview(
+                    repoName = addonName,
+                    repoUrl = clean,
+                    entries = listOf(
+                        VodRepoSourceEntry(
+                            name = addonName,
+                            baseUrl = clean,
+                            groupId = VodSourceGroup.ADDON.id,
+                            protocolLabel = "Stremio",
+                            tags = listOf("HTTP Addon")
+                        )
+                    )
+                )
+            }
+
+            val arr = root.optJSONArray("sources") ?: root.optJSONArray("items") ?: JSONArray()
+            val entries = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val rawSourceUrl = optCleanString(o, "baseUrl").ifBlank { optCleanString(o, "url") }
+                        .trim().trimEnd('/')
+                    if (!rawSourceUrl.startsWith("http://") && !rawSourceUrl.startsWith("https://")) continue
+                    if (rawSourceUrl.contains("archive.org", ignoreCase = true)) continue
+                    val srcHost = runCatching { URI(rawSourceUrl).host.orEmpty() }.getOrDefault("")
+                        .removePrefix("www.")
+                    val srcName = optCleanString(o, "name").ifBlank { srcHost.ifBlank { "Nguồn #${i + 1}" } }
+                    val rawGroup = optCleanString(o, "group").ifBlank { optCleanString(o, "groupId") }
+                    val resolvedGroup = VodSourceGroup.fromId(rawGroup, rawSourceUrl).id
+                    val proto = optCleanString(o, "protocol").ifBlank {
+                        detectProtocolLabelSync(rawSourceUrl).ifBlank { "HTTP" }
+                    }
+                    val tagsArr = o.optJSONArray("tags")
+                    val tags = buildList {
+                        if (tagsArr != null) {
+                            for (j in 0 until tagsArr.length()) {
+                                val t = tagsArr.optString(j).trim()
+                                if (t.isNotBlank()) add(t)
+                            }
+                        }
+                    }
+                    add(
+                        VodRepoSourceEntry(
+                            name = srcName,
+                            baseUrl = rawSourceUrl,
+                            groupId = resolvedGroup,
+                            protocolLabel = proto,
+                            tags = tags
+                        )
+                    )
+                }
+            }.distinctBy { it.baseUrl.lowercase(Locale.US) }
+
+            if (entries.isEmpty()) {
+                error("File repo JSON chưa có nguồn phim HTTP hợp lệ nào")
+            }
+            val repoName = optCleanString(root, "repoName")
+                .ifBlank { optCleanString(root, "name") }
+                .ifBlank { host }
+            VodRepoPreview(repoName = repoName, repoUrl = clean, entries = entries)
+        }
     }
 
     suspend fun searchInSource(
@@ -135,6 +276,7 @@ class VodRepository {
                 CustomVodProtocol.MACCMS -> fetchMacCmsCategories(clean).getOrThrow()
                 CustomVodProtocol.KKPHIM_REST -> fetchKkPhimCategories(normalizeKkPhimRoot(clean))
                 CustomVodProtocol.NGUONC_REST -> NGUONC_CATEGORIES
+                CustomVodProtocol.STREMIO_ADDON -> fetchStremioCategories(normalizeStremioRoot(clean))
             }
         }
     }
@@ -151,6 +293,7 @@ class VodRepository {
                 CustomVodProtocol.MACCMS -> fetchMacCmsList(clean, page, categoryId, keyword).getOrThrow()
                 CustomVodProtocol.KKPHIM_REST -> fetchKkPhimList(normalizeKkPhimRoot(clean), page, categoryId, keyword)
                 CustomVodProtocol.NGUONC_REST -> fetchNguonCList(normalizeNguonCApiBase(clean), page, categoryId, keyword)
+                CustomVodProtocol.STREMIO_ADDON -> fetchStremioList(normalizeStremioRoot(clean), page, categoryId, keyword)
             }
         }
     }
@@ -162,6 +305,7 @@ class VodRepository {
                 CustomVodProtocol.MACCMS -> fetchMacCmsDetail(clean, item).getOrThrow()
                 CustomVodProtocol.KKPHIM_REST -> fetchKkPhimDetail(normalizeKkPhimRoot(clean), item)
                 CustomVodProtocol.NGUONC_REST -> fetchNguonCDetail(normalizeNguonCApiBase(clean), item)
+                CustomVodProtocol.STREMIO_ADDON -> fetchStremioDetail(normalizeStremioRoot(clean), item)
             }
         }
     }
@@ -170,6 +314,7 @@ class VodRepository {
         protocolCache[cleanBase]?.let { return it }
         val lower = cleanBase.lowercase(Locale.US)
         val detected = when {
+            "manifest.json" in lower -> CustomVodProtocol.STREMIO_ADDON
             "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> CustomVodProtocol.MACCMS
             "nguonc" in lower || "/api/films" in lower || "/api/film" in lower -> CustomVodProtocol.NGUONC_REST
             "phimapi.com" in lower || "ophim" in lower || "/danh-sach/" in lower || "/v1/api" in lower ->
@@ -185,6 +330,10 @@ class VodRepository {
         if (baseProbe.startsWith("{")) {
             val root = runCatching { JSONObject(baseProbe) }.getOrNull()
             if (root != null) {
+                if (root.has("catalogs") && (root.has("id") || root.has("resources"))) {
+                    stremioManifestCache[normalizeStremioRoot(cleanBase)] = root
+                    return CustomVodProtocol.STREMIO_ADDON
+                }
                 val epText = root.optJSONArray("endpoints")?.toString().orEmpty()
                 if ("/api/films" in epText || (root.has("paginate") && root.has("items"))) {
                     return CustomVodProtocol.NGUONC_REST
@@ -195,6 +344,15 @@ class VodRepository {
                 if (root.has("items") || root.optJSONObject("data")?.has("items") == true) {
                     return CustomVodProtocol.KKPHIM_REST
                 }
+            }
+        }
+        val stremioRoot = normalizeStremioRoot(cleanBase)
+        val stremioProbe = runCatching { executeGet("$stremioRoot/manifest.json", stremioRoot) }.getOrNull()?.trim().orEmpty()
+        if (stremioProbe.startsWith("{")) {
+            val root = runCatching { JSONObject(stremioProbe) }.getOrNull()
+            if (root != null && root.has("catalogs")) {
+                stremioManifestCache[stremioRoot] = root
+                return CustomVodProtocol.STREMIO_ADDON
             }
         }
         val origin = extractOrigin(cleanBase)
@@ -538,6 +696,243 @@ class VodRepository {
             }
         }
         return names.distinct().take(4).joinToString(", ")
+    }
+
+    private fun normalizeStremioRoot(raw: String): String {
+        val clean = normalizeBaseUrl(raw).trimEnd('/')
+        return if (clean.endsWith("/manifest.json", ignoreCase = true)) {
+            clean.substring(0, clean.length - "/manifest.json".length).trimEnd('/')
+        } else {
+            clean
+        }
+    }
+
+    private fun fetchStremioManifest(root: String): JSONObject {
+        stremioManifestCache[root]?.let { return it }
+        val body = executeGet("$root/manifest.json", root)
+        val obj = JSONObject(body)
+        stremioManifestCache[root] = obj
+        return obj
+    }
+
+    private fun fetchStremioCategories(root: String): List<VodCategory> {
+        val manifest = fetchStremioManifest(root)
+        val catalogs = manifest.optJSONArray("catalogs") ?: return listOf(VodCategory("all", "Tất cả"))
+        val cats = buildList {
+            for (i in 0 until catalogs.length()) {
+                val c = catalogs.optJSONObject(i) ?: continue
+                val type = optCleanString(c, "type")
+                val cid = optCleanString(c, "id")
+                val name = optCleanString(c, "name").ifBlank { "$type • $cid" }
+                if (type.isNotBlank() && cid.isNotBlank()) {
+                    add(VodCategory(id = "stremio:$type:$cid", name = name))
+                }
+            }
+        }.distinctBy { it.id }
+        return if (cats.isEmpty()) listOf(VodCategory("all", "Tất cả")) else cats
+    }
+
+    private fun fetchStremioList(
+        root: String,
+        page: Int,
+        categoryId: String?,
+        keyword: String
+    ): VodPage {
+        val manifest = fetchStremioManifest(root)
+        val catalogsArr = manifest.optJSONArray("catalogs") ?: JSONArray()
+        val cats = fetchStremioCategories(root)
+
+        var targetType = ""
+        var targetCid = ""
+        val reqCat = categoryId?.trim().orEmpty()
+        if (reqCat.startsWith("stremio:")) {
+            val parts = reqCat.removePrefix("stremio:").split(":", limit = 2)
+            if (parts.size == 2) {
+                targetType = parts[0]
+                targetCid = parts[1]
+            }
+        }
+        val kw = keyword.trim()
+        if (kw.isNotEmpty()) {
+            for (i in 0 until catalogsArr.length()) {
+                val c = catalogsArr.optJSONObject(i) ?: continue
+                val extra = c.optJSONArray("extra") ?: continue
+                val supportsSearch = (0 until extra.length()).any { idx ->
+                    extra.optJSONObject(idx)?.optString("name").equals("search", ignoreCase = true)
+                }
+                if (supportsSearch) {
+                    val t = optCleanString(c, "type")
+                    val id = optCleanString(c, "id")
+                    if (t.isNotBlank() && id.isNotBlank()) {
+                        targetType = t
+                        targetCid = id
+                        break
+                    }
+                }
+            }
+        }
+        if (targetType.isBlank() || targetCid.isBlank()) {
+            val first = catalogsArr.optJSONObject(0)
+            targetType = optCleanString(first, "type").ifBlank { "movie" }
+            targetCid = optCleanString(first, "id").ifBlank { "top" }
+        }
+
+        val safePage = page.coerceAtLeast(1)
+        val url = when {
+            kw.isNotEmpty() -> "$root/catalog/${encodePathSegment(targetType)}/${encodePathSegment(targetCid)}/search=${encodePathSegment(kw)}.json"
+            safePage > 1 -> "$root/catalog/${encodePathSegment(targetType)}/${encodePathSegment(targetCid)}/skip=${(safePage - 1) * 20}.json"
+            else -> "$root/catalog/${encodePathSegment(targetType)}/${encodePathSegment(targetCid)}.json"
+        }
+
+        val body = executeGet(url, root)
+        val json = JSONObject(body)
+        val metas = json.optJSONArray("metas") ?: JSONArray()
+        val items = buildList {
+            for (i in 0 until metas.length()) {
+                val obj = metas.optJSONObject(i) ?: continue
+                val mId = optCleanString(obj, "id")
+                if (mId.isBlank()) continue
+                val mType = optCleanString(obj, "type").ifBlank { targetType }
+                val title = optCleanString(obj, "name").ifBlank { mId }
+                val poster = optCleanString(obj, "poster")
+                val year = optCleanString(obj, "releaseInfo")
+                val genres = readJsonString(obj.opt("genres"))
+                val rating = optCleanString(obj, "imdbRating").let { if (it.isNotBlank()) "IMDb $it" else "" }
+                val remarks = listOf(rating, if (mType == "series") "Phim bộ" else "Phim lẻ")
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                add(
+                    VodItem(
+                        id = "$mType|$mId",
+                        sourceMode = VodSourceMode.CUSTOM_MACCMS,
+                        title = title,
+                        posterUrl = poster,
+                        year = year,
+                        area = "",
+                        categoryName = genres,
+                        remarks = remarks,
+                        description = cleanHtmlText(optCleanString(obj, "description")),
+                        episodes = emptyList(),
+                        referer = root
+                    )
+                )
+            }
+        }
+        return VodPage(
+            items = items,
+            page = safePage,
+            pageCount = if (items.size >= 20 && kw.isEmpty()) safePage + 1 else safePage,
+            total = items.size,
+            dynamicCategories = cats
+        )
+    }
+
+    private data class StremioStreamParseResult(
+        val episodes: List<VodEpisode>,
+        val rawStreamCount: Int
+    )
+
+    private fun extractStremioHttpEpisodes(streamUrl: String, labelPrefix: String): StremioStreamParseResult {
+        val body = runCatching { executeGet(streamUrl, streamUrl) }.getOrNull()?.trim().orEmpty()
+        if (!body.startsWith("{")) return StremioStreamParseResult(emptyList(), 0)
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return StremioStreamParseResult(emptyList(), 0)
+        val streams = root.optJSONArray("streams") ?: return StremioStreamParseResult(emptyList(), 0)
+        val eps = buildList {
+            for (i in 0 until streams.length()) {
+                val s = streams.optJSONObject(i) ?: continue
+                val directUrl = optCleanString(s, "url")
+                if (!directUrl.startsWith("http://") && !directUrl.startsWith("https://")) continue
+                val pathOnly = directUrl.substringBefore("?").lowercase(Locale.US)
+                val streamType = if (pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm")) {
+                    "mp4"
+                } else {
+                    "hls"
+                }
+                val sName = optCleanString(s, "title").ifBlank { optCleanString(s, "name") }
+                    .lineSequence().firstOrNull().orEmpty().take(26)
+                val label = when {
+                    labelPrefix.isNotBlank() && sName.isNotBlank() -> "$labelPrefix ($sName)"
+                    labelPrefix.isNotBlank() -> labelPrefix
+                    sName.isNotBlank() -> sName
+                    else -> "Server ${i + 1}"
+                }
+                add(VodEpisode(label = label, url = directUrl, streamType = streamType))
+            }
+        }.distinctBy { it.url }
+        return StremioStreamParseResult(eps, streams.length())
+    }
+
+    private suspend fun fetchStremioDetail(root: String, item: VodItem): VodItem {
+        val (metaType, metaId) = if ('|' in item.id) {
+            item.id.substringBefore('|') to item.id.substringAfter('|')
+        } else {
+            "movie" to item.id
+        }
+        val metaObj = runCatching {
+            val body = executeGet("$root/meta/${encodePathSegment(metaType)}/${encodePathSegment(metaId)}.json", root)
+            JSONObject(body).optJSONObject("meta")
+        }.getOrNull()
+
+        val title = optCleanString(metaObj, "name").ifBlank { item.title }
+        val poster = optCleanString(metaObj, "poster").ifBlank { item.posterUrl }
+        val year = optCleanString(metaObj, "releaseInfo").ifBlank { item.year }
+        val genres = readJsonString(metaObj?.opt("genres")).ifBlank { item.categoryName }
+        val desc = cleanHtmlText(optCleanString(metaObj, "description")).ifBlank { item.description }
+
+        val videosArr = metaObj?.optJSONArray("videos")
+        val episodes: List<VodEpisode>
+        var totalRawStreams = 0
+
+        if (videosArr != null && videosArr.length() > 0) {
+            val targets = buildList {
+                for (i in 0 until videosArr.length().coerceAtMost(12)) {
+                    val v = videosArr.optJSONObject(i) ?: continue
+                    val vid = optCleanString(v, "id")
+                    if (vid.isBlank()) continue
+                    val season = v.optInt("season", 0)
+                    val epNum = v.optInt("episode", i + 1)
+                    val epTitle = optCleanString(v, "title").ifBlank { optCleanString(v, "name") }
+                    val prefix = if (season > 0) "S${season}E${epNum}" else "Tập $epNum"
+                    val fullPrefix = if (epTitle.isNotBlank()) "$prefix - ${epTitle.take(20)}" else prefix
+                    add(vid to fullPrefix)
+                }
+            }
+            val resolved = coroutineScope {
+                targets.map { (vid, labelPrefix) ->
+                    async {
+                        withTimeoutOrNull(4_500L) {
+                            extractStremioHttpEpisodes(
+                                "$root/stream/${encodePathSegment(metaType)}/${encodePathSegment(vid)}.json",
+                                labelPrefix
+                            )
+                        } ?: StremioStreamParseResult(emptyList(), 0)
+                    }
+                }.awaitAll()
+            }
+            totalRawStreams = resolved.sumOf { it.rawStreamCount }
+            episodes = resolved.flatMap { it.episodes }.distinctBy { it.url }
+        } else {
+            val res = extractStremioHttpEpisodes(
+                "$root/stream/${encodePathSegment(metaType)}/${encodePathSegment(metaId)}.json",
+                ""
+            )
+            totalRawStreams = res.rawStreamCount
+            episodes = res.episodes
+        }
+
+        if (episodes.isEmpty() && totalRawStreams > 0) {
+            error("Addon này chỉ cung cấp torrent/P2P, chưa hỗ trợ link phát HTTP trực tiếp (.m3u8/.mp4)")
+        }
+
+        return item.copy(
+            title = title,
+            posterUrl = poster,
+            year = year,
+            categoryName = genres,
+            description = desc,
+            episodes = episodes,
+            referer = root
+        )
     }
 
     private fun joinNamedObjects(arr: JSONArray?): String {

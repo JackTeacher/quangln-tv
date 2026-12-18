@@ -433,67 +433,27 @@ fun VodEmbedPlayerOverlay(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         } else {
-            Row(
+            Surface(
+                onClick = {
+                    showControls = true
+                    interactionTick++
+                },
+                color = Color(0x52020617),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .size(30.dp)
             ) {
-                if (!isTv && onToggleFullscreen != null) {
-                    Surface(
-                        onClick = { handleRotateAction() },
-                        color = Color(0x88020617),
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ScreenRotation,
-                                contentDescription = "Xoay",
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Xoay",
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-                Surface(
-                    onClick = {
-                        showControls = true
-                        interactionTick++
-                    },
-                    color = Color(0x7A020617),
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Rounded.Tune, contentDescription = "Hiện điều khiển", tint = Color.White, modifier = Modifier.size(14.dp))
-                        Text(
-                            text = if (isTv) "▲ Hiện thanh điều khiển" else "Điều khiển",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Tune,
+                        contentDescription = "Hiện điều khiển",
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }

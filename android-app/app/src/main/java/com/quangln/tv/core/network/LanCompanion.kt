@@ -299,9 +299,9 @@ class TvCompanionServer(
                 <button style="width:100%" onclick="pushM3u()">Gửi danh sách sang TV</button>
               </div>
               <div class="card" id="vod">
-                <h2>Gửi nguồn API phim (VOD) sang TV</h2>
-                <input id="vodName" placeholder="Tên nguồn (VD: Nguồn C, KKPhim)" />
-                <input id="vodUrl" placeholder="https://phim.nguonc.com/api" />
+                <h2>Gửi nguồn API / Repo phim sang TV</h2>
+                <input id="vodName" placeholder="Tên nguồn (VD: Nguồn C, KKPhim, Stremio)" />
+                <input id="vodUrl" placeholder="URL API / manifest.json / vod_repo.json" />
                 <button style="width:100%;background:#0891b2" onclick="pushVod()">Thêm nguồn phim lên TV</button>
                 <div id="vodStatus" style="font-size:13px;color:#34d399;margin-top:6px"></div>
               </div>

@@ -64,6 +64,7 @@ import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodHealthStatus
 import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodRepoSubscription
 import com.quangln.tv.core.vod.VodSourceHealth
 import com.quangln.tv.core.vod.VodUrlProbeResult
 import com.quangln.tv.ui.theme.LocalQuanglnColors
@@ -97,6 +98,8 @@ fun TvVodSourceManagerOverlay(
     vodAutoFailover: Boolean,
     vodMultiSourceSearch: Boolean,
     tvCompanionUrl: String?,
+    isKids: Boolean = false,
+    savedVodRepos: List<VodRepoSubscription> = emptyList(),
     accent: Color,
     sourceFirstFocus: FocusRequester,
     sourceNameFieldFocus: FocusRequester,
@@ -106,9 +109,13 @@ fun TvVodSourceManagerOverlay(
     onCheckAllHealth: () -> Unit,
     onCheckSingleHealth: (VodApiSource) -> Unit,
     onMoveSource: (String, Int) -> Unit,
+    onCycleGroup: (String) -> Unit = {},
     onToggleEnabled: (String) -> Unit,
     onRemoveSource: (String) -> Unit,
     onAddPreset: (VodPresetSource) -> Unit,
+    onImportSampleRepo: () -> Unit = {},
+    onRefreshRepo: (VodRepoSubscription) -> Unit = {},
+    onRemoveRepo: (String) -> Unit = {},
     onToggleAutoFailover: (Boolean) -> Unit,
     onToggleMultiSearch: (Boolean) -> Unit,
     onOpenKeyboard: (String) -> Unit,
@@ -116,12 +123,16 @@ fun TvVodSourceManagerOverlay(
     onDismiss: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    var focusedIndex by remember(allSources.size) {
-        val activeIdx = allSources.indexOfFirst { it.id == activeSourceId }.coerceAtLeast(0)
-        mutableIntStateOf(activeIdx.coerceIn(0, (allSources.size - 1).coerceAtLeast(0)))
+    var selectedGroupId by remember { mutableStateOf<String?>(null) }
+    val filteredSources = remember(allSources, selectedGroupId) {
+        if (selectedGroupId == null) allSources else allSources.filter { it.resolvedGroup.id == selectedGroupId }
+    }
+    var focusedIndex by remember(filteredSources.size, selectedGroupId) {
+        val activeIdx = filteredSources.indexOfFirst { it.id == activeSourceId }.coerceAtLeast(0)
+        mutableIntStateOf(activeIdx.coerceIn(0, (filteredSources.size - 1).coerceAtLeast(0)))
     }
     var showLargeQrModal by remember { mutableStateOf(false) }
-    val focusedSource = allSources.getOrNull(focusedIndex) ?: allSources.firstOrNull()
+    val focusedSource = filteredSources.getOrNull(focusedIndex) ?: filteredSources.firstOrNull()
 
     Box(
         modifier = Modifier
@@ -179,6 +190,15 @@ fun TvVodSourceManagerOverlay(
                     }
                 }
 
+                if (allSources.isNotEmpty()) {
+                    TvVodGroupFilterBar(
+                        allSources = allSources,
+                        selectedGroupId = selectedGroupId,
+                        isKids = isKids,
+                        onSelectGroup = { selectedGroupId = it }
+                    )
+                }
+
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -189,7 +209,7 @@ fun TvVodSourceManagerOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(4.dp)
                     ) {
-                        if (allSources.isEmpty()) {
+                        if (filteredSources.isEmpty()) {
                             item(key = "tv_src_empty") {
                                 M3Surface(
                                     color = colors.background950,
@@ -198,7 +218,11 @@ fun TvVodSourceManagerOverlay(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = "Chưa có nguồn API phim nào.\n\nHãy chọn nhanh nguồn mẫu hoặc quét mã QR ở cột bên phải.",
+                                        text = if (allSources.isEmpty()) {
+                                            "Chưa có nguồn API phim nào.\n\nHãy chọn nhanh nguồn mẫu, nhập Repo mẫu hoặc quét mã QR ở cột bên phải."
+                                        } else {
+                                            "Nhóm này chưa có nguồn nào."
+                                        },
                                         color = colors.textSecondary,
                                         fontSize = 12.sp,
                                         modifier = Modifier.padding(14.dp)
@@ -206,12 +230,12 @@ fun TvVodSourceManagerOverlay(
                                 }
                             }
                         }
-                        itemsIndexed(allSources, key = { _, src -> "tv_src_${src.id}" }) { idx, src ->
+                        itemsIndexed(filteredSources, key = { _, src -> "tv_src_${src.id}" }) { idx, src ->
                             val isActive = src.id == activeSourceId
                             val isSelected = idx == focusedIndex
                             val h = healthMap[src.id]
                             val proto = h?.protocolLabel?.ifBlank { detectProtocol(src.baseUrl) }
-                                ?: detectProtocol(src.baseUrl).ifBlank { "API" }
+                                ?: detectProtocol(src.baseUrl).ifBlank { src.protocolHint.ifBlank { "API" } }
                             val subText = when {
                                 !src.enabled -> "Đã tắt"
                                 h?.status == VodHealthStatus.CHECKING -> "Đang đo ping..."
@@ -273,14 +297,25 @@ fun TvVodSourceManagerOverlay(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    M3Surface(color = accent.copy(alpha = 0.2f), shape = RoundedCornerShape(5.dp)) {
-                                        Text(
-                                            text = proto,
-                                            color = accent,
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        M3Surface(color = accent.copy(alpha = 0.2f), shape = RoundedCornerShape(5.dp)) {
+                                            Text(
+                                                text = src.resolvedGroup.shortLabel,
+                                                color = accent,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                        M3Surface(color = Color.White.copy(alpha = 0.08f), shape = RoundedCornerShape(5.dp)) {
+                                            Text(
+                                                text = proto,
+                                                color = colors.textSecondary,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -302,10 +337,11 @@ fun TvVodSourceManagerOverlay(
                                     health = healthMap[focusedSource.id],
                                     canMoveUp = focusedIdx > 0,
                                     canMoveDown = focusedIdx in 0 until (allSources.size - 1),
-                                    protocolLabel = detectProtocol(focusedSource.baseUrl).ifBlank { "REST" },
+                                    protocolLabel = detectProtocol(focusedSource.baseUrl).ifBlank { focusedSource.protocolHint.ifBlank { "REST" } },
                                     accent = accent,
                                     onUse = { onSelectSource(focusedSource.id) },
                                     onPing = { onCheckSingleHealth(focusedSource) },
+                                    onCycleGroup = { onCycleGroup(focusedSource.id) },
                                     onMoveUp = { onMoveSource(focusedSource.id, -1) },
                                     onMoveDown = { onMoveSource(focusedSource.id, 1) },
                                     onToggleEnabled = { onToggleEnabled(focusedSource.id) },
@@ -319,6 +355,16 @@ fun TvVodSourceManagerOverlay(
                                 tvCompanionUrl = tvCompanionUrl,
                                 accent = accent,
                                 onOpenLargeQr = { showLargeQrModal = true }
+                            )
+                        }
+
+                        item(key = "tv_saved_repos") {
+                            TvVodSavedReposCard(
+                                savedRepos = savedVodRepos,
+                                accent = accent,
+                                onImportSampleRepo = onImportSampleRepo,
+                                onRefreshRepo = onRefreshRepo,
+                                onRemoveRepo = onRemoveRepo
                             )
                         }
 
@@ -398,6 +444,7 @@ private fun TvVodFocusedSourcePanel(
     accent: Color,
     onUse: () -> Unit,
     onPing: () -> Unit,
+    onCycleGroup: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onToggleEnabled: () -> Unit,
@@ -417,7 +464,7 @@ private fun TvVodFocusedSourcePanel(
                     Text(source.name, color = Color.White, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(
-                    text = "${health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel} • ${if ((health?.pingMs ?: -1) > 0) "${health!!.pingMs}ms" else "Chưa đo"} • ${formatTvVodCount(health?.totalItems ?: 0)} phim",
+                    text = "${source.resolvedGroup.shortLabel} • ${health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel} • ${if ((health?.pingMs ?: -1) > 0) "${health!!.pingMs}ms" else "Chưa đo"} • ${formatTvVodCount(health?.totalItems ?: 0)} phim",
                     color = accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
@@ -433,6 +480,9 @@ private fun TvVodFocusedSourcePanel(
                 }
                 item(key = "act_ping") {
                     TvFocusButton(label = "⚡ Kiểm tra", onClick = onPing)
+                }
+                item(key = "act_group") {
+                    TvFocusButton(label = "Nhóm: ${source.resolvedGroup.shortLabel}", onClick = onCycleGroup)
                 }
                 if (canMoveUp) {
                     item(key = "act_up") { TvFocusButton(label = "▲ Lên", onClick = onMoveUp) }
@@ -472,7 +522,7 @@ private fun TvVodManualAddCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("+ THÊM URL API THỦ CÔNG (MACCMS / KKPHIM / NGUỒN C)", color = accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Text("+ THÊM URL API / STREMIO ADDON / REPO JSON", color = accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 TvVodFieldTrigger(
                     label = "Tên nguồn",

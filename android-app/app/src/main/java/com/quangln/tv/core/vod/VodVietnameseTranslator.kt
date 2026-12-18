@@ -173,7 +173,12 @@ class VodVietnameseTranslator {
 
     suspend fun translateCategories(categories: List<VodCategory>): List<VodCategory> {
         val instant = localizeCategoriesInstant(categories)
-        val pending = instant.map { it.name }.filter { needsTranslation(it, translateLatin = true) }
+        val pending = categories.zip(instant)
+            .filter { (raw, mapped) ->
+                val wasDictMatched = mapped.name != raw.name && detectForeignScriptLang(mapped.name) == null
+                !wasDictMatched && needsTranslation(mapped.name, translateLatin = true)
+            }
+            .map { (_, mapped) -> mapped.name }
         if (pending.isNotEmpty()) {
             translateTextsByDetectedLang(pending, allowLatinFallback = true)
         }

@@ -121,17 +121,17 @@ fun MobileProfilePickerScreen(viewModel: QuanglnViewModel) {
                         text = "QUANGLN TV",
                         color = colors.textPrimary,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 17.sp,
+                        fontSize = 16.sp,
                         maxLines = 1,
                         softWrap = false
                     )
                 }
 
                 Text(
-                    text = if (isEditMode) "Hoàn tất" else "Chỉnh sửa thông tin",
+                    text = if (isEditMode) "Hoàn tất" else "Chỉnh sửa",
                     color = if (isEditMode) colors.accent else colors.textPrimary,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier

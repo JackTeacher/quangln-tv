@@ -984,28 +984,29 @@ fun MobileSettingsScreen(
                         }
                     }
 
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        OutlinedButton(
+                            onClick = { viewModel.checkForAppUpdates(showNoUpdateToast = true) },
+                            enabled = !isCheckingUpdate,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (isCheckingUpdate) "Đang kiểm tra..." else "Kiểm tra cập nhật",
+                                color = colors.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                         Text(
                             text = "© 2026 Lương Ngọc Quảng • QUANGLN TV",
                             color = colors.textSecondary,
                             fontSize = 11.sp
                         )
-                        OutlinedButton(
-                            onClick = { viewModel.checkForAppUpdates(showNoUpdateToast = true) },
-                            enabled = !isCheckingUpdate
-                        ) {
-                            Text(
-                                text = if (isCheckingUpdate) "Đang kiểm tra..." else "Kiểm tra cập nhật",
-                                color = colors.accent,
-                                fontSize = 11.5.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
                     }
 
                     updateCheckResult?.let { upd ->

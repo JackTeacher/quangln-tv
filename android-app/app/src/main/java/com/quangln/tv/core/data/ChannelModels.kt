@@ -1,6 +1,7 @@
 package com.quangln.tv.core.data
 
 import com.quangln.tv.core.vod.VodApiSource
+import com.quangln.tv.core.vod.VodRepoSubscription
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -289,6 +290,7 @@ data class CompanionSyncPayload(
     val profiles: List<UserProfile> = emptyList(),
     val vodSources: List<VodApiSource> = emptyList(),
     val activeVodSourceId: String? = null,
+    val savedVodRepos: List<VodRepoSubscription> = emptyList(),
     val vodDubbingConfig: com.quangln.tv.core.vod.VodDubbingConfig? = null
 )
 

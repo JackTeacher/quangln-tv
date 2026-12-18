@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +84,7 @@ private data class VodEpisodeServerGroup(
 
 private val SERVER_PREFIX_REGEX = Regex("^\\[([^\\]]+)]\\s*(.+)$")
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MobileVodDetailScreen(
     viewModel: QuanglnViewModel,
@@ -276,8 +280,11 @@ fun MobileVodDetailScreen(
                             if (item.remarks.isNotBlank()) add(item.remarks to false)
                         }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        itemsIndexed(metaTags) { idx, (label, isHighlight) ->
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        metaTags.forEach { (label, isHighlight) ->
                             Surface(
                                 color = if (isHighlight) accent else colors.surface800,
                                 shape = RoundedCornerShape(6.dp),
@@ -289,7 +296,7 @@ fun MobileVodDetailScreen(
                                     fontSize = 11.sp,
                                     fontWeight = if (isHighlight) FontWeight.Bold else FontWeight.SemiBold,
                                     maxLines = 1,
-                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -342,7 +349,7 @@ fun MobileVodDetailScreen(
                             val firstLbl = activeEpisodes.firstOrNull()?.shortLabel
                             Text(
                                 text = when {
-                                    playingEpLabel != null -> "Đang phát $playingEpLabel • Toàn màn hình"
+                                    playingEpLabel != null -> "Toàn màn hình • $playingEpLabel"
                                     detailLoading -> "Đang tải tập..."
                                     firstLbl != null && item.episodes.size > 1 -> formatEpisodeActionLabel(firstLbl)
                                     firstLbl != null -> "Xem ngay"
@@ -411,26 +418,32 @@ fun MobileVodDetailScreen(
                     "Thông tin",
                     "Liên quan (${relatedList.size})"
                 )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    itemsIndexed(tabLabels) { idx, label ->
+                    tabLabels.forEachIndexed { idx, label ->
                         val active = idx == selectedDetailTab
                         Surface(
                             onClick = { selectedDetailTab = idx },
                             color = if (active) Color.White else colors.surface800,
                             shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, if (active) Color.White else colors.borderSubtle)
+                            border = BorderStroke(1.dp, if (active) Color.White else colors.borderSubtle),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Text(
                                 text = label,
                                 color = if (active) Color(0xFF0B1120) else colors.textSecondary,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
                             )
                         }
                     }

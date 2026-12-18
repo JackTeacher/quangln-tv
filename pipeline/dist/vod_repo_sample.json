@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "repoName": "QUANGLN TV • Kho nguồn mẫu Vietsub",
+  "description": "Danh sách nguồn API phim thuần HTTP JSON tương thích QUANGLN TV (Phim Vietsub, Anime, TV Show, Stremio HTTP Addon).",
+  "sources": [
+    {
+      "name": "KKPhim",
+      "baseUrl": "https://phimapi.com",
+      "group": "vietsub",
+      "protocol": "KKPhim",
+      "tags": ["Vietsub", "Thuyết minh", "FHD"]
+    },
+    {
+      "name": "Nguồn C (NguonC)",
+      "baseUrl": "https://phim.nguonc.com/api",
+      "group": "vietsub",
+      "protocol": "NguonC",
+      "tags": ["Vietsub", "4K", "Phim bộ"]
+    },
+    {
+      "name": "OPhim",
+      "baseUrl": "https://ophim1.com",
+      "group": "vietsub",
+      "protocol": "OPhim",
+      "tags": ["Vietsub", "FHD", "Đa server"]
+    }
+  ]
+}

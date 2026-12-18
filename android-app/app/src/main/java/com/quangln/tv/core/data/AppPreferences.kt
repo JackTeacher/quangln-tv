@@ -19,6 +19,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodDubbingConfig
+import com.quangln.tv.core.vod.VodRepoSubscription
 
 private val Context.quanglnDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "quangln_tv_prefs",
@@ -60,6 +61,7 @@ data class UserSettings(
     val customVodApiUrl: String = "",
     val vodSources: List<VodApiSource> = emptyList(),
     val activeVodSourceId: String = "",
+    val savedVodRepos: List<VodRepoSubscription> = emptyList(),
     val vodLockEnabled: Boolean = true,
     val vodPin: String = "000000",
     val vodAutoFailover: Boolean = true,
@@ -182,6 +184,7 @@ class AppPreferences(private val context: Context) {
         val CUSTOM_VOD_API_URL = stringPreferencesKey("custom_vod_api_url")
         val VOD_SOURCES_JSON = stringPreferencesKey("vod_sources_json")
         val ACTIVE_VOD_SOURCE_ID = stringPreferencesKey("active_vod_source_id")
+        val VOD_REPOS_JSON = stringPreferencesKey("vod_repos_json")
         val VOD_LOCK_ENABLED = booleanPreferencesKey("vod_lock_enabled")
         val VOD_PIN = stringPreferencesKey("vod_pin_6")
         val VOD_AUTO_FAILOVER = booleanPreferencesKey("vod_auto_failover")
@@ -261,6 +264,7 @@ class AppPreferences(private val context: Context) {
                     customVodApiUrl = validLegacyUrl,
                     vodSources = resolvedVodSources,
                     activeVodSourceId = resolvedActiveVodId,
+                    savedVodRepos = decodeList(prefs[Keys.VOD_REPOS_JSON]),
                     vodLockEnabled = prefs[Keys.VOD_LOCK_ENABLED] ?: true,
                     vodPin = resolvedVodPin,
                     vodAutoFailover = prefs[Keys.VOD_AUTO_FAILOVER] ?: true,
@@ -523,6 +527,13 @@ class AppPreferences(private val context: Context) {
     suspend fun setVodDubbingConfig(config: VodDubbingConfig) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.VOD_DUBBING_CONFIG_JSON] = json.encodeToString(config)
+        }
+    }
+
+    suspend fun saveVodRepos(repos: List<VodRepoSubscription>) {
+        context.quanglnDataStore.edit { prefs ->
+            val cleaned = repos.distinctBy { it.repoUrl.trim().trimEnd('/').lowercase() }
+            prefs[Keys.VOD_REPOS_JSON] = json.encodeToString(cleaned)
         }
     }
 

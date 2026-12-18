@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.10`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.11`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.10`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.11`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.10`** *(Hiện tại — Hotfix)* | `16` | Sửa lỗi văng ứng dụng ngay khi khởi động trên `v4.2.9` (`PatternSyntaxException` trên engine Regex ICU của Android) và gia cố trình xem nhật ký lỗi khi mở app. |
+| **`v4.2.11`** *(Hiện tại)* | `17` | **Phân nhóm nguồn VOD (6 nhóm)** + bộ nhập **Kho nguồn thuần HTTP JSON (`vod_repo.json`)** + hỗ trợ **Stremio HTTP Addon (`manifest.json`)** + **8 sửa lỗi giao diện Mobile & Android TV**. |
+| **`v4.2.10`** *(Hotfix)* | `16` | Sửa lỗi văng ứng dụng ngay khi khởi động trên `v4.2.9` (`PatternSyntaxException` trên engine Regex ICU của Android) và gia cố trình xem nhật ký lỗi khi mở app. |
 | **`v4.2.9`** | `15` | Bổ sung **Phụ đề Tiếng Việt (Auto-Vietsub)** & **Thuyết minh Tiếng Việt AI** (ngữ điệu cảm xúc, 2 giọng đối thoại, hạ mượt tiếng phim gốc, hỗ trợ Giọng mẫu ElevenLabs / F5-TTS); nâng cấp triệt để **Việt hóa VOD** (Google GTX + tách lô thông minh + từ điển MacCMS mở rộng). |
 | **`v4.2.8`** | `14` | Gỡ bỏ nguồn `Archive.org` & thêm chọn nhanh nguồn mẫu 1 chạm; đồng bộ màu sắc/icon/bố cục Kho Phim VOD; thêm máy quét mã QR bằng camera trên Mobile và sửa thẻ QR + phóng to QR trên TV. |
 | **`v4.2.7`** | `13` | Mặc định chất lượng cao nhất cho VOD + bảng chọn **Chất lượng & Tăng nét GPU**; nâng cấp toàn diện **Trung tâm quản lý & chuyển nguồn API phim (P1+P2)** trên cả Mobile và TV. |
@@ -26,6 +27,23 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.11` (`versionCode = 17`) — Phân nhóm nguồn VOD, Nhập Repo JSON, Stremio HTTP Addon & 8 Sửa lỗi UI
+- **Phân nhóm nguồn Kho Phim VOD (Mobile & Android TV)**:
+  - Chia 6 nhóm rõ ràng: `Phim Vietsub`, `Anime & Hoạt hình`, `TV Show & Tài liệu`, `Stremio Addon`, `MacCMS / Tổng hợp` và `Nội dung 18+` (tự động ẩn hoàn toàn khi dùng hồ sơ Trẻ em).
+  - Bộ lọc chip theo nhóm ngay trên Bottom Sheet chọn nhanh Mobile, Trung tâm nguồn API Mobile (kèm huy hiệu kép Nhóm + Giao thức và bộ chọn nhóm khi thêm/sửa nguồn) và thanh D-Pad lọc nhóm + nút **`Nhóm: ...`** đổi nhóm trực tiếp trên Android TV.
+- **Bộ nhập Kho nguồn thuần HTTP JSON (`vod_repo.json`) & đồng bộ LAN**:
+  - Tab **Nhập Repo** chuyên biệt cho phép dán link `vod_repo.json` (tích hợp sẵn nút thử **`Repo mẫu`** tại `vod_repo_sample.json`), xem trước danh sách nguồn, tick chọn từng mục và lưu đăng ký để bấm **`Cập nhật`** 1 chạm trên cả Mobile và TV; từ chối rõ ràng file repo CloudStream `.cs3` (bytecode DEX không tương thích chuẩn thuần HTTP).
+  - Quét QR trên Mobile tự nhận link `vod_repo.json` để mở thẳng xem trước; đồng bộ Wi-Fi LAN giữ nguyên phân nhóm và danh sách Repo đã lưu sang Android TV.
+- **Hỗ trợ chuẩn Stremio HTTP Addon (`manifest.json`)**:
+  - Tự nhận diện `manifest.json` / `catalogs`, tải danh mục, tìm kiếm catalog, chi tiết meta/videos và chỉ lọc phát luồng HTTP/HTTPS trực tiếp (`.m3u8` / `.mp4`), không tải torrent/P2P.
+- **8 sửa lỗi giao diện trên Mobile & Android TV**:
+  - **TV VOD Hero Spotlight**: Bỏ chiều cao cố định khiến nút **`▶ Xem / Chi tiết`** bị mất chữ; sửa nhãn poster bị cắt thành `Nguồn C (N`; thêm padding đáy lưới poster.
+  - **Mobile Profile Picker & Cài đặt**: Sửa cắt chữ `QUANGLN T` ở thanh tiêu đề và xếp nút **`Kiểm tra cập nhật`** full-width phía trên dòng bản quyền để không bị co thành `Ki`.
+  - **Mobile VOD Hero & Chi tiết**: Cân lại tiêu đề `QUANGLN PHIM`, thêm fade scrim mép phải dải thể loại và giữ gọn `TV Show`; đổi hàng badge sang `FlowRow` tự xuống dòng, rút gọn nút toàn màn hình và chia đều 3 tab `Tập phim / Thông tin / Liên quan`.
+  - **WebView Player & Trang chủ TV**: Thu gọn nút nổi trên góc WebView thành biểu tượng tinh gọn khi ẩn điều khiển; đưa chất lượng kênh (`1080p`) vào dòng thông tin phụ trên `TvHomeOverlay` để không bị bóp thành số `1` khi mở thanh bên trái, kèm `TvRightFadeScrim` cho dải thể loại & hàng kênh ngang.
+
+---
 
 ### `v4.2.10` (`versionCode = 16`) — Hotfix lỗi khởi động v4.2.9
 - **Sửa lỗi Regex trên Android ART/ICU (`VodSubtitleRepository`, `VodDubbingEngine`, `VodVietnameseTranslator`)**: Escape đầy đủ dấu `}` và `\]` trong lớp phủ định (`ASS_TAG_REGEX`, `BRACKETS_REGEX`, `STAGE_BRACKETS_REGEX`, `SERVER_PREFIX_REGEX`), khắc phục triệt để lỗi `PatternSyntaxException` khi khởi tạo `VodSubtitleController` trong `QuanglnViewModel`.

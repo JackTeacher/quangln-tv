@@ -48,6 +48,11 @@ import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodDubbingConfig
 import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodRepoPreview
+import com.quangln.tv.core.vod.VodRepoSourceEntry
+import com.quangln.tv.core.vod.VodRepoSubscription
+import com.quangln.tv.core.vod.VodRepository
+import com.quangln.tv.core.vod.VodSourceGroup
 import com.quangln.tv.core.vod.VodSubtitleController
 import com.quangln.tv.core.vod.VodSubtitleTrackOption
 import com.quangln.tv.core.vod.VodSubtitleUiState
@@ -1347,14 +1352,19 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         val cleanRemote = payload.vodSources.filterNot {
                             it.id == "archive_default" || it.baseUrl.contains("archive.org", ignoreCase = true)
                         }
-                        val mergedVod = (cleanLocal + cleanRemote)
-                            .distinctBy { it.baseUrl.trim().trimEnd('/') }
+                        val mergedVod = (cleanRemote + cleanLocal)
+                            .distinctBy { it.baseUrl.trim().trimEnd('/').lowercase() }
                         val nextActive = payload.activeVodSourceId?.takeIf { id ->
                             mergedVod.any { it.id == id }
                         } ?: settings.value.activeVodSourceId.takeIf { id ->
                             mergedVod.any { it.id == id }
                         } ?: (mergedVod.firstOrNull { it.enabled }?.id ?: mergedVod.firstOrNull()?.id.orEmpty())
                         preferences.saveVodSources(mergedVod, nextActive)
+                    }
+                    if (payload.savedVodRepos.isNotEmpty()) {
+                        val mergedRepos = (payload.savedVodRepos + settings.value.savedVodRepos)
+                            .distinctBy { it.repoUrl.trim().trimEnd('/').lowercase() }
+                        preferences.saveVodRepos(mergedRepos)
                     }
                     payload.vodDubbingConfig?.let { preferences.setVodDubbingConfig(it) }
                     val vodMsg = if (payload.vodSources.isNotEmpty()) ", ${payload.vodSources.size} nguồn VOD" else ""
@@ -1392,7 +1402,12 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             },
             onVodSourcePush = { pushName, pushUrl ->
                 viewModelScope.launch(Dispatchers.Main) {
-                    addVodSource(pushName, pushUrl)
+                    val lower = pushUrl.trim().lowercase()
+                    if (lower.endsWith("repo.json") || "vod_repo" in lower) {
+                        importVodRepoFromUrl(pushUrl)
+                    } else {
+                        addVodSource(pushName, pushUrl)
+                    }
                 }
                 "Đã thêm nguồn phim lên TV!"
             }
@@ -1916,8 +1931,11 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
 
     fun exportChannelsJsonString(): String = channelRepo.exportChannelsJson(allChannels.value)
 
-    fun getAllVodSources(prefs: UserSettings = settings.value): List<VodApiSource> =
-        prefs.vodSources
+    fun getAllVodSources(
+        prefs: UserSettings = settings.value,
+        includeAdult: Boolean = true
+    ): List<VodApiSource> =
+        if (includeAdult) prefs.vodSources else prefs.vodSources.filterNot { it.resolvedGroup.isAdult }
 
     fun selectVodSource(sourceId: String, silent: Boolean = false) {
         val all = getAllVodSources()
@@ -1930,7 +1948,13 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addVodSource(name: String, baseUrl: String): VodApiSource? {
+    fun addVodSource(
+        name: String,
+        baseUrl: String,
+        groupId: String = "",
+        repoUrl: String = "",
+        protocolHint: String = ""
+    ): VodApiSource? {
         val cleanUrl = baseUrl.trim().trimEnd('/')
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
             showToast("URL API phải bắt đầu bằng http:// hoặc https://")
@@ -1945,14 +1969,18 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
         val hostFallback = cleanUrl.substringAfter("://").substringBefore("/").ifBlank { "API Phim" }
         val cleanName = name.trim().ifBlank { hostFallback }
+        val resolvedGroupId = VodSourceGroup.fromId(groupId, cleanUrl).id
         val newSrc = VodApiSource(
             id = "vod_src_${System.currentTimeMillis()}",
             name = cleanName,
             baseUrl = cleanUrl,
-            enabled = true
+            enabled = true,
+            groupId = resolvedGroupId,
+            repoUrl = repoUrl.trim(),
+            protocolHint = protocolHint.trim()
         )
         val updated = (listOf(newSrc) + settings.value.vodSources)
-            .distinctBy { it.baseUrl.trim().trimEnd('/') }
+            .distinctBy { it.baseUrl.trim().trimEnd('/').lowercase() }
         viewModelScope.launch {
             preferences.saveVodSources(updated, newSrc.id)
             showToast("Đã thêm & chuyển sang: ${newSrc.name}")
@@ -1961,9 +1989,19 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun addPresetVodSource(preset: VodPresetSource): VodApiSource? =
-        addVodSource(preset.name, preset.baseUrl)
+        addVodSource(
+            name = preset.name,
+            baseUrl = preset.baseUrl,
+            groupId = preset.groupId,
+            protocolHint = preset.protocolLabel
+        )
 
-    fun updateVodSource(sourceId: String, name: String, baseUrl: String): Boolean {
+    fun updateVodSource(
+        sourceId: String,
+        name: String,
+        baseUrl: String,
+        groupId: String? = null
+    ): Boolean {
         val cleanUrl = baseUrl.trim().trimEnd('/')
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
             showToast("URL API phải bắt đầu bằng http:// hoặc https://")
@@ -1971,13 +2009,121 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
         val cleanName = name.trim().ifBlank { cleanUrl.substringAfter("://").substringBefore("/") }
         val updated = settings.value.vodSources.map {
-            if (it.id == sourceId) it.copy(name = cleanName, baseUrl = cleanUrl) else it
+            if (it.id == sourceId) {
+                val nextGroup = groupId?.let { gid -> VodSourceGroup.fromId(gid, cleanUrl).id } ?: it.groupId
+                it.copy(name = cleanName, baseUrl = cleanUrl, groupId = nextGroup)
+            } else {
+                it
+            }
         }
         viewModelScope.launch {
             preferences.saveVodSources(updated, settings.value.activeVodSourceId)
             showToast("Đã cập nhật nguồn $cleanName")
         }
         return true
+    }
+
+    fun cycleVodSourceGroup(sourceId: String, isKids: Boolean = false) {
+        val current = settings.value.vodSources
+        val target = current.firstOrNull { it.id == sourceId } ?: return
+        val nextGroup = VodSourceGroup.nextGroup(target.resolvedGroup, isKids)
+        val updated = current.map {
+            if (it.id == sourceId) it.copy(groupId = nextGroup.id) else it
+        }
+        viewModelScope.launch {
+            preferences.saveVodSources(updated, settings.value.activeVodSourceId)
+            showToast("Đã chuyển ${target.name} → ${nextGroup.label}")
+        }
+    }
+
+    fun importVodRepoEntries(preview: VodRepoPreview, selectedEntries: List<VodRepoSourceEntry>) {
+        if (selectedEntries.isEmpty()) {
+            showToast("Hãy chọn ít nhất 1 nguồn trong Repo để nhập")
+            return
+        }
+        viewModelScope.launch {
+            val nowMs = System.currentTimeMillis()
+            val curSources = settings.value.vodSources
+            val byUrl = curSources.associateBy { it.baseUrl.trim().trimEnd('/').lowercase() }.toMutableMap()
+            val newlyAdded = mutableListOf<VodApiSource>()
+            val replacedMap = mutableMapOf<String, VodApiSource>()
+
+            selectedEntries.forEachIndexed { idx, entry ->
+                val normUrl = entry.baseUrl.trim().trimEnd('/').lowercase()
+                val resolvedGroup = VodSourceGroup.fromId(entry.groupId, entry.baseUrl).id
+                val existing = byUrl[normUrl]
+                if (existing != null) {
+                    replacedMap[existing.id] = existing.copy(
+                        name = entry.name.ifBlank { existing.name },
+                        groupId = resolvedGroup,
+                        repoUrl = preview.repoUrl,
+                        protocolHint = entry.protocolLabel.ifBlank { existing.protocolHint }
+                    )
+                } else {
+                    newlyAdded += VodApiSource(
+                        id = "vod_repo_${nowMs}_$idx",
+                        name = entry.name,
+                        baseUrl = entry.baseUrl.trim().trimEnd('/'),
+                        enabled = true,
+                        groupId = resolvedGroup,
+                        repoUrl = preview.repoUrl,
+                        protocolHint = entry.protocolLabel
+                    )
+                }
+            }
+
+            val updatedExisting = curSources.map { replacedMap[it.id] ?: it }
+            val mergedSources = (newlyAdded + updatedExisting)
+                .distinctBy { it.baseUrl.trim().trimEnd('/').lowercase() }
+            val nextActive = settings.value.activeVodSourceId.takeIf { id ->
+                mergedSources.any { it.id == id && it.enabled }
+            } ?: (newlyAdded.firstOrNull()?.id ?: mergedSources.firstOrNull { it.enabled }?.id.orEmpty())
+
+            val normRepoUrl = preview.repoUrl.trim().trimEnd('/').lowercase()
+            val repoSub = VodRepoSubscription(
+                id = "repo_${normRepoUrl.hashCode().toUInt()}",
+                name = preview.repoName,
+                repoUrl = preview.repoUrl.trim(),
+                sourceCount = selectedEntries.size,
+                lastSyncedAtMs = nowMs
+            )
+            val updatedRepos = (listOf(repoSub) + settings.value.savedVodRepos)
+                .distinctBy { it.repoUrl.trim().trimEnd('/').lowercase() }
+
+            preferences.saveVodSources(mergedSources, nextActive)
+            preferences.saveVodRepos(updatedRepos)
+            showToast("Đã nhập ${selectedEntries.size} nguồn từ ${preview.repoName}")
+        }
+    }
+
+    fun importVodRepoFromUrl(repoUrl: String) {
+        viewModelScope.launch {
+            VodRepository().fetchVodRepoPreview(repoUrl).fold(
+                onSuccess = { preview -> importVodRepoEntries(preview, preview.entries) },
+                onFailure = { err -> showToast("Lỗi nhập Repo: ${err.message ?: "Không đọc được JSON"}") }
+            )
+        }
+    }
+
+    fun refreshSavedVodRepo(repo: VodRepoSubscription) {
+        viewModelScope.launch {
+            VodRepository().fetchVodRepoPreview(repo.repoUrl).fold(
+                onSuccess = { preview ->
+                    importVodRepoEntries(preview, preview.entries)
+                },
+                onFailure = { err ->
+                    showToast("Lỗi cập nhật Repo ${repo.name}: ${err.message ?: "Không kết nối được"}")
+                }
+            )
+        }
+    }
+
+    fun removeSavedVodRepo(repoId: String) {
+        val updated = settings.value.savedVodRepos.filterNot { it.id == repoId }
+        viewModelScope.launch {
+            preferences.saveVodRepos(updated)
+            showToast("Đã xóa đăng ký Repo")
+        }
     }
 
     fun moveVodSource(sourceId: String, direction: Int) {
@@ -2064,6 +2210,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val payload = CompanionSyncPayload(
             vodSources = s.vodSources,
             activeVodSourceId = s.activeVodSourceId,
+            savedVodRepos = s.savedVodRepos,
             vodDubbingConfig = s.vodDubbingConfig
         )
         viewModelScope.launch {

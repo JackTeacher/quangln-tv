@@ -15,7 +15,52 @@ enum class VodSourceMode(val id: String, val label: String) {
 enum class CustomVodProtocol {
     MACCMS,
     KKPHIM_REST,
-    NGUONC_REST
+    NGUONC_REST,
+    STREMIO_ADDON
+}
+
+enum class VodSourceGroup(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val isAdult: Boolean = false
+) {
+    VIETSUB("vietsub", "Phim Vietsub", "Vietsub"),
+    ANIME("anime", "Anime & Hoạt hình", "Anime"),
+    TVSHOW("tvshow", "TV Show & Tài liệu", "TV Show"),
+    ADDON("addon", "Stremio Addon", "Addon"),
+    CUSTOM("custom", "MacCMS / Tổng hợp", "MacCMS"),
+    ADULT18("adult18", "Nội dung 18+", "18+", isAdult = true);
+
+    companion object {
+        fun inferForUrl(url: String): VodSourceGroup {
+            val lower = url.trim().lowercase()
+            return when {
+                "manifest.json" in lower || "stremio" in lower -> ADDON
+                "phimapi.com" in lower || "nguonc" in lower || "ophim" in lower -> VIETSUB
+                "anime" in lower || "hoathinh" in lower || "hoat-hinh" in lower -> ANIME
+                "tvshow" in lower || "tv-show" in lower -> TVSHOW
+                else -> CUSTOM
+            }
+        }
+
+        fun fromId(id: String, fallbackUrl: String = ""): VodSourceGroup {
+            val clean = id.trim()
+            if (clean.isNotEmpty()) {
+                entries.firstOrNull { it.id.equals(clean, ignoreCase = true) }?.let { return it }
+            }
+            return inferForUrl(fallbackUrl)
+        }
+
+        fun visibleGroups(isKids: Boolean): List<VodSourceGroup> =
+            if (isKids) entries.filterNot { it.isAdult } else entries.toList()
+
+        fun nextGroup(current: VodSourceGroup, isKids: Boolean): VodSourceGroup {
+            val visible = visibleGroups(isKids)
+            val idx = visible.indexOf(current)
+            return if (idx < 0 || visible.isEmpty()) VIETSUB else visible[(idx + 1) % visible.size]
+        }
+    }
 }
 
 @Serializable
@@ -24,11 +69,42 @@ data class VodApiSource(
     val name: String,
     val baseUrl: String,
     val modeId: String = VodSourceMode.CUSTOM_MACCMS.id,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val groupId: String = "",
+    val repoUrl: String = "",
+    val protocolHint: String = ""
 ) {
     val resolvedMode: VodSourceMode
         get() = VodSourceMode.CUSTOM_MACCMS
+
+    val resolvedGroup: VodSourceGroup
+        get() = VodSourceGroup.fromId(groupId, baseUrl)
 }
+
+@Serializable
+data class VodRepoSubscription(
+    val id: String,
+    val name: String,
+    val repoUrl: String,
+    val sourceCount: Int = 0,
+    val lastSyncedAtMs: Long = 0L
+)
+
+data class VodRepoSourceEntry(
+    val name: String,
+    val baseUrl: String,
+    val groupId: String,
+    val protocolLabel: String,
+    val tags: List<String> = emptyList()
+)
+
+data class VodRepoPreview(
+    val repoName: String,
+    val repoUrl: String,
+    val entries: List<VodRepoSourceEntry>
+)
+
+const val DEFAULT_SAMPLE_VOD_REPO_URL = "https://jackteacher.github.io/quangln-tv/vod_repo_sample.json"
 
 enum class VodHealthStatus {
     UNKNOWN,
@@ -57,20 +133,23 @@ data class VodUrlProbeResult(
     val pingMs: Int = -1,
     val totalItems: Int = 0,
     val categoryCount: Int = 0,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val suggestedGroupId: String = VodSourceGroup.CUSTOM.id,
+    val isRepoUrl: Boolean = false
 )
 
 data class VodPresetSource(
     val name: String,
     val baseUrl: String,
     val protocolLabel: String,
-    val tags: List<String>
+    val tags: List<String>,
+    val groupId: String = VodSourceGroup.VIETSUB.id
 )
 
 val VOD_PRESET_SOURCES: List<VodPresetSource> = listOf(
-    VodPresetSource("KKPhim", "https://phimapi.com", "KKPhim", listOf("Vietsub", "Thuyết minh", "FHD")),
-    VodPresetSource("Nguồn C (NguonC)", "https://phim.nguonc.com/api", "NguonC", listOf("Vietsub", "4K", "Phim bộ")),
-    VodPresetSource("OPhim", "https://ophim1.com", "OPhim", listOf("Vietsub", "FHD", "Đa server"))
+    VodPresetSource("KKPhim", "https://phimapi.com", "KKPhim", listOf("Vietsub", "Thuyết minh", "FHD"), VodSourceGroup.VIETSUB.id),
+    VodPresetSource("Nguồn C (NguonC)", "https://phim.nguonc.com/api", "NguonC", listOf("Vietsub", "4K", "Phim bộ"), VodSourceGroup.VIETSUB.id),
+    VodPresetSource("OPhim", "https://ophim1.com", "OPhim", listOf("Vietsub", "FHD", "Đa server"), VodSourceGroup.VIETSUB.id)
 )
 
 data class VodDetailAlternative(

@@ -95,7 +95,9 @@ fun TvVodOverlay(
     val state by vodViewModel.state.collectAsStateWithLifecycle()
     val tvCompanionUrl by viewModel.tvCompanionUrl.collectAsStateWithLifecycle()
 
-    val allSources = remember(settings.vodSources) { viewModel.getAllVodSources(settings) }
+    val allSources = remember(settings.vodSources, isKids) {
+        viewModel.getAllVodSources(settings, includeAdult = !isKids)
+    }
     val enabledSources = remember(allSources) { allSources.filter { it.enabled } }
     val activeSource = remember(allSources, settings.activeVodSourceId, isKids) {
         if (isKids) {
@@ -428,7 +430,7 @@ fun TvVodOverlay(
                                     columns = GridCells.Fixed(5),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 18.dp),
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
                                     itemsIndexed(state.items, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
@@ -505,6 +507,8 @@ fun TvVodOverlay(
                 vodAutoFailover = settings.vodAutoFailover,
                 vodMultiSourceSearch = settings.vodMultiSourceSearch,
                 tvCompanionUrl = tvCompanionUrl,
+                isKids = isKids,
+                savedVodRepos = settings.savedVodRepos,
                 accent = vodAccent,
                 sourceFirstFocus = sourceFirstFocus,
                 sourceNameFieldFocus = sourceNameFieldFocus,
@@ -517,21 +521,38 @@ fun TvVodOverlay(
                 onCheckAllHealth = { vodViewModel.checkAllSourcesHealth(allSources) },
                 onCheckSingleHealth = { vodViewModel.checkSingleSourceHealth(it) },
                 onMoveSource = { id, dir -> viewModel.moveVodSource(id, dir) },
+                onCycleGroup = { id -> viewModel.cycleVodSourceGroup(id, isKids) },
                 onToggleEnabled = { viewModel.toggleVodSourceEnabled(it) },
                 onRemoveSource = { viewModel.removeVodSource(it) },
                 onAddPreset = { viewModel.addPresetVodSource(it) },
+                onImportSampleRepo = { viewModel.importVodRepoFromUrl(com.quangln.tv.core.vod.DEFAULT_SAMPLE_VOD_REPO_URL) },
+                onRefreshRepo = { viewModel.refreshSavedVodRepo(it) },
+                onRemoveRepo = { viewModel.removeSavedVodRepo(it) },
                 onToggleAutoFailover = { viewModel.setVodAutoFailover(it) },
                 onToggleMultiSearch = { viewModel.setVodMultiSourceSearch(it) },
                 onOpenKeyboard = { fld -> sourceKeyboardField = fld },
                 onAddSource = {
-                    val resolvedName = newSourceName.ifBlank { state.urlProbeResult?.suggestedName.orEmpty() }
-                    val added = viewModel.addVodSource(resolvedName, newSourceUrl)
-                    if (added != null) {
+                    val lowerUrl = newSourceUrl.trim().lowercase()
+                    if (lowerUrl.endsWith("repo.json") || "vod_repo" in lowerUrl) {
+                        viewModel.importVodRepoFromUrl(newSourceUrl)
                         newSourceName = ""
                         newSourceUrl = ""
                         vodViewModel.clearUrlProbe()
                         lastEditedSourceField = null
-                        showSourceModal = false
+                    } else {
+                        val resolvedName = newSourceName.ifBlank { state.urlProbeResult?.suggestedName.orEmpty() }
+                        val added = viewModel.addVodSource(
+                            name = resolvedName,
+                            baseUrl = newSourceUrl,
+                            groupId = state.urlProbeResult?.suggestedGroupId.orEmpty()
+                        )
+                        if (added != null) {
+                            newSourceName = ""
+                            newSourceUrl = ""
+                            vodViewModel.clearUrlProbe()
+                            lastEditedSourceField = null
+                            showSourceModal = false
+                        }
                     }
                 },
                 onDismiss = {
@@ -686,7 +707,7 @@ private fun TvVodPosterCard(
                     val srcBadge = if (item.altSources.isNotEmpty()) {
                         "✦ ${item.altSources.size + 1} nguồn"
                     } else {
-                        item.sourceName.take(10)
+                        item.sourceName.substringBefore(" (").trim().take(10)
                     }
                     M3Surface(
                         color = if (item.altSources.isNotEmpty()) Color(0xDDF59E0B) else Color(0xCC020617),

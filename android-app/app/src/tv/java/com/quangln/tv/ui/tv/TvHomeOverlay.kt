@@ -486,36 +486,30 @@ fun TvHomeOverlay(
                                         }
 
                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            M3Surface(
+                                                color = if (isHeroLive) colors.danger else colors.accent.copy(alpha = 0.20f),
+                                                shape = RoundedCornerShape(999.dp)
                                             ) {
-                                                M3Surface(
-                                                    color = if (isHeroLive) colors.danger else colors.accent.copy(alpha = 0.20f),
-                                                    shape = RoundedCornerShape(999.dp)
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(6.dp)
-                                                                .clip(CircleShape)
-                                                                .background(if (isHeroLive) Color.White else colors.accent)
-                                                        )
-                                                        Text(
-                                                            text = if (isHeroLive) "ĐANG PHÁT SÓNG" else "SẴN SÀNG PHÁT",
-                                                            color = if (isHeroLive) Color.White else colors.accent,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            maxLines = 1,
-                                                            softWrap = false
-                                                        )
-                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(if (isHeroLive) Color.White else colors.accent)
+                                                    )
+                                                    Text(
+                                                        text = if (isHeroLive) "ĐANG PHÁT SÓNG" else "SẴN SÀNG PHÁT",
+                                                        color = if (isHeroLive) Color.White else colors.accent,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
                                                 }
-                                                ChannelQualityBadge(quality = heroChannel.quality)
                                             }
 
                                             Text(
@@ -527,7 +521,7 @@ fun TvHomeOverlay(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${heroChannel.group} • ${heroChannel.streams.size} nguồn",
+                                                text = "${heroChannel.group} • ${heroChannel.quality} • ${heroChannel.streams.size} nguồn",
                                                 color = colors.textSecondary,
                                                 fontSize = 11.5.sp,
                                                 maxLines = 1,
@@ -693,85 +687,11 @@ fun TvHomeOverlay(
             // 3b. TV CATEGORIES STRIP (Thể loại truyền hình)
             if (groupCounts.isNotEmpty()) {
                 item {
-                    val displayedGroups = remember(groupCounts, settings.seniorMode) {
-                        if (!settings.seniorMode) {
-                            groupCounts
-                        } else {
-                            val core = listOf("Quốc gia", "Địa phương")
-                            groupCounts.filter { it.first in core }.ifEmpty { groupCounts }
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Icon(Icons.Rounded.Category, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = "Thể loại truyền hình",
-                                color = colors.textPrimary,
-                                fontSize = if (settings.seniorMode) 18.sp else 15.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        LazyRow(
-                            contentPadding = PaddingValues(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(displayedGroups, key = { "tv_cat_${it.first}" }) { (group, count) ->
-                                TvSurface(
-                                    onClick = { onSelectCategory(group) },
-                                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-                                    glow = rememberBrandFocusGlow(colors.accent),
-                                    border = ClickableSurfaceDefaults.border(
-                                        border = Border(
-                                            BorderStroke(1.dp, colors.borderSubtle),
-                                            shape = RoundedCornerShape(13.dp)
-                                        ),
-                                        focusedBorder = Border(
-                                            BorderStroke(3.dp, colors.accent),
-                                            shape = RoundedCornerShape(13.dp)
-                                        )
-                                    ),
-                                    colors = ClickableSurfaceDefaults.colors(
-                                        containerColor = colors.surface900.copy(alpha = 0.92f),
-                                        focusedContainerColor = colors.surface800
-                                    ),
-                                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(13.dp))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = iconForGroup(group),
-                                            contentDescription = group,
-                                            tint = colors.accent,
-                                            modifier = Modifier.size(if (settings.seniorMode) 22.dp else 18.dp)
-                                        )
-                                        Text(
-                                            text = group,
-                                            color = colors.textPrimary,
-                                            fontSize = if (settings.seniorMode) 15.5.sp else 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                        Text(
-                                            text = count.toString(),
-                                            color = colors.accent,
-                                            fontSize = if (settings.seniorMode) 13.5.sp else 11.5.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    TvHomeCategoriesStrip(
+                        groupCounts = groupCounts,
+                        seniorMode = settings.seniorMode,
+                        onSelectCategory = onSelectCategory
+                    )
                 }
             }
 
@@ -972,6 +892,116 @@ private fun TvHomeActionButton(
     }
 }
 
+@Composable
+private fun TvRightFadeScrim(
+    bgColor: Color,
+    heightDp: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .width(38.dp)
+            .height(heightDp)
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, bgColor)))
+    )
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvHomeCategoriesStrip(
+    groupCounts: List<Pair<String, Int>>,
+    seniorMode: Boolean,
+    onSelectCategory: (String) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val displayedGroups = remember(groupCounts, seniorMode) {
+        if (!seniorMode) {
+            groupCounts
+        } else {
+            val core = listOf("Quốc gia", "Địa phương")
+            groupCounts.filter { it.first in core }.ifEmpty { groupCounts }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Icon(Icons.Rounded.Category, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+            Text(
+                text = "Thể loại truyền hình",
+                color = colors.textPrimary,
+                fontSize = if (seniorMode) 18.sp else 15.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyRow(
+                contentPadding = PaddingValues(start = 10.dp, end = 44.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(displayedGroups, key = { "tv_cat_${it.first}" }) { (group, count) ->
+                    TvSurface(
+                        onClick = { onSelectCategory(group) },
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+                        glow = rememberBrandFocusGlow(colors.accent),
+                        border = ClickableSurfaceDefaults.border(
+                            border = Border(
+                                BorderStroke(1.dp, colors.borderSubtle),
+                                shape = RoundedCornerShape(13.dp)
+                            ),
+                            focusedBorder = Border(
+                                BorderStroke(3.dp, colors.accent),
+                                shape = RoundedCornerShape(13.dp)
+                            )
+                        ),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = colors.surface900.copy(alpha = 0.92f),
+                            focusedContainerColor = colors.surface800
+                        ),
+                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(13.dp))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Icon(
+                                imageVector = iconForGroup(group),
+                                contentDescription = group,
+                                tint = colors.accent,
+                                modifier = Modifier.size(if (seniorMode) 22.dp else 18.dp)
+                            )
+                            Text(
+                                text = group,
+                                color = colors.textPrimary,
+                                fontSize = if (seniorMode) 15.5.sp else 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = count.toString(),
+                                color = colors.accent,
+                                fontSize = if (seniorMode) 13.5.sp else 11.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+            TvRightFadeScrim(
+                bgColor = colors.background950,
+                heightDp = 52.dp,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvHomeRail(
@@ -997,10 +1027,11 @@ private fun TvHomeRail(
             )
         }
 
-        LazyRow(
-            contentPadding = PaddingValues(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyRow(
+                contentPadding = PaddingValues(start = 10.dp, end = 44.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             items(channels, key = { "tv_home_${title}_${it.id}" }) { ch ->
                 val isPlaying = ch.id == activeChannelId
                 val brandColor = parseChannelBrandColor(ch.color, colors.accent)
@@ -1063,6 +1094,12 @@ private fun TvHomeRail(
                     }
                 }
             }
+            }
+            TvRightFadeScrim(
+                bgColor = colors.background950,
+                heightDp = 136.dp,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
         }
     }
 }

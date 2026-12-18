@@ -125,7 +125,9 @@ fun MobileVodScreen(
     val isKids = activeProfile.resolvedMode == ProfileMode.KIDS
     val state by vodViewModel.state.collectAsStateWithLifecycle()
 
-    val allSources = remember(settings.vodSources) { viewModel.getAllVodSources(settings) }
+    val allSources = remember(settings.vodSources, isKids) {
+        viewModel.getAllVodSources(settings, includeAdult = !isKids)
+    }
     val activeSource = remember(allSources, settings.activeVodSourceId, isKids) {
         if (isKids) {
             null
@@ -544,6 +546,7 @@ fun MobileVodScreen(
             activeSourceId = activeSource?.id.orEmpty(),
             healthMap = state.healthMap,
             isCheckingHealth = state.isCheckingHealth,
+            isKids = isKids,
             accent = vodAccent,
             detectProtocol = { vodViewModel.detectProtocolLabel(it) },
             onSelectSource = { id ->
@@ -570,14 +573,22 @@ fun MobileVodScreen(
             isProbingUrl = state.isProbingUrl,
             vodAutoFailover = settings.vodAutoFailover,
             vodMultiSourceSearch = settings.vodMultiSourceSearch,
+            isKids = isKids,
+            savedVodRepos = settings.savedVodRepos,
+            repoPreview = state.repoPreview,
+            isLoadingRepo = state.isLoadingRepo,
+            repoError = state.repoError,
             accent = vodAccent,
             detectProtocol = { vodViewModel.detectProtocolLabel(it) },
             onProbeUrl = { vodViewModel.probeCandidateUrl(it) },
             onClearProbe = { vodViewModel.clearUrlProbe() },
+            onLoadRepoPreview = { vodViewModel.loadRepoPreview(it) },
+            onClearRepoPreview = { vodViewModel.clearRepoPreview() },
             onCheckAllHealth = { vodViewModel.checkAllSourcesHealth(allSources) },
             onCheckSingleHealth = { vodViewModel.checkSingleSourceHealth(it) },
             onDismiss = {
                 vodViewModel.clearUrlProbe()
+                vodViewModel.clearRepoPreview()
                 showSourceDialog = false
             }
         )
@@ -615,29 +626,30 @@ private fun MobileVodOverlayBrandBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f).padding(end = 8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.weight(1f).padding(end = 6.dp)
         ) {
             Surface(
                 color = accent.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(9.dp),
+                shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                 }
             }
             Text(
                 text = if (isKids) "PHIM THIẾU NHI" else "QUANGLN PHIM",
                 color = Color.White,
-                fontSize = 15.5.sp,
+                fontSize = 13.5.sp,
+                letterSpacing = (-0.2).sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             VodCircleIconButton(Icons.Rounded.Search, "Tìm kiếm", Color.White, onClick = onOpenSearch)
             if (!isKids) {
                 VodCircleIconButton(Icons.Rounded.Tune, "Quản lý API", Color.White, onClick = onOpenSourceDialog)
@@ -922,29 +934,38 @@ private fun MobileVodCategoryStrip(
     onSelectCategory: (String) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp)
-    ) {
-        items(categories, key = { it.id }) { cat ->
-            val selected = cat.id == selectedCategoryId
-            Surface(
-                onClick = { onSelectCategory(cat.id) },
-                color = if (selected) colors.selectedChipBg else colors.surface900,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, if (selected) colors.selectedChipBg else colors.borderSubtle)
-            ) {
-                Text(
-                    text = cat.name,
-                    color = if (selected) colors.selectedChipText else colors.textPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+    Box(modifier = Modifier.fillMaxWidth()) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 30.dp)
+        ) {
+            items(categories, key = { it.id }) { cat ->
+                val selected = cat.id == selectedCategoryId
+                Surface(
+                    onClick = { onSelectCategory(cat.id) },
+                    color = if (selected) colors.selectedChipBg else colors.surface900,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, if (selected) colors.selectedChipBg else colors.borderSubtle)
+                ) {
+                    Text(
+                        text = cat.name,
+                        color = if (selected) colors.selectedChipText else colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(26.dp)
+                .height(34.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, colors.background950)))
+        )
     }
 }
 
@@ -997,10 +1018,10 @@ private fun VodCircleIconButton(
         color = Color(0x99020617),
         shape = CircleShape,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
-        modifier = Modifier.size(34.dp)
+        modifier = Modifier.size(31.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1485,7 +1506,7 @@ private fun MobileVodPosterCard(
                     val srcBadge = if (item.altSources.isNotEmpty()) {
                         "✦ ${item.altSources.size + 1} nguồn"
                     } else {
-                        item.sourceName.take(9)
+                        item.sourceName.substringBefore(" (").trim().take(10)
                     }
                     Surface(
                         color = if (item.altSources.isNotEmpty()) Color(0xDDF59E0B) else Color(0xCC020617),

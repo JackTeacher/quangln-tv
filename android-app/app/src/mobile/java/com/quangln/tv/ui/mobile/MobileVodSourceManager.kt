@@ -77,6 +77,10 @@ import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodHealthStatus
 import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodRepoPreview
+import com.quangln.tv.core.vod.VodRepoSourceEntry
+import com.quangln.tv.core.vod.VodRepoSubscription
+import com.quangln.tv.core.vod.VodSourceGroup
 import com.quangln.tv.core.vod.VodSourceHealth
 import com.quangln.tv.core.vod.VodUrlProbeResult
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -184,6 +188,7 @@ fun MobileVodSourceQuickSheet(
     activeSourceId: String,
     healthMap: Map<String, VodSourceHealth>,
     isCheckingHealth: Boolean,
+    isKids: Boolean = false,
     accent: Color,
     detectProtocol: (String) -> String,
     onSelectSource: (String) -> Unit,
@@ -192,6 +197,10 @@ fun MobileVodSourceQuickSheet(
     onDismiss: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    var selectedGroupId by remember { mutableStateOf<String?>(null) }
+    val filteredSources = remember(allSources, selectedGroupId) {
+        if (selectedGroupId == null) allSources else allSources.filter { it.resolvedGroup.id == selectedGroupId }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -236,23 +245,37 @@ fun MobileVodSourceQuickSheet(
                     }
                 }
 
+                if (allSources.isNotEmpty()) {
+                    VodGroupFilterStrip(
+                        allSources = allSources,
+                        selectedGroupId = selectedGroupId,
+                        isKids = isKids,
+                        accent = accent,
+                        onSelectGroup = { selectedGroupId = it }
+                    )
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height((allSources.size.coerceIn(1, 5) * 76).dp),
+                        .height((filteredSources.size.coerceIn(1, 5) * 76).dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (allSources.isEmpty()) {
+                    if (filteredSources.isEmpty()) {
                         item(key = "quick_empty") {
                             Text(
-                                text = "Chưa có nguồn API phim nào. Hãy mở Trung tâm quản lý để thêm nguồn mẫu hoặc quét QR.",
+                                text = if (allSources.isEmpty()) {
+                                    "Chưa có nguồn API phim nào. Hãy mở Trung tâm quản lý để thêm nguồn mẫu, nhập Repo hoặc quét QR."
+                                } else {
+                                    "Nhóm này chưa có nguồn nào."
+                                },
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(vertical = 12.dp)
                             )
                         }
                     } else {
-                        items(allSources, key = { "quick_${it.id}" }) { src ->
+                        items(filteredSources, key = { "quick_${it.id}" }) { src ->
                             val selected = src.id == activeSourceId
                             val h = healthMap[src.id]
                             val proto = h?.protocolLabel?.ifBlank { detectProtocol(src.baseUrl) }
@@ -305,18 +328,7 @@ fun MobileVodSourceQuickSheet(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        Surface(
-                                            color = accent.copy(alpha = 0.18f),
-                                            shape = RoundedCornerShape(5.dp)
-                                        ) {
-                                            Text(
-                                                text = proto,
-                                                color = accent,
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                            )
-                                        }
+                                        VodSourceDualBadges(source = src, protocolText = proto, accent = accent)
                                     }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -401,10 +413,17 @@ fun MobileVodSourceManagerModal(
     isProbingUrl: Boolean,
     vodAutoFailover: Boolean,
     vodMultiSourceSearch: Boolean,
+    isKids: Boolean = false,
+    savedVodRepos: List<VodRepoSubscription> = emptyList(),
+    repoPreview: VodRepoPreview? = null,
+    isLoadingRepo: Boolean = false,
+    repoError: String? = null,
     accent: Color,
     detectProtocol: (String) -> String,
     onProbeUrl: (String) -> Unit,
     onClearProbe: () -> Unit,
+    onLoadRepoPreview: (String) -> Unit = {},
+    onClearRepoPreview: () -> Unit = {},
     onCheckAllHealth: () -> Unit,
     onCheckSingleHealth: (VodApiSource) -> Unit,
     onDismiss: () -> Unit
@@ -414,9 +433,15 @@ fun MobileVodSourceManagerModal(
     val isDiscovering by viewModel.isDiscoveringTvs.collectAsStateWithLifecycle()
     val lastTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
 
+    var selectedGroupId by remember { mutableStateOf<String?>(null) }
+    val filteredSources = remember(allSources, selectedGroupId) {
+        if (selectedGroupId == null) allSources else allSources.filter { it.resolvedGroup.id == selectedGroupId }
+    }
     var addTab by remember { mutableIntStateOf(0) }
     var newName by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
+    var newGroupId by remember { mutableStateOf(VodSourceGroup.VIETSUB.id) }
+    var repoUrlInput by remember { mutableStateOf("") }
     var editingSource by remember { mutableStateOf<VodApiSource?>(null) }
     var tvIpInput by remember(lastTvUrl) { mutableStateOf(lastTvUrl) }
     var showQrScanner by remember { mutableStateOf(false) }
@@ -485,15 +510,26 @@ fun MobileVodSourceManagerModal(
                 }
 
                 item(key = "hdr_list") {
-                    Text(
-                        text = "THỨ TỰ ƯU TIÊN DỰ PHÒNG & BẬT/TẮT",
-                        color = accent,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "PHÂN NHÓM & THỨ TỰ ƯU TIÊN DỰ PHÒNG",
+                            color = accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        if (allSources.isNotEmpty()) {
+                            VodGroupFilterStrip(
+                                allSources = allSources,
+                                selectedGroupId = selectedGroupId,
+                                isKids = isKids,
+                                accent = accent,
+                                onSelectGroup = { selectedGroupId = it }
+                            )
+                        }
+                    }
                 }
 
-                if (allSources.isEmpty()) {
+                if (filteredSources.isEmpty()) {
                     item(key = "mgr_empty_sources") {
                         Surface(
                             color = colors.surface900,
@@ -502,7 +538,11 @@ fun MobileVodSourceManagerModal(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Chưa có nguồn API phim nào. Chọn nhanh nguồn mẫu bên dưới, dán URL API hoặc bấm biểu tượng QR để đồng bộ.",
+                                text = if (allSources.isEmpty()) {
+                                    "Chưa có nguồn API phim nào. Chọn nhanh nguồn mẫu, dán URL, nhập vod_repo.json hoặc bấm QR để đồng bộ."
+                                } else {
+                                    "Không có nguồn nào trong nhóm đang chọn."
+                                },
                                 color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(14.dp)
@@ -510,7 +550,7 @@ fun MobileVodSourceManagerModal(
                         }
                     }
                 } else {
-                    items(allSources, key = { "mgr_${it.id}" }) { src ->
+                    items(filteredSources, key = { "mgr_${it.id}" }) { src ->
                         val srcIdx = allSources.indexOfFirst { it.id == src.id }
                         VodSourcePriorityCard(
                             source = src,
@@ -519,7 +559,7 @@ fun MobileVodSourceManagerModal(
                             canMoveUp = srcIdx > 0,
                             canMoveDown = srcIdx in 0 until (allSources.size - 1),
                             health = healthMap[src.id],
-                            protocolLabel = detectProtocol(src.baseUrl).ifBlank { "API" },
+                            protocolLabel = detectProtocol(src.baseUrl).ifBlank { src.protocolHint.ifBlank { "API" } },
                             accent = accent,
                             onSelect = { viewModel.selectVodSource(src.id) },
                             onToggleEnabled = { viewModel.toggleVodSourceEnabled(src.id) },
@@ -543,6 +583,22 @@ fun MobileVodSourceManagerModal(
                             newUrl = it
                             onProbeUrl(it)
                         },
+                        newGroupId = newGroupId,
+                        onNewGroupIdChange = { newGroupId = it },
+                        isKids = isKids,
+                        repoUrlInput = repoUrlInput,
+                        onRepoUrlChange = { repoUrlInput = it },
+                        repoPreview = repoPreview,
+                        isLoadingRepo = isLoadingRepo,
+                        repoError = repoError,
+                        savedRepos = savedVodRepos,
+                        onLoadRepoPreview = onLoadRepoPreview,
+                        onImportRepoSelected = { preview, picked ->
+                            viewModel.importVodRepoEntries(preview, picked)
+                            onClearRepoPreview()
+                        },
+                        onRefreshRepo = { viewModel.refreshSavedVodRepo(it) },
+                        onRemoveRepo = { viewModel.removeSavedVodRepo(it) },
                         allSources = allSources,
                         urlProbeResult = urlProbeResult,
                         isProbingUrl = isProbingUrl,
@@ -550,11 +606,16 @@ fun MobileVodSourceManagerModal(
                         accent = accent,
                         onAddCustom = {
                             val resolvedName = newName.ifBlank { urlProbeResult?.suggestedName.orEmpty() }
-                            if (viewModel.addVodSource(resolvedName, newUrl) != null) {
+                            if (viewModel.addVodSource(resolvedName, newUrl, groupId = newGroupId) != null) {
                                 newName = ""
                                 newUrl = ""
                                 onClearProbe()
                             }
+                        },
+                        onOpenRepoWithUrl = { repoUrl ->
+                            repoUrlInput = repoUrl
+                            addTab = 1
+                            onLoadRepoPreview(repoUrl)
                         },
                         onAddPreset = { preset -> viewModel.addPresetVodSource(preset) },
                         discoveredTvs = discoveredTvs,
@@ -598,9 +659,10 @@ fun MobileVodSourceManagerModal(
     editingSource?.let { target ->
         VodEditSourceDialog(
             source = target,
+            isKids = isKids,
             accent = accent,
-            onSave = { n, u ->
-                if (viewModel.updateVodSource(target.id, n, u)) {
+            onSave = { n, u, gid ->
+                if (viewModel.updateVodSource(target.id, n, u, gid)) {
                     editingSource = null
                 }
             },
@@ -623,17 +685,25 @@ fun MobileVodSourceManagerModal(
                         val tvBase = MobileCompanionClient.normalizeTvBaseUrl(trimmed)
                         if (tvBase.isNotBlank()) {
                             tvIpInput = tvBase
-                            addTab = 2
+                            addTab = 3
                             viewModel.syncVodSourcesToTv(tvBase)
                         } else {
                             viewModel.showToast("Không nhận diện được địa chỉ Android TV")
                         }
                     }
                     trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> {
-                        addTab = 0
-                        newUrl = trimmed
-                        onProbeUrl(trimmed)
-                        viewModel.showToast("Đã quét URL API, đang tự kiểm tra...")
+                        val lowerTrim = trimmed.lowercase()
+                        if (lowerTrim.endsWith("repo.json") || "vod_repo" in lowerTrim) {
+                            addTab = 1
+                            repoUrlInput = trimmed
+                            onLoadRepoPreview(trimmed)
+                            viewModel.showToast("Đã quét link Repo JSON, đang tải danh sách...")
+                        } else {
+                            addTab = 0
+                            newUrl = trimmed
+                            onProbeUrl(trimmed)
+                            viewModel.showToast("Đã quét URL API, đang tự kiểm tra...")
+                        }
                     }
                     else -> {
                         viewModel.showToast("Mã QR không chứa địa chỉ TV hoặc link API hợp lệ")
@@ -809,15 +879,11 @@ private fun VodSourcePriorityCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Surface(color = accent.copy(alpha = 0.16f), shape = RoundedCornerShape(5.dp)) {
-                            Text(
-                                text = health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel,
-                                color = accent,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                        VodSourceDualBadges(
+                            source = source,
+                            protocolText = health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel,
+                            accent = accent
+                        )
                     }
                     Text(
                         text = pingText,
@@ -854,7 +920,7 @@ private fun VodSourcePriorityCard(
 }
 
 @Composable
-private fun VodSmallActionChip(
+internal fun VodSmallActionChip(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     bg: Color,
@@ -887,12 +953,26 @@ private fun VodAddSourceSection(
     onNewNameChange: (String) -> Unit,
     newUrl: String,
     onNewUrlChange: (String) -> Unit,
+    newGroupId: String,
+    onNewGroupIdChange: (String) -> Unit,
+    isKids: Boolean,
+    repoUrlInput: String,
+    onRepoUrlChange: (String) -> Unit,
+    repoPreview: VodRepoPreview?,
+    isLoadingRepo: Boolean,
+    repoError: String?,
+    savedRepos: List<VodRepoSubscription>,
+    onLoadRepoPreview: (String) -> Unit,
+    onImportRepoSelected: (VodRepoPreview, List<VodRepoSourceEntry>) -> Unit,
+    onRefreshRepo: (VodRepoSubscription) -> Unit,
+    onRemoveRepo: (String) -> Unit,
     allSources: List<VodApiSource>,
     urlProbeResult: VodUrlProbeResult?,
     isProbingUrl: Boolean,
     detectProtocol: (String) -> String,
     accent: Color,
     onAddCustom: () -> Unit,
+    onOpenRepoWithUrl: (String) -> Unit,
     onAddPreset: (VodPresetSource) -> Unit,
     discoveredTvs: List<DiscoveredTv>,
     isDiscovering: Boolean,
@@ -911,9 +991,14 @@ private fun VodAddSourceSection(
     )
     val syncProto = remember(newUrl) { detectProtocol(newUrl) }
 
-    LaunchedEffect(urlProbeResult?.suggestedName) {
-        if (newName.isBlank() && urlProbeResult?.ok == true && urlProbeResult.suggestedName.isNotBlank()) {
-            onNewNameChange(urlProbeResult.suggestedName)
+    LaunchedEffect(urlProbeResult?.suggestedName, urlProbeResult?.suggestedGroupId) {
+        if (urlProbeResult?.ok == true) {
+            if (newName.isBlank() && urlProbeResult.suggestedName.isNotBlank()) {
+                onNewNameChange(urlProbeResult.suggestedName)
+            }
+            if (urlProbeResult.suggestedGroupId.isNotBlank()) {
+                onNewGroupIdChange(urlProbeResult.suggestedGroupId)
+            }
         }
     }
 
@@ -927,13 +1012,13 @@ private fun VodAddSourceSection(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("THÊM & ĐỒNG BỘ NGUỒN MỚI", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+            Text("THÊM, NHẬP REPO & ĐỒNG BỘ", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                listOf("Dán URL", "Thư viện mẫu", "Gửi sang TV").forEachIndexed { idx, title ->
+                listOf("Dán URL", "Nhập Repo", "Mẫu", "Gửi TV").forEachIndexed { idx, title ->
                     val active = addTab == idx
                     Surface(
                         onClick = { onSelectTab(idx) },
@@ -946,7 +1031,7 @@ private fun VodAddSourceSection(
                             Text(
                                 text = title,
                                 color = if (active) colors.onAccent else colors.textPrimary,
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false
@@ -961,14 +1046,16 @@ private fun VodAddSourceSection(
                     OutlinedTextField(
                         value = newUrl,
                         onValueChange = onNewUrlChange,
-                        label = { Text("URL API (phimapi.com, phim.nguonc.com/api, /provide/vod/)") },
+                        label = { Text("URL API / Stremio manifest.json / vod_repo.json") },
                         singleLine = true,
                         colors = tfColors,
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (newUrl.isNotBlank()) {
                         val (bannerColor, bannerText) = when {
-                            isProbingUrl -> accent to "Đang tự nhận diện${if (syncProto.isNotBlank()) " ($syncProto)" else ""} & kiểm tra phim..."
+                            isProbingUrl -> accent to "Đang tự nhận diện${if (syncProto.isNotBlank()) " ($syncProto)" else ""}..."
+                            urlProbeResult != null && urlProbeResult.ok && urlProbeResult.isRepoUrl ->
+                                Color(0xFF22C55E) to "✓ Phát hiện Repo: ${urlProbeResult.suggestedName} • ${urlProbeResult.totalItems} nguồn"
                             urlProbeResult != null && urlProbeResult.ok ->
                                 Color(0xFF22C55E) to "✓ Nhận diện: ${urlProbeResult.protocolLabel} • ${urlProbeResult.pingMs}ms • ${formatVodCountShort(urlProbeResult.totalItems)} phim"
                             urlProbeResult != null && !urlProbeResult.ok ->
@@ -990,6 +1077,15 @@ private fun VodAddSourceSection(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
+                        if (urlProbeResult?.ok == true && urlProbeResult.isRepoUrl) {
+                            OutlinedButton(
+                                onClick = { onOpenRepoWithUrl(newUrl) },
+                                border = BorderStroke(1.dp, accent),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Mở bằng tab Nhập Repo →", color = accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     OutlinedTextField(
                         value = newName,
@@ -998,6 +1094,13 @@ private fun VodAddSourceSection(
                         singleLine = true,
                         colors = tfColors,
                         modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Chọn nhóm nguồn:", color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    VodGroupPickerRow(
+                        selectedGroupId = newGroupId,
+                        isKids = isKids,
+                        accent = accent,
+                        onSelectGroup = onNewGroupIdChange
                     )
                     Button(
                         onClick = onAddCustom,
@@ -1010,6 +1113,22 @@ private fun VodAddSourceSection(
                     }
                 }
                 1 -> {
+                    VodRepoImportTab(
+                        repoUrlInput = repoUrlInput,
+                        onRepoUrlChange = onRepoUrlChange,
+                        repoPreview = repoPreview,
+                        isLoadingRepo = isLoadingRepo,
+                        repoError = repoError,
+                        savedRepos = savedRepos,
+                        allSources = allSources,
+                        accent = accent,
+                        onLoadPreview = onLoadRepoPreview,
+                        onImportSelected = onImportRepoSelected,
+                        onRefreshRepo = onRefreshRepo,
+                        onRemoveRepo = onRemoveRepo
+                    )
+                }
+                2 -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         VOD_PRESET_SOURCES.forEach { preset ->
                             val already = allSources.any {
@@ -1029,7 +1148,7 @@ private fun VodAddSourceSection(
                                     Icon(Icons.Rounded.Public, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(preset.name, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        Text("${preset.protocolLabel} • ${preset.tags.joinToString(" • ")}", color = colors.textSecondary, fontSize = 10.5.sp)
+                                        Text("${VodSourceGroup.fromId(preset.groupId).shortLabel} • ${preset.protocolLabel} • ${preset.tags.joinToString(" • ")}", color = colors.textSecondary, fontSize = 10.5.sp)
                                     }
                                     Button(
                                         onClick = { onAddPreset(preset) },
@@ -1150,13 +1269,15 @@ private fun VodToggleSettingRow(
 @Composable
 private fun VodEditSourceDialog(
     source: VodApiSource,
+    isKids: Boolean,
     accent: Color,
-    onSave: (String, String) -> Unit,
+    onSave: (String, String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     var name by remember(source.id) { mutableStateOf(source.name) }
     var url by remember(source.id) { mutableStateOf(source.baseUrl) }
+    var groupId by remember(source.id) { mutableStateOf(source.resolvedGroup.id) }
     val tfColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = accent,
         unfocusedBorderColor = colors.borderSubtle,
@@ -1185,11 +1306,18 @@ private fun VodEditSourceDialog(
                     colors = tfColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text("Nhóm phân loại:", color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                VodGroupPickerRow(
+                    selectedGroupId = groupId,
+                    isKids = isKids,
+                    accent = accent,
+                    onSelectGroup = { groupId = it }
+                )
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, url) },
+                onClick = { onSave(name, url, groupId) },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent)
             ) {
                 Text("Lưu", fontWeight = FontWeight.Bold)

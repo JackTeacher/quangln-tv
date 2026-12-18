@@ -129,23 +129,23 @@ fun TvVodHeroSpotlight(
         border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
-            .height(138.dp)
+            .heightIn(min = 112.dp)
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .background(
                     Brush.horizontalGradient(
                         listOf(accent.copy(alpha = 0.20f), colors.surface900, colors.background950)
                     )
                 )
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -178,7 +178,7 @@ fun TvVodHeroSpotlight(
                 Text(
                     text = item.title,
                     color = Color.White,
-                    fontSize = 17.sp,
+                    fontSize = 16.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -187,7 +187,7 @@ fun TvVodHeroSpotlight(
                     text = item.description.ifBlank { item.categoryName.ifBlank { "Nhấn OK để xem chi tiết & chọn tập" } },
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.5.sp,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 15.sp
                 )
@@ -200,7 +200,7 @@ fun TvVodHeroSpotlight(
 
             Box(
                 modifier = Modifier
-                    .size(width = 86.dp, height = 116.dp)
+                    .size(width = 74.dp, height = 100.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.surface800)
             ) {
