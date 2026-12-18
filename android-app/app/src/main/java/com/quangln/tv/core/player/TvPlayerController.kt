@@ -21,6 +21,8 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -181,6 +183,7 @@ class TvPlayerController(
     private var activeRouteOrder: List<Int> = emptyList()
 
     private var trackSelector: DefaultTrackSelector? = null
+    private val audioTapProcessor: LiveAudioTapProcessor? = if (slotIndex == 0) LiveAudioTapProcessor() else null
     private var _player: ExoPlayer? = null
     val player: ExoPlayer
         get() = _player ?: buildExoPlayer(hardwareDecode).also {
@@ -214,7 +217,24 @@ class TvPlayerController(
         trackSelector = ts
         applyTrackSelectorParams()
 
-        val renderersFactory = DefaultRenderersFactory(context).apply {
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                ctx: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink? {
+                val tap = audioTapProcessor ?: return super.buildAudioSink(
+                    ctx,
+                    enableFloatOutput,
+                    enableAudioTrackPlaybackParams
+                )
+                return DefaultAudioSink.Builder(ctx)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(tap))
+                    .build()
+            }
+        }.apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             if (!hardwareDecode) {
                 setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
@@ -688,6 +708,7 @@ class TvPlayerController(
         startStreamIndex: Int = 0,
         routeLabel: String = "Thủ công • ${currentNetworkProfile.summaryLabel}"
     ) {
+        audioTapProcessor?.resetCaptureBuffer()
         isSlotActive = true
         raceJob?.cancel()
         val streams = channel.streams
@@ -1151,6 +1172,15 @@ class TvPlayerController(
         advanceToNextStream("YouTube lỗi ($errorMessage)")
     }
 
+    fun configureLiveAudioCapture(
+        enabled: Boolean,
+        maxChunkMs: Long,
+        onSpeechLevel: (Float) -> Unit,
+        onWavChunkReady: (ByteArray, Long) -> Unit
+    ) {
+        audioTapProcessor?.configureCapture(enabled, maxChunkMs, onSpeechLevel, onWavChunkReady)
+    }
+
     fun updateRecordingStatus(recording: Boolean, seconds: Int) {
         _state.update { it.copy(isRecording = recording, recordingSeconds = seconds) }
     }
@@ -1186,6 +1216,8 @@ class TvPlayerController(
     }
 
     fun release() {
+        audioTapProcessor?.configureCapture(false, 3_800L, {}, { _, _ -> })
+        audioTapProcessor?.resetCaptureBuffer()
         duckJob?.cancel()
         dubDuckMultiplier = 1f
         cancelWatchdog()

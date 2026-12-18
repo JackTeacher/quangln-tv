@@ -1,0 +1,123 @@
+package com.quangln.tv.core.player
+
+import kotlinx.serialization.Serializable
+
+enum class LiveVietsubMode(val id: String, val label: String, val subtitle: String) {
+    HYBRID_AUTO(
+        "hybrid",
+        "Tự động 2 tầng",
+        "Ưu tiên phụ đề gốc (0đ) → tự chuyển AI nghe tiếng nếu không có CC"
+    ),
+    CAPTION_ONLY(
+        "cc_only",
+        "Chỉ phụ đề gốc (0đ)",
+        "Chỉ dịch phụ đề WebVTT / CEA-608 nhúng trong luồng"
+    ),
+    AUDIO_AI_ONLY(
+        "audio_ai",
+        "Luôn dùng AI nghe tiếng",
+        "Bắt PCM nội bộ ExoPlayer + VAD để dịch mọi kênh"
+    );
+
+    companion object {
+        fun fromId(id: String): LiveVietsubMode =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: HYBRID_AUTO
+    }
+}
+
+enum class LiveAsrEngine(val id: String, val label: String, val subtitle: String) {
+    GEMINI_AUDIO(
+        "gemini",
+        "Gemini Flash Audio",
+        "Nghe đa ngôn ngữ & dịch thẳng tiếng Việt • Có gói miễn phí"
+    ),
+    GROQ_WHISPER(
+        "groq",
+        "Groq Whisper Turbo",
+        "Nhận dạng siêu nhanh (~0.25s) + tự dịch Việt • Có gói miễn phí"
+    ),
+    CUSTOM_LAN_WHISPER(
+        "lan_whisper",
+        "Server PC / NAS LAN",
+        "Chạy Faster-Whisper cục bộ trong Wi-Fi nhà (0đ, không giới hạn)"
+    );
+
+    companion object {
+        fun fromId(id: String): LiveAsrEngine =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: GEMINI_AUDIO
+    }
+}
+
+enum class LiveSourceLanguage(val code: String, val label: String) {
+    AUTO("auto", "Tự động"),
+    EN("en", "Tiếng Anh"),
+    JA("ja", "Tiếng Nhật"),
+    KO("ko", "Tiếng Hàn"),
+    ZH("zh", "Tiếng Trung"),
+    FR("fr", "Tiếng Pháp"),
+    RU("ru", "Tiếng Nga"),
+    ES("es", "Tây Ban Nha");
+
+    companion object {
+        fun fromCode(code: String): LiveSourceLanguage =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: AUTO
+    }
+}
+
+@Serializable
+data class LiveTvVietsubConfig(
+    val enabled: Boolean = false,
+    val autoEnableForForeignChannels: Boolean = false,
+    val modeId: String = LiveVietsubMode.HYBRID_AUTO.id,
+    val asrEngineId: String = LiveAsrEngine.GEMINI_AUDIO.id,
+    val sourceLangCode: String = LiveSourceLanguage.AUTO.code,
+    val showOriginalLine: Boolean = false,
+    val liveDubbingEnabled: Boolean = false,
+    val subtitleSizeSp: Float = 16.5f,
+    val chunkMaxSeconds: Float = 3.8f,
+    val geminiApiKey: String = "",
+    val groqApiKey: String = "",
+    val customWhisperUrl: String = "",
+    val customWhisperModel: String = "whisper-1"
+) {
+    val resolvedMode: LiveVietsubMode
+        get() = LiveVietsubMode.fromId(modeId)
+
+    val resolvedEngine: LiveAsrEngine
+        get() = LiveAsrEngine.fromId(asrEngineId)
+
+    val resolvedLanguage: LiveSourceLanguage
+        get() = LiveSourceLanguage.fromCode(sourceLangCode)
+
+    val hasActiveTier2Credentials: Boolean
+        get() = when (resolvedEngine) {
+            LiveAsrEngine.GEMINI_AUDIO -> geminiApiKey.trim().isNotEmpty()
+            LiveAsrEngine.GROQ_WHISPER -> groqApiKey.trim().isNotEmpty()
+            LiveAsrEngine.CUSTOM_LAN_WHISPER -> {
+                val u = customWhisperUrl.trim()
+                u.startsWith("http://", ignoreCase = true) || u.startsWith("https://", ignoreCase = true)
+            }
+        }
+}
+
+enum class LiveVietsubActiveTier {
+    IDLE,
+    TIER1_EMBEDDED_CC,
+    TIER2_AUDIO_AI,
+    WAITING_CONFIG
+}
+
+data class LiveTvVietsubUiState(
+    val enabled: Boolean = false,
+    val activeTier: LiveVietsubActiveTier = LiveVietsubActiveTier.IDLE,
+    val statusBadge: String = "",
+    val vietnameseLine: String = "",
+    val originalLine: String = "",
+    val isProcessingAudio: Boolean = false,
+    val speechLevel: Float = 0f,
+    val isSpeakingDub: Boolean = false,
+    val activeSpeakerLabel: String = "",
+    val lastError: String? = null,
+    val hasEmbeddedTextTrack: Boolean = false,
+    val activeChannelIsForeign: Boolean = false
+)

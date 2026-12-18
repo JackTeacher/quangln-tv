@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.quangln.tv.core.player.LiveTvVietsubConfig
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodDubbingConfig
 import com.quangln.tv.core.vod.VodRepoSubscription
@@ -66,7 +67,8 @@ data class UserSettings(
     val vodPin: String = "000000",
     val vodAutoFailover: Boolean = true,
     val vodMultiSourceSearch: Boolean = true,
-    val vodDubbingConfig: VodDubbingConfig = VodDubbingConfig()
+    val vodDubbingConfig: VodDubbingConfig = VodDubbingConfig(),
+    val liveTvVietsubConfig: LiveTvVietsubConfig = LiveTvVietsubConfig()
 ) {
     companion object {
         const val DEFAULT_PLAYLIST_URL =
@@ -190,6 +192,7 @@ class AppPreferences(private val context: Context) {
         val VOD_AUTO_FAILOVER = booleanPreferencesKey("vod_auto_failover")
         val VOD_MULTI_SOURCE_SEARCH = booleanPreferencesKey("vod_multi_source_search")
         val VOD_DUBBING_CONFIG_JSON = stringPreferencesKey("vod_dubbing_config_json")
+        val LIVE_TV_VIETSUB_JSON = stringPreferencesKey("live_tv_vietsub_json")
     }
 
     val settingsFlow: Flow<UserSettings> = context.quanglnDataStore.data
@@ -271,7 +274,10 @@ class AppPreferences(private val context: Context) {
                     vodMultiSourceSearch = prefs[Keys.VOD_MULTI_SOURCE_SEARCH] ?: true,
                     vodDubbingConfig = prefs[Keys.VOD_DUBBING_CONFIG_JSON]?.let { raw ->
                         runCatching { json.decodeFromString<VodDubbingConfig>(raw) }.getOrNull()
-                    } ?: VodDubbingConfig()
+                    } ?: VodDubbingConfig(),
+                    liveTvVietsubConfig = prefs[Keys.LIVE_TV_VIETSUB_JSON]?.let { raw ->
+                        runCatching { json.decodeFromString<LiveTvVietsubConfig>(raw) }.getOrNull()
+                    } ?: LiveTvVietsubConfig()
                 )
             }.getOrElse { UserSettings() }
         }
@@ -534,6 +540,12 @@ class AppPreferences(private val context: Context) {
         context.quanglnDataStore.edit { prefs ->
             val cleaned = repos.distinctBy { it.repoUrl.trim().trimEnd('/').lowercase() }
             prefs[Keys.VOD_REPOS_JSON] = json.encodeToString(cleaned)
+        }
+    }
+
+    suspend fun setLiveTvVietsubConfig(config: LiveTvVietsubConfig) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.LIVE_TV_VIETSUB_JSON] = json.encodeToString(config)
         }
     }
 

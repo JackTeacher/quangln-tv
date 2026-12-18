@@ -59,6 +59,9 @@ import com.quangln.tv.core.vod.VodSubtitleUiState
 import com.quangln.tv.core.network.UpdateCheckResult
 import com.quangln.tv.core.player.DeviceUpscaleProfile
 import com.quangln.tv.core.player.DeviceUpscaleProfiler
+import com.quangln.tv.core.player.LiveTvVietsubConfig
+import com.quangln.tv.core.player.LiveTvVietsubController
+import com.quangln.tv.core.player.LiveTvVietsubUiState
 import com.quangln.tv.core.player.MultiViewLayout
 import com.quangln.tv.core.player.MultiWindowPlayerCoordinator
 import com.quangln.tv.core.player.MultiWindowUiState
@@ -107,6 +110,13 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     )
     val vodSubtitleState: StateFlow<VodSubtitleUiState> = vodSubtitleController.state
+    private val liveTvVietsubController = LiveTvVietsubController(
+        context = application,
+        onDuckingChanged = { ducked, factor ->
+            coordinator.controllers.firstOrNull()?.setDubDucking(ducked, factor)
+        }
+    )
+    val liveTvVietsubState: StateFlow<LiveTvVietsubUiState> = liveTvVietsubController.state
 
     private val _baseChannels = MutableStateFlow<List<Channel>>(emptyList())
     private val _epgTimeline = MutableStateFlow<Map<String, List<EpgProgram>>>(emptyMap())
@@ -381,9 +391,19 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             combine(coordinator.uiState, settings) { playerUi, prefs ->
-                playerUi.slotStates.firstOrNull() to prefs.vodDubbingConfig
-            }.collect { (slot0, dubCfg) ->
+                Triple(
+                    playerUi.slotStates.firstOrNull(),
+                    prefs.vodDubbingConfig,
+                    prefs.liveTvVietsubConfig
+                )
+            }.collect { (slot0, dubCfg, liveSubCfg) ->
                 vodSubtitleController.onPlaybackTick(slot0, dubCfg)
+                liveTvVietsubController.onPlaybackTick(
+                    slotState = slot0,
+                    config = liveSubCfg,
+                    dubbingConfig = dubCfg,
+                    slot0Controller = coordinator.controllers.firstOrNull()
+                )
             }
         }
         // Program reminder scheduler (checks HH:mm every 25s)
@@ -1367,6 +1387,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         preferences.saveVodRepos(mergedRepos)
                     }
                     payload.vodDubbingConfig?.let { preferences.setVodDubbingConfig(it) }
+                    payload.liveTvVietsubConfig?.let { preferences.setLiveTvVietsubConfig(it) }
                     val vodMsg = if (payload.vodSources.isNotEmpty()) ", ${payload.vodSources.size} nguồn VOD" else ""
                     showToast("Đã nhận đồng bộ từ Điện thoại (${payload.profiles.size} hồ sơ, ${payload.favoriteIds.size} Yêu thích$vodMsg)")
                 }
@@ -1490,7 +1511,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             customChannels = s.customChannels,
             seniorMode = s.seniorMode,
             themeModeId = s.themeMode.id,
-            profiles = s.profiles
+            profiles = s.profiles,
+            liveTvVietsubConfig = s.liveTvVietsubConfig
         )
         viewModelScope.launch {
             MobileCompanionClient.pushSyncPayload(safeUrl, payload)
@@ -2200,6 +2222,36 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         vodSubtitleController.previewVoice(settings.value.vodDubbingConfig)
     }
 
+    fun updateLiveTvVietsubConfig(transform: (LiveTvVietsubConfig) -> LiveTvVietsubConfig) {
+        val next = transform(settings.value.liveTvVietsubConfig)
+        viewModelScope.launch {
+            preferences.setLiveTvVietsubConfig(next)
+        }
+    }
+
+    fun toggleLiveTvVietsubQuick() {
+        val nextEnabled = !settings.value.liveTvVietsubConfig.enabled
+        updateLiveTvVietsubConfig { it.copy(enabled = nextEnabled) }
+        showToast(if (nextEnabled) "Đã bật Vietsub Live TV (2 tầng)" else "Đã tắt Vietsub Live TV")
+    }
+
+    fun syncLiveVietsubConfigToTv(baseUrl: String) {
+        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
+        if (safeUrl.isBlank()) {
+            showToast("Chưa chọn hoặc nhập IP của Android TV")
+            return
+        }
+        val payload = CompanionSyncPayload(liveTvVietsubConfig = settings.value.liveTvVietsubConfig)
+        viewModelScope.launch {
+            MobileCompanionClient.pushSyncPayload(safeUrl, payload)
+                .onSuccess {
+                    _lastConnectedTvUrl.value = safeUrl
+                    showToast("Đã đồng bộ cấu hình Vietsub Live TV sang TV")
+                }
+                .onFailure { err -> showToast("Lỗi gửi sang TV: ${err.message}") }
+        }
+    }
+
     fun syncVodSourcesToTv(baseUrl: String) {
         val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
         if (safeUrl.isBlank()) {
@@ -2316,6 +2368,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         networkDetector.release()
         upscaleProfiler.release()
         vodSubtitleController.release()
+        liveTvVietsubController.release()
         coordinator.release()
     }
 }

@@ -467,15 +467,19 @@ fun MobileVodSourceManagerModal(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Trung tâm nguồn API phim",
+                        text = "Trung tâm nguồn phim",
                         color = colors.textPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${allSources.size} nguồn • Dự phòng theo thứ tự ưu tiên",
                         color = colors.textSecondary,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 IconButton(onClick = { showQrScanner = true }) {

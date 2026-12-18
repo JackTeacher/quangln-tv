@@ -1,10 +1,15 @@
 {
-  "versionCode": 17,
-  "versionName": "4.2.11",
-  "releaseNotes": "• v4.2.11: Phân nhóm nguồn VOD (6 nhóm, tự ẩn 18+ ở chế độ Trẻ em), bộ nhập Kho nguồn thuần HTTP JSON (vod_repo.json kèm xem trước chọn lọc & cập nhật Repo), hỗ trợ Stremio HTTP Addon (manifest.json) và 8 sửa lỗi hiển thị / bố cục trên Mobile & Android TV.\n• v4.2.10 (Hotfix): Sửa lỗi văng ứng dụng ngay khi mở ở v4.2.9 (lỗi Regex ICU) và gia cố màn hình hiển thị nhật ký lỗi khi khởi động.",
+  "versionCode": 18,
+  "versionName": "4.2.12",
+  "releaseNotes": "• v4.2.12: Vietsub Live TV Hybrid 2 Tầng cho kênh truyền hình nước ngoài (Tầng 1 bắt phụ đề gốc 0đ qua Media3 onCues; Tầng 2 trích xuất PCM nội bộ ExoPlayer qua AudioProcessor + VAD gửi Gemini Flash Audio / Groq Whisper Turbo / Server LAN Whisper, kèm song ngữ, thuyết minh Live & script pipeline/live_whisper_server.py), đồng bộ Key Mobile → TV và sửa gọn tiêu đề Trung tâm nguồn phim Mobile.\n• v4.2.11: Phân nhóm nguồn VOD (6 nhóm, tự ẩn 18+ ở chế độ Trẻ em), bộ nhập Kho nguồn thuần HTTP JSON (vod_repo.json), hỗ trợ Stremio HTTP Addon (manifest.json) và 8 sửa lỗi giao diện Mobile & TV.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 18,
+      "versionName": "4.2.12",
+      "notes": "Bổ sung Vietsub Live TV Hybrid 2 Tầng (Hướng 4) cho các kênh quốc tế trên Mobile & Android TV: Tầng 1 ưu tiên bắt & dịch phụ đề nhúng (CEA-608/708, WebVTT, TTML) bằng Media3 onCues + chống lặp câu; Tầng 2 tự động kích hoạt khi kênh chỉ có Audio thông qua LiveAudioTapProcessor trích xuất PCM 16kHz Mono + Adaptive VAD gửi tới Gemini Flash Audio, Groq Whisper Turbo hoặc Server PC/NAS LAN (kèm script pipeline/live_whisper_server.py). Hỗ trợ hiển thị song ngữ, tự bật trên kênh Quốc tế, Thuyết minh Live và đồng bộ API Key từ Mobile sang Android TV; sửa tiêu đề Trung tâm nguồn phim Mobile không bị xuống dòng."
+    },
     {
       "versionCode": 17,
       "versionName": "4.2.11",

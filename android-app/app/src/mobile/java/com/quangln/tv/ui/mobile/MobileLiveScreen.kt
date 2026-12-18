@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FiberManualRecord
@@ -135,6 +136,7 @@ import com.quangln.tv.core.player.VOD_PLAYBACK_SPEEDS
 import com.quangln.tv.core.player.formatMediaTime
 import com.quangln.tv.core.player.formatPlaybackSpeed
 import com.quangln.tv.ui.shared.ChannelLogoBadge
+import com.quangln.tv.ui.shared.LiveTvVietsubCaptionOverlay
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VideoSlotSurface
 import com.quangln.tv.ui.theme.LocalQuanglnColors
@@ -161,6 +163,7 @@ fun MobileLiveScreen(
     val uiState by viewModel.coordinator.uiState.collectAsStateWithLifecycle()
     val showNerds by viewModel.showNerds.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val liveSubState by viewModel.liveTvVietsubState.collectAsStateWithLifecycle()
     val networkProfile by viewModel.networkProfile.collectAsStateWithLifecycle()
     val lastConnectedTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
 
@@ -178,6 +181,7 @@ fun MobileLiveScreen(
     var isGridMode by rememberSaveable { mutableStateOf(false) }
     var showSourceSheet by remember { mutableStateOf(false) }
     var showToolsSheet by remember { mutableStateOf(false) }
+    var showLiveVietsubSheet by remember { mutableStateOf(false) }
     var showCastSheet by remember { mutableStateOf(false) }
     var showFullscreenChannelDrawer by remember { mutableStateOf(false) }
     var showSpeedMenu by remember { mutableStateOf(false) }
@@ -262,6 +266,7 @@ fun MobileLiveScreen(
                     edgeToEdge = true,
                     showOverlayChrome = false,
                     isPipMode = isInPipMode,
+                    hideNativeSubtitles = !isVod && liveSubState.enabled,
                     aspectMode = activeAspectMode,
                     modifier = Modifier.fillMaxSize(),
                     onSurfaceReady = { viewModel.registerSurfaceView(0, it) }
@@ -350,6 +355,24 @@ fun MobileLiveScreen(
                         }
                 }
                 Box(modifier = gestureModifier)
+            }
+
+            if (!isVod && !isInPipMode && liveSubState.enabled) {
+                LiveTvVietsubCaptionOverlay(
+                    uiState = liveSubState,
+                    fontSizeSp = settings.liveTvVietsubConfig.subtitleSizeSp,
+                    showStatusPill = showVideoHud || liveSubState.vietnameseLine.isBlank(),
+                    accent = colors.accent,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            bottom = when {
+                                isFullscreen && showVideoHud -> 124.dp
+                                showVideoHud -> 46.dp
+                                else -> 10.dp
+                            }
+                        )
+                )
             }
 
             if (gestureHint != null && !isInPipMode) {
@@ -442,6 +465,7 @@ fun MobileLiveScreen(
                         activeChannel = activeChannel,
                         slotState = slotState,
                         isVod = isVod,
+                        liveVietsubEnabled = liveSubState.enabled,
                         isFavorite = activeChannel != null && activeChannel.id in settings.favoriteIds,
                         isTvConnected = lastConnectedTvUrl.isNotBlank(),
                         seniorMode = settings.seniorMode,
@@ -452,6 +476,7 @@ fun MobileLiveScreen(
                         liveRed = liveRed,
                         onExitFullscreen = { onToggleFullscreen(false) },
                         onRotateOrientation = onRotateOrientation,
+                        onOpenLiveVietsub = { showLiveVietsubSheet = true },
                         onOpenCastSheet = { showCastSheet = true },
                         onLockTouch = { isTouchLocked = true },
                         onToggleFavorite = { activeChannel?.let { viewModel.toggleFavorite(it.id) } },
@@ -563,12 +588,17 @@ fun MobileLiveScreen(
             slotState = slotState,
             isAudioOnly = uiState.isAudioOnly,
             showNerds = showNerds,
+            liveVietsubEnabled = liveSubState.enabled,
             activeAspectMode = activeAspectMode,
             activeQualityCap = activeQualityCap,
             sleepTimerMinutes = settings.sleepTimerMinutes,
             onTriggerFailoverTest = {
                 controller.triggerManualFailoverTest()
                 showToolsSheet = false
+            },
+            onOpenLiveVietsub = {
+                showToolsSheet = false
+                showLiveVietsubSheet = true
             },
             onEnterPip = {
                 showToolsSheet = false
@@ -579,6 +609,16 @@ fun MobileLiveScreen(
                 onOpenUtilitiesTab()
             },
             onDismiss = { showToolsSheet = false }
+        )
+    }
+
+    if (showLiveVietsubSheet && !isVod) {
+        MobileLiveVietsubModal(
+            viewModel = viewModel,
+            uiState = liveSubState,
+            config = settings.liveTvVietsubConfig,
+            accent = colors.accent,
+            onDismiss = { showLiveVietsubSheet = false }
         )
     }
 
@@ -848,6 +888,7 @@ private fun MobileFullscreenVideoHud(
     activeChannel: Channel?,
     slotState: SlotPlaybackState?,
     isVod: Boolean,
+    liveVietsubEnabled: Boolean,
     isFavorite: Boolean,
     isTvConnected: Boolean,
     seniorMode: Boolean,
@@ -858,6 +899,7 @@ private fun MobileFullscreenVideoHud(
     liveRed: Color,
     onExitFullscreen: () -> Unit,
     onRotateOrientation: () -> Unit,
+    onOpenLiveVietsub: () -> Unit,
     onOpenCastSheet: () -> Unit,
     onLockTouch: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -904,6 +946,14 @@ private fun MobileFullscreenVideoHud(
                 .padding(horizontal = 24.dp, vertical = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (!isVod) {
+                HudIconCircle(
+                    icon = Icons.Rounded.ClosedCaption,
+                    contentDescription = "Vietsub Live TV",
+                    tint = if (liveVietsubEnabled) colors.accent else Color.White,
+                    onClick = onOpenLiveVietsub
+                )
+            }
             HudIconCircle(
                 icon = if (isTvConnected) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
                 contentDescription = "Phát lên TV",
@@ -1407,10 +1457,12 @@ private fun MobilePlayerToolsSheet(
     slotState: SlotPlaybackState?,
     isAudioOnly: Boolean,
     showNerds: Boolean,
+    liveVietsubEnabled: Boolean,
     activeAspectMode: VideoAspectMode,
     activeQualityCap: VideoQualityCap,
     sleepTimerMinutes: Int,
     onTriggerFailoverTest: () -> Unit,
+    onOpenLiveVietsub: () -> Unit,
     onEnterPip: () -> Unit,
     onOpenUtilitiesTab: () -> Unit,
     onDismiss: () -> Unit
@@ -1505,6 +1557,16 @@ private fun MobilePlayerToolsSheet(
                     modifier = Modifier.weight(1f),
                     onClick = { activeChannel?.let { viewModel.cycleChannelQualityCap(it.id) } }
                 )
+                if (slotState?.isVodPlayback != true) {
+                    ActionPillButton(
+                        icon = Icons.Rounded.ClosedCaption,
+                        label = if (liveVietsubEnabled) "Vietsub: BẬT" else "Vietsub Live",
+                        selected = liveVietsubEnabled,
+                        accent = colors.accent,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenLiveVietsub
+                    )
+                }
             }
 
             Text("Hẹn giờ tắt tự động (Sleep Timer)", color = colors.accent, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
@@ -2039,6 +2101,7 @@ private fun MobilePortraitChannelBrowser(
     val selectedGroup by viewModel.selectedGroup.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val liveSubState by viewModel.liveTvVietsubState.collectAsStateWithLifecycle()
     val networkProfile by viewModel.networkProfile.collectAsStateWithLifecycle()
     val channelHealthMap by viewModel.channelHealthMap.collectAsStateWithLifecycle()
     val isScanningHealth by viewModel.isScanningHealth.collectAsStateWithLifecycle()

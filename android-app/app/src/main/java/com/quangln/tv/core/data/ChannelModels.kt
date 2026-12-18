@@ -291,7 +291,8 @@ data class CompanionSyncPayload(
     val vodSources: List<VodApiSource> = emptyList(),
     val activeVodSourceId: String? = null,
     val savedVodRepos: List<VodRepoSubscription> = emptyList(),
-    val vodDubbingConfig: com.quangln.tv.core.vod.VodDubbingConfig? = null
+    val vodDubbingConfig: com.quangln.tv.core.vod.VodDubbingConfig? = null,
+    val liveTvVietsubConfig: com.quangln.tv.core.player.LiveTvVietsubConfig? = null
 )
 
 @Serializable

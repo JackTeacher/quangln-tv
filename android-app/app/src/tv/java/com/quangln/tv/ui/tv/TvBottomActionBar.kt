@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ElectricBolt
 import androidx.compose.material.icons.rounded.Favorite
@@ -91,9 +92,11 @@ fun TvBottomActionBar(
     activeSlotState: SlotPlaybackState,
     isAudioOnly: Boolean,
     showNerds: Boolean,
+    liveVietsubEnabled: Boolean = false,
     firstFocusRequester: FocusRequester,
     onOpenHome: () -> Unit,
     onOpenGuide: () -> Unit,
+    onOpenLiveVietsub: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -419,6 +422,16 @@ fun TvBottomActionBar(
                         selected = activeQualityCap != VideoQualityCap.AUTO,
                         onClick = { activeChannel?.let { viewModel.cycleChannelQualityCap(it.id) } }
                     )
+                }
+                if (!activeSlotState.isVodPlayback) {
+                    item {
+                        TvActionTile(
+                            icon = Icons.Rounded.ClosedCaption,
+                            label = if (liveVietsubEnabled) "Vietsub: BẬT" else "Vietsub Live",
+                            selected = liveVietsubEnabled,
+                            onClick = onOpenLiveVietsub
+                        )
+                    }
                 }
                 item {
                     TvActionTile(

@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.11`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.12`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.11`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.12`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.11`** *(Hiện tại)* | `17` | **Phân nhóm nguồn VOD (6 nhóm)** + bộ nhập **Kho nguồn thuần HTTP JSON (`vod_repo.json`)** + hỗ trợ **Stremio HTTP Addon (`manifest.json`)** + **8 sửa lỗi giao diện Mobile & Android TV**. |
+| **`v4.2.12`** *(Hiện tại)* | `18` | **Vietsub Live TV Hybrid 2 Tầng (Hướng 4)** cho kênh quốc tế (`Media3 onCues` + `LiveAudioTapProcessor` VAD → Gemini / Groq / Server PC LAN Whisper + Thuyết minh Live) & sửa gọn tiêu đề Trung tâm nguồn Mobile. |
+| **`v4.2.11`** | `17` | **Phân nhóm nguồn VOD (6 nhóm)** + bộ nhập **Kho nguồn thuần HTTP JSON (`vod_repo.json`)** + hỗ trợ **Stremio HTTP Addon (`manifest.json`)** + **8 sửa lỗi giao diện Mobile & Android TV**. |
 | **`v4.2.10`** *(Hotfix)* | `16` | Sửa lỗi văng ứng dụng ngay khi khởi động trên `v4.2.9` (`PatternSyntaxException` trên engine Regex ICU của Android) và gia cố trình xem nhật ký lỗi khi mở app. |
 | **`v4.2.9`** | `15` | Bổ sung **Phụ đề Tiếng Việt (Auto-Vietsub)** & **Thuyết minh Tiếng Việt AI** (ngữ điệu cảm xúc, 2 giọng đối thoại, hạ mượt tiếng phim gốc, hỗ trợ Giọng mẫu ElevenLabs / F5-TTS); nâng cấp triệt để **Việt hóa VOD** (Google GTX + tách lô thông minh + từ điển MacCMS mở rộng). |
 | **`v4.2.8`** | `14` | Gỡ bỏ nguồn `Archive.org` & thêm chọn nhanh nguồn mẫu 1 chạm; đồng bộ màu sắc/icon/bố cục Kho Phim VOD; thêm máy quét mã QR bằng camera trên Mobile và sửa thẻ QR + phóng to QR trên TV. |
@@ -27,6 +28,18 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.12` (`versionCode = 18`) — Vietsub Live TV Hybrid 2 Tầng cho kênh nước ngoài
+- **Tầng 1 — Bắt phụ đề nhúng sống (`0đ`, độ trễ `< 0.5s`)**:
+  - Tự nhận diện track phụ đề nhúng trong luồng HLS/TS (`CEA-608/708`, `WebVTT`, `TTML`) qua `Media3 onCues`, lọc lặp câu khi phụ đề chạy cuốn (`Prefix Diff & Debounce`) và dịch cuốn chiếu sang tiếng Việt bằng `VodVietnameseTranslator` kèm bộ nhớ đệm 128 câu.
+- **Tầng 2 — Trích xuất âm thanh nội bộ ExoPlayer + VAD + AI nghe dịch mọi kênh**:
+  - Cắm `LiveAudioTapProcessor` (`Media3 BaseAudioProcessor`) trực tiếp vào `DefaultAudioSink` của khe phát chính (không cần micro, giữ nguyên âm thanh gốc), tự động lấy mẫu PCM `16kHz Mono` và lọc khoảng lặng bằng **Adaptive Energy VAD** kèm vòng đệm `280ms` đầu câu.
+  - Hỗ trợ 3 Engine linh hoạt: **Gemini Flash Audio** (nghe đa ngôn ngữ & dịch thẳng tiếng Việt), **Groq Whisper v3 Turbo** + tự dịch Việt, và **Server PC / NAS LAN Whisper** miễn phí không giới hạn trong Wi-Fi nhà (kèm script [live_whisper_server.py](pipeline/live_whisper_server.py)).
+- **Tùy chọn & đồng bộ Mobile ↔ Android TV**:
+  - Có nút bật **Vietsub Live** ngay trên thanh HUD toàn màn hình / Công cụ Mobile và **Bottom Action Bar** Android TV; hỗ trợ **Tự bật khi xem kênh Quốc tế**, **Hiển thị song ngữ (Gốc + Việt)**, **Thuyết minh trực tiếp (AI Voice)** tái sử dụng `VodDubbingEngine` + hạ mượt tiếng kênh, và **Gửi API Key / cấu hình từ Mobile sang TV** qua Wi-Fi LAN.
+  - Sửa gọn tiêu đề `Trung tâm nguồn phim` trên Mobile để không bị rớt 3 dòng.
+
+---
 
 ### `v4.2.11` (`versionCode = 17`) — Phân nhóm nguồn VOD, Nhập Repo JSON, Stremio HTTP Addon & 8 Sửa lỗi UI
 - **Phân nhóm nguồn Kho Phim VOD (Mobile & Android TV)**:

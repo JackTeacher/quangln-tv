@@ -90,6 +90,7 @@ import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.ChannelLogoBadge
 import com.quangln.tv.ui.shared.EpgProgressBar
 import com.quangln.tv.ui.shared.LivePulseDot
+import com.quangln.tv.ui.shared.LiveTvVietsubCaptionOverlay
 import com.quangln.tv.ui.shared.LunarCalendarUtil
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VideoSlotSurface
@@ -144,6 +145,7 @@ fun TvRootScreen(
     val otaDownload by viewModel.otaDownloadState.collectAsStateWithLifecycle()
     val updatePromptDismissed by viewModel.updatePromptDismissed.collectAsStateWithLifecycle()
     val vodSubState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
+    val liveSubState by viewModel.liveTvVietsubState.collectAsStateWithLifecycle()
 
     var overlayMode by remember {
         mutableStateOf(
@@ -184,6 +186,7 @@ fun TvRootScreen(
     var showVodEpisodePicker by remember { mutableStateOf(false) }
     var showVodQualityPicker by remember { mutableStateOf(false) }
     var showVodSubtitleModal by remember { mutableStateOf(false) }
+    var showLiveVietsubModal by remember { mutableStateOf(false) }
 
     val playVodSessionAt: (TvVodPlaybackSession, Int) -> Unit = { session, idx ->
         val ep = session.episodes.getOrNull(idx)
@@ -267,7 +270,8 @@ fun TvRootScreen(
             !(isVodPlayback && showChannelOsd) &&
             !showVodEpisodePicker &&
             !showVodQualityPicker &&
-            !showVodSubtitleModal
+            !showVodSubtitleModal &&
+            !showLiveVietsubModal
     var rootHasFocus by remember { mutableStateOf(false) }
     var focusRestoreTick by remember { mutableIntStateOf(0) }
 
@@ -284,6 +288,7 @@ fun TvRootScreen(
                 showVodSubtitleModal = false
                 vodHudInteractionTick++
             }
+            showLiveVietsubModal -> showLiveVietsubModal = false
             showVodEpisodePicker -> {
                 showVodEpisodePicker = false
                 vodHudInteractionTick++
@@ -613,6 +618,7 @@ fun TvRootScreen(
             showOverlayChrome = overlayMode != TvOverlayMode.NONE &&
                 overlayMode != TvOverlayMode.HOME &&
                 overlayMode != TvOverlayMode.MINI_DRAWER,
+            hideNativeSubtitles = !isVodPlayback && liveSubState.enabled,
             aspectMode = viewModel.getChannelAspectMode(activeChannel?.id),
             modifier = Modifier.fillMaxSize(),
             onSurfaceReady = { viewModel.registerSurfaceView(0, it) }
@@ -680,6 +686,16 @@ fun TvRootScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = if (showChannelOsd) 196.dp else 36.dp)
+            )
+        } else if (!isVodPlayback && overlayMode == TvOverlayMode.NONE && liveSubState.enabled) {
+            LiveTvVietsubCaptionOverlay(
+                uiState = liveSubState,
+                fontSizeSp = settings.liveTvVietsubConfig.subtitleSizeSp,
+                showStatusPill = showChannelOsd || liveSubState.vietnameseLine.isBlank(),
+                accent = colors.accent,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (showChannelOsd) 168.dp else 32.dp)
             )
         }
 
@@ -988,6 +1004,15 @@ fun TvRootScreen(
             )
         }
 
+        // 3.4 Live TV Hybrid 2-Tier Auto-Vietsub Overlay
+        if (showLiveVietsubModal && !isVodPlayback) {
+            TvLiveVietsubOverlay(
+                viewModel = viewModel,
+                accent = colors.accent,
+                onDismiss = { showLiveVietsubModal = false }
+            )
+        }
+
         // 6. Smart TV Horizontal Bottom Action Bar
         if (overlayMode == TvOverlayMode.QUICK_MENU) {
             TvBottomActionBar(
@@ -998,11 +1023,16 @@ fun TvRootScreen(
                 activeSlotState = activeSlotState,
                 isAudioOnly = playerState.isAudioOnly,
                 showNerds = showNerds,
+                liveVietsubEnabled = liveSubState.enabled,
                 firstFocusRequester = menuFirstFocus,
                 onOpenHome = { overlayMode = TvOverlayMode.HOME },
                 onOpenGuide = {
                     returnOverlayMode = TvOverlayMode.QUICK_MENU
                     overlayMode = TvOverlayMode.CHANNEL_DRAWER
+                },
+                onOpenLiveVietsub = {
+                    overlayMode = TvOverlayMode.NONE
+                    showLiveVietsubModal = true
                 },
                 onOpenSettings = {
                     returnOverlayMode = TvOverlayMode.QUICK_MENU
