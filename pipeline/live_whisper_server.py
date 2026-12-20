@@ -74,8 +74,21 @@ def main() -> None:
                 beam_size=1,
                 vad_filter=True,
             )
-            text = " ".join(seg.text.strip() for seg in segments).strip()
-            resp = json.dumps({"text": text}, ensure_ascii=False).encode("utf-8")
+            seg_list = list(segments)
+            text = " ".join(seg.text.strip() for seg in seg_list).strip()
+            payload_segments = [
+                {
+                    "start": round(float(seg.start), 2),
+                    "end": round(float(seg.end), 2),
+                    "text": seg.text.strip(),
+                }
+                for seg in seg_list
+                if seg.text.strip()
+            ]
+            resp = json.dumps(
+                {"text": text, "segments": payload_segments},
+                ensure_ascii=False,
+            ).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(resp)))

@@ -25,8 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,11 +37,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -69,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,8 +89,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodCategory
@@ -98,9 +96,10 @@ import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodViewModel
+import com.quangln.tv.core.vod.findMatchingFavorite
+import com.quangln.tv.core.vod.visibleVodFavorites
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.theme.LocalQuanglnColors
-import kotlinx.coroutines.delay
 
 @Composable
 fun MobileVodScreen(
@@ -139,14 +138,27 @@ fun MobileVodScreen(
                 ?: allSources.firstOrNull { it.enabled }
         }
     }
+    val knownSourceIds = remember(settings.vodSources) {
+        settings.vodSources.map { it.id }.toSet()
+    }
+    val profileFavorites = activeProfile.vodFavorites
+    val visibleFavorites = remember(profileFavorites, allowAdultVod) {
+        profileFavorites.visibleVodFavorites(allowAdultVod)
+    }
 
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var searchInput by remember(state.keyword) { mutableStateOf(state.keyword) }
     var showSearchBar by remember { mutableStateOf(false) }
     var showQuickSourceSheet by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
     var showSecurityDialog by remember { mutableStateOf(false) }
     var activeEpisode by remember(state.detail?.id) { mutableStateOf<VodEpisode?>(null) }
     var activeEpisodeIsExo by remember(state.detail?.id) { mutableStateOf(false) }
+
+    LaunchedEffect(isKids) {
+        if (isKids) favoritesOnly = false
+    }
 
     val stopExoIfVodPlaying = {
         val currentCh = viewModel.coordinator.uiState.value.slotStates.firstOrNull()?.channel
@@ -179,8 +191,18 @@ fun MobileVodScreen(
         onOverlayVisibilityChanged(isVodLocked || state.detail != null)
     }
 
+    LaunchedEffect(state.detail) {
+        state.detail?.let { viewModel.updateVodFavoriteSnapshot(it) }
+    }
+
     LaunchedEffect(activeEpisode != null, state.detail != null) {
         onEmbedPlayingChanged(state.detail != null && activeEpisode != null)
+    }
+
+    LaunchedEffect(state.stremioSubtitles, activeEpisodeIsExo, activeEpisode?.url) {
+        if (activeEpisodeIsExo && state.stremioSubtitles.isNotEmpty()) {
+            viewModel.attachVodStremioSubtitles(state.stremioSubtitles)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -204,7 +226,7 @@ fun MobileVodScreen(
         return
     }
 
-    val showHero = state.items.isNotEmpty() && state.keyword.isBlank() && !showSearchBar && state.error == null
+    val showHero = !favoritesOnly && state.items.isNotEmpty() && state.keyword.isBlank() && !showSearchBar && state.error == null
     val heroItems = remember(state.items, showHero) {
         if (showHero) state.items.take(5) else emptyList()
     }
@@ -214,11 +236,28 @@ fun MobileVodScreen(
     val chunkedGridRows = remember(state.items, gridCols) {
         state.items.chunked(gridCols)
     }
-    val selectedCategoryName = remember(state.categories, state.selectedCategoryId, state.keyword) {
-        if (state.keyword.isNotBlank()) {
-            "Kết quả tìm \"${state.keyword}\""
-        } else {
-            state.categories.firstOrNull { it.id == state.selectedCategoryId }?.name ?: "Danh sách phim"
+    val favoriteGridRows = remember(visibleFavorites, gridCols) {
+        visibleFavorites.chunked(gridCols)
+    }
+    val selectedCategoryName = remember(
+        state.categories,
+        state.selectedCategoryId,
+        state.selectedCountrySlug,
+        state.selectedYear,
+        state.countries,
+        state.keyword,
+        favoritesOnly,
+        visibleFavorites.size
+    ) {
+        when {
+            favoritesOnly -> "Phim yêu thích (${visibleFavorites.size})"
+            state.keyword.isNotBlank() -> "Kết quả tìm \"${state.keyword}\""
+            else -> {
+                val baseCat = state.categories.firstOrNull { it.id == state.selectedCategoryId }?.name ?: "Danh sách phim"
+                val countryPart = if (state.selectedCountrySlug != "all") state.selectedCountryLabel else ""
+                val yearPart = if (state.selectedYear != "all") state.selectedYear else ""
+                listOf(baseCat, countryPart, yearPart).filter { it.isNotBlank() }.joinToString(" • ")
+            }
         }
     }
 
@@ -238,7 +277,8 @@ fun MobileVodScreen(
                     keyword = state.keyword,
                     accent = vodAccent,
                     onSearchInputChange = { searchInput = it },
-                    onSubmitSearch = { vodViewModel.submitSearch(searchInput) },
+                    onSubmitSearch = { favoritesOnly = false; vodViewModel.submitSearch(searchInput) },
+
                     onClearOrCloseSearch = {
                         searchInput = ""
                         showSearchBar = false
@@ -260,21 +300,22 @@ fun MobileVodScreen(
             ) {
                 if (showHero) {
                     item(key = "vod_hero") {
-                        MobileVodHeroCarousel(
+                        MobileVodCinematicHeroCarousel(
                             items = heroItems,
                             isTablet = isTablet,
-                            sourceName = state.activeSourceName,
                             accent = vodAccent,
+                            isFavorite = { profileFavorites.findMatchingFavorite(it) != null },
+                            onToggleFavorite = { viewModel.toggleVodFavorite(it) },
                             onSelectItem = { vodViewModel.openDetail(it) }
                         )
                     }
                 }
 
-                if (!isKids) {
+                if (!isKids && !favoritesOnly && !showHero && activeSource != null) {
                     item(key = "vod_sources") {
                         MobileVodQuickSourcePill(
                             activeSource = activeSource,
-                            health = activeSource?.let { state.healthMap[it.id] },
+                            health = state.healthMap[activeSource.id],
                             totalCount = state.total,
                             sourceCount = allSources.size,
                             accent = vodAccent,
@@ -284,48 +325,124 @@ fun MobileVodScreen(
                     }
                 }
 
-                state.failoverNotice?.let { notice ->
-                    item(key = "vod_failover_notice") {
-                        Surface(
-                            onClick = { vodViewModel.dismissFailoverNotice() },
-                            color = colors.warning.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
-                        ) {
-                            Text(
-                                text = "⚡ $notice (Chạm để ẩn)",
-                                color = colors.warning,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
+                if (!favoritesOnly) {
+                    state.failoverNotice?.let { notice ->
+                        item(key = "vod_failover_notice") {
+                            Surface(
+                                onClick = { vodViewModel.dismissFailoverNotice() },
+                                color = colors.warning.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                            ) {
+                                Text(
+                                    text = "⚡ $notice (Chạm để ẩn)",
+                                    color = colors.warning,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                if (!isKids && activeSource != null) {
+                if (!isKids) {
                     item(key = "vod_categories") {
                         MobileVodCategoryStrip(
                             categories = state.categories,
                             selectedCategoryId = state.selectedCategoryId,
                             accent = vodAccent,
-                            onSelectCategory = { vodViewModel.selectCategory(it) }
+                            favoritesCount = visibleFavorites.size,
+                            favoritesSelected = favoritesOnly,
+                            onSelectFavorites = {
+                                favoritesOnly = true
+                                showSearchBar = false
+                            },
+                            onSelectCategory = {
+                                favoritesOnly = false
+                                vodViewModel.selectCategory(it)
+                            }
                         )
                     }
                 }
 
-                if (recommendedItems.isNotEmpty()) {
+                if (!isKids && !favoritesOnly && activeSource != null) {
+                    item(key = "vod_countries") {
+                        MobileVodCountryFilterStrip(
+                            countries = state.countries,
+                            selectedCountrySlug = state.selectedCountrySlug,
+                            selectedYear = state.selectedYear,
+                            accent = vodAccent,
+                            onOpenAdvancedFilter = { showFilterDialog = true },
+                            onSelectCountry = { slug -> vodViewModel.selectCountry(slug) },
+                            onClearYear = { vodViewModel.selectYear("all") }
+                        )
+                    }
+                }
+
+                if (!favoritesOnly && recommendedItems.isNotEmpty()) {
                     item(key = "vod_recommended") {
                         MobileVodRecommendedRail(
                             items = recommendedItems,
                             accent = vodAccent,
+                            isFavorite = { profileFavorites.findMatchingFavorite(it) != null },
+                            onToggleFavorite = { viewModel.toggleVodFavorite(it) },
                             onSelectItem = { vodViewModel.openDetail(it) }
                         )
                     }
                 }
 
                 when {
+                    favoritesOnly && !isKids -> {
+                        if (visibleFavorites.isEmpty()) {
+                            item(key = "vod_fav_empty") {
+                                MobileVodFavoritesEmptyCard(
+                                    hiddenByAdultFilter = profileFavorites.isNotEmpty() && visibleFavorites.isEmpty(),
+                                    accent = vodAccent,
+                                    onExplore = { favoritesOnly = false }
+                                )
+                            }
+                        } else {
+                            item(key = "vod_grid_header") {
+                                MobileVodGridHeader(
+                                    title = selectedCategoryName,
+                                    trailing = "Mới thêm trước",
+                                    accent = vodAccent,
+                                    icon = Icons.Rounded.Favorite,
+                                    iconTint = Color(0xFFFB7185),
+                                    trailingColor = Color(0xFFFDA4AF)
+                                )
+                            }
+                            itemsIndexed(
+                                items = favoriteGridRows,
+                                key = { rIdx, row -> "fav_row_${rIdx}_${row.firstOrNull()?.key.orEmpty()}" }
+                            ) { _, rowFavorites ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                ) {
+                                    rowFavorites.forEach { fav ->
+                                        val favItem = fav.toVodItem()
+                                        MobileVodCinematicPosterCard(
+                                            item = favItem,
+                                            accent = vodAccent,
+                                            modifier = Modifier.weight(1f),
+                                            isFavorite = true,
+                                            sourceMissing = fav.isSourceMissing(knownSourceIds),
+                                            onToggleFavorite = { viewModel.toggleVodFavorite(favItem) },
+                                            onClick = { vodViewModel.openDetail(favItem) }
+                                        )
+                                    }
+                                    repeat(gridCols - rowFavorites.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
                     isKids -> {
                         item(key = "vod_kids_hidden") {
                             MobileVodKidsHiddenCard(accent = vodAccent)
@@ -384,9 +501,20 @@ fun MobileVodScreen(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Rounded.Movie, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(36.dp))
-                                    Text("Không tìm thấy phim phù hợp", color = colors.textPrimary, fontWeight = FontWeight.Bold)
-                                    OutlinedButton(onClick = { vodViewModel.refresh() }) {
-                                        Text("Tải lại", color = vodAccent)
+                                    Text(
+                                        text = if (state.hasActiveFilters) "Không có phim khớp bộ lọc" else "Không tìm thấy phim phù hợp",
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (state.hasActiveFilters) {
+                                            OutlinedButton(onClick = { vodViewModel.resetFilters() }) {
+                                                Text("Đặt lại bộ lọc", color = vodAccent)
+                                            }
+                                        }
+                                        OutlinedButton(onClick = { vodViewModel.refresh() }) {
+                                            Text("Tải lại", color = if (state.hasActiveFilters) colors.textPrimary else vodAccent)
+                                        }
                                     }
                                 }
                             }
@@ -394,35 +522,13 @@ fun MobileVodScreen(
                     }
                     else -> {
                         item(key = "vod_grid_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.GridView, contentDescription = null, tint = vodAccent, modifier = Modifier.size(18.dp))
-                                    Text(
-                                        text = selectedCategoryName,
-                                        color = colors.textPrimary,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Text(
-                                    text = "${state.total} phim",
-                                    color = vodAccent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                            MobileVodGridHeader(
+                                title = selectedCategoryName,
+                                trailing = "${state.total} phim",
+                                accent = vodAccent,
+                                icon = Icons.Rounded.GridView,
+                                iconTint = vodAccent
+                            )
                         }
 
                         itemsIndexed(
@@ -441,10 +547,13 @@ fun MobileVodScreen(
                                 horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 rowItems.forEach { item ->
-                                    MobileVodPosterCard(
+                                    val isFav = profileFavorites.findMatchingFavorite(item) != null
+                                    MobileVodCinematicPosterCard(
                                         item = item,
                                         accent = vodAccent,
                                         modifier = Modifier.weight(1f),
+                                        isFavorite = isFav,
+                                        onToggleFavorite = { viewModel.toggleVodFavorite(item) },
                                         onClick = { vodViewModel.openDetail(item) }
                                     )
                                 }
@@ -467,10 +576,14 @@ fun MobileVodScreen(
         }
 
         if (showHero) {
-            MobileVodOverlayBrandBar(
+            MobileVodGlassTopBar(
                 isKids = isKids,
+                activeSource = activeSource,
+                health = activeSource?.let { state.healthMap[it.id] },
+                sourceCount = allSources.size,
                 vodLockEnabled = settings.vodLockEnabled,
                 accent = vodAccent,
+                onOpenQuickSource = { showQuickSourceSheet = true },
                 onOpenSearch = { showSearchBar = true },
                 onOpenSourceDialog = { showSourceDialog = true },
                 onOpenSecurityDialog = { showSecurityDialog = true },
@@ -489,6 +602,8 @@ fun MobileVodScreen(
             detailError = state.detailError,
             activeSourceLabel = state.detailSourceName.ifBlank { state.activeSourceLabel },
             relatedItems = state.items.filter { it.id != picked.id },
+            isFavorite = profileFavorites.findMatchingFavorite(picked) != null,
+            onToggleFavorite = { viewModel.toggleVodFavorite(picked) },
             accent = vodAccent,
             isLandscape = isLandscape,
             isEmbedFullscreen = isEmbedFullscreen,
@@ -496,6 +611,21 @@ fun MobileVodScreen(
             activeEpisodeIsExo = activeEpisodeIsExo,
             detailAlternatives = state.detailAlternatives,
             searchingAlternatives = state.searchingAlternatives,
+            resolvingEpisodeVideoId = state.resolvingEpisodeVideoId,
+            resolvingEpisodeLabel = state.resolvingEpisodeLabel,
+            resolvedEpisodeStreams = state.resolvedEpisodeStreams,
+            resolvedEpisodeError = state.resolvedEpisodeError,
+            onSelectResolvedStream = { ep ->
+                if (ep.isEmbed) {
+                    viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                    activeEpisode = ep
+                    activeEpisodeIsExo = false
+                } else {
+                    activeEpisode = ep
+                    activeEpisodeIsExo = true
+                    viewModel.selectChannel(picked.toPlaybackChannel(ep), 0)
+                }
+            },
             onSwitchAlternative = { alt ->
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
                 activeEpisode = null
@@ -506,14 +636,16 @@ fun MobileVodScreen(
             onSetVodFullscreen = onSetVodFullscreen,
             onRotateVodOrientation = onRotateVodOrientation,
             onPlayEpisode = { ep ->
-                if (ep.isEmbed) {
-                    viewModel.coordinator.controllers.forEach { it.setPaused(true) }
-                    activeEpisode = ep
-                    activeEpisodeIsExo = false
-                } else {
-                    activeEpisode = ep
-                    activeEpisodeIsExo = true
-                    viewModel.selectChannel(picked.toPlaybackChannel(ep), 0)
+                vodViewModel.resolveStremioEpisode(ep) { resolved, _ ->
+                    if (resolved.isEmbed) {
+                        viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                        activeEpisode = resolved
+                        activeEpisodeIsExo = false
+                    } else {
+                        activeEpisode = resolved
+                        activeEpisodeIsExo = true
+                        viewModel.selectChannel(picked.toPlaybackChannel(resolved), 0)
+                    }
                 }
             },
             onStopPlayback = {
@@ -598,6 +730,23 @@ fun MobileVodScreen(
         )
     }
 
+    if (showFilterDialog) {
+        MobileVodAdvancedFilterDialog(
+            categories = state.categories,
+            countries = state.countries,
+            selectedCategoryId = state.selectedCategoryId,
+            selectedCountrySlug = state.selectedCountrySlug,
+            selectedYear = state.selectedYear,
+            accent = vodAccent,
+            onApply = { catId, countrySlug, year ->
+                favoritesOnly = false
+                vodViewModel.applyFilters(catId, countrySlug, year)
+                showFilterDialog = false
+            },
+            onDismiss = { showFilterDialog = false }
+        )
+    }
+
     if (showSecurityDialog) {
         MobileVodSecurityDialog(
             viewModel = viewModel,
@@ -606,67 +755,6 @@ fun MobileVodScreen(
             accent = vodAccent,
             onDismiss = { showSecurityDialog = false }
         )
-    }
-}
-
-@Composable
-private fun MobileVodOverlayBrandBar(
-    isKids: Boolean,
-    vodLockEnabled: Boolean,
-    accent: Color,
-    onOpenSearch: () -> Unit,
-    onOpenSourceDialog: () -> Unit,
-    onOpenSecurityDialog: () -> Unit,
-    onRefresh: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0xD8020617), Color(0x66020617), Color.Transparent)))
-            .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            modifier = Modifier.weight(1f).padding(end = 6.dp)
-        ) {
-            Surface(
-                color = accent.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier.size(28.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                }
-            }
-            Text(
-                text = if (isKids) "PHIM THIẾU NHI" else "QUANGLN PHIM",
-                color = Color.White,
-                fontSize = 13.5.sp,
-                letterSpacing = (-0.2).sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            VodCircleIconButton(Icons.Rounded.Search, "Tìm kiếm", Color.White, onClick = onOpenSearch)
-            if (!isKids) {
-                VodCircleIconButton(Icons.Rounded.Tune, "Quản lý API", Color.White, onClick = onOpenSourceDialog)
-            }
-            VodCircleIconButton(
-                icon = Icons.Rounded.Lock,
-                contentDescription = "Khóa VOD",
-                tint = if (vodLockEnabled) accent else Color.White,
-                onClick = onOpenSecurityDialog
-            )
-            VodCircleIconButton(Icons.Rounded.Refresh, "Làm mới", Color.White, onClick = onRefresh)
-        }
     }
 }
 
@@ -748,7 +836,7 @@ private fun MobileVodCompactTopBar(
             OutlinedTextField(
                 value = searchInput,
                 onValueChange = onSearchInputChange,
-                placeholder = { Text("Tìm tên phim...", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text("Tìm phim (tiếng Việt hoặc tên gốc)...", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.textSecondary) },
                 trailingIcon = {
@@ -783,159 +871,13 @@ private fun MobileVodCompactTopBar(
 }
 
 @Composable
-private fun MobileVodHeroCarousel(
-    items: List<VodItem>,
-    isTablet: Boolean,
-    sourceName: String,
-    accent: Color,
-    onSelectItem: (VodItem) -> Unit
-) {
-    val colors = LocalQuanglnColors.current
-    val context = LocalContext.current
-    val pagerState = rememberPagerState(pageCount = { items.size })
-
-    LaunchedEffect(pagerState, items.size) {
-        if (items.size > 1) {
-            while (true) {
-                delay(6000)
-                val next = (pagerState.currentPage + 1) % items.size
-                pagerState.animateScrollToPage(next)
-            }
-        }
-    }
-
-    val heroHeight = if (isTablet) 400.dp else 330.dp
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(heroHeight)
-    ) {
-        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            val hero = items[page]
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (hero.posterUrl.isNotBlank()) {
-                    val req = remember(hero.posterUrl, hero.referer, context) {
-                        ImageRequest.Builder(context)
-                            .data(hero.posterUrl)
-                            .apply { if (hero.referer.isNotBlank()) addHeader("Referer", hero.referer) }
-                            .crossfade(true)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = req,
-                        contentDescription = hero.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize().background(colors.surface900), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(54.dp))
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color(0x55020617),
-                                    Color.Transparent,
-                                    Color(0x99020617),
-                                    colors.background950
-                                )
-                            )
-                        )
-                )
-
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, bottom = 18.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Surface(
-                            color = Color(0xCC020617),
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
-                        ) {
-                            Text(
-                                text = sourceName,
-                                color = accent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                        Text(
-                            text = hero.title,
-                            color = Color.White,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 25.sp
-                        )
-                        val meta = hero.displayMeta.ifBlank { hero.year }
-                        if (meta.isNotBlank()) {
-                            Text(
-                                text = meta,
-                                color = Color(0xFFCBD5E1),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = { onSelectItem(hero) },
-                        color = accent,
-                        shape = CircleShape,
-                        shadowElevation = 6.dp,
-                        border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f)),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Xem ngay", tint = colors.onAccent, modifier = Modifier.size(28.dp))
-                        }
-                    }
-                }
-            }
-        }
-
-        if (items.size > 1) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(items.size) { idx ->
-                    val active = idx == pagerState.currentPage
-                    Box(
-                        modifier = Modifier
-                            .size(width = if (active) 16.dp else 5.dp, height = 5.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (active) Color.White else Color.White.copy(alpha = 0.35f))
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun MobileVodCategoryStrip(
     categories: List<VodCategory>,
     selectedCategoryId: String,
     accent: Color,
+    favoritesCount: Int = 0,
+    favoritesSelected: Boolean = false,
+    onSelectFavorites: () -> Unit = {},
     onSelectCategory: (String) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
@@ -944,8 +886,40 @@ private fun MobileVodCategoryStrip(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             contentPadding = PaddingValues(start = 14.dp, end = 30.dp)
         ) {
+            item(key = "cat_favorites_special") {
+                Surface(
+                    onClick = onSelectFavorites,
+                    color = if (favoritesSelected) colors.selectedChipBg else Color(0xFFFB7185).copy(alpha = 0.13f),
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (favoritesSelected) colors.selectedChipBg else Color(0xFFFB7185).copy(alpha = 0.48f)
+                    )
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (favoritesSelected) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = null,
+                            tint = if (favoritesSelected) Color(0xFFF43F5E) else Color(0xFFFB7185),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Yêu thích ($favoritesCount)",
+                            color = if (favoritesSelected) colors.selectedChipText else Color(0xFFFFE4E6),
+                            fontSize = 12.sp,
+                            fontWeight = if (favoritesSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
             items(categories, key = { it.id }) { cat ->
-                val selected = cat.id == selectedCategoryId
+                val selected = !favoritesSelected && cat.id == selectedCategoryId
                 Surface(
                     onClick = { onSelectCategory(cat.id) },
                     color = if (selected) colors.selectedChipBg else colors.surface900,
@@ -975,9 +949,113 @@ private fun MobileVodCategoryStrip(
 }
 
 @Composable
+private fun MobileVodGridHeader(
+    title: String,
+    trailing: String,
+    accent: Color,
+    icon: ImageVector,
+    iconTint: Color = accent,
+    trailingColor: Color = accent
+) {
+    val colors = LocalQuanglnColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = trailing,
+            color = trailingColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun MobileVodFavoritesEmptyCard(
+    hiddenByAdultFilter: Boolean,
+    accent: Color,
+    onExplore: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(320.dp)
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFFFB7185).copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FavoriteBorder,
+                    contentDescription = null,
+                    tint = Color(0xFFFB7185),
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            Text(
+                text = if (hiddenByAdultFilter) "Phim yêu thích đang bị ẩn" else "Chưa có phim yêu thích",
+                color = colors.textPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = if (hiddenByAdultFilter) {
+                    "Các phim yêu thích hiện có đang bị ẩn theo cài đặt nội dung 18+ trong Cài đặt."
+                } else {
+                    "Nhấn ♥ trên poster hoặc trong trang chi tiết phim để lưu phim yêu thích theo hồ sơ."
+                },
+                color = colors.textSecondary,
+                fontSize = 12.5.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 18.sp
+            )
+            OutlinedButton(
+                onClick = onExplore,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text("Khám phá phim", color = accent, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun MobileVodRecommendedRail(
     items: List<VodItem>,
     accent: Color,
+    isFavorite: (VodItem) -> Boolean = { false },
+    onToggleFavorite: (VodItem) -> Unit = {},
     onSelectItem: (VodItem) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
@@ -1000,33 +1078,15 @@ private fun MobileVodRecommendedRail(
             contentPadding = PaddingValues(horizontal = 14.dp)
         ) {
             items(items, key = { "rec_${it.id}" }) { item ->
-                MobileVodPosterCard(
+                MobileVodCinematicPosterCard(
                     item = item,
                     accent = accent,
-                    modifier = Modifier.width(114.dp),
+                    modifier = Modifier.width(112.dp),
+                    isFavorite = isFavorite(item),
+                    onToggleFavorite = { onToggleFavorite(item) },
                     onClick = { onSelectItem(item) }
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun VodCircleIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        color = Color(0x99020617),
-        shape = CircleShape,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
-        modifier = Modifier.size(31.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1493,111 +1553,6 @@ private fun VodPinConfirmDialog(
             }
         }
     )
-}
-
-@Composable
-private fun MobileVodPosterCard(
-    item: VodItem,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val colors = LocalQuanglnColors.current
-    val context = LocalContext.current
-    Surface(
-        onClick = onClick,
-        color = colors.surface900,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, colors.borderSubtle),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                    .background(colors.surface800)
-            ) {
-                if (item.posterUrl.isNotBlank()) {
-                    val req = remember(item.posterUrl, item.referer, context) {
-                        ImageRequest.Builder(context)
-                            .data(item.posterUrl)
-                            .apply {
-                                if (item.referer.isNotBlank()) addHeader("Referer", item.referer)
-                            }
-                            .crossfade(true)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = req,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(32.dp))
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
-                )
-                val badgeText = item.year.ifBlank { item.remarks }
-                if (badgeText.isNotBlank()) {
-                    Surface(
-                        color = Color(0xCC020617),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                    ) {
-                        Text(
-                            text = badgeText.take(10),
-                            color = accent,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                if (item.altSources.isNotEmpty() || item.sourceName.isNotBlank()) {
-                    val srcBadge = if (item.altSources.isNotEmpty()) {
-                        "✦ ${item.altSources.size + 1} nguồn"
-                    } else {
-                        item.sourceName.substringBefore(" (").trim().take(10)
-                    }
-                    Surface(
-                        color = if (item.altSources.isNotEmpty()) Color(0xDDF59E0B) else Color(0xCC020617),
-                        shape = RoundedCornerShape(5.dp),
-                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
-                    ) {
-                        Text(
-                            text = srcBadge,
-                            color = if (item.altSources.isNotEmpty()) Color(0xFF0B1120) else Color.White,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-            Text(
-                text = item.title,
-                color = colors.textPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 15.sp,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
-            )
-        }
-    }
 }
 
 @Composable

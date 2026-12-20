@@ -11,10 +11,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import java.io.ByteArrayInputStream
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -66,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.vod.VodEmbedRequest
+import com.quangln.tv.core.vod.VodEpisode
+import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -91,6 +95,8 @@ fun VodEmbedPlayerOverlay(
     var interactionTick by remember { mutableIntStateOf(0) }
     var isPageLoading by remember { mutableStateOf(true) }
     var detectedM3u8Url by remember(request.episode.url) { mutableStateOf<String?>(null) }
+    var detectedStreamType by remember(request.episode.url) { mutableStateOf("hls") }
+    var detectedStreamHeaders by remember(request.episode.url) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var actionHint by remember { mutableStateOf<String?>(null) }
 
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
@@ -262,6 +268,11 @@ fun VodEmbedPlayerOverlay(
                     )
                     setBackgroundColor(android.graphics.Color.BLACK)
                 }
+                val initialHeaders = buildEmbedRequestHeaders(request.item, request.episode)
+                val customUserAgent = initialHeaders.entries
+                    .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+                    ?.value
+                    .orEmpty()
                 val webView = WebView(ctx).apply {
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -280,6 +291,7 @@ fun VodEmbedPlayerOverlay(
                         setSupportMultipleWindows(false)
                         builtInZoomControls = false
                         displayZoomControls = false
+                        if (customUserAgent.isNotBlank()) userAgentString = customUserAgent
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -308,14 +320,20 @@ fun VodEmbedPlayerOverlay(
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             isPageLoading = false
+                            view?.evaluateJavascript(JS_BLOCK_POPUPS, null)
+                            if (request.episode.label.contains("JS Player", ignoreCase = true)) {
+                                view?.evaluateJavascript(JS_ISOLATE_PLAYER, null)
+                            }
                         }
 
                         override fun shouldOverrideUrlLoading(view: WebView?, req: WebResourceRequest?): Boolean {
                             val target = req?.url ?: return false
                             val scheme = target.scheme?.lowercase(Locale.US).orEmpty()
                             if (scheme != "http" && scheme != "https") return true
+                            val targetStr = target.toString()
+                            if (isBlockedAdHost(targetStr)) return true
                             if (req.isForMainFrame) {
-                                val targetRoot = extractRootDomain(target.toString())
+                                val targetRoot = extractRootDomain(targetStr)
                                 val allowedRoot = initialRootDomainHolder[0]
                                 if (allowedRoot.isNotBlank() &&
                                     targetRoot.isNotBlank() &&
@@ -330,15 +348,23 @@ fun VodEmbedPlayerOverlay(
                         override fun shouldInterceptRequest(
                             view: WebView?,
                             req: WebResourceRequest?
-                        ): android.webkit.WebResourceResponse? {
+                        ): WebResourceResponse? {
                             val reqUrl = req?.url?.toString().orEmpty()
-                            if (reqUrl.startsWith("http", ignoreCase = true) &&
-                                reqUrl.contains(".m3u8", ignoreCase = true) &&
-                                detectedM3u8Url == null
-                            ) {
+                            if (reqUrl.startsWith("http", ignoreCase = true) && isBlockedAdHost(reqUrl)) {
+                                return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                            }
+                            val sniffedType = detectSniffedStreamType(reqUrl)
+                            if (sniffedType != null && (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffedType == "hls"))) {
+                                val mergedHdrs = mergeSniffedHeaders(
+                                    baseHeaders = initialHeaders,
+                                    reqHeaders = req?.requestHeaders.orEmpty(),
+                                    pageFallbackReferer = request.episode.url
+                                )
                                 mainHandler.post {
-                                    if (detectedM3u8Url == null) {
+                                    if (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffedType == "hls")) {
                                         detectedM3u8Url = reqUrl
+                                        detectedStreamType = sniffedType
+                                        detectedStreamHeaders = mergedHdrs
                                         showControls = true
                                         interactionTick++
                                     }
@@ -349,12 +375,7 @@ fun VodEmbedPlayerOverlay(
                     }
                     loadedUrlHolder[0] = request.episode.url
                     initialRootDomainHolder[0] = extractRootDomain(request.episode.url)
-                    val headers = if (request.item.referer.isNotBlank()) {
-                        mapOf("Referer" to request.item.referer)
-                    } else {
-                        emptyMap()
-                    }
-                    loadUrl(request.episode.url, headers)
+                    loadUrl(request.episode.url, initialHeaders)
                 }
                 rootFrame.addView(webView)
                 webViewHolder[0] = webView
@@ -368,12 +389,18 @@ fun VodEmbedPlayerOverlay(
                     initialRootDomainHolder[0] = extractRootDomain(targetUrl)
                     isPageLoading = true
                     detectedM3u8Url = null
-                    val headers = if (request.item.referer.isNotBlank()) {
-                        mapOf("Referer" to request.item.referer)
-                    } else {
-                        emptyMap()
+                    detectedStreamType = "hls"
+                    detectedStreamHeaders = emptyMap()
+                    val headers = buildEmbedRequestHeaders(request.item, request.episode)
+                    val customUserAgent = headers.entries
+                        .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+                        ?.value
+                        .orEmpty()
+                    val wv = webViewHolder[0]
+                    if (wv != null) {
+                        if (customUserAgent.isNotBlank()) wv.settings.userAgentString = customUserAgent
+                        wv.loadUrl(targetUrl, headers)
                     }
-                    webViewHolder[0]?.loadUrl(targetUrl, headers)
                 }
             },
             modifier = Modifier.fillMaxSize()
@@ -416,11 +443,21 @@ fun VodEmbedPlayerOverlay(
                 hasRotateToggle = onToggleFullscreen != null,
                 onRotate = { handleRotateAction() },
                 onSwitchToExoPlayer = { directUrl ->
-                    val hlsChannel = request.item.toPlaybackChannel(
-                        episode = request.episode.copy(url = directUrl, streamType = "hls"),
-                        overrideReferer = request.episode.url
+                    val effectiveHdrs = detectedStreamHeaders.ifEmpty { buildEmbedRequestHeaders(request.item, request.episode) }
+                    val explicitRef = effectiveHdrs.entries
+                        .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                        ?.value
+                        ?: request.episode.url
+                    val directChannel = request.item.toPlaybackChannel(
+                        episode = request.episode.copy(
+                            url = directUrl,
+                            streamType = detectedStreamType,
+                            headers = effectiveHdrs,
+                            skipDefaultReferer = true
+                        ),
+                        overrideReferer = explicitRef
                     )
-                    onSwitchToExoPlayer(hlsChannel)
+                    onSwitchToExoPlayer(directChannel)
                 },
                 onReload = {
                     isPageLoading = true
@@ -459,6 +496,78 @@ fun VodEmbedPlayerOverlay(
         }
     }
 }
+
+private fun buildEmbedRequestHeaders(item: VodItem, episode: VodEpisode): Map<String, String> {
+    val headers = LinkedHashMap<String, String>()
+    episode.headers.forEach { (k, v) ->
+        if (k.isNotBlank() && v.isNotBlank()) headers[k.trim()] = v.trim()
+    }
+    if (!episode.skipDefaultReferer && item.referer.isNotBlank() && headers.keys.none { it.equals("Referer", ignoreCase = true) }) {
+        headers["Referer"] = item.referer
+    }
+    return headers
+}
+
+private val BLOCKED_AD_DOMAINS = listOf(
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "popads.net", "popcash.net", "exoclick.com", "juicyads.com",
+    "trafficjunky.net", "adsterra", "propellerads", "hilltopads",
+    "clickadu", "tsyndicate", "realsrv", "chaturbate", "stripchat",
+    "acscdn", "adskeeper", "mgid.com"
+)
+
+private fun isBlockedAdHost(rawUrl: String): Boolean {
+    val lower = rawUrl.lowercase(Locale.US)
+    return BLOCKED_AD_DOMAINS.any { it in lower }
+}
+
+private fun detectSniffedStreamType(rawUrl: String): String? {
+    if (!rawUrl.startsWith("http", ignoreCase = true)) return null
+    val lower = rawUrl.lowercase(Locale.US)
+    val pathOnly = lower.substringBefore('?')
+    return when {
+        ".m3u8" in lower -> "hls"
+        "googlevideo.com/videoplayback" in lower -> "mp4"
+        pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm") -> {
+            if ("thumb" in lower || "preview" in lower || "ad_" in lower || "/ads/" in lower) null else "mp4"
+        }
+        else -> null
+    }
+}
+
+private fun mergeSniffedHeaders(
+    baseHeaders: Map<String, String>,
+    reqHeaders: Map<String, String>,
+    pageFallbackReferer: String
+): Map<String, String> {
+    val out = LinkedHashMap<String, String>()
+    baseHeaders.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) out[k] = v }
+    val preserveKeys = setOf("referer", "origin", "user-agent", "cookie")
+    reqHeaders.forEach { (k, v) ->
+        if (k.lowercase(Locale.US) in preserveKeys && v.isNotBlank()) {
+            val existing = out.keys.firstOrNull { it.equals(k, ignoreCase = true) }
+            if (existing != null) out.remove(existing)
+            out[k] = v
+        }
+    }
+    if (out.keys.none { it.equals("Referer", ignoreCase = true) } && pageFallbackReferer.startsWith("http", true)) {
+        out["Referer"] = pageFallbackReferer
+    }
+    return out
+}
+
+private const val JS_BLOCK_POPUPS =
+    "(function(){try{window.open=function(){return null;};window.alert=function(){};window.confirm=function(){return false;};}catch(e){}})();"
+
+private const val JS_ISOLATE_PLAYER =
+    "(function(){try{" +
+        "var hide='header,nav,footer,aside,.sidebar,#comments,.comments-area,.widget,.related-posts,.post-meta';" +
+        "document.querySelectorAll(hide).forEach(function(el){el.style.display='none';});" +
+        "var v=document.querySelector('video');" +
+        "var target=v||Array.prototype.slice.call(document.querySelectorAll('iframe')).find(function(f){var s=(f.src||'').toLowerCase();return s&&s.indexOf('facebook')<0&&s.indexOf('disqus')<0&&s.indexOf('recaptcha')<0;});" +
+        "if(target){document.documentElement.style.background='#000';document.body.style.background='#000';document.body.style.overflow='hidden';" +
+        "target.style.position='fixed';target.style.inset='0';target.style.width='100vw';target.style.height='100vh';target.style.zIndex='999999';target.style.border='0';target.style.background='#000';}" +
+        "}catch(e){}})();"
 
 @Composable
 private fun EmbedPlayerTopBar(

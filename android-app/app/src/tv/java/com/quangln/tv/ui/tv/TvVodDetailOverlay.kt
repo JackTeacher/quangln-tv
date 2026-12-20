@@ -228,6 +228,22 @@ fun TvVodHeroSpotlight(
     }
 }
 
+private val TV_SEASON_EP_REGEX = Regex("(?i)\\bS(\\d+)E(\\d+)\\b")
+
+private fun detectTvVodEpisodeSeason(ep: VodEpisode): Int {
+    if (ep.season > 0) return ep.season
+    if (ep.isLazyStremio && ep.season == 0) return 0
+    val m = TV_SEASON_EP_REGEX.find(ep.label)
+    return m?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
+}
+
+private fun formatTvEpisodeGridLabel(epDisp: TvVodEpisodeDisplay, seasonFiltered: Boolean): String {
+    if (seasonFiltered && epDisp.episode.episodeNumber > 0) {
+        return if (epDisp.episode.season > 0) "Tập ${epDisp.episode.episodeNumber}" else "ĐB ${epDisp.episode.episodeNumber}"
+    }
+    return epDisp.shortLabel
+}
+
 @Composable
 fun TvVodDetailOverlay(
     item: VodItem,
@@ -238,6 +254,13 @@ fun TvVodDetailOverlay(
     relatedItems: List<VodItem>,
     detailAlternatives: List<VodDetailAlternative> = emptyList(),
     searchingAlternatives: Boolean = false,
+    resolvingEpisodeVideoId: String? = null,
+    resolvingEpisodeLabel: String = "",
+    resolvedEpisodeStreams: List<VodEpisode> = emptyList(),
+    resolvedEpisodeError: String? = null,
+    onSelectResolvedStream: (VodEpisode) -> Unit = {},
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     accent: Color,
     firstFocusRequester: FocusRequester,
     onPlayEpisode: (item: VodItem, serverName: String, serverEpisodes: List<VodEpisode>, episodeIndex: Int) -> Unit,
@@ -254,7 +277,26 @@ fun TvVodDetailOverlay(
     val safeServerIdx = selectedServerIdx.coerceIn(0, (serverGroups.size - 1).coerceAtLeast(0))
     val activeServer = serverGroups.getOrNull(safeServerIdx)
     val activeEpisodes = activeServer?.episodes.orEmpty()
-    val firstEpDisp = activeEpisodes.firstOrNull()
+    val availableSeasons = remember(activeEpisodes) {
+        val detected = activeEpisodes.map { detectTvVodEpisodeSeason(it.episode) }.distinct()
+        if (detected.any { it > 0 }) {
+            detected.filter { it >= 0 }.sortedWith(compareBy<Int> { if (it > 0) 0 else 1 }.thenBy { it })
+        } else {
+            emptyList()
+        }
+    }
+    var selectedSeason by remember(item.id, safeServerIdx, availableSeasons) {
+        mutableIntStateOf(availableSeasons.firstOrNull { it > 0 } ?: availableSeasons.firstOrNull() ?: -1)
+    }
+    val hasSeasonPicker = availableSeasons.size > 1
+    val displayedEpisodes = remember(activeEpisodes, hasSeasonPicker, selectedSeason) {
+        if (!hasSeasonPicker) {
+            activeEpisodes
+        } else {
+            activeEpisodes.filter { detectTvVodEpisodeSeason(it.episode) == selectedSeason }
+        }
+    }
+    val firstEpDisp = displayedEpisodes.firstOrNull() ?: activeEpisodes.firstOrNull()
     val relatedList = remember(relatedItems, item.id) {
         relatedItems.filter { it.id != item.id }.take(12)
     }
@@ -288,6 +330,8 @@ fun TvVodDetailOverlay(
                     detailLoading = detailLoading,
                     activeSourceLabel = activeSourceLabel,
                     firstEpisodeLabel = firstEpDisp?.shortLabel,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = onToggleFavorite,
                     accent = accent,
                     firstFocusRequester = firstFocusRequester,
                     onPlayFirst = {
@@ -295,7 +339,7 @@ fun TvVodDetailOverlay(
                             onPlayEpisode(
                                 item,
                                 activeServer.serverName,
-                                activeEpisodes.map { it.episode },
+                                displayedEpisodes.map { it.episode },
                                 0
                             )
                         }
@@ -429,8 +473,30 @@ fun TvVodDetailOverlay(
                     }
                 }
                 else -> {
-                    val rows = activeEpisodes.chunked(6)
-                    itemsIndexed(rows, key = { rIdx, _ -> "tv_ep_row_${safeServerIdx}_$rIdx" }) { rIdx, rowEps ->
+                    val rows = displayedEpisodes.chunked(6)
+                    if (resolvingEpisodeVideoId != null || resolvedEpisodeError != null || resolvedEpisodeStreams.size > 1) {
+                        item(key = "tv_stremio_stream_status") {
+                            TvVodStremioStreamBar(
+                                resolvingVideoId = resolvingEpisodeVideoId,
+                                resolvingLabel = resolvingEpisodeLabel,
+                                resolvedStreams = resolvedEpisodeStreams,
+                                resolvedError = resolvedEpisodeError,
+                                activeStreamUrl = activeEpisodeUrl,
+                                accent = accent,
+                                onSelectStream = onSelectResolvedStream
+                            )
+                        }
+                    }
+                    if (hasSeasonPicker) {
+                        item(key = "tv_ep_seasons") {
+                            TvVodSeasonPickerRow(
+                                seasons = availableSeasons,
+                                selectedSeason = selectedSeason,
+                                onSelectSeason = { selectedSeason = it }
+                            )
+                        }
+                    }
+                    itemsIndexed(rows, key = { rIdx, _ -> "tv_ep_row_${safeServerIdx}_${selectedSeason}_$rIdx" }) { rIdx, rowEps ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -438,15 +504,16 @@ fun TvVodDetailOverlay(
                             rowEps.forEachIndexed { cIdx, epDisp ->
                                 val epIdx = rIdx * 6 + cIdx
                                 val isPlaying = activeEpisodeUrl != null && activeEpisodeUrl == epDisp.episode.url
+                                val isResolvingThis = resolvingEpisodeVideoId != null && resolvingEpisodeVideoId == epDisp.episode.stremioVideoId
                                 TvFocusButton(
-                                    label = epDisp.shortLabel,
-                                    selected = isPlaying || (activeEpisodeUrl == null && epIdx == 0),
+                                    label = if (isResolvingThis) "Đang tải..." else formatTvEpisodeGridLabel(epDisp, hasSeasonPicker),
+                                    selected = isPlaying || isResolvingThis || (activeEpisodeUrl == null && epIdx == 0),
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         onPlayEpisode(
                                             item,
                                             activeServer?.serverName ?: "Mặc định",
-                                            activeEpisodes.map { it.episode },
+                                            displayedEpisodes.map { it.episode },
                                             epIdx
                                         )
                                     }
@@ -479,6 +546,8 @@ private fun TvVodDetailHeaderSection(
     detailLoading: Boolean,
     activeSourceLabel: String,
     firstEpisodeLabel: String?,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     accent: Color,
     firstFocusRequester: FocusRequester,
     onPlayFirst: () -> Unit,
@@ -489,7 +558,9 @@ private fun TvVodDetailHeaderSection(
     val context = LocalContext.current
     val modeBadge = when {
         item.episodes.isEmpty() -> "VOD"
+        item.episodes.any { it.isLazyStremio } -> "Stremio"
         item.episodes.all { it.isEmbed } -> "WebView"
+        item.episodes.any { it.streamType == "auto" } -> "HTTP • Auto"
         item.episodes.any { it.streamType == "hls" } -> "HLS • HD"
         else -> "MP4"
     }
@@ -624,6 +695,11 @@ private fun TvVodDetailHeaderSection(
                             onClick = {}
                         )
                     }
+                    TvFocusButton(
+                        label = if (isFavorite) "♥ Đã yêu thích" else "♡ Yêu thích",
+                        selected = isFavorite,
+                        onClick = onToggleFavorite
+                    )
                     TvFocusButton(
                         label = "Tải lại",
                         onClick = onReloadDetail
@@ -1060,6 +1136,96 @@ fun TvVodFieldTrigger(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun TvVodSeasonPickerRow(
+    seasons: List<Int>,
+    selectedSeason: Int,
+    onSelectSeason: (Int) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "Chọn mùa:",
+            color = colors.textSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(seasons, key = { "tv_season_$it" }) { s ->
+                TvFocusButton(
+                    label = if (s > 0) "Mùa $s" else "Đặc biệt",
+                    selected = s == selectedSeason,
+                    onClick = { onSelectSeason(s) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvVodStremioStreamBar(
+    resolvingVideoId: String?,
+    resolvingLabel: String,
+    resolvedStreams: List<VodEpisode>,
+    resolvedError: String?,
+    activeStreamUrl: String?,
+    accent: Color,
+    onSelectStream: (VodEpisode) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (resolvingVideoId != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(vertical = 4.dp)
+            ) {
+                CircularProgressIndicator(color = accent, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text(
+                    text = "Đang tìm nguồn phát cho ${resolvingLabel.ifBlank { "tập này" }} từ các Stremio Addon...",
+                    color = accent,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        if (resolvedError != null) {
+            Text(
+                text = resolvedError,
+                color = colors.warning,
+                fontSize = 12.5.sp
+            )
+        }
+        if (resolvedStreams.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Nguồn phát (${resolvedStreams.size}):",
+                    color = colors.textSecondary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(resolvedStreams, key = { idx, ep -> "tv_st_${idx}_${ep.url}" }) { _, ep ->
+                        TvFocusButton(
+                            label = ep.label.take(28),
+                            selected = activeStreamUrl != null && activeStreamUrl == ep.url,
+                            onClick = { onSelectStream(ep) }
+                        )
+                    }
+                }
+            }
         }
     }
 }

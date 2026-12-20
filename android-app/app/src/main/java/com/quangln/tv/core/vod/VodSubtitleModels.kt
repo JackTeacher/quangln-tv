@@ -27,7 +27,10 @@ enum class VodSubtitleSourceType {
     NONE,
     EMBEDDED_PLAYER,
     ONLINE_SEARCH,
-    CUSTOM_URL_OR_LOCAL
+    CUSTOM_URL_OR_LOCAL,
+    AUDIO_AI_CACHE,
+    AUDIO_AI_LOOKAHEAD,
+    AUDIO_AI_REALTIME
 }
 
 enum class VodVoiceEngine(val id: String, val label: String, val subtitle: String) {
@@ -67,7 +70,9 @@ data class VodDubbingConfig(
     val baseSpeechRate: Float = 1.05f,
     val elevenLabsApiKey: String = "",
     val elevenLabsVoiceId: String = "",
-    val customTtsUrl: String = ""
+    val customTtsUrl: String = "",
+    val vodAudioAiEnabled: Boolean = false,
+    val vodAudioAiLookAheadEnabled: Boolean = true
 ) {
     val resolvedVoiceEngine: VodVoiceEngine
         get() = VodVoiceEngine.fromId(voiceEngineId)
@@ -88,5 +93,10 @@ data class VodSubtitleUiState(
     val activeCueIndex: Int = -1,
     val isSpeakingDub: Boolean = false,
     val activeSpeakerLabel: String = "",
-    val hasEmbeddedTextTracks: Boolean = false
+    val hasEmbeddedTextTracks: Boolean = false,
+    val audioAiActive: Boolean = false,
+    val audioAiTierLabel: String = "",
+    val audioAiSpeechLevel: Float = 0f,
+    val audioAiBufferedUntilMs: Long = 0L,
+    val audioAiError: String? = null
 )

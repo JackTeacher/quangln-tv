@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -793,6 +794,7 @@ class TvPlayerController(
 
         val mediaItem = MediaItem.fromUri(Uri.parse(stream.url))
         val cleanPath = stream.url.substringBefore("?")
+        val isAutoDetect = stream.type.equals("auto", ignoreCase = true)
         val useProgressive = stream.type.equals("mpegts", ignoreCase = true) ||
             stream.type.equals("mp4", ignoreCase = true) ||
             stream.type.equals("progressive", ignoreCase = true) ||
@@ -800,11 +802,12 @@ class TvPlayerController(
             cleanPath.endsWith(".mp4", ignoreCase = true) ||
             cleanPath.endsWith(".mkv", ignoreCase = true) ||
             cleanPath.endsWith(".webm", ignoreCase = true)
-        val mediaSource = if (useProgressive) {
-            ProgressiveMediaSource.Factory(dataSourceFactory, DefaultExtractorsFactory())
+        val mediaSource = when {
+            isAutoDetect -> DefaultMediaSourceFactory(dataSourceFactory, DefaultExtractorsFactory())
                 .createMediaSource(mediaItem)
-        } else {
-            HlsMediaSource.Factory(dataSourceFactory)
+            useProgressive -> ProgressiveMediaSource.Factory(dataSourceFactory, DefaultExtractorsFactory())
+                .createMediaSource(mediaItem)
+            else -> HlsMediaSource.Factory(dataSourceFactory)
                 .setAllowChunklessPreparation(true)
                 .createMediaSource(mediaItem)
         }

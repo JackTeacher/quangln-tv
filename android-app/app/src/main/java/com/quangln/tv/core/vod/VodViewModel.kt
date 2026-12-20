@@ -13,8 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.Normalizer
-import java.util.Locale
 
 data class VodUiState(
     val activeSourceId: String = "",
@@ -25,6 +23,9 @@ data class VodUiState(
     val hideAdultContent: Boolean = true,
     val categories: List<VodCategory> = listOf(VodCategory("all", "Tất cả", "")),
     val selectedCategoryId: String = "all",
+    val countries: List<VodCountryFilter> = DEFAULT_VOD_COUNTRIES,
+    val selectedCountrySlug: String = "all",
+    val selectedYear: String = "all",
     val keyword: String = "",
     val items: List<VodItem> = emptyList(),
     val page: Int = 0,
@@ -47,10 +48,21 @@ data class VodUiState(
     val failoverNotice: String? = null,
     val repoPreview: VodRepoPreview? = null,
     val isLoadingRepo: Boolean = false,
-    val repoError: String? = null
+    val repoError: String? = null,
+    val resolvingEpisodeVideoId: String? = null,
+    val resolvingEpisodeLabel: String = "",
+    val resolvedEpisodeStreams: List<VodEpisode> = emptyList(),
+    val resolvedEpisodeError: String? = null,
+    val stremioSubtitles: List<VodSubtitleTrackOption> = emptyList()
 ) {
     val canLoadMore: Boolean
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
+
+    val hasActiveFilters: Boolean
+        get() = selectedCountrySlug != "all" || selectedYear != "all"
+
+    val selectedCountryLabel: String
+        get() = countries.firstOrNull { it.slug == selectedCountrySlug }?.shortLabel ?: "Tất cả"
 
     val activeSourceLabel: String
         get() = activeSourceName.ifBlank {
@@ -69,6 +81,7 @@ class VodViewModel(
     private var listJob: Job? = null
     private var detailJob: Job? = null
     private var catJob: Job? = null
+    private var countryJob: Job? = null
     private var catTranslateJob: Job? = null
     private var listTranslateJob: Job? = null
     private var detailTranslateJob: Job? = null
@@ -76,6 +89,8 @@ class VodViewModel(
     private var probeJob: Job? = null
     private var repoJob: Job? = null
     private var altSearchJob: Job? = null
+    private var episodeResolveJob: Job? = null
+    private var stremioSubJob: Job? = null
     private var initialized = false
     private var detailRequestSeq = 0L
 
@@ -83,6 +98,7 @@ class VodViewModel(
     private var autoFailoverEnabled: Boolean = true
     private var multiSourceSearchEnabled: Boolean = true
     private var hideAdultEnabled: Boolean = true
+    private val seenTranslatedItems = LinkedHashMap<String, VodItem>()
 
     var onAutoFailoverSourceSelected: ((VodApiSource) -> Unit)? = null
 
@@ -107,6 +123,9 @@ class VodViewModel(
         val targetUrl = targetSource?.baseUrl.orEmpty()
 
         val prev = _state.value
+        if (prev.hideAdultContent != effectiveHide) {
+            seenTranslatedItems.clear()
+        }
         val changed = !initialized ||
             prev.activeSourceId != targetId ||
             prev.customApiUrl != targetUrl ||
@@ -117,12 +136,15 @@ class VodViewModel(
         initialized = true
 
         catJob?.cancel()
+        countryJob?.cancel()
         catTranslateJob?.cancel()
         listJob?.cancel()
         listTranslateJob?.cancel()
         detailJob?.cancel()
         detailTranslateJob?.cancel()
         altSearchJob?.cancel()
+        episodeResolveJob?.cancel()
+        stremioSubJob?.cancel()
 
         val defaultCategories = listOf(VodCategory("all", "Tất cả", ""))
 
@@ -136,6 +158,9 @@ class VodViewModel(
                 hideAdultContent = effectiveHide,
                 categories = defaultCategories,
                 selectedCategoryId = "all",
+                countries = DEFAULT_VOD_COUNTRIES,
+                selectedCountrySlug = "all",
+                selectedYear = "all",
                 keyword = "",
                 items = emptyList(),
                 page = 0,
@@ -163,6 +188,9 @@ class VodViewModel(
             hideAdultContent = effectiveHide,
             categories = defaultCategories,
             selectedCategoryId = "all",
+            countries = DEFAULT_VOD_COUNTRIES,
+            selectedCountrySlug = "all",
+            selectedYear = "all",
             keyword = "",
             items = emptyList(),
             page = 0,
@@ -184,6 +212,13 @@ class VodViewModel(
                     val instantCats = filterAdultCategories(localized)
                     _state.value = _state.value.copy(categories = instantCats)
                     launchCategoryTranslation(targetSource.id, instantCats)
+                }
+            }
+        }
+        countryJob = viewModelScope.launch {
+            repository.fetchCustomCountries(targetSource.baseUrl).onSuccess { list ->
+                if (list.isNotEmpty() && _state.value.activeSourceId == targetSource.id) {
+                    _state.update { it.copy(countries = list) }
                 }
             }
         }
@@ -312,38 +347,39 @@ class VodViewModel(
         )
 
         if (useMultiSearch) {
-            listJob = viewModelScope.launch {
-                val perSourceLists = coroutineScope {
-                    enabledSources.take(5).map { src ->
-                        async {
-                            withTimeoutOrNull(8_500L) {
-                                repository.searchInSource(src, s.keyword, s.kidsOnly).getOrNull()
-                            }.orEmpty().map { translator.localizeItemInstant(it) }
-                        }
-                    }.awaitAll()
-                }
-                val merged = filterAdultItems(mergeAndDedupeSearchItems(perSourceLists.flatten()))
-                if (_state.value.keyword != s.keyword) return@launch
-                _state.value = _state.value.copy(
-                    items = merged,
-                    page = 1,
-                    pageCount = 1,
-                    total = merged.size,
-                    loading = false,
-                    error = if (merged.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" ở các nguồn đang bật" else null
-                )
-                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.keyword, merged)
-            }
+            executeMultiSourceSearch(s, enabledSources)
+            return
+        }
+
+        if (s.keyword.isNotBlank()) {
+            executeSingleSourceSearch(s)
+            return
+        }
+
+        if (s.selectedCategoryId == VOD_SCANNED_QUAY_LEN_CATEGORY_ID) {
+            executeScannedQuayLenCategory(s)
             return
         }
 
         listJob = viewModelScope.launch {
             val startedMs = System.currentTimeMillis()
-            val result = repository.fetchCustomList(s.customApiUrl, 1, s.selectedCategoryId, s.keyword)
+            val result = repository.fetchCustomList(
+                baseUrl = s.customApiUrl,
+                page = 1,
+                categoryId = s.selectedCategoryId,
+                keyword = s.keyword,
+                countrySlug = s.selectedCountrySlug,
+                yearFilter = s.selectedYear
+            )
             val ping = (System.currentTimeMillis() - startedMs).toInt().coerceAtLeast(1)
 
             result.onSuccess { page ->
-                if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
+                if (_state.value.activeSourceId != s.activeSourceId ||
+                    _state.value.selectedCategoryId != s.selectedCategoryId ||
+                    _state.value.selectedCountrySlug != s.selectedCountrySlug ||
+                    _state.value.selectedYear != s.selectedYear ||
+                    _state.value.keyword != s.keyword
+                ) return@onSuccess
                 val rawInstantItems = page.items.map { raw ->
                     translator.localizeItemInstant(raw).copy(
                         sourceId = s.activeSourceId,
@@ -351,13 +387,15 @@ class VodViewModel(
                         sourceBaseUrl = s.customApiUrl
                     )
                 }
-                val instantItems = filterAdultItems(rawInstantItems)
+                val instantItems = filterItemsByCountryAndYear(filterAdultItems(rawInstantItems), s)
+                rememberTranslatedItems(instantItems)
                 val shouldUpdateCats = page.dynamicCategories.size > 1 && _state.value.categories.size <= 1
-                val updatedCats = if (shouldUpdateCats) {
+                val baseCats = if (shouldUpdateCats) {
                     filterAdultCategories(translator.localizeCategoriesInstant(page.dynamicCategories))
                 } else {
                     _state.value.categories
                 }
+                val updatedCats = maybeAppendScannedQuayLenCategory(baseCats, instantItems)
                 val updatedHealth = VodSourceHealth(
                     sourceId = s.activeSourceId,
                     status = if (ping <= 950) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
@@ -380,7 +418,7 @@ class VodViewModel(
                 if (shouldUpdateCats || updatedCats.any { translator.detectForeignScriptLang(it.name) != null }) {
                     launchCategoryTranslation(s.activeSourceId, updatedCats)
                 }
-                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.keyword, instantItems)
+                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, instantItems)
             }.onFailure { err ->
                 val failedHealth = VodSourceHealth(
                     sourceId = s.activeSourceId,
@@ -442,7 +480,7 @@ class VodViewModel(
                             )
                             onAutoFailoverSourceSelected?.invoke(cand)
                             launchCategoryTranslation(cand.id, fbCats)
-                            launchItemListTranslation(cand.id, _state.value.selectedCategoryId, "", fbItems)
+                            launchItemListTranslation(cand.id, _state.value.selectedCategoryId, "all", "all", "", fbItems)
                             return@launch
                         }
                     }
@@ -462,27 +500,43 @@ class VodViewModel(
 
         _state.value = s.copy(loadingMore = true)
         listJob = viewModelScope.launch {
-            val result = repository.fetchCustomList(s.customApiUrl, s.page + 1, s.selectedCategoryId, s.keyword)
+            val result = repository.fetchCustomList(
+                baseUrl = s.customApiUrl,
+                page = s.page + 1,
+                categoryId = s.selectedCategoryId,
+                keyword = s.keyword,
+                countrySlug = s.selectedCountrySlug,
+                yearFilter = s.selectedYear
+            )
             result.onSuccess { page ->
-                if (_state.value.activeSourceId != s.activeSourceId) return@onSuccess
-                val instantPageItems = filterAdultItems(
-                    page.items.map { raw ->
-                        translator.localizeItemInstant(raw).copy(
-                            sourceId = s.activeSourceId,
-                            sourceName = s.activeSourceName,
-                            sourceBaseUrl = s.customApiUrl
-                        )
-                    }
+                if (_state.value.activeSourceId != s.activeSourceId ||
+                    _state.value.selectedCountrySlug != s.selectedCountrySlug ||
+                    _state.value.selectedYear != s.selectedYear
+                ) return@onSuccess
+                val instantPageItems = filterItemsByCountryAndYear(
+                    filterAdultItems(
+                        page.items.map { raw ->
+                            translator.localizeItemInstant(raw).copy(
+                                sourceId = s.activeSourceId,
+                                sourceName = s.activeSourceName,
+                                sourceBaseUrl = s.customApiUrl
+                            )
+                        }
+                    ),
+                    s
                 )
                 val merged = (_state.value.items + instantPageItems).distinctBy { it.id }
+                rememberTranslatedItems(instantPageItems)
+                val updatedCats = maybeAppendScannedQuayLenCategory(_state.value.categories, merged)
                 _state.value = _state.value.copy(
+                    categories = updatedCats,
                     items = merged,
                     page = page.page,
                     pageCount = page.pageCount,
                     total = page.total,
                     loadingMore = false
                 )
-                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.keyword, instantPageItems)
+                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, instantPageItems)
             }.onFailure {
                 _state.value = _state.value.copy(loadingMore = false)
             }
@@ -493,6 +547,59 @@ class VodViewModel(
         if (_state.value.selectedCategoryId == categoryId) return
         _state.value = _state.value.copy(
             selectedCategoryId = categoryId,
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun selectCountry(countrySlug: String) {
+        val next = countrySlug.trim().ifBlank { "all" }
+        if (_state.value.selectedCountrySlug == next) return
+        _state.value = _state.value.copy(
+            selectedCountrySlug = next,
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun selectYear(year: String) {
+        val next = year.trim().ifBlank { "all" }
+        if (_state.value.selectedYear == next) return
+        _state.value = _state.value.copy(
+            selectedYear = next,
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun applyFilters(categoryId: String, countrySlug: String, year: String) {
+        val nextCat = categoryId.trim().ifBlank { "all" }
+        val nextCountry = countrySlug.trim().ifBlank { "all" }
+        val nextYear = year.trim().ifBlank { "all" }
+        val cur = _state.value
+        if (cur.selectedCategoryId == nextCat &&
+            cur.selectedCountrySlug == nextCountry &&
+            cur.selectedYear == nextYear
+        ) return
+        _state.value = cur.copy(
+            selectedCategoryId = nextCat,
+            selectedCountrySlug = nextCountry,
+            selectedYear = nextYear,
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun resetFilters() {
+        val cur = _state.value
+        if (!cur.hasActiveFilters) return
+        _state.value = cur.copy(
+            selectedCountrySlug = "all",
+            selectedYear = "all",
             items = emptyList(),
             page = 0
         )
@@ -515,6 +622,8 @@ class VodViewModel(
         detailJob?.cancel()
         detailTranslateJob?.cancel()
         altSearchJob?.cancel()
+        episodeResolveJob?.cancel()
+        stremioSubJob?.cancel()
         val s = _state.value
         val reqId = ++detailRequestSeq
         val effectiveSourceId = item.sourceId.ifBlank { s.activeSourceId }
@@ -531,7 +640,12 @@ class VodViewModel(
                 detail = instantItem.copy(episodes = emptyList()),
                 detailSourceName = effectiveSourceName,
                 detailLoading = false,
-                detailError = "Nội dung 18+ đang được ẩn trong Cài đặt"
+                detailError = "Nội dung 18+ đang được ẩn trong Cài đặt",
+                resolvingEpisodeVideoId = null,
+                resolvingEpisodeLabel = "",
+                resolvedEpisodeStreams = emptyList(),
+                resolvedEpisodeError = null,
+                stremioSubtitles = emptyList()
             )
             return
         }
@@ -544,7 +658,12 @@ class VodViewModel(
             detailLoading = needsResolve,
             detailError = null,
             detailAlternatives = seededAlts,
-            searchingAlternatives = false
+            searchingAlternatives = false,
+            resolvingEpisodeVideoId = null,
+            resolvingEpisodeLabel = "",
+            resolvedEpisodeStreams = emptyList(),
+            resolvedEpisodeError = null,
+            stremioSubtitles = emptyList()
         )
 
         if (seededAlts.isEmpty() && !s.kidsOnly) {
@@ -557,7 +676,10 @@ class VodViewModel(
         }
 
         detailJob = viewModelScope.launch {
-            val result = repository.fetchCustomDetail(effectiveBaseUrl, instantItem)
+            val enabledExtras = allKnownSources.filter {
+                it.enabled && (!hideAdultEnabled || !VodAdultContentFilter.isAdultSource(it))
+            }
+            val result = repository.fetchCustomDetail(effectiveBaseUrl, instantItem, enabledExtras)
             result.onSuccess { full ->
                 if (detailRequestSeq != reqId) return@onSuccess
                 val instantFull = translator.localizeItemInstant(full).let { f ->
@@ -579,6 +701,10 @@ class VodViewModel(
                     detailLoading = false,
                     detailError = if (instantFull.episodes.isEmpty()) "Phim chưa có nguồn phát khả dụng" else null
                 )
+                val firstEp = instantFull.episodes.firstOrNull()
+                if (firstEp != null && !firstEp.isLazyStremio && firstEp.stremioVideoId.isNotBlank()) {
+                    fetchStremioSubtitlesForVideo(reqId, effectiveBaseUrl, firstEp.stremioMetaType, firstEp.stremioVideoId)
+                }
                 launchDetailTranslation(reqId, instantFull, translateLatin)
             }.onFailure { err ->
                 if (detailRequestSeq != reqId) return@onFailure
@@ -586,6 +712,93 @@ class VodViewModel(
                     detailLoading = false,
                     detailError = err.message ?: "Không tải được chi tiết phim"
                 )
+            }
+        }
+    }
+
+    fun resolveStremioEpisode(
+        episode: VodEpisode,
+        onReadyToPlay: (VodEpisode, List<VodEpisode>) -> Unit
+    ) {
+        val currentDetail = _state.value.detail ?: return
+        val effectiveBaseUrl = currentDetail.sourceBaseUrl.ifBlank { _state.value.customApiUrl }
+        val reqId = detailRequestSeq
+
+        if (!episode.isLazyStremio) {
+            if (episode.stremioVideoId.isNotBlank()) {
+                fetchStremioSubtitlesForVideo(reqId, effectiveBaseUrl, episode.stremioMetaType, episode.stremioVideoId)
+            }
+            onReadyToPlay(episode, _state.value.resolvedEpisodeStreams.ifEmpty { listOf(episode) })
+            return
+        }
+
+        episodeResolveJob?.cancel()
+        _state.update {
+            it.copy(
+                resolvingEpisodeVideoId = episode.stremioVideoId,
+                resolvingEpisodeLabel = episode.label,
+                resolvedEpisodeStreams = emptyList(),
+                resolvedEpisodeError = null,
+                stremioSubtitles = emptyList()
+            )
+        }
+        val enabledExtras = allKnownSources.filter {
+            it.enabled && (!hideAdultEnabled || !VodAdultContentFilter.isAdultSource(it))
+        }
+        val metaType = episode.stremioMetaType.ifBlank { "series" }
+        fetchStremioSubtitlesForVideo(reqId, effectiveBaseUrl, metaType, episode.stremioVideoId)
+
+        episodeResolveJob = viewModelScope.launch {
+            val res = repository.fetchStremioStreamsAcrossAddons(
+                primaryBaseUrl = effectiveBaseUrl,
+                extraSources = enabledExtras,
+                metaType = metaType,
+                videoId = episode.stremioVideoId,
+                episodeLabel = episode.label
+            )
+            if (detailRequestSeq != reqId) return@launch
+            if (res.episodes.isNotEmpty()) {
+                _state.update {
+                    it.copy(
+                        resolvingEpisodeVideoId = null,
+                        resolvedEpisodeStreams = res.episodes,
+                        resolvedEpisodeError = null
+                    )
+                }
+                val best = res.episodes.firstOrNull { !it.isEmbed } ?: res.episodes.first()
+                onReadyToPlay(best, res.episodes)
+            } else {
+                _state.update {
+                    it.copy(
+                        resolvingEpisodeVideoId = null,
+                        resolvedEpisodeStreams = emptyList(),
+                        resolvedEpisodeError = res.diagnosticMessage ?: "Chưa tìm thấy nguồn phát cho ${episode.label}"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun fetchStremioSubtitlesForVideo(
+        reqId: Long,
+        baseUrl: String,
+        metaType: String,
+        videoId: String
+    ) {
+        if (videoId.isBlank()) return
+        stremioSubJob?.cancel()
+        val enabledExtras = allKnownSources.filter {
+            it.enabled && (!hideAdultEnabled || !VodAdultContentFilter.isAdultSource(it))
+        }
+        stremioSubJob = viewModelScope.launch {
+            val tracks = repository.fetchStremioSubtitlesAcrossAddons(
+                primaryBaseUrl = baseUrl,
+                extraSources = enabledExtras,
+                metaType = metaType.ifBlank { "movie" },
+                videoId = videoId
+            )
+            if (detailRequestSeq == reqId && tracks.isNotEmpty()) {
+                _state.update { it.copy(stremioSubtitles = tracks) }
             }
         }
     }
@@ -609,12 +822,19 @@ class VodViewModel(
         detailJob?.cancel()
         detailTranslateJob?.cancel()
         altSearchJob?.cancel()
+        episodeResolveJob?.cancel()
+        stremioSubJob?.cancel()
         _state.value = _state.value.copy(
             detail = null,
             detailLoading = false,
             detailError = null,
             detailAlternatives = emptyList(),
-            searchingAlternatives = false
+            searchingAlternatives = false,
+            resolvingEpisodeVideoId = null,
+            resolvingEpisodeLabel = "",
+            resolvedEpisodeStreams = emptyList(),
+            resolvedEpisodeError = null,
+            stremioSubtitles = emptyList()
         )
     }
 
@@ -693,21 +913,263 @@ class VodViewModel(
         }
     }
 
-    private fun normalizeVodTitleKey(raw: String): String {
-        val noParens = raw.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ").trim()
-        val decomposed = Normalizer.normalize(noParens, Normalizer.Form.NFD)
-            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-            .replace('đ', 'd')
-            .replace('Đ', 'd')
-            .lowercase(Locale.US)
-        return decomposed.replace(Regex("[^a-z0-9]"), "")
-    }
-
     private fun filterAdultItems(items: List<VodItem>): List<VodItem> =
         if (hideAdultEnabled) items.filterNot { VodAdultContentFilter.isAdultItem(it) } else items
 
     private fun filterAdultCategories(categories: List<VodCategory>): List<VodCategory> =
         if (hideAdultEnabled) categories.filterNot { VodAdultContentFilter.isAdultCategory(it) } else categories
+
+    private fun executeSingleSourceSearch(s: VodUiState) {
+        listJob = viewModelScope.launch {
+            val localMatches = findLocalTranslatedMatches(s.keyword, setOf(s.activeSourceId))
+            val targetLang = repository.inferSourceSearchTargetLang(s.customApiUrl)
+            val proto = repository.resolveCachedOrInferredProtocol(s.customApiUrl)
+
+            val candidateQueries = LinkedHashSet<String>()
+            candidateQueries.add(s.keyword.trim())
+            if (proto == CustomVodProtocol.MACCMS || proto == CustomVodProtocol.STREMIO_ADDON) {
+                translator.translateSearchQuery(s.keyword, targetLang)?.let { candidateQueries.add(it) }
+                translator.findOriginalKeywordsForTranslatedQuery(s.keyword, 2).forEach { candidateQueries.add(it) }
+            }
+
+            val remoteResults = fetchSearchCandidates(s, candidateQueries.toList().take(3))
+            var combined = (remoteResults + localMatches).distinctBy { it.id }
+
+            if (combined.isEmpty() && proto != CustomVodProtocol.MACCMS && proto != CustomVodProtocol.STREMIO_ADDON) {
+                val fallbackQueries = LinkedHashSet<String>()
+                translator.translateSearchQuery(s.keyword, "en")?.let { fallbackQueries.add(it) }
+                translator.findOriginalKeywordsForTranslatedQuery(s.keyword, 1).forEach { fallbackQueries.add(it) }
+                val extra = fetchSearchCandidates(s, fallbackQueries.toList().take(2))
+                combined = (combined + extra).distinctBy { it.id }
+            }
+
+            val finalItems = filterItemsByCountryAndYear(filterAdultItems(combined), s)
+            if (_state.value.activeSourceId != s.activeSourceId ||
+                _state.value.keyword != s.keyword ||
+                _state.value.selectedCountrySlug != s.selectedCountrySlug ||
+                _state.value.selectedYear != s.selectedYear
+            ) return@launch
+
+            rememberTranslatedItems(finalItems)
+            val updatedCats = maybeAppendScannedQuayLenCategory(_state.value.categories, finalItems)
+            _state.value = _state.value.copy(
+                categories = updatedCats,
+                items = finalItems,
+                page = 1,
+                pageCount = 1,
+                total = finalItems.size,
+                loading = false,
+                error = if (finalItems.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" (tiếng Việt & tên gốc)" else null
+            )
+            launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, finalItems)
+        }
+    }
+
+    private suspend fun fetchSearchCandidates(s: VodUiState, queries: List<String>): List<VodItem> {
+        if (queries.isEmpty()) return emptyList()
+        return coroutineScope {
+            queries.map { q ->
+                async {
+                    withTimeoutOrNull(8_500L) {
+                        repository.fetchCustomList(
+                            baseUrl = s.customApiUrl,
+                            page = 1,
+                            categoryId = "all",
+                            keyword = q,
+                            countrySlug = s.selectedCountrySlug,
+                            yearFilter = s.selectedYear
+                        ).getOrNull()
+                    }?.items.orEmpty().map { raw ->
+                        translator.localizeItemInstant(raw).copy(
+                            sourceId = s.activeSourceId,
+                            sourceName = s.activeSourceName,
+                            sourceBaseUrl = s.customApiUrl
+                        )
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+    }
+
+    private fun executeMultiSourceSearch(s: VodUiState, enabledSources: List<VodApiSource>) {
+        listJob = viewModelScope.launch {
+            val topSources = enabledSources.take(5)
+            val enabledIds = topSources.mapTo(HashSet()) { it.id }
+            val localMatches = findLocalTranslatedMatches(s.keyword, enabledIds)
+
+            val needZh = topSources.any {
+                repository.resolveCachedOrInferredProtocol(it.baseUrl) == CustomVodProtocol.MACCMS
+            }
+            val needEn = topSources.any {
+                repository.resolveCachedOrInferredProtocol(it.baseUrl) == CustomVodProtocol.STREMIO_ADDON
+            }
+            val zhQuery = if (needZh) translator.translateSearchQuery(s.keyword, "zh-CN") else null
+            val enQuery = if (needEn) translator.translateSearchQuery(s.keyword, "en") else null
+
+            val perSourceLists = coroutineScope {
+                topSources.map { src ->
+                    async {
+                        val proto = repository.resolveCachedOrInferredProtocol(src.baseUrl)
+                        val queries = LinkedHashSet<String>()
+                        queries.add(s.keyword.trim())
+                        when (proto) {
+                            CustomVodProtocol.MACCMS -> zhQuery?.let { queries.add(it) }
+                            CustomVodProtocol.STREMIO_ADDON -> enQuery?.let { queries.add(it) }
+                            else -> Unit
+                        }
+                        queries.take(2).flatMap { q ->
+                            withTimeoutOrNull(8_500L) {
+                                repository.searchInSource(src, q, s.kidsOnly).getOrNull()
+                            }.orEmpty().map { translator.localizeItemInstant(it) }
+                        }
+                    }
+                }.awaitAll()
+            }
+            val merged = filterItemsByCountryAndYear(
+                filterAdultItems(mergeAndDedupeSearchItems(perSourceLists.flatten() + localMatches)),
+                s
+            )
+            if (_state.value.keyword != s.keyword) return@launch
+            rememberTranslatedItems(merged)
+            val updatedCats = maybeAppendScannedQuayLenCategory(_state.value.categories, merged)
+            _state.value = _state.value.copy(
+                categories = updatedCats,
+                items = merged,
+                page = 1,
+                pageCount = 1,
+                total = merged.size,
+                loading = false,
+                error = if (merged.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" ở các nguồn đang bật" else null
+            )
+            launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, merged)
+        }
+    }
+
+    private fun executeScannedQuayLenCategory(s: VodUiState) {
+        if (hideAdultEnabled) {
+            _state.value = s.copy(loading = false, items = emptyList(), total = 0, error = "Nội dung 18+ đang được ẩn trong Cài đặt")
+            return
+        }
+        listJob = viewModelScope.launch {
+            val proto = repository.resolveCachedOrInferredProtocol(s.customApiUrl)
+            val queries = when (proto) {
+                CustomVodProtocol.MACCMS -> listOf("偷拍", "quay lén")
+                CustomVodProtocol.STREMIO_ADDON -> listOf("hidden cam", "voyeur")
+                else -> listOf("quay lén", "偷拍")
+            }
+            val localScanned = synchronized(seenTranslatedItems) {
+                seenTranslatedItems.values.filter { item ->
+                    item.sourceId == s.activeSourceId && isQuayLenItem(item)
+                }
+            }
+            val remote = fetchSearchCandidates(s, queries)
+            val merged = filterItemsByCountryAndYear(
+                filterAdultItems((remote + localScanned).distinctBy { it.id }),
+                s
+            )
+            if (_state.value.activeSourceId != s.activeSourceId ||
+                _state.value.selectedCategoryId != VOD_SCANNED_QUAY_LEN_CATEGORY_ID
+            ) return@launch
+            rememberTranslatedItems(merged)
+            _state.value = _state.value.copy(
+                items = merged,
+                page = 1,
+                pageCount = 1,
+                total = merged.size,
+                loading = false,
+                error = if (merged.isEmpty()) "Chưa có phim thuộc danh mục Quay lén ở nguồn này" else null
+            )
+            launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, merged)
+        }
+    }
+
+    private fun rememberTranslatedItems(items: List<VodItem>) {
+        if (items.isEmpty()) return
+        synchronized(seenTranslatedItems) {
+            for (item in items) {
+                if (hideAdultEnabled && VodAdultContentFilter.isAdultItem(item)) continue
+                val key = "${item.sourceId}|${item.id}"
+                seenTranslatedItems.remove(key)
+                seenTranslatedItems[key] = item
+            }
+            while (seenTranslatedItems.size > 600) {
+                val oldestKey = seenTranslatedItems.entries.firstOrNull()?.key ?: break
+                seenTranslatedItems.remove(oldestKey)
+            }
+        }
+    }
+
+    private fun findLocalTranslatedMatches(query: String, sourceIds: Set<String>): List<VodItem> {
+        val foldedQ = VodVietnameseTranslator.foldForSearch(query)
+        if (foldedQ.length < 2) return emptyList()
+        val snapshot = synchronized(seenTranslatedItems) { seenTranslatedItems.values.toList() }
+        return snapshot.filter { item ->
+            if (sourceIds.isNotEmpty() && item.sourceId !in sourceIds) return@filter false
+            if (hideAdultEnabled && VodAdultContentFilter.isAdultItem(item)) return@filter false
+            val hay = VodVietnameseTranslator.foldForSearch(
+                "${item.title} ${item.originalTitle} ${item.categoryName} ${item.area}"
+            )
+            foldedQ in hay
+        }
+    }
+
+    private fun isQuayLenItem(item: VodItem): Boolean =
+        VodVietnameseTranslator.isQuayLenText(item.title) ||
+            VodVietnameseTranslator.isQuayLenText(item.originalTitle) ||
+            VodVietnameseTranslator.isQuayLenText(item.categoryName) ||
+            VodVietnameseTranslator.isQuayLenText(item.remarks)
+
+    private fun maybeAppendScannedQuayLenCategory(
+        currentCats: List<VodCategory>,
+        items: List<VodItem>
+    ): List<VodCategory> {
+        if (hideAdultEnabled) return currentCats
+        if (currentCats.any { it.id == VOD_SCANNED_QUAY_LEN_CATEGORY_ID || VodVietnameseTranslator.isQuayLenText(it.name) }) {
+            return currentCats
+        }
+        val found = items.any { isQuayLenItem(it) } ||
+            synchronized(seenTranslatedItems) { seenTranslatedItems.values.any { it.sourceId == _state.value.activeSourceId && isQuayLenItem(it) } }
+        return if (found) {
+            currentCats + VodCategory(
+                id = VOD_SCANNED_QUAY_LEN_CATEGORY_ID,
+                name = "Quay lén",
+                queryFilter = "quay lén"
+            )
+        } else {
+            currentCats
+        }
+    }
+
+    private fun filterItemsByCountryAndYear(items: List<VodItem>, state: VodUiState): List<VodItem> {
+        if (!state.hasActiveFilters || items.isEmpty()) return items
+        val proto = if (state.isMultiSourceResult) null else repository.resolveCachedOrInferredProtocol(state.customApiUrl)
+        val needYearFilter = state.selectedYear != "all" && proto != CustomVodProtocol.KKPHIM_REST &&
+            !(proto == CustomVodProtocol.NGUONC_REST && state.selectedCountrySlug == "all" && state.selectedCategoryId == "all" && state.keyword.isBlank())
+        val needCountryFilter = state.selectedCountrySlug != "all" &&
+            (state.isMultiSourceResult || (proto != CustomVodProtocol.KKPHIM_REST && proto != CustomVodProtocol.NGUONC_REST))
+        if (!needYearFilter && !needCountryFilter) return items
+
+        val countryFilter = state.countries.firstOrNull { it.slug == state.selectedCountrySlug }
+        val needles = if (needCountryFilter && countryFilter != null) {
+            (countryFilter.aliases + listOf(countryFilter.label, countryFilter.slug.replace('-', ' ')))
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        } else {
+            emptyList()
+        }
+
+        return items.filter { item ->
+            val yearOk = !needYearFilter || item.year.isBlank() || item.year.contains(state.selectedYear)
+            val countryOk = if (needCountryFilter && needles.isNotEmpty()) {
+                val hay = "${item.area} ${item.categoryName}".lowercase()
+                hay.isBlank() || needles.any { it in hay }
+            } else {
+                true
+            }
+            yearOk && countryOk
+        }
+    }
 
     private fun launchCategoryTranslation(sourceId: String, rawCats: List<VodCategory>) {
         catTranslateJob?.cancel()
@@ -715,9 +1177,18 @@ class VodViewModel(
             val viCats = filterAdultCategories(translator.translateCategories(rawCats))
             val cur = _state.value
             if (cur.activeSourceId == sourceId) {
-                val stillValidSelected = cur.selectedCategoryId == "all" || viCats.any { it.id == cur.selectedCategoryId }
+                val mergedCats = if (!hideAdultEnabled && cur.categories.any { it.id == VOD_SCANNED_QUAY_LEN_CATEGORY_ID } &&
+                    viCats.none { it.id == VOD_SCANNED_QUAY_LEN_CATEGORY_ID || VodVietnameseTranslator.isQuayLenText(it.name) }
+                ) {
+                    viCats + VodCategory(id = VOD_SCANNED_QUAY_LEN_CATEGORY_ID, name = "Quay lén", queryFilter = "quay lén")
+                } else {
+                    viCats
+                }
+                val stillValidSelected = cur.selectedCategoryId == "all" ||
+                    cur.selectedCategoryId == VOD_SCANNED_QUAY_LEN_CATEGORY_ID ||
+                    mergedCats.any { it.id == cur.selectedCategoryId }
                 _state.value = cur.copy(
-                    categories = viCats,
+                    categories = mergedCats,
                     selectedCategoryId = if (stillValidSelected) cur.selectedCategoryId else "all"
                 )
             }
@@ -727,6 +1198,8 @@ class VodViewModel(
     private fun launchItemListTranslation(
         sourceId: String,
         categoryId: String,
+        countrySlug: String,
+        yearFilter: String,
         keyword: String,
         batchItems: List<VodItem>
     ) {
@@ -736,11 +1209,19 @@ class VodViewModel(
         listTranslateJob = viewModelScope.launch {
             val translated = translator.translateItems(batchItems, translateLatin)
             val cur = _state.value
-            if (cur.activeSourceId != sourceId || cur.selectedCategoryId != categoryId || cur.keyword != keyword) {
+            if (cur.activeSourceId != sourceId ||
+                cur.selectedCategoryId != categoryId ||
+                cur.selectedCountrySlug != countrySlug ||
+                cur.selectedYear != yearFilter ||
+                cur.keyword != keyword
+            ) {
                 return@launch
             }
             val mapById = translated.associateBy { it.id }
-            val updatedList = filterAdultItems(cur.items.map { mapById[it.id] ?: it })
+            val updatedList = filterItemsByCountryAndYear(
+                filterAdultItems(cur.items.map { mapById[it.id] ?: it }),
+                cur
+            )
             val curDetail = cur.detail
             val updatedDetail = if (curDetail != null) {
                 val match = mapById[curDetail.id]
@@ -757,7 +1238,9 @@ class VodViewModel(
             } else {
                 null
             }
-            _state.value = cur.copy(items = updatedList, detail = updatedDetail)
+            rememberTranslatedItems(updatedList)
+            val updatedCats = maybeAppendScannedQuayLenCategory(cur.categories, updatedList)
+            _state.value = cur.copy(categories = updatedCats, items = updatedList, detail = updatedDetail)
         }
     }
 

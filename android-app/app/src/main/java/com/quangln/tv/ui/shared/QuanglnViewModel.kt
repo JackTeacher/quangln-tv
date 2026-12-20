@@ -48,6 +48,7 @@ import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodAdultContentFilter
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodDubbingConfig
+import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodRepoPreview
 import com.quangln.tv.core.vod.VodRepoSourceEntry
@@ -57,6 +58,8 @@ import com.quangln.tv.core.vod.VodSourceGroup
 import com.quangln.tv.core.vod.VodSubtitleController
 import com.quangln.tv.core.vod.VodSubtitleTrackOption
 import com.quangln.tv.core.vod.VodSubtitleUiState
+import com.quangln.tv.core.vod.findMatchingFavorite
+import com.quangln.tv.core.vod.toVodFavorite
 import com.quangln.tv.core.network.UpdateCheckResult
 import com.quangln.tv.core.player.DeviceUpscaleProfile
 import com.quangln.tv.core.player.DeviceUpscaleProfiler
@@ -398,12 +401,18 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     prefs.liveTvVietsubConfig
                 )
             }.collect { (slot0, dubCfg, liveSubCfg) ->
-                vodSubtitleController.onPlaybackTick(slot0, dubCfg)
+                val slot0Ctrl = coordinator.controllers.firstOrNull()
                 liveTvVietsubController.onPlaybackTick(
                     slotState = slot0,
                     config = liveSubCfg,
                     dubbingConfig = dubCfg,
-                    slot0Controller = coordinator.controllers.firstOrNull()
+                    slot0Controller = slot0Ctrl
+                )
+                vodSubtitleController.onPlaybackTick(
+                    slotState = slot0,
+                    config = dubCfg,
+                    liveAsrConfig = liveSubCfg,
+                    slot0Controller = slot0Ctrl
                 )
             }
         }
@@ -761,6 +770,44 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             val updatedProfiles = s.profiles.map { p ->
                 if (p.id == s.activeProfileId) p.copy(favoriteIds = updatedFavs.toList()) else p
             }
+            preferences.saveProfiles(updatedProfiles)
+        }
+    }
+
+    fun toggleVodFavorite(item: VodItem) {
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: s.profiles.firstOrNull() ?: return
+        if (profile.resolvedMode == ProfileMode.KIDS) return
+        val current = profile.vodFavorites
+        val existing = current.findMatchingFavorite(item)
+        val updatedFavorites = if (existing != null) {
+            current.filterNot { it == existing }
+        } else {
+            (listOf(item.toVodFavorite()) + current).take(500)
+        }
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodFavorites = updatedFavorites) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+        showToast(if (existing != null) "Đã bỏ khỏi Yêu thích" else "Đã thêm vào Yêu thích")
+    }
+
+    fun updateVodFavoriteSnapshot(item: VodItem) {
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: return
+        if (profile.resolvedMode == ProfileMode.KIDS) return
+        val current = profile.vodFavorites
+        val existing = current.findMatchingFavorite(item) ?: return
+        val otherKeys = current.asSequence().filter { it != existing }.map { it.key }.toSet()
+        val updated = existing.updatedFrom(item, otherKeys)
+        if (updated == existing) return
+        val updatedFavorites = current.map { if (it == existing) updated else it }
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodFavorites = updatedFavorites) else p
+        }
+        viewModelScope.launch {
             preferences.saveProfiles(updatedProfiles)
         }
     }
@@ -2213,6 +2260,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         vodSubtitleController.selectOnlineTrack(track, settings.value.vodDubbingConfig)
     }
 
+    fun attachVodStremioSubtitles(tracks: List<VodSubtitleTrackOption>) {
+        vodSubtitleController.attachStremioSubtitles(tracks, settings.value.vodDubbingConfig)
+    }
+
     fun loadVodSubtitleUrl(url: String) {
         vodSubtitleController.loadFromUrl(url, settings.value.vodDubbingConfig)
     }
@@ -2223,6 +2274,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearVodSubtitles() {
         vodSubtitleController.clearLoadedSubtitles()
+    }
+
+    fun clearCurrentVodAudioAiCache() {
+        vodSubtitleController.clearAudioAiCacheForCurrentVideo()
     }
 
     fun previewVodDubbingVoice() {

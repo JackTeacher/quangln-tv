@@ -16,7 +16,8 @@ enum class CustomVodProtocol {
     MACCMS,
     KKPHIM_REST,
     NGUONC_REST,
-    STREMIO_ADDON
+    STREMIO_ADDON,
+    WP_REST
 }
 
 enum class VodSourceGroup(
@@ -161,6 +162,8 @@ data class VodDetailAlternative(
     val pingMs: Int = -1
 )
 
+const val VOD_SCANNED_QUAY_LEN_CATEGORY_ID = "scan:quay-len"
+
 data class VodCategory(
     val id: String,
     val name: String,
@@ -168,13 +171,103 @@ data class VodCategory(
     val kidsSafe: Boolean = false
 )
 
+data class VodCountryFilter(
+    val slug: String,
+    val label: String,
+    val shortLabel: String = label,
+    val aliases: List<String> = emptyList()
+)
+
+val DEFAULT_VOD_COUNTRIES: List<VodCountryFilter> = listOf(
+    VodCountryFilter("all", "Tất cả", "Tất cả"),
+    VodCountryFilter(
+        slug = "han-quoc",
+        label = "Hàn Quốc",
+        shortLabel = "Hàn Quốc",
+        aliases = listOf("han quoc", "hàn quốc", "korea", "south korea", "kr", "韩国")
+    ),
+    VodCountryFilter(
+        slug = "trung-quoc",
+        label = "Trung Quốc",
+        shortLabel = "Trung Quốc",
+        aliases = listOf("trung quoc", "trung quốc", "china", "cn", "mainland", "中国", "大陆")
+    ),
+    VodCountryFilter(
+        slug = "au-my",
+        label = "Âu Mỹ",
+        shortLabel = "Âu Mỹ",
+        aliases = listOf("au my", "âu mỹ", "mỹ", "my", "hoa ky", "hoa kỳ", "usa", "us", "united states", "america", "anh", "uk", "canada", "úc", "uc", "pháp", "phap", "đức", "duc", "europe", "western", "欧美", "美国")
+    ),
+    VodCountryFilter(
+        slug = "nhat-ban",
+        label = "Nhật Bản",
+        shortLabel = "Nhật Bản",
+        aliases = listOf("nhat ban", "nhật bản", "japan", "jp", "anime", "日本")
+    ),
+    VodCountryFilter(
+        slug = "viet-nam",
+        label = "Việt Nam",
+        shortLabel = "Việt Nam",
+        aliases = listOf("viet nam", "việt nam", "vietnam", "vn", "越南")
+    ),
+    VodCountryFilter(
+        slug = "thai-lan",
+        label = "Thái Lan",
+        shortLabel = "Thái Lan",
+        aliases = listOf("thai lan", "thái lan", "thailand", "th", "泰国")
+    ),
+    VodCountryFilter(
+        slug = "hong-kong",
+        label = "Hồng Kông",
+        shortLabel = "Hồng Kông",
+        aliases = listOf("hong kong", "hồng kông", "hk", "香港")
+    ),
+    VodCountryFilter(
+        slug = "dai-loan",
+        label = "Đài Loan",
+        shortLabel = "Đài Loan",
+        aliases = listOf("dai loan", "đài loan", "taiwan", "tw", "台湾")
+    ),
+    VodCountryFilter(
+        slug = "an-do",
+        label = "Ấn Độ",
+        shortLabel = "Ấn Độ",
+        aliases = listOf("an do", "ấn độ", "india", "in", "印度")
+    ),
+    VodCountryFilter(
+        slug = "anh",
+        label = "Anh",
+        shortLabel = "Anh",
+        aliases = listOf("anh", "uk", "united kingdom", "britain", "england", "英国")
+    ),
+    VodCountryFilter(
+        slug = "phap",
+        label = "Pháp",
+        shortLabel = "Pháp",
+        aliases = listOf("phap", "pháp", "france", "fr", "法国")
+    )
+)
+
+val DEFAULT_VOD_YEARS: List<String> = listOf(
+    "all", "2026", "2025", "2024", "2023", "2022", "2021", "2020", "2019", "2018", "2015", "2010"
+)
+
 data class VodEpisode(
     val label: String,
     val url: String,
-    val streamType: String = "hls"
+    val streamType: String = "hls",
+    val headers: Map<String, String> = emptyMap(),
+    val season: Int = 0,
+    val episodeNumber: Int = 0,
+    val stremioMetaType: String = "",
+    val stremioVideoId: String = "",
+    val skipDefaultReferer: Boolean = false
 ) {
     val isEmbed: Boolean
         get() = streamType == "embed"
+
+    val isLazyStremio: Boolean
+        get() = url.isBlank() && stremioVideoId.isNotBlank()
 }
 
 data class VodEmbedRequest(
@@ -197,7 +290,8 @@ data class VodItem(
     val sourceId: String = "",
     val sourceName: String = "",
     val sourceBaseUrl: String = "",
-    val altSources: List<VodItem> = emptyList()
+    val altSources: List<VodItem> = emptyList(),
+    val originalTitle: String = ""
 ) {
     val displayMeta: String
         get() = listOf(year, area, categoryName, remarks)
@@ -206,7 +300,19 @@ data class VodItem(
 
     fun toPlaybackChannel(episode: VodEpisode, overrideReferer: String? = null): Channel {
         val safeTitle = if (episodes.size > 1) "$title - ${episode.label}" else title
-        val effectiveReferer = overrideReferer ?: referer
+        val explicitReferer = overrideReferer?.takeIf { it.isNotBlank() }
+        val effectiveReferer = explicitReferer ?: if (episode.skipDefaultReferer) "" else referer
+        val mergedHeaders = LinkedHashMap<String, String>()
+        episode.headers.forEach { (k, v) ->
+            if (k.isBlank() || v.isBlank()) return@forEach
+            if (explicitReferer != null && k.trim().equals("Referer", ignoreCase = true)) return@forEach
+            mergedHeaders[k.trim()] = v.trim()
+        }
+        if (effectiveReferer.isNotBlank() &&
+            mergedHeaders.keys.none { it.equals("Referer", ignoreCase = true) }
+        ) {
+            mergedHeaders["Referer"] = effectiveReferer
+        }
         return Channel(
             id = "vod_${id.take(40)}",
             name = safeTitle,
@@ -221,7 +327,7 @@ data class VodItem(
                     type = episode.streamType,
                     label = episode.label,
                     url = episode.url,
-                    headers = if (effectiveReferer.isNotBlank()) mapOf("Referer" to effectiveReferer) else emptyMap()
+                    headers = mergedHeaders
                 )
             )
         )

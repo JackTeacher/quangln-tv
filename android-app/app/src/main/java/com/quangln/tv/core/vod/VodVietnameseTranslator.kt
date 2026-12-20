@@ -12,6 +12,8 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.text.Normalizer
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -24,6 +26,8 @@ class VodVietnameseTranslator {
         .build()
 
     private val translationCache = ConcurrentHashMap<String, String>()
+    private val queryTranslateCache = ConcurrentHashMap<String, String>()
+    private val reverseTitleIndex = ConcurrentHashMap<String, String>()
     private val failedTimestamps = ConcurrentHashMap<String, Long>()
 
     private fun isRecentlyFailed(key: String): Boolean {
@@ -148,6 +152,7 @@ class VodVietnameseTranslator {
     }
 
     fun localizeItemInstant(item: VodItem): VodItem {
+        val orig = item.originalTitle.ifBlank { item.title }
         val viTitle = cachedValue(item.title) ?: item.title
         val viArea = localizeAreaInstant(item.area)
         val viCat = localizeCategoryInstant(item.categoryName)
@@ -167,7 +172,8 @@ class VodVietnameseTranslator {
             categoryName = viCat,
             remarks = viRemarks,
             description = viDesc,
-            episodes = viEpisodes
+            episodes = viEpisodes,
+            originalTitle = orig
         )
     }
 
@@ -256,6 +262,7 @@ class VodVietnameseTranslator {
     }
 
     private fun applyCachedToItem(item: VodItem): VodItem {
+        val orig = item.originalTitle.ifBlank { item.title }
         val tTitle = cachedValue(item.title.trim()) ?: item.title
         val tCat = cachedValue(item.categoryName.trim()) ?: item.categoryName
         val tArea = cachedValue(item.area.trim()) ?: item.area
@@ -273,8 +280,76 @@ class VodVietnameseTranslator {
             categoryName = tCat,
             area = tArea,
             remarks = tRemarks,
-            episodes = tEps
+            episodes = tEps,
+            originalTitle = orig
         )
+    }
+
+    suspend fun translateSearchQuery(query: String, targetLang: String): String? = withContext(Dispatchers.IO) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return@withContext null
+        val scriptLang = detectForeignScriptLang(clean)
+        if (targetLang == "zh-CN" && scriptLang == "zh-CN") return@withContext null
+        if (targetLang == "en" && scriptLang == null && !hasVietnameseDiacritics(clean)) return@withContext null
+
+        val cacheKey = "$targetLang|$clean"
+        queryTranslateCache[cacheKey]?.let { cached ->
+            return@withContext cached.takeIf { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+        }
+
+        val folded = foldForSearch(clean)
+        REVERSE_SEARCH_DICT_FOLDED[folded]?.let { (zhVal, enVal) ->
+            val mapped = if (targetLang == "zh-CN") zhVal else enVal
+            if (mapped.isNotBlank() && !mapped.equals(clean, ignoreCase = true)) {
+                queryTranslateCache[cacheKey] = mapped
+                return@withContext mapped
+            }
+        }
+
+        val res = runCatching {
+            val q = URLEncoder.encode(clipForApi(clean, 120), "UTF-8")
+            val tl = URLEncoder.encode(targetLang, "UTF-8")
+            val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$tl&dt=t&q=$q"
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@use null
+                val root = JSONArray(body)
+                val segs = root.optJSONArray(0) ?: return@use null
+                val sb = StringBuilder()
+                for (i in 0 until segs.length()) {
+                    val seg = segs.optJSONArray(i) ?: continue
+                    val piece = seg.optString(0, "")
+                    if (piece.isNotEmpty() && piece != "null") sb.append(piece)
+                }
+                decodeHtmlEntities(sb.toString()).trim().ifBlank { null }
+            }
+        }.getOrNull()
+
+        if (!res.isNullOrBlank() && !res.equals(clean, ignoreCase = true)) {
+            if (queryTranslateCache.size > 500) queryTranslateCache.clear()
+            queryTranslateCache[cacheKey] = res
+            res
+        } else {
+            null
+        }
+    }
+
+    fun findOriginalKeywordsForTranslatedQuery(query: String, maxCount: Int = 3): List<String> {
+        val foldedQ = foldForSearch(query)
+        if (foldedQ.length < 2) return emptyList()
+        val out = LinkedHashSet<String>()
+        for ((viFolded, rawSrc) in reverseTitleIndex) {
+            if (viFolded.contains(foldedQ) && !rawSrc.equals(query.trim(), ignoreCase = true)) {
+                out.add(rawSrc)
+                if (out.size >= maxCount) break
+            }
+        }
+        return out.toList()
     }
 
     private suspend fun translateTextsByDetectedLang(
@@ -452,6 +527,13 @@ class VodVietnameseTranslator {
         }
         translationCache[makeKey(srcLang, src)] = dst
         translationCache["any|$src"] = dst
+        val viFolded = foldForSearch(dst)
+        if (viFolded.length >= 2) {
+            if (reverseTitleIndex.size > 3000) {
+                reverseTitleIndex.clear()
+            }
+            reverseTitleIndex[viFolded] = src
+        }
     }
 
     private fun cachedValue(raw: String): String? {
@@ -516,6 +598,68 @@ class VodVietnameseTranslator {
 
     companion object {
         private const val FAILED_TTL_MS = 60_000L
+
+        private val QUAY_LEN_TOKENS: List<String> = listOf(
+            "quay len", "chup len", "camera an",
+            "偷拍", "盗摄", "盜攝", "偷窥", "偷窺", "街拍", "抄底",
+            "hidden cam", "hidden camera", "spycam", "spy cam", "voyeur", "candid", "upskirt", "peeping"
+        )
+
+        private val REVERSE_SEARCH_DICT_FOLDED: Map<String, Pair<String, String>> = mapOf(
+            "quay len" to ("偷拍" to "hidden cam"),
+            "chup len" to ("偷拍" to "candid"),
+            "tu quay" to ("自拍" to "amateur"),
+            "khong che" to ("无码" to "uncensored"),
+            "co che" to ("有码" to "censored"),
+            "hanh dong" to ("动作" to "action"),
+            "kinh di" to ("恐怖" to "horror"),
+            "tinh cam" to ("爱情" to "romance"),
+            "hai huoc" to ("喜剧" to "comedy"),
+            "hoat hinh" to ("动漫" to "anime"),
+            "co trang" to ("古装" to "costume"),
+            "vien tuong" to ("科幻" to "sci-fi"),
+            "hinh su" to ("犯罪" to "crime"),
+            "tam ly" to ("剧情" to "drama"),
+            "chien tranh" to ("战争" to "war"),
+            "phieu luu" to ("冒险" to "adventure"),
+            "bi an" to ("悬疑" to "mystery"),
+            "vo thuat" to ("武侠" to "martial arts"),
+            "tai lieu" to ("纪录" to "documentary"),
+            "gia dinh" to ("家庭" to "family")
+        )
+
+        fun foldForSearch(raw: String): String {
+            val clean = raw.trim()
+            if (clean.isEmpty()) return ""
+            val nfd = Normalizer.normalize(clean, Normalizer.Form.NFD)
+            val sb = StringBuilder(nfd.length)
+            var lastSpace = true
+            for (ch in nfd) {
+                if (Character.getType(ch) == Character.NON_SPACING_MARK.toInt()) continue
+                val mapped = when (ch) {
+                    'đ', 'Đ' -> 'd'
+                    else -> ch.lowercaseChar()
+                }
+                if (mapped.isWhitespace()) {
+                    if (!lastSpace) {
+                        sb.append(' ')
+                        lastSpace = true
+                    }
+                } else {
+                    sb.append(mapped)
+                    lastSpace = false
+                }
+            }
+            return sb.toString().trim()
+        }
+
+        fun isQuayLenText(raw: String): Boolean {
+            if (raw.isBlank()) return false
+            val folded = foldForSearch(raw)
+            if (folded.isEmpty()) return false
+            return QUAY_LEN_TOKENS.any { it in folded }
+        }
+
         private val SERVER_PREFIX_REGEX = Regex("^\\[([^\\]]+)\\]\\s*(.+)$")
         private val MULTI_SEP_REGEX = Regex("[/,，·|]+")
         private val AREA_SEP_REGEX = Regex("[,，/|、]+")
@@ -636,6 +780,19 @@ class VodVietnameseTranslator {
             "精選" to "Chọn lọc",
             "自拍" to "Tự quay",
             "偷拍" to "Quay lén",
+            "偷拍自拍" to "Quay lén",
+            "自拍偷拍" to "Quay lén",
+            "国产偷拍" to "Quay lén",
+            "偷拍流出" to "Quay lén",
+            "酒店偷拍" to "Quay lén",
+            "厕所偷拍" to "Quay lén",
+            "宾馆偷拍" to "Quay lén",
+            "盗摄" to "Quay lén",
+            "盜攝" to "Quay lén",
+            "偷窥" to "Quay lén",
+            "偷窺" to "Quay lén",
+            "街拍" to "Quay lén",
+            "抄底" to "Quay lén",
             "中文字幕" to "Phụ đề",
             "中文" to "Phụ đề",
             "无码" to "Không che",
@@ -730,7 +887,17 @@ class VodVietnameseTranslator {
             "family" to "Gia đình",
             "kids" to "Thiếu nhi",
             "sports" to "Thể thao",
-            "news" to "Tin tức"
+            "news" to "Tin tức",
+            "hidden cam" to "Quay lén",
+            "hidden camera" to "Quay lén",
+            "spycam" to "Quay lén",
+            "spy cam" to "Quay lén",
+            "voyeur" to "Quay lén",
+            "candid" to "Quay lén",
+            "upskirt" to "Quay lén",
+            "peeping" to "Quay lén",
+            "quay len" to "Quay lén",
+            "quay lén" to "Quay lén"
         )
 
         private val AREA_DICT: Map<String, String> = mapOf(

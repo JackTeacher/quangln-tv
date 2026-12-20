@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,9 +68,12 @@ import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodEmbedRequest
+import com.quangln.tv.core.vod.VodFavorite
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodViewModel
+import com.quangln.tv.core.vod.findMatchingFavorite
+import com.quangln.tv.core.vod.visibleVodFavorites
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.theme.LocalQuanglnColors
@@ -108,8 +113,17 @@ fun TvVodOverlay(
                 ?: allSources.firstOrNull { it.enabled }
         }
     }
+    val knownSourceIds = remember(settings.vodSources) {
+        settings.vodSources.map { it.id }.toSet()
+    }
+    val profileFavorites = activeProfile.vodFavorites
+    val visibleFavorites = remember(profileFavorites, allowAdultVod) {
+        profileFavorites.visibleVodFavorites(allowAdultVod)
+    }
+    var favoritesOnly by remember { mutableStateOf(false) }
 
     var showSearchKeyboard by remember { mutableStateOf(false) }
+    var showYearCombobox by remember { mutableStateOf(false) }
     var showSourceModal by remember { mutableStateOf(false) }
     var sourceKeyboardField by remember { mutableStateOf<String?>(null) }
     var lastEditedSourceField by remember { mutableStateOf<String?>(null) }
@@ -130,6 +144,20 @@ fun TvVodOverlay(
     LaunchedEffect(showSourceModal) {
         if (showSourceModal && tvCompanionUrl == null) {
             viewModel.startTvCompanionServer()
+        }
+    }
+
+    LaunchedEffect(isKids) {
+        if (isKids) favoritesOnly = false
+    }
+
+    LaunchedEffect(state.detail) {
+        state.detail?.let { viewModel.updateVodFavoriteSnapshot(it) }
+    }
+
+    LaunchedEffect(state.stremioSubtitles, activeVodEpisodeUrl) {
+        if (state.stremioSubtitles.isNotEmpty() && activeVodEpisodeUrl != null && activeEmbedRequest == null) {
+            viewModel.attachVodStremioSubtitles(state.stremioSubtitles)
         }
     }
 
@@ -173,6 +201,10 @@ fun TvVodOverlay(
                     showSearchKeyboard = false
                     true
                 }
+                showYearCombobox -> {
+                    showYearCombobox = false
+                    true
+                }
                 showSourceModal -> {
                     showSourceModal = false
                     lastEditedSourceField = null
@@ -180,6 +212,10 @@ fun TvVodOverlay(
                 }
                 state.detail != null -> {
                     vodViewModel.closeDetail()
+                    true
+                }
+                favoritesOnly -> {
+                    favoritesOnly = false
                     true
                 }
                 else -> {
@@ -217,10 +253,10 @@ fun TvVodOverlay(
         return
     }
 
-    LaunchedEffect(focusRestoreTick, state.detail, showSourceModal, showSearchKeyboard, vodSecurityFlow, sourceKeyboardField) {
+    LaunchedEffect(focusRestoreTick, state.detail, showSourceModal, showSearchKeyboard, showYearCombobox, vodSecurityFlow, sourceKeyboardField) {
         delay(80)
         when {
-            vodSecurityFlow != null || showSearchKeyboard || sourceKeyboardField != null -> Unit
+            vodSecurityFlow != null || showSearchKeyboard || showYearCombobox || sourceKeyboardField != null -> Unit
             showSourceModal -> {
                 val targetFocus = when (lastEditedSourceField) {
                     "name" -> sourceNameFieldFocus
@@ -257,12 +293,14 @@ fun TvVodOverlay(
                             true
                         }
                         showSearchKeyboard -> { showSearchKeyboard = false; true }
+                        showYearCombobox -> { showYearCombobox = false; true }
                         showSourceModal -> {
                             showSourceModal = false
                             lastEditedSourceField = null
                             true
                         }
                         state.detail != null -> { vodViewModel.closeDetail(); true }
+                        favoritesOnly -> { favoritesOnly = false; true }
                         else -> { onClose(); true }
                     }
                 } else {
@@ -274,194 +312,61 @@ fun TvVodOverlay(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. HEADER BAR
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.Movie, contentDescription = null, tint = vodAccent, modifier = Modifier.size(28.dp))
-                    Column {
-                        Text(
-                            text = if (isKids) "KHO PHIM THIẾU NHI" else "KHO PHIM VOD",
-                            color = colors.textPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        val kwSuffix = if (state.keyword.isNotBlank()) " • Tìm: \"${state.keyword}\"" else ""
-                        Text(
-                            text = "${state.activeSourceLabel} • ${state.total} phim$kwSuffix",
-                            color = colors.textSecondary,
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+            TvVodCinematicHeaderBar(
+                isKids = isKids,
+                activeSourceLabel = state.activeSourceLabel,
+                totalItems = state.total,
+                keyword = state.keyword,
+                selectedCountryLabel = state.selectedCountryLabel,
+                selectedYear = state.selectedYear,
+                loading = state.loading,
+                enabledSources = enabledSources,
+                activeSource = activeSource,
+                accent = vodAccent,
+                topFocus = topFocus,
+                onOpenSearch = { showSearchKeyboard = true },
+                onClearSearch = { vodViewModel.clearSearch() },
+                onQuickSwitchSource = { nextId -> viewModel.selectVodSource(nextId) },
+                onOpenSourceManager = {
+                    showSourceModal = true
+                    vodViewModel.checkAllSourcesHealth(allSources)
+                },
+                onOpenSecurity = { vodSecurityFlow = "menu" },
+                onRefresh = { vodViewModel.refresh() },
+                onClose = onClose
+            )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TvFocusButton(
-                        label = if (state.keyword.isBlank()) "Tìm kiếm" else "Tìm: ${state.keyword.take(10)}",
-                        modifier = Modifier.focusRequester(topFocus),
-                        onClick = { showSearchKeyboard = true }
-                    )
-                    if (state.keyword.isNotBlank()) {
-                        TvFocusButton(
-                            label = "Xóa tìm",
-                            onClick = { vodViewModel.clearSearch() }
-                        )
-                    }
-                    if (!isKids && enabledSources.size > 1 && activeSource != null) {
-                        val curIdx = enabledSources.indexOfFirst { it.id == activeSource.id }.coerceAtLeast(0)
-                        val nextSrc = enabledSources[(curIdx + 1) % enabledSources.size]
-                        TvFocusButton(
-                            label = "Đổi nhanh API → ${nextSrc.name.take(12)}",
-                            onClick = { viewModel.selectVodSource(nextSrc.id) }
-                        )
-                    }
-                    if (!isKids) {
-                        TvFocusButton(
-                            label = "Quản lý API",
-                            onClick = {
-                                showSourceModal = true
-                                vodViewModel.checkAllSourcesHealth(allSources)
-                            }
-                        )
-                    }
-                    TvFocusButton(
-                        label = "Khóa / MK",
-                        onClick = { vodSecurityFlow = "menu" }
-                    )
-                    TvFocusButton(
-                        label = if (state.loading) "Đang tải..." else "Làm mới",
-                        onClick = { vodViewModel.refresh() }
-                    )
-                    TvFocusButton(
-                        label = "Đóng",
-                        onClick = onClose
-                    )
-                }
-            }
-
-            // 2. SPLIT CONTENT: LEFT CATEGORIES + RIGHT POSTER GRID
-            Row(
+            TvVodBrowseSplitContent(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                M3Surface(
-                    color = colors.surface900,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, colors.borderSubtle),
-                    modifier = Modifier.width(204.dp).fillMaxHeight()
-                ) {
-                    LazyColumn(
-                        contentPadding = PaddingValues(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(state.categories, key = { it.id }) { cat ->
-                            TvFocusButton(
-                                label = cat.name,
-                                selected = cat.id == state.selectedCategoryId,
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { vodViewModel.selectCategory(cat.id) }
-                            )
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    when {
-                        isKids || activeSource == null -> {
-                            TvVodNoSourcePanel(
-                                isKids = isKids,
-                                hasDisabledSources = allSources.isNotEmpty(),
-                                accent = vodAccent,
-                                onAddPreset = { viewModel.addPresetVodSource(it) },
-                                onOpenManager = { showSourceModal = true }
-                            )
-                        }
-                        state.loading && state.items.isEmpty() -> {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    CircularProgressIndicator(color = vodAccent)
-                                    Text("Đang tải kho phim...", color = colors.textSecondary, fontSize = 13.sp)
-                                }
-                            }
-                        }
-                        state.error != null && state.items.isEmpty() -> {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(state.error.orEmpty(), color = colors.warning, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TvFocusButton(label = "Thử tải lại", onClick = { vodViewModel.refresh() })
-                                        if (!isKids) {
-                                            TvFocusButton(label = "Quản lý API", onClick = { showSourceModal = true })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        state.items.isEmpty() -> {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Không tìm thấy phim nào", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                    TvFocusButton(label = "Tải lại", onClick = { vodViewModel.refresh() })
-                                }
-                            }
-                        }
-                        else -> {
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                val heroItem = focusedPosterItem ?: state.items.firstOrNull()
-                                if (heroItem != null && state.detail == null) {
-                                    TvVodHeroSpotlight(
-                                        item = heroItem,
-                                        activeSourceLabel = state.activeSourceLabel,
-                                        accent = vodAccent,
-                                        onOpenDetail = { vodViewModel.openDetail(heroItem) }
-                                    )
-                                }
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(5),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 18.dp),
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
-                                ) {
-                                    itemsIndexed(state.items, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
-                                        TvVodPosterCard(
-                                            item = item,
-                                            accent = vodAccent,
-                                            onFocused = { focusedPosterItem = item },
-                                            onClick = { vodViewModel.openDetail(item) }
-                                        )
-                                    }
-                                    if (state.canLoadMore) {
-                                        item(span = { GridItemSpan(maxLineSpan) }) {
-                                            Box(
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                TvFocusButton(
-                                                    label = if (state.loadingMore) "Đang tải thêm..." else "Tải thêm trang ${state.page + 1}",
-                                                    onClick = { vodViewModel.loadMore() }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                isKids = isKids,
+                state = state,
+                activeSource = activeSource,
+                allSources = allSources,
+                visibleFavorites = visibleFavorites,
+                profileFavorites = profileFavorites,
+                knownSourceIds = knownSourceIds,
+                favoritesOnly = favoritesOnly,
+                focusedPosterItem = focusedPosterItem,
+                accent = vodAccent,
+                onSelectFavoritesOnly = { favoritesOnly = it },
+                onSelectCategory = { catId ->
+                    favoritesOnly = false
+                    vodViewModel.selectCategory(catId)
+                },
+                onSelectCountry = { slug ->
+                    favoritesOnly = false
+                    vodViewModel.selectCountry(slug)
+                },
+                onOpenYearCombobox = { showYearCombobox = true },
+                onResetFilters = { vodViewModel.resetFilters() },
+                onToggleFavorite = { item -> viewModel.toggleVodFavorite(item) },
+                onOpenDetail = { vodViewModel.openDetail(it) },
+                onFocusPoster = { focusedPosterItem = it },
+                onAddPreset = { viewModel.addPresetVodSource(it) },
+                onOpenSourceManager = { showSourceModal = true },
+                onRefresh = { vodViewModel.refresh() },
+                onLoadMore = { vodViewModel.loadMore() }
+            )
         }
 
         // 10-FOOT FULLSCREEN DETAIL OVERLAY
@@ -476,16 +381,41 @@ fun TvVodOverlay(
                 relatedItems = state.items.filter { it.id != picked.id },
                 detailAlternatives = state.detailAlternatives,
                 searchingAlternatives = state.searchingAlternatives,
+                resolvingEpisodeVideoId = state.resolvingEpisodeVideoId,
+                resolvingEpisodeLabel = state.resolvingEpisodeLabel,
+                resolvedEpisodeStreams = state.resolvedEpisodeStreams,
+                resolvedEpisodeError = state.resolvedEpisodeError,
+                onSelectResolvedStream = { ep ->
+                    val allStreams = state.resolvedEpisodeStreams.ifEmpty { listOf(ep) }
+                    val idx = allStreams.indexOfFirst { it.url == ep.url }.coerceAtLeast(0)
+                    if (ep.isEmbed) {
+                        viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                        activeEmbedRequest = VodEmbedRequest(picked, ep)
+                    } else {
+                        vodViewModel.closeDetail()
+                        onPlayVodSession(TvVodPlaybackSession(picked, state.detailSourceName.ifBlank { "Stremio" }, allStreams, idx))
+                    }
+                },
+                isFavorite = profileFavorites.findMatchingFavorite(picked) != null,
+                onToggleFavorite = { viewModel.toggleVodFavorite(picked) },
                 accent = vodAccent,
                 firstFocusRequester = detailFirstFocus,
                 onPlayEpisode = { movie, serverName, serverEps, epIdx ->
                     val ep = serverEps.getOrNull(epIdx) ?: return@TvVodDetailOverlay
-                    if (ep.isEmbed) {
-                        viewModel.coordinator.controllers.forEach { it.setPaused(true) }
-                        activeEmbedRequest = VodEmbedRequest(movie, ep)
-                    } else {
-                        vodViewModel.closeDetail()
-                        onPlayVodSession(TvVodPlaybackSession(movie, serverName, serverEps, epIdx))
+                    vodViewModel.resolveStremioEpisode(ep) { resolved, allStreams ->
+                        if (resolved.isEmbed) {
+                            viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                            activeEmbedRequest = VodEmbedRequest(movie, resolved)
+                        } else {
+                            val playList = if (ep.isLazyStremio) allStreams else serverEps
+                            val playIdx = if (ep.isLazyStremio) {
+                                playList.indexOfFirst { it.url == resolved.url }.coerceAtLeast(0)
+                            } else {
+                                epIdx
+                            }
+                            vodViewModel.closeDetail()
+                            onPlayVodSession(TvVodPlaybackSession(movie, serverName, playList, playIdx))
+                        }
                     }
                 },
                 onSwitchAlternative = { alt -> vodViewModel.switchDetailToAlternative(alt) },
@@ -591,6 +521,20 @@ fun TvVodOverlay(
             )
         }
 
+        // YEAR COMBOBOX MODAL (D-PAD)
+        if (showYearCombobox) {
+            TvVodYearComboboxModal(
+                selectedYear = state.selectedYear,
+                accent = vodAccent,
+                onSelectYear = { yr ->
+                    favoritesOnly = false
+                    vodViewModel.selectYear(yr)
+                    showYearCombobox = false
+                },
+                onDismiss = { showYearCombobox = false }
+            )
+        }
+
         // VIRTUAL KEYBOARD FOR REMOTE SEARCH
         if (showSearchKeyboard) {
             TvVirtualKeyboardModal(
@@ -601,7 +545,7 @@ fun TvVodOverlay(
                 },
                 onDismiss = { showSearchKeyboard = false },
                 title = "Bàn phím ảo — Tìm kiếm phim VOD",
-                placeholder = "Nhập tên phim cần tìm...",
+                placeholder = "Nhập tên phim (tiếng Việt hoặc tên gốc)...",
                 maxLength = 40
             )
         }
@@ -635,108 +579,246 @@ fun TvVodOverlay(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvVodPosterCard(
-    item: VodItem,
+private fun TvVodBrowseSplitContent(
+    modifier: Modifier = Modifier,
+    isKids: Boolean,
+    state: com.quangln.tv.core.vod.VodUiState,
+    activeSource: com.quangln.tv.core.vod.VodApiSource?,
+    allSources: List<com.quangln.tv.core.vod.VodApiSource>,
+    visibleFavorites: List<VodFavorite>,
+    profileFavorites: List<VodFavorite>,
+    knownSourceIds: Set<String>,
+    favoritesOnly: Boolean,
+    focusedPosterItem: VodItem?,
     accent: Color,
-    onFocused: () -> Unit = {},
-    onClick: () -> Unit
+    onSelectFavoritesOnly: (Boolean) -> Unit,
+    onSelectCategory: (String) -> Unit,
+    onSelectCountry: (String) -> Unit,
+    onOpenYearCombobox: () -> Unit,
+    onResetFilters: () -> Unit,
+    onToggleFavorite: (VodItem) -> Unit,
+    onOpenDetail: (VodItem) -> Unit,
+    onFocusPoster: (VodItem) -> Unit,
+    onAddPreset: (VodPresetSource) -> Unit,
+    onOpenSourceManager: () -> Unit,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    val context = LocalContext.current
-    TvSurface(
-        onClick = onClick,
-        modifier = Modifier.onFocusChanged { if (it.isFocused) onFocused() },
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-        glow = rememberBrandFocusGlow(accent),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, colors.borderSubtle), shape = RoundedCornerShape(13.dp)),
-            focusedBorder = Border(BorderStroke(3.dp, accent), shape = RoundedCornerShape(13.dp))
-        ),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = colors.surface900,
-            focusedContainerColor = colors.surface800
-        ),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(13.dp))
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-                    .clip(RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp))
-                    .background(colors.surface800)
-            ) {
-                if (item.posterUrl.isNotBlank()) {
-                    val req = remember(item.posterUrl, item.referer, context) {
-                        ImageRequest.Builder(context)
-                            .data(item.posterUrl)
-                            .apply {
-                                if (item.referer.isNotBlank()) addHeader("Referer", item.referer)
-                            }
-                            .crossfade(true)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = req,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(34.dp))
-                    }
-                }
-                val badge = item.year.ifBlank { item.remarks }
-                if (badge.isNotBlank()) {
-                    M3Surface(
-                        color = Color(0xCC020617),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                    ) {
-                        Text(
-                            text = badge.take(10),
-                            color = accent,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+        TvVodCinematicSidebar(
+            categories = state.categories,
+            selectedCategoryId = state.selectedCategoryId,
+            favoritesCount = visibleFavorites.size,
+            favoritesOnly = favoritesOnly,
+            onSelectFavoritesOnly = onSelectFavoritesOnly,
+            onSelectCategory = onSelectCategory
+        )
+
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            when {
+                favoritesOnly && !isKids -> {
+                    if (visibleFavorites.isEmpty()) {
+                        TvVodFavoritesEmptyPanel(
+                            hiddenByAdultFilter = profileFavorites.isNotEmpty(),
+                            accent = accent,
+                            onExplore = { onSelectFavoritesOnly(false) }
                         )
-                    }
-                }
-                if (item.altSources.isNotEmpty() || item.sourceName.isNotBlank()) {
-                    val srcBadge = if (item.altSources.isNotEmpty()) {
-                        "✦ ${item.altSources.size + 1} nguồn"
                     } else {
-                        item.sourceName.substringBefore(" (").trim().take(10)
-                    }
-                    M3Surface(
-                        color = if (item.altSources.isNotEmpty()) Color(0xDDF59E0B) else Color(0xCC020617),
-                        shape = RoundedCornerShape(5.dp),
-                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
-                    ) {
-                        Text(
-                            text = srcBadge,
-                            color = if (item.altSources.isNotEmpty()) Color(0xFF0B1120) else Color.White,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        TvVodFavoritesGridPanel(
+                            visibleFavorites = visibleFavorites,
+                            knownSourceIds = knownSourceIds,
+                            accent = accent,
+                            onOpenDetail = onOpenDetail
                         )
+                    }
+                }
+                isKids || activeSource == null -> {
+                    TvVodNoSourcePanel(
+                        isKids = isKids,
+                        hasDisabledSources = allSources.isNotEmpty(),
+                        accent = accent,
+                        onAddPreset = onAddPreset,
+                        onOpenManager = onOpenSourceManager
+                    )
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val heroItem = focusedPosterItem ?: state.items.firstOrNull()
+                        if (heroItem != null && state.detail == null && state.items.isNotEmpty()) {
+                            TvVodAmbientHero(
+                                item = heroItem,
+                                activeSourceLabel = state.activeSourceLabel,
+                                isFavorite = profileFavorites.findMatchingFavorite(heroItem) != null,
+                                accent = accent,
+                                onOpenDetail = { onOpenDetail(heroItem) },
+                                onToggleFavorite = { onToggleFavorite(heroItem) }
+                            )
+                        }
+                        TvVodCountryFilterRibbon(
+                            countries = state.countries,
+                            selectedCountrySlug = state.selectedCountrySlug,
+                            selectedYear = state.selectedYear,
+                            hasActiveFilters = state.hasActiveFilters,
+                            accent = accent,
+                            onSelectCountry = onSelectCountry,
+                            onOpenYearCombobox = onOpenYearCombobox,
+                            onResetFilters = onResetFilters
+                        )
+                        when {
+                            state.loading && state.items.isEmpty() -> {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        CircularProgressIndicator(color = accent)
+                                        Text("Đang tải kho phim...", color = colors.textSecondary, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                            state.error != null && state.items.isEmpty() -> {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text(state.error.orEmpty(), color = colors.warning, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (state.hasActiveFilters) {
+                                                TvFocusButton(label = "Đặt lại bộ lọc", onClick = onResetFilters)
+                                            }
+                                            TvFocusButton(label = "Thử tải lại", onClick = onRefresh)
+                                            if (!isKids) {
+                                                TvFocusButton(label = "Nguồn API", onClick = onOpenSourceManager)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            state.items.isEmpty() -> {
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text(
+                                            text = if (state.hasActiveFilters) "Không có phim khớp bộ lọc" else "Không tìm thấy phim nào",
+                                            color = colors.textPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (state.hasActiveFilters) {
+                                                TvFocusButton(label = "Đặt lại bộ lọc", selected = true, onClick = onResetFilters)
+                                            }
+                                            TvFocusButton(label = "Tải lại", onClick = onRefresh)
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(5),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 18.dp),
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                ) {
+                                    itemsIndexed(state.items, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
+                                        TvVodCinematicPosterCard(
+                                            item = item,
+                                            accent = accent,
+                                            isFavorite = profileFavorites.findMatchingFavorite(item) != null,
+                                            onFocused = { onFocusPoster(item) },
+                                            onClick = { onOpenDetail(item) }
+                                        )
+                                    }
+                                    if (state.canLoadMore) {
+                                        item(span = { GridItemSpan(maxLineSpan) }) {
+                                            Box(
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                TvFocusButton(
+                                                    label = if (state.loadingMore) "Đang tải thêm..." else "Tải thêm trang ${state.page + 1}",
+                                                    onClick = onLoadMore
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-            Text(
-                text = item.title,
-                color = colors.textPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 15.sp,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
-            )
+        }
+    }
+}
+
+@Composable
+private fun TvVodFavoritesGridPanel(
+    visibleFavorites: List<VodFavorite>,
+    knownSourceIds: Set<String>,
+    accent: Color,
+    onOpenDetail: (VodItem) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Phim yêu thích",
+                    color = colors.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "${visibleFavorites.size} phim • Mới thêm trước • Đồng bộ với Mobile",
+                    color = colors.textSecondary,
+                    fontSize = 11.5.sp
+                )
+            }
+            M3Surface(
+                color = Color(0xFFFB7185).copy(alpha = 0.14f),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, Color(0xFFFB7185).copy(alpha = 0.45f))
+            ) {
+                Text(
+                    text = "♥ Mới thêm trước",
+                    color = Color(0xFFFDA4AF),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(5),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 18.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            itemsIndexed(
+                visibleFavorites,
+                key = { idx, fav -> "fav_${idx}_${fav.key}" }
+            ) { _, fav ->
+                val favItem = fav.toVodItem()
+                TvVodCinematicPosterCard(
+                    item = favItem,
+                    accent = accent,
+                    isFavorite = true,
+                    sourceMissing = fav.isSourceMissing(knownSourceIds),
+                    onClick = { onOpenDetail(favItem) }
+                )
+            }
         }
     }
 }
@@ -802,6 +884,56 @@ private fun TvVodNoSourcePanel(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvVodFavoritesEmptyPanel(
+    hiddenByAdultFilter: Boolean,
+    accent: Color,
+    onExplore: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        M3Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.5.dp, Color(0xFFFB7185).copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth(0.86f)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FavoriteBorder,
+                    contentDescription = null,
+                    tint = Color(0xFFFB7185),
+                    modifier = Modifier.size(38.dp)
+                )
+                Text(
+                    text = if (hiddenByAdultFilter) "Phim yêu thích đang bị ẩn" else "Chưa có phim yêu thích",
+                    color = colors.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (hiddenByAdultFilter) {
+                        "Các phim yêu thích hiện có đang bị ẩn theo cài đặt nội dung 18+ trong Cài đặt."
+                    } else {
+                        "Mở trang chi tiết phim và chọn Yêu thích để lưu phim theo hồ sơ. Danh sách sẽ tự đồng bộ với Mobile."
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 12.5.sp
+                )
+                TvFocusButton(
+                    label = "Khám phá phim",
+                    selected = true,
+                    onClick = onExplore
+                )
             }
         }
     }

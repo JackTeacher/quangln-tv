@@ -82,7 +82,12 @@ class LiveTvVietsubController(
         latestConfig = config
         latestDubbingConfig = dubbingConfig
 
-        if (slotState == null || slotState.isVodPlayback || slotState.isYouTubeMode || slotState.channel == null) {
+        if (slotState?.isVodPlayback == true) {
+            // VOD owns the ExoPlayer audio tap during VOD playback.
+            deactivateAll(slot0Controller = null)
+            return
+        }
+        if (slotState == null || slotState.isYouTubeMode || slotState.channel == null) {
             deactivateAll(slot0Controller)
             return
         }

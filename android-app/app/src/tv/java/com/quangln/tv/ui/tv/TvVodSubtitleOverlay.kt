@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.core.player.LiveAsrEngine
+import com.quangln.tv.core.vod.VodSubtitleSourceType
 import com.quangln.tv.core.vod.VodVoiceEngine
 import com.quangln.tv.core.vod.VodVoiceGenderMode
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -50,7 +52,11 @@ fun TvVodSubtitleOverlay(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
     val cfg = settings.vodDubbingConfig
+    val liveCfg = settings.liveTvVietsubConfig
     val firstFocus = remember { FocusRequester() }
+    val isAiSubSource = subState.sourceType == VodSubtitleSourceType.AUDIO_AI_CACHE ||
+        subState.sourceType == VodSubtitleSourceType.AUDIO_AI_LOOKAHEAD ||
+        subState.sourceType == VodSubtitleSourceType.AUDIO_AI_REALTIME
 
     BackHandler(onBack = onDismiss)
 
@@ -132,6 +138,35 @@ fun TvVodSubtitleOverlay(
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = { viewModel.updateVodDubbingConfig { it.copy(autoTranslateForeignSub = !it.autoTranslateForeignSub) } }
                             )
+                        }
+                        item(key = "tv_sub_audio_ai") {
+                            TvFocusButton(
+                                label = if (cfg.vodAudioAiEnabled) "✓ Vietsub Âm thanh AI: ĐANG BẬT" else "Vietsub Âm thanh AI: TẮT",
+                                selected = cfg.vodAudioAiEnabled,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.updateVodDubbingConfig { it.copy(vodAudioAiEnabled = !it.vodAudioAiEnabled) } }
+                            )
+                        }
+                        if (cfg.vodAudioAiEnabled) {
+                            item(key = "tv_sub_audio_ai_lookahead") {
+                                TvFocusButton(
+                                    label = if (cfg.vodAudioAiLookAheadEnabled) "✓ Quét trước HLS (0ms): BẬT" else "Quét trước HLS (0ms): TẮT",
+                                    selected = cfg.vodAudioAiLookAheadEnabled,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { viewModel.updateVodDubbingConfig { it.copy(vodAudioAiLookAheadEnabled = !it.vodAudioAiLookAheadEnabled) } }
+                                )
+                            }
+                            item(key = "tv_sub_audio_ai_engine") {
+                                TvFocusButton(
+                                    label = "Engine AI: ${liveCfg.resolvedEngine.label}",
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        val all = LiveAsrEngine.entries
+                                        val next = all[(all.indexOf(liveCfg.resolvedEngine) + 1) % all.size]
+                                        viewModel.updateLiveTvVietsubConfig { it.copy(asrEngineId = next.id) }
+                                    }
+                                )
+                            }
                         }
                         item(key = "tv_dub_enable") {
                             TvFocusButton(
@@ -267,6 +302,21 @@ fun TvVodSubtitleOverlay(
                             }
                         }
 
+                        if (subState.audioAiTierLabel.isNotBlank() || !subState.audioAiError.isNullOrBlank()) {
+                            item(key = "tv_sub_audio_ai_status") {
+                                TvVodAudioAiStatusCard(subState = subState, accent = accent)
+                            }
+                        }
+
+                        if (isAiSubSource) {
+                            item(key = "tv_sub_clear_ai_cache") {
+                                TvFocusButton(
+                                    label = "Xóa cache .srt AI của tập này",
+                                    onClick = { viewModel.clearCurrentVodAudioAiCache() }
+                                )
+                            }
+                        }
+
                         item(key = "tv_voice_clone_tip") {
                             M3Surface(
                                 color = colors.background950,
@@ -284,6 +334,44 @@ fun TvVodSubtitleOverlay(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvVodAudioAiStatusCard(
+    subState: com.quangln.tv.core.vod.VodSubtitleUiState,
+    accent: Color
+) {
+    val colors = LocalQuanglnColors.current
+    M3Surface(
+        color = colors.background950,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, if (subState.audioAiActive) accent.copy(alpha = 0.55f) else colors.warning.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = subState.audioAiTierLabel.ifBlank { "Vietsub Âm thanh AI" },
+                color = if (subState.audioAiActive) Color(0xFF34D399) else colors.warning,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (subState.audioAiBufferedUntilMs > 0L) {
+                val secs = subState.audioAiBufferedUntilMs / 1000L
+                Text(
+                    text = "Đã quét trước đến %02d:%02d • Lưu cache .srt tự động".format(secs / 60L, secs % 60L),
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            if (!subState.audioAiError.isNullOrBlank()) {
+                Text(
+                    text = subState.audioAiError,
+                    color = colors.warning,
+                    fontSize = 11.sp
+                )
             }
         }
     }

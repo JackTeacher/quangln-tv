@@ -1,10 +1,15 @@
 {
-  "versionCode": 19,
-  "versionName": "4.2.13",
-  "releaseNotes": "• v4.2.13: Bổ sung nút Ẩn / Hiện nội dung 18+ trong Cài đặt Kho Phim VOD (yêu cầu nhập mật khẩu 6 số xác nhận khi bật hoặc tắt trên Mobile & Android TV); tự động nhận diện và lọc nguồn, thể loại, danh sách phim, nhập Repo và kết quả sau khi dịch tiếng Việt có chứa nội dung 18+.\n• v4.2.12: Vietsub Live TV Hybrid 2 Tầng cho kênh truyền hình nước ngoài (Media3 onCues + LiveAudioTapProcessor VAD → Gemini / Groq / Server LAN Whisper + Thuyết minh Live).",
+  "versionCode": 20,
+  "versionName": "4.2.14",
+  "releaseNotes": "• v4.2.14: Giao diện Kho Phim VOD Cinematic Glass + Bộ lọc Quốc gia & Combobox Năm (Mobile & TV); Phim Yêu thích VOD theo hồ sơ; Tìm kiếm song ngữ (từ khoá dịch & tên gốc) + danh mục Quay lén khi quét ra; Nâng cấp Stremio Mức 1+2 (lazy stream, gộp chéo addon, chọn mùa, phụ đề Stremio); Vietsub Âm thanh AI Hybrid 3 lớp (cache .srt + quét trước HLS 40s + Audio-Tap); Tích hợp nguồn WordPress REST (WP_REST) & nâng cấp WebView Sniffer / chặn quảng cáo.\n• v4.2.13: Bổ sung nút Ẩn / Hiện nội dung 18+ trong Cài đặt Kho Phim VOD (xác nhận mật khẩu 6 số).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 20,
+      "versionName": "4.2.14",
+      "notes": "Thiết kế lại Kho Phim VOD theo phong cách Cinematic Glass (Phương án A) + Bộ lọc Quốc gia & Combobox chọn Năm trên cả Mobile và Android TV (đã phối lại màu tối rõ nét trên TV); đồng bộ Phim Yêu thích VOD theo hồ sơ giữa Mobile và TV; nâng cấp tìm kiếm VOD hỗ trợ cả từ khóa sau khi dịch tiếng Việt & tên gốc + tự thêm danh mục Quay lén khi quét ra (tuân thủ khóa 18+); nâng cấp Stremio Mức 1+2 (tải tập lazy theo yêu cầu bỏ bẫy Season 0, gộp chéo nhiều Stream Addon, Cinemeta cho Stream-only Addon, ExoPlayer auto-detect + giữ proxyHeaders, chẩn đoán lỗi rõ ràng, bộ chọn Mùa & tự tải phụ đề Stremio); bổ sung Vietsub Âm thanh AI Hybrid 3 lớp (PP4: cache .srt cục bộ, quét trước HLS 40s bằng MediaCodec khớp miệng 0ms, Audio-Tap trực tiếp ExoPlayer, cập nhật server LAN Whisper trả segments); tích hợp giao thức WordPress REST (WP_REST) hỗ trợ cả 4 loại nguồn (m3u8 trực tiếp, Embed Blogger, iframejav, WP-REST giới hạn + JS Player) kèm nâng cấp WebView Sniffer (chặn popup/quảng cáo, cô lập khung JS Player, giữ nguyên header khi chuyển sang ExoPlayer)."
+    },
     {
       "versionCode": 19,
       "versionName": "4.2.13",

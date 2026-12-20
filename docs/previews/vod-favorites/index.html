@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QUANGLN TV — Xem trước Yêu thích VOD</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #0f172a;
+      --border: rgba(148, 163, 184, 0.2);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22d3ee;
+      --heart: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(60% 40% at 50% 0%, rgba(34, 211, 238, 0.1), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+      padding: 36px 28px 64px;
+    }
+    header {
+      max-width: 1380px;
+      margin: 0 auto 30px;
+    }
+    .eyebrow {
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 750;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 8px 0 8px;
+      font-size: 30px;
+      letter-spacing: -0.4px;
+    }
+    .lead {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.55;
+      max-width: 860px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 14px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      color: #ffe4e6;
+      font-size: 12.5px;
+      font-weight: 650;
+      background: rgba(251, 113, 133, 0.1);
+      border: 1px solid rgba(251, 113, 133, 0.35);
+    }
+    main {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 42px;
+    }
+    h2 {
+      margin: 0 0 16px;
+      font-size: 19px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    h2 span {
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--muted);
+    }
+    .row-mobile {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 22px;
+      align-items: start;
+    }
+    .row-tv {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    figure {
+      margin: 0;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 12px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3);
+    }
+    a { display: block; }
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 13px;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      background: #000;
+    }
+    figcaption {
+      padding: 12px 4px 2px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    figcaption b {
+      color: var(--text);
+      display: block;
+      margin-bottom: 3px;
+    }
+    .row-tv figure { max-width: 1180px; margin: 0 auto; width: 100%; }
+    .hint {
+      margin-top: 12px;
+      color: #64748b;
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">QUANGLN TV • UI Preview</div>
+    <h1>Thiết kế Yêu thích trong kho phim VOD</h1>
+    <p class="lead">
+      5 màn hình xem trước theo bản thiết kế đã đề xuất: chip <b>♥ Yêu thích (N)</b> ghim đầu danh mục,
+      nút tim trên poster (Mobile), nút ♥ trong trang chi tiết (Mobile &amp; TV), lưu theo hồ sơ và đồng bộ Mobile ↔ TV.
+    </p>
+    <div class="badge">♥ Yêu thích VOD — bản xem trước giao diện, chưa sửa code ứng dụng</div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Mobile <span>3 màn hình</span></h2>
+      <div class="row-mobile">
+        <figure>
+          <a href="01-mobile-kho-phim.png" target="_blank" rel="noopener">
+            <img src="01-mobile-kho-phim.png" alt="Mobile — Kho phim VOD với chip Yêu thích và tim trên poster">
+          </a>
+          <figcaption>
+            <b>1. Kho phim VOD</b>
+            Chip ♥ Yêu thích (8) ghim đầu danh mục; tim trên poster để thêm/bỏ nhanh.
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="02-mobile-yeu-thich.png" target="_blank" rel="noopener">
+            <img src="02-mobile-yeu-thich.png" alt="Mobile — Danh sách phim yêu thích">
+          </a>
+          <figcaption>
+            <b>2. Danh sách Yêu thích</b>
+            Lưới phim đã lưu theo hồ sơ, mới thêm trước, hiển thị đủ nguồn KKPhim / NguonC / Stremio.
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="03-mobile-chi-tiet.png" target="_blank" rel="noopener">
+            <img src="03-mobile-chi-tiet.png" alt="Mobile — Chi tiết phim với nút yêu thích">
+          </a>
+          <figcaption>
+            <b>3. Chi tiết phim</b>
+            Nút ♥ đã yêu thích cạnh nút Xem ngay, kèm toast phản hồi khi thêm.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section>
+      <h2>Android TV <span>2 màn hình 16:9</span></h2>
+      <div class="row-tv">
+        <figure>
+          <a href="04-tv-kho-phim-yeu-thich.png" target="_blank" rel="noopener">
+            <img src="04-tv-kho-phim-yeu-thich.png" alt="Android TV — Kho phim VOD với mục Yêu thích">
+          </a>
+          <figcaption>
+            <b>4. Kho phim VOD — Yêu thích (TV)</b>
+            Mục ♥ Yêu thích ghim đầu cột danh mục; lưới poster có badge ♥, focus D-pad viền cyan.
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="05-tv-chi-tiet-yeu-thich.png" target="_blank" rel="noopener">
+            <img src="05-tv-chi-tiet-yeu-thich.png" alt="Android TV — Chi tiết phim với nút Đã yêu thích">
+          </a>
+          <figcaption>
+            <b>5. Chi tiết phim (TV)</b>
+            Nút ♥ Đã yêu thích cạnh Xem tập 1 / Tải lại; giữ nguyên bố cục chọn tập và phim liên quan.
+          </figcaption>
+        </figure>
+      </div>
+      <div class="hint">Nhấn vào từng ảnh để mở ảnh gốc độ phân giải đầy đủ.</div>
+    </section>
+  </main>
+</body>
+</html>

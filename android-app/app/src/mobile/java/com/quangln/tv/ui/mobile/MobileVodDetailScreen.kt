@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -83,6 +85,21 @@ private data class VodEpisodeServerGroup(
 )
 
 private val SERVER_PREFIX_REGEX = Regex("^\\[([^\\]]+)]\\s*(.+)$")
+private val SEASON_EP_REGEX = Regex("(?i)\\bS(\\d+)E(\\d+)\\b")
+
+private fun detectVodEpisodeSeason(ep: VodEpisode): Int {
+    if (ep.season > 0) return ep.season
+    if (ep.isLazyStremio && ep.season == 0) return 0
+    val m = SEASON_EP_REGEX.find(ep.label)
+    return m?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
+}
+
+private fun formatMobileEpisodeButtonLabel(epDisp: VodEpisodeDisplay, seasonFiltered: Boolean): String {
+    if (seasonFiltered && epDisp.episode.episodeNumber > 0) {
+        return if (epDisp.episode.season > 0) "Tập ${epDisp.episode.episodeNumber}" else "ĐB ${epDisp.episode.episodeNumber}"
+    }
+    return epDisp.shortLabel
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,6 +110,8 @@ fun MobileVodDetailScreen(
     detailError: String?,
     activeSourceLabel: String,
     relatedItems: List<VodItem>,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     accent: Color,
     isLandscape: Boolean,
     isEmbedFullscreen: Boolean,
@@ -100,6 +119,11 @@ fun MobileVodDetailScreen(
     activeEpisodeIsExo: Boolean,
     detailAlternatives: List<VodDetailAlternative> = emptyList(),
     searchingAlternatives: Boolean = false,
+    resolvingEpisodeVideoId: String? = null,
+    resolvingEpisodeLabel: String = "",
+    resolvedEpisodeStreams: List<VodEpisode> = emptyList(),
+    resolvedEpisodeError: String? = null,
+    onSelectResolvedStream: (VodEpisode) -> Unit = {},
     onSwitchAlternative: (VodDetailAlternative) -> Unit = {},
     onSetVodFullscreen: (fullscreen: Boolean, preferPortrait: Boolean) -> Unit,
     onRotateVodOrientation: () -> Unit,
@@ -132,11 +156,33 @@ fun MobileVodDetailScreen(
     val safeServerIdx = selectedServerIdx.coerceIn(0, (serverGroups.size - 1).coerceAtLeast(0))
     val activeServer = serverGroups.getOrNull(safeServerIdx)
     val activeEpisodes = activeServer?.episodes.orEmpty()
-    val firstPlayable = activeEpisodes.firstOrNull()?.episode ?: item.episodes.firstOrNull()
-    val playingIdx = activeEpisodes.indexOfFirst { it.episode.url == activeEpisode?.url }
-    val playingEpLabel = activeEpisodes.getOrNull(playingIdx)?.shortLabel ?: activeEpisode?.label
-    val prevEpisode = if (playingIdx > 0) activeEpisodes[playingIdx - 1].episode else null
-    val nextEpisode = if (playingIdx >= 0 && playingIdx < activeEpisodes.lastIndex) activeEpisodes[playingIdx + 1].episode else null
+    val availableSeasons = remember(activeEpisodes) {
+        val detected = activeEpisodes.map { detectVodEpisodeSeason(it.episode) }.distinct()
+        if (detected.any { it > 0 }) {
+            detected.filter { it >= 0 }.sortedWith(compareBy<Int> { if (it > 0) 0 else 1 }.thenBy { it })
+        } else {
+            emptyList()
+        }
+    }
+    var selectedSeason by remember(item.id, safeServerIdx, availableSeasons) {
+        mutableIntStateOf(availableSeasons.firstOrNull { it > 0 } ?: availableSeasons.firstOrNull() ?: -1)
+    }
+    val hasSeasonPicker = availableSeasons.size > 1
+    val displayedEpisodes = remember(activeEpisodes, hasSeasonPicker, selectedSeason) {
+        if (!hasSeasonPicker) {
+            activeEpisodes
+        } else {
+            activeEpisodes.filter { detectVodEpisodeSeason(it.episode) == selectedSeason }
+        }
+    }
+    val firstPlayable = displayedEpisodes.firstOrNull()?.episode ?: activeEpisodes.firstOrNull()?.episode ?: item.episodes.firstOrNull()
+    val playingIdx = displayedEpisodes.indexOfFirst {
+        (activeEpisode?.url?.isNotBlank() == true && it.episode.url == activeEpisode.url) ||
+            (activeEpisode?.stremioVideoId?.isNotBlank() == true && it.episode.stremioVideoId == activeEpisode.stremioVideoId)
+    }
+    val playingEpLabel = displayedEpisodes.getOrNull(playingIdx)?.shortLabel ?: activeEpisode?.label
+    val prevEpisode = if (playingIdx > 0) displayedEpisodes[playingIdx - 1].episode else null
+    val nextEpisode = if (playingIdx >= 0 && playingIdx < displayedEpisodes.lastIndex) displayedEpisodes[playingIdx + 1].episode else null
 
     var selectedDetailTab by remember(item.id) { mutableIntStateOf(0) }
     val relatedList = remember(relatedItems, item.id) {
@@ -268,7 +314,9 @@ fun MobileVodDetailScreen(
 
                     val modeBadge = when {
                         item.episodes.isEmpty() -> "VOD"
+                        item.episodes.any { it.isLazyStremio } -> "Stremio"
                         item.episodes.all { it.isEmbed } -> "WebView"
+                        item.episodes.any { it.streamType == "auto" } -> "HTTP • Auto"
                         item.episodes.any { it.streamType == "hls" } -> "HLS • HD"
                         else -> "MP4"
                     }
@@ -360,6 +408,23 @@ fun MobileVodDetailScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+
+                        Surface(
+                            onClick = onToggleFavorite,
+                            color = if (isFavorite) Color(0xFFFB7185).copy(alpha = 0.22f) else colors.surface800,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, if (isFavorite) Color(0xFFFB7185) else colors.borderSubtle),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = if (isFavorite) "Bỏ yêu thích" else "Thêm yêu thích",
+                                    tint = if (isFavorite) Color(0xFFFB7185) else colors.textPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
 
                         Surface(
@@ -514,8 +579,33 @@ fun MobileVodDetailScreen(
                             }
                         }
 
-                        val rows = activeEpisodes.chunked(epCols)
-                        itemsIndexed(rows, key = { rIdx, _ -> "ep_row_${safeServerIdx}_$rIdx" }) { rIdx, rowEps ->
+                        if (resolvingEpisodeVideoId != null || resolvedEpisodeError != null || resolvedEpisodeStreams.size > 1) {
+                            item(key = "stremio_stream_status") {
+                                MobileVodStremioStreamBar(
+                                    resolvingVideoId = resolvingEpisodeVideoId,
+                                    resolvingLabel = resolvingEpisodeLabel,
+                                    resolvedStreams = resolvedEpisodeStreams,
+                                    resolvedError = resolvedEpisodeError,
+                                    activeStreamUrl = activeEpisode?.url,
+                                    accent = accent,
+                                    onSelectStream = onSelectResolvedStream
+                                )
+                            }
+                        }
+
+                        if (hasSeasonPicker) {
+                            item(key = "ep_seasons") {
+                                MobileVodSeasonPickerRow(
+                                    seasons = availableSeasons,
+                                    selectedSeason = selectedSeason,
+                                    accent = accent,
+                                    onSelectSeason = { selectedSeason = it }
+                                )
+                            }
+                        }
+
+                        val rows = displayedEpisodes.chunked(epCols)
+                        itemsIndexed(rows, key = { rIdx, _ -> "ep_row_${safeServerIdx}_${selectedSeason}_$rIdx" }) { rIdx, rowEps ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -523,28 +613,30 @@ fun MobileVodDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 rowEps.forEachIndexed { cIdx, epDisp ->
-                                    val isPlaying = activeEpisode?.url == epDisp.episode.url
-                                    val isFirstHighlight = activeEpisode == null && rIdx == 0 && cIdx == 0
+                                    val isPlaying = (activeEpisode?.url?.isNotBlank() == true && activeEpisode.url == epDisp.episode.url) ||
+                                        (activeEpisode?.stremioVideoId?.isNotBlank() == true && activeEpisode.stremioVideoId == epDisp.episode.stremioVideoId)
+                                    val isResolvingThis = resolvingEpisodeVideoId != null && resolvingEpisodeVideoId == epDisp.episode.stremioVideoId
+                                    val isFirstHighlight = activeEpisode == null && !isResolvingThis && rIdx == 0 && cIdx == 0
                                     Surface(
                                         onClick = { onPlayEpisode(epDisp.episode) },
                                         color = when {
                                             isPlaying -> accent
-                                            isFirstHighlight -> accent.copy(alpha = 0.20f)
+                                            isResolvingThis || isFirstHighlight -> accent.copy(alpha = 0.20f)
                                             else -> colors.surface800
                                         },
                                         shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(
                                             1.dp,
-                                            if (isPlaying || isFirstHighlight) accent else colors.borderSubtle
+                                            if (isPlaying || isResolvingThis || isFirstHighlight) accent else colors.borderSubtle
                                         ),
                                         modifier = Modifier.weight(1f).height(42.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
                                             Text(
-                                                text = epDisp.shortLabel,
+                                                text = if (isResolvingThis) "..." else formatMobileEpisodeButtonLabel(epDisp, hasSeasonPicker),
                                                 color = when {
                                                     isPlaying -> colors.onAccent
-                                                    isFirstHighlight -> accent
+                                                    isResolvingThis || isFirstHighlight -> accent
                                                     else -> colors.textPrimary
                                                 },
                                                 fontSize = 12.5.sp,
@@ -1058,6 +1150,127 @@ private fun MobileVodAltSourcesBar(
                         softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileVodSeasonPickerRow(
+    seasons: List<Int>,
+    selectedSeason: Int,
+    accent: Color,
+    onSelectSeason: (Int) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(seasons, key = { "mob_season_$it" }) { s ->
+            val active = s == selectedSeason
+            val label = if (s > 0) "Mùa $s" else "Đặc biệt"
+            Surface(
+                onClick = { onSelectSeason(s) },
+                color = if (active) accent.copy(alpha = 0.22f) else colors.surface900,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+            ) {
+                Text(
+                    text = label,
+                    color = if (active) accent else colors.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.5.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileVodStremioStreamBar(
+    resolvingVideoId: String?,
+    resolvingLabel: String,
+    resolvedStreams: List<VodEpisode>,
+    resolvedError: String?,
+    activeStreamUrl: String?,
+    accent: Color,
+    onSelectStream: (VodEpisode) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (resolvingVideoId != null) {
+            Surface(
+                color = accent.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(color = accent, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(
+                        text = "Đang tìm nguồn phát cho ${resolvingLabel.ifBlank { "tập này" }} từ các Stremio Addon...",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+        if (resolvedError != null) {
+            Surface(
+                color = colors.warning.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = resolvedError,
+                    color = colors.warning,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                )
+            }
+        }
+        if (resolvedStreams.size > 1) {
+            Text(
+                text = "Chọn nguồn phát (${resolvedStreams.size}):",
+                color = colors.textSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                itemsIndexed(resolvedStreams, key = { idx, ep -> "mob_st_${idx}_${ep.url}" }) { _, ep ->
+                    val active = activeStreamUrl != null && activeStreamUrl == ep.url
+                    Surface(
+                        onClick = { onSelectStream(ep) },
+                        color = if (active) accent.copy(alpha = 0.22f) else colors.surface800,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+                    ) {
+                        Text(
+                            text = ep.label,
+                            color = if (active) accent else colors.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }

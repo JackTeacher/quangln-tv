@@ -18,6 +18,13 @@ data class LiveAsrResult(
     val vietnameseText: String? = null
 )
 
+data class TimedAsrSegment(
+    val startMs: Long,
+    val endMs: Long,
+    val originalText: String,
+    val vietnameseText: String? = null
+)
+
 class LiveAudioAsrClient {
 
     private val http = OkHttpClient.Builder()
@@ -25,6 +32,48 @@ class LiveAudioAsrClient {
         .readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    private val windowHttp by lazy {
+        http.newBuilder()
+            .readTimeout(38, TimeUnit.SECONDS)
+            .build()
+    }
+
+    suspend fun transcribeTimedWindow(
+        wavBytes: ByteArray,
+        windowStartMs: Long,
+        windowDurationMs: Long,
+        config: LiveTvVietsubConfig,
+        previousContext: String
+    ): Result<List<TimedAsrSegment>> = withContext(Dispatchers.IO) {
+        runCatching {
+            when (config.resolvedEngine) {
+                LiveAsrEngine.GEMINI_AUDIO -> transcribeTimedGeminiWindow(
+                    wavBytes, windowStartMs, windowDurationMs, config, previousContext
+                )
+                LiveAsrEngine.GROQ_WHISPER -> transcribeTimedWhisperWindow(
+                    url = "https://api.groq.com/openai/v1/audio/transcriptions",
+                    apiKey = config.groqApiKey.trim(),
+                    model = "whisper-large-v3-turbo",
+                    wavBytes = wavBytes,
+                    windowStartMs = windowStartMs,
+                    windowDurationMs = windowDurationMs,
+                    langCode = config.sourceLangCode,
+                    previousContext = previousContext
+                )
+                LiveAsrEngine.CUSTOM_LAN_WHISPER -> transcribeTimedWhisperWindow(
+                    url = normalizeWhisperUrl(config.customWhisperUrl),
+                    apiKey = "",
+                    model = config.customWhisperModel.trim().ifBlank { "whisper-1" },
+                    wavBytes = wavBytes,
+                    windowStartMs = windowStartMs,
+                    windowDurationMs = windowDurationMs,
+                    langCode = config.sourceLangCode,
+                    previousContext = previousContext
+                )
+            }
+        }
+    }
 
     suspend fun processChunk(
         wavBytes: ByteArray,
@@ -145,13 +194,177 @@ class LiveAudioAsrClient {
         }
     }
 
-    private fun callGeminiEndpoint(model: String, apiKey: String, payload: JSONObject): String? {
+    private fun transcribeTimedGeminiWindow(
+        wavBytes: ByteArray,
+        windowStartMs: Long,
+        windowDurationMs: Long,
+        config: LiveTvVietsubConfig,
+        previousContext: String
+    ): List<TimedAsrSegment> {
+        val apiKey = config.geminiApiKey.trim()
+        if (apiKey.isBlank()) error("Chưa nhập Gemini API Key")
+
+        val b64 = Base64.encodeToString(wavBytes, Base64.NO_WRAP)
+        val durSec = (windowDurationMs / 1000.0).coerceAtLeast(1.0)
+        val langHint = if (config.resolvedLanguage == LiveSourceLanguage.AUTO) {
+            "auto-detect spoken language"
+        } else {
+            "spoken language is ${config.resolvedLanguage.label} (${config.resolvedLanguage.code})"
+        }
+        val prompt = buildString {
+            append("You are an accurate movie Vietnamese subtitle engine (")
+            append(langHint)
+            append(", clip length ").append(String.format(Locale.US, "%.1f", durSec)).append("s). ")
+            if (previousContext.isNotBlank()) {
+                append("Previous subtitle for continuity: \"").append(previousContext.take(160)).append("\". ")
+            }
+            append("Transcribe speech and translate directly into natural, concise Vietnamese movie subtitles with relative timestamps in seconds. ")
+            append("Output STRICTLY one cue per line in this exact format:\n[startSec-endSec] Vietnamese subtitle line\n")
+            append("Example: [1.2-3.8] Chúng ta đi thôi.\n")
+            append("If there is only music, noise, or silence, reply ONLY with NONE.")
+        }
+
+        val payload = JSONObject().apply {
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put(
+                        "parts",
+                        JSONArray()
+                            .put(JSONObject().put("text", prompt))
+                            .put(
+                                JSONObject().put(
+                                    "inline_data",
+                                    JSONObject()
+                                        .put("mime_type", "audio/wav")
+                                        .put("data", b64)
+                                )
+                            )
+                    )
+                )
+            )
+            put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.1)
+                    .put("maxOutputTokens", 900)
+            )
+        }
+
+        val rawText = callGeminiEndpoint("gemini-2.0-flash", apiKey, payload, windowHttp)
+            ?: callGeminiEndpoint("gemini-2.5-flash", apiKey, payload, windowHttp)
+            ?: error("Gemini không phản hồi")
+
+        val trimmed = rawText.trim()
+        if (trimmed.isBlank() || trimmed.equals("NONE", ignoreCase = true)) return emptyList()
+
+        val maxEndMs = windowStartMs + windowDurationMs + 1_500L
+        val parsed = buildList {
+            trimmed.lines().forEach { line ->
+                val cleanLine = line.trim()
+                val m = GEMINI_TIMED_LINE_REGEX.matchEntire(cleanLine) ?: return@forEach
+                val sSec = m.groupValues[1].toDoubleOrNull() ?: return@forEach
+                val eSec = m.groupValues[2].toDoubleOrNull() ?: (sSec + 2.5)
+                val text = m.groupValues[3].trim()
+                if (text.isBlank() || isLikelyHallucination(text)) return@forEach
+                val startMs = (windowStartMs + (sSec * 1000.0).toLong()).coerceIn(windowStartMs, maxEndMs - 300L)
+                val endMs = (windowStartMs + (eSec * 1000.0).toLong()).coerceIn(startMs + 600L, maxEndMs)
+                add(TimedAsrSegment(startMs = startMs, endMs = endMs, originalText = text, vietnameseText = text))
+            }
+        }
+        return parsed
+    }
+
+    private fun transcribeTimedWhisperWindow(
+        url: String,
+        apiKey: String,
+        model: String,
+        wavBytes: ByteArray,
+        windowStartMs: Long,
+        windowDurationMs: Long,
+        langCode: String,
+        previousContext: String
+    ): List<TimedAsrSegment> {
+        if (url.isBlank()) error("Chưa nhập URL Server Whisper")
+        if (url.contains("api.groq.com") && apiKey.isBlank()) error("Chưa nhập Groq API Key")
+
+        val bodyBuilder = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart(
+                "file",
+                "window.wav",
+                wavBytes.toRequestBody("audio/wav".toMediaType())
+            )
+            .addFormDataPart("model", model)
+            .addFormDataPart("response_format", "verbose_json")
+            .addFormDataPart("timestamp_granularities[]", "segment")
+
+        val cleanLang = langCode.trim().lowercase(Locale.US)
+        if (cleanLang.isNotBlank() && cleanLang != "auto") {
+            bodyBuilder.addFormDataPart("language", cleanLang)
+        }
+        if (previousContext.isNotBlank()) {
+            bodyBuilder.addFormDataPart("prompt", previousContext.takeLast(180))
+        }
+
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .post(bodyBuilder.build())
+        if (apiKey.isNotBlank()) {
+            reqBuilder.header("Authorization", "Bearer $apiKey")
+        }
+
+        windowHttp.newCall(reqBuilder.build()).execute().use { resp ->
+            val respBody = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val errMsg = runCatching {
+                    JSONObject(respBody).optJSONObject("error")?.optString("message").orEmpty()
+                }.getOrDefault("")
+                error("Whisper HTTP ${resp.code}: ${errMsg.ifBlank { respBody.take(90) }}")
+            }
+            val root = runCatching { JSONObject(respBody) }.getOrNull() ?: return emptyList()
+            val segArr = root.optJSONArray("segments")
+            val maxEndMs = windowStartMs + windowDurationMs + 1_500L
+            if (segArr != null && segArr.length() > 0) {
+                return buildList {
+                    for (i in 0 until segArr.length()) {
+                        val s = segArr.optJSONObject(i) ?: continue
+                        val text = s.optString("text").trim()
+                        if (text.isBlank() || isLikelyHallucination(text)) continue
+                        val startSec = s.optDouble("start", 0.0).coerceAtLeast(0.0)
+                        val endSec = s.optDouble("end", startSec + 2.5).coerceAtLeast(startSec + 0.5)
+                        val startMs = (windowStartMs + (startSec * 1000.0).toLong()).coerceIn(windowStartMs, maxEndMs - 300L)
+                        val endMs = (windowStartMs + (endSec * 1000.0).toLong()).coerceIn(startMs + 600L, maxEndMs)
+                        val directVi = s.optString("vi").trim().ifBlank { null }
+                        add(TimedAsrSegment(startMs = startMs, endMs = endMs, originalText = text, vietnameseText = directVi))
+                    }
+                }
+            }
+            val plainText = root.optString("text").trim()
+            if (plainText.isBlank() || isLikelyHallucination(plainText)) return emptyList()
+            return listOf(
+                TimedAsrSegment(
+                    startMs = windowStartMs,
+                    endMs = windowStartMs + windowDurationMs.coerceAtLeast(2_500L),
+                    originalText = plainText,
+                    vietnameseText = root.optString("vi").trim().ifBlank { null }
+                )
+            )
+        }
+    }
+
+    private fun callGeminiEndpoint(
+        model: String,
+        apiKey: String,
+        payload: JSONObject,
+        clientToUse: OkHttpClient = http
+    ): String? {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val req = Request.Builder()
             .url(url)
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-        http.newCall(req).execute().use { resp ->
+        clientToUse.newCall(req).execute().use { resp ->
             val bodyStr = resp.body?.string().orEmpty()
             if (resp.code == 404 && model == "gemini-2.0-flash") return null
             if (!resp.isSuccessful) {
@@ -249,6 +462,7 @@ class LiveAudioAsrClient {
     }
 
     companion object {
+        private val GEMINI_TIMED_LINE_REGEX = Regex("^\\[(\\d+(?:\\.\\d+)?)\\s*-\\s*(\\d+(?:\\.\\d+)?)\\]\\s*(.+)$")
         private val HALLUCINATION_PHRASES = listOf(
             "thank you",
             "thank you for watching",

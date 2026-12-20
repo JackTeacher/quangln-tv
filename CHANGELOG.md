@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.13`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.14`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.13`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.14`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.13`** *(Hiện tại)* | `19` | **Ẩn / Hiện nội dung 18+ trong Kho Phim VOD** xác nhận bằng mật khẩu 6 số ở Cài đặt Mobile & TV; tự phát hiện & lọc 18+ khi quét nguồn, nhập Repo và sau khi dịch tiếng Việt. |
+| **`v4.2.14`** *(Hiện tại)* | `20` | **Cinematic Glass VOD + Bộ lọc Quốc gia & Combobox Năm**, **Phim Yêu thích VOD** đồng bộ, **Tìm kiếm song ngữ** + danh mục **Quay lén**, **Stremio Mức 1+2**, **Vietsub Âm thanh AI Hybrid 3 lớp (PP4)**, **WordPress REST (`WP_REST`)** & nâng cấp WebView Sniffer/Ad-Blocker. |
+| **`v4.2.13`** | `19` | **Ẩn / Hiện nội dung 18+ trong Kho Phim VOD** xác nhận bằng mật khẩu 6 số ở Cài đặt Mobile & TV; tự phát hiện & lọc 18+ khi quét nguồn, nhập Repo và sau khi dịch tiếng Việt. |
 | **`v4.2.12`** | `18` | **Vietsub Live TV Hybrid 2 Tầng (Hướng 4)** cho kênh quốc tế (`Media3 onCues` + `LiveAudioTapProcessor` VAD → Gemini / Groq / Server PC LAN Whisper + Thuyết minh Live) & sửa gọn tiêu đề Trung tâm nguồn Mobile. |
 | **`v4.2.11`** | `17` | **Phân nhóm nguồn VOD (6 nhóm)** + bộ nhập **Kho nguồn thuần HTTP JSON (`vod_repo.json`)** + hỗ trợ **Stremio HTTP Addon (`manifest.json`)** + **8 sửa lỗi giao diện Mobile & Android TV**. |
 | **`v4.2.10`** *(Hotfix)* | `16` | Sửa lỗi văng ứng dụng ngay khi khởi động trên `v4.2.9` (`PatternSyntaxException` trên engine Regex ICU của Android) và gia cố trình xem nhật ký lỗi khi mở app. |
@@ -29,6 +30,29 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.14` (`versionCode = 20`) — Cinematic Glass VOD, Lọc Quốc gia/Năm, Yêu thích, Stremio L1+L2, Vietsub Âm thanh AI & `WP_REST`
+- **Giao diện Kho Phim VOD Cinematic Glass (Phương án A) + Bộ lọc Quốc gia & Năm**:
+  - Thiết kế lại Kho Phim VOD trên cả **Mobile** (`MobileVodCinematicComponents.kt`) và **Android TV** (`TvVodCinematicComponents.kt`): Hero nền toàn cảnh kính mờ kèm nút **Xem ngay / Yêu thích**, poster gọn sạch không lặp tên nguồn đơn, cột trái TV chia nhóm **KHÁM PHÁ / THỂ LOẠI**.
+  - Bổ sung **Bộ lọc Quốc gia** (API gốc cho KKPhim/OPhim/NguonC, lọc client dự phòng cho MacCMS/Stremio/WP-REST) và **Combobox chọn Năm** trên TV (đã phối lại màu nền tối & chữ tương phản rõ ở mọi trạng thái focus D-Pad) cùng **Hộp thoại lọc nâng cao** trên Mobile.
+- **Phim Yêu thích VOD theo hồ sơ (`VodFavorites.kt`)**:
+  - Lưu & đồng bộ danh sách phim yêu thích theo từng hồ sơ giữa Mobile và Android TV, đánh dấu nguồn đã xóa nếu người dùng gỡ API gốc.
+- **Tìm kiếm song ngữ & Danh mục `Quay lén` tự động**:
+  - Giữ `originalTitle`, lập chỉ mục đã dịch theo phiên & dịch ngược từ khóa tìm kiếm theo giao thức nguồn (`zh-CN` cho MacCMS, `en` cho Stremio/WP-REST/dự phòng KKPhim/NguonC).
+  - Mở rộng từ điển nhận diện và tự bổ sung mục `Quay lén` (`scan:quay-len`) khi quét ra và đang **bật hiển thị 18+** (ẩn hoàn toàn khi tắt 18+ hoặc ở Hồ sơ Trẻ em).
+- **Nâng cấp Stremio Mức 1 + Mức 2**:
+  - Chuyển sang tải tập **Lazy On-Demand**, bỏ giới hạn 12 tập & sửa bẫy Season 0 (xếp `Season >= 1` lên trước `Đặc biệt`).
+  - **Gộp chéo nhiều Stremio Stream Addon**, fallback danh mục Cinemeta cho Stream-only Addon, hỗ trợ `streamType = "auto"` (`DefaultMediaSourceFactory`), bỏ nhồi `Referer` giả, cảnh báo `configurationRequired` và báo đúng chẩn đoán lỗi HTTP 429/403/timeout/torrent-only.
+  - Bổ sung **Bộ chọn Mùa** (`Mùa 1`, `Mùa 2`, ..., `Đặc biệt`), thanh chuyển nhanh nguồn phát tập đang xem, và tự tải phụ đề `/subtitles/` + OpenSubtitles v3 vào `VodSubtitleController`.
+- **Vietsub Âm thanh AI Hybrid 3 lớp cho VOD (`PP4` — `VodAudioLookAheadEngine.kt`)**:
+  - Lớp 1: Phụ đề có sẵn + **Cache `.srt` AI cục bộ** (tự lưu tối đa 40 phim gần nhất).
+  - Lớp 2: **Quét trước HLS `.m3u8` 40s** (chỉ giải mã luồng audio bằng `MediaExtractor` + `MediaCodec` sang 16kHz Mono WAV → Whisper `verbose_json` / Gemini Audio → dịch ngữ cảnh, khớp miệng 0ms).
+  - Lớp 3: Fallback **Audio-Tap trực tiếp ExoPlayer** (`LiveAudioTapProcessor`) cho MP4/HLS mã hóa/Stremio proxy. Cập nhật `pipeline/live_whisper_server.py` trả về mảng `segments` có mốc thời gian.
+- **Tích hợp nguồn WordPress REST (`WP_REST` — `VodWpRestAdapter.kt`) & Nâng cấp WebView Sniffer**:
+  - Hỗ trợ cả 4 loại nguồn WP-REST: `m3u8` trực tiếp, `m3u8`/Embed Blogger (`video.g`), Embed `iframejav`, và WP-REST giới hạn + JS Player động (fallback `per_page=10` bỏ `_embed`, poster 5 lớp, giải mã `atob` một lớp).
+  - Nâng cấp `VodEmbedPlayerOverlay`: chặn popup/mạng quảng cáo, cô lập khung `<video>`/`<iframe>` cho trang JS Player, bắt cả `.m3u8`, `.mp4`/`.mkv`/`.webm`, `googlevideo.com/videoplayback` kèm đúng header khi chuyển về ExoPlayer.
+
+---
 
 ### `v4.2.13` (`versionCode = 19`) — Kiểm soát Ẩn / Hiện nội dung 18+ trong Kho Phim VOD
 - **Cài đặt Ẩn / Hiện nội dung 18+ có xác nhận mật khẩu 6 số**:

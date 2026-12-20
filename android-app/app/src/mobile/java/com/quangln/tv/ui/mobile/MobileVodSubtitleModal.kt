@@ -62,7 +62,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.core.player.LiveAsrEngine
 import com.quangln.tv.core.vod.VodDubbingConfig
+import com.quangln.tv.core.vod.VodSubtitleSourceType
 import com.quangln.tv.core.vod.VodVoiceEngine
 import com.quangln.tv.core.vod.VodVoiceGenderMode
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -225,6 +227,16 @@ fun MobileVodSubtitleModal(
                             }
                         }
                     }
+                }
+
+                item(key = "sub_audio_ai") {
+                    MobileVodAudioAiCard(
+                        viewModel = viewModel,
+                        cfg = cfg,
+                        liveCfg = settings.liveTvVietsubConfig,
+                        subState = subState,
+                        accent = accent
+                    )
                 }
 
                 item(key = "sub_url_input") {
@@ -533,6 +545,170 @@ private fun VodSubChip(
                 maxLines = 1,
                 softWrap = false
             )
+        }
+    }
+}
+
+@Composable
+private fun MobileVodAudioAiCard(
+    viewModel: QuanglnViewModel,
+    cfg: VodDubbingConfig,
+    liveCfg: com.quangln.tv.core.player.LiveTvVietsubConfig,
+    subState: com.quangln.tv.core.vod.VodSubtitleUiState,
+    accent: Color
+) {
+    val colors = LocalQuanglnColors.current
+    var geminiKey by remember(liveCfg.geminiApiKey) { mutableStateOf(liveCfg.geminiApiKey) }
+    var groqKey by remember(liveCfg.groqApiKey) { mutableStateOf(liveCfg.groqApiKey) }
+    var lanUrl by remember(liveCfg.customWhisperUrl) { mutableStateOf(liveCfg.customWhisperUrl) }
+    val isAiSource = subState.sourceType == VodSubtitleSourceType.AUDIO_AI_CACHE ||
+        subState.sourceType == VodSubtitleSourceType.AUDIO_AI_LOOKAHEAD ||
+        subState.sourceType == VodSubtitleSourceType.AUDIO_AI_REALTIME
+
+    Surface(
+        color = colors.surface900,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (cfg.vodAudioAiEnabled) accent.copy(alpha = 0.55f) else colors.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "VIETSUB ÂM THANH AI (HYBRID 3 LỚP)",
+                    color = accent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                if (subState.audioAiBufferedUntilMs > 0L) {
+                    val secs = subState.audioAiBufferedUntilMs / 1000L
+                    Text(
+                        text = "Đã quét %02d:%02d".format(secs / 60L, secs % 60L),
+                        color = colors.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            if (subState.audioAiTierLabel.isNotBlank()) {
+                Text(
+                    text = subState.audioAiTierLabel,
+                    color = if (subState.audioAiActive) Color(0xFF34D399) else colors.warning,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (!subState.audioAiError.isNullOrBlank()) {
+                Text(
+                    text = subState.audioAiError,
+                    color = colors.warning,
+                    fontSize = 11.sp
+                )
+            }
+            VodSubSwitchRow(
+                label = "Tự động nghe âm thanh & tạo Vietsub AI",
+                checked = cfg.vodAudioAiEnabled,
+                accent = accent,
+                onCheckedChange = { on -> viewModel.updateVodDubbingConfig { it.copy(vodAudioAiEnabled = on) } }
+            )
+            if (cfg.vodAudioAiEnabled) {
+                VodSubSwitchRow(
+                    label = "Quét trước HLS 40s (khớp miệng 0ms)",
+                    checked = cfg.vodAudioAiLookAheadEnabled,
+                    accent = accent,
+                    onCheckedChange = { on -> viewModel.updateVodDubbingConfig { it.copy(vodAudioAiLookAheadEnabled = on) } }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LiveAsrEngine.entries.forEach { eng ->
+                        val active = liveCfg.resolvedEngine == eng
+                        Surface(
+                            onClick = { viewModel.updateLiveTvVietsubConfig { it.copy(asrEngineId = eng.id) } },
+                            color = if (active) accent.copy(alpha = 0.22f) else colors.surface800,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+                        ) {
+                            Text(
+                                text = eng.label,
+                                color = if (active) accent else colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+                when (liveCfg.resolvedEngine) {
+                    LiveAsrEngine.GEMINI_AUDIO -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = geminiKey,
+                                onValueChange = { geminiKey = it },
+                                label = { Text("Gemini API Key (dùng chung TV)", fontSize = 11.sp) },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { viewModel.updateLiveTvVietsubConfig { it.copy(geminiApiKey = geminiKey.trim()) } },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+                                shape = RoundedCornerShape(8.dp)
+                            ) { Text("Lưu", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    LiveAsrEngine.GROQ_WHISPER -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = groqKey,
+                                onValueChange = { groqKey = it },
+                                label = { Text("Groq API Key (dùng chung TV)", fontSize = 11.sp) },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { viewModel.updateLiveTvVietsubConfig { it.copy(groqApiKey = groqKey.trim()) } },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+                                shape = RoundedCornerShape(8.dp)
+                            ) { Text("Lưu", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                    LiveAsrEngine.CUSTOM_LAN_WHISPER -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = lanUrl,
+                                onValueChange = { lanUrl = it },
+                                label = { Text("URL Server LAN Whisper", fontSize = 11.sp) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { viewModel.updateLiveTvVietsubConfig { it.copy(customWhisperUrl = lanUrl.trim()) } },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+                                shape = RoundedCornerShape(8.dp)
+                            ) { Text("Lưu", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+            if (isAiSource) {
+                OutlinedButton(
+                    onClick = { viewModel.clearCurrentVodAudioAiCache() },
+                    border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, tint = colors.warning, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Xóa cache .srt AI của tập này", color = colors.warning, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
