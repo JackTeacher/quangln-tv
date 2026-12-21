@@ -72,7 +72,8 @@ data class TvVodPlaybackSession(
     val item: VodItem,
     val serverName: String,
     val episodes: List<VodEpisode>,
-    val currentIndex: Int
+    val currentIndex: Int,
+    val isMultiStreamMirror: Boolean = false
 )
 
 internal data class TvVodEpisodeDisplay(
@@ -357,7 +358,7 @@ fun TvVodDetailOverlay(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Đổi nguồn phát:",
+                            text = "Nguồn API khác:",
                             color = colors.textSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -1177,6 +1178,7 @@ private fun TvVodStremioStreamBar(
     resolvedStreams: List<VodEpisode>,
     resolvedError: String?,
     activeStreamUrl: String?,
+    failedStreamUrls: Set<String> = emptySet(),
     accent: Color,
     onSelectStream: (VodEpisode) -> Unit
 ) {
@@ -1211,15 +1213,19 @@ private fun TvVodStremioStreamBar(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Nguồn phát (${resolvedStreams.size}):",
+                    text = "Luồng phát (${resolvedStreams.size}) • ⚡ Tự đổi khi lỗi:",
                     color = colors.textSecondary,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(resolvedStreams, key = { idx, ep -> "tv_st_${idx}_${ep.url}" }) { _, ep ->
+                    itemsIndexed(resolvedStreams, key = { idx, ep -> "tv_st_${idx}_${ep.url}" }) { idx, ep ->
+                        val isFailed = ep.url in failedStreamUrls
+                        val cleanLabel = TV_VOD_SERVER_PREFIX_REGEX.matchEntire(ep.label.trim())
+                            ?.groupValues?.getOrNull(2)?.trim()?.ifBlank { ep.label } ?: ep.label
+                        val prefix = if (isFailed) "✕ Lỗi • " else ""
                         TvFocusButton(
-                            label = ep.label.take(28),
+                            label = "$prefix#${idx + 1} ${cleanLabel.take(22)}",
                             selected = activeStreamUrl != null && activeStreamUrl == ep.url,
                             onClick = { onSelectStream(ep) }
                         )

@@ -66,10 +66,12 @@ internal fun vodGroupColor(group: VodSourceGroup, accent: Color): Color = when (
 internal fun VodSourceDualBadges(
     source: VodApiSource,
     protocolText: String,
-    accent: Color
+    accent: Color,
+    isAdultSuspected: Boolean = false
 ) {
     val grp = source.resolvedGroup
     val grpColor = vodGroupColor(grp, accent)
+    val isAdult = VodAdultContentFilter.isAdultSource(source)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(color = grpColor.copy(alpha = 0.16f), shape = RoundedCornerShape(5.dp)) {
             Text(
@@ -81,6 +83,33 @@ internal fun VodSourceDualBadges(
                 softWrap = false,
                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
             )
+        }
+        if (isAdult && grp != VodSourceGroup.ADULT18) {
+            val adultColor = Color(0xFFFB7185)
+            Surface(color = adultColor.copy(alpha = 0.22f), shape = RoundedCornerShape(5.dp)) {
+                Text(
+                    text = "18+",
+                    color = adultColor,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                )
+            }
+        } else if (!isAdult && isAdultSuspected) {
+            val warnColor = Color(0xFFF59E0B)
+            Surface(color = warnColor.copy(alpha = 0.20f), shape = RoundedCornerShape(5.dp)) {
+                Text(
+                    text = "18+?",
+                    color = warnColor,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                )
+            }
         }
         Surface(color = accent.copy(alpha = 0.16f), shape = RoundedCornerShape(5.dp)) {
             Text(

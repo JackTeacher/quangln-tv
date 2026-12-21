@@ -61,8 +61,14 @@ object VodAdultContentFilter {
         return ADULT_URL_TOKENS.any { it in lower }
     }
 
-    fun isAdultSource(source: VodApiSource): Boolean =
+    fun isAutoDetectedAdultSource(source: VodApiSource): Boolean =
         source.resolvedGroup.isAdult || isAdultUrl(source.baseUrl) || isAdultText(source.name)
+
+    fun isAdultSource(source: VodApiSource): Boolean = when (source.manualAdultOverride) {
+        true -> true
+        false -> false
+        null -> isAutoDetectedAdultSource(source)
+    }
 
     fun isAdultRepoEntry(entry: VodRepoSourceEntry): Boolean =
         VodSourceGroup.fromId(entry.groupId, entry.baseUrl).isAdult ||

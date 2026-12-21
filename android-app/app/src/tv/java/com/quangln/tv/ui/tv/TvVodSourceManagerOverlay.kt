@@ -61,6 +61,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface as TvSurface
 import com.quangln.tv.core.network.QrCodeHelper
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
+import com.quangln.tv.core.vod.VodAdultContentFilter
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodHealthStatus
 import com.quangln.tv.core.vod.VodPresetSource
@@ -99,6 +100,7 @@ fun TvVodSourceManagerOverlay(
     vodMultiSourceSearch: Boolean,
     tvCompanionUrl: String?,
     isKids: Boolean = false,
+    isKidsProfile: Boolean = isKids,
     savedVodRepos: List<VodRepoSubscription> = emptyList(),
     accent: Color,
     sourceFirstFocus: FocusRequester,
@@ -110,6 +112,7 @@ fun TvVodSourceManagerOverlay(
     onCheckSingleHealth: (VodApiSource) -> Unit,
     onMoveSource: (String, Int) -> Unit,
     onCycleGroup: (String) -> Unit = {},
+    onToggleAdultMark: (String, Boolean) -> Unit = { _, _ -> },
     onToggleEnabled: (String) -> Unit,
     onRemoveSource: (String) -> Unit,
     onAddPreset: (VodPresetSource) -> Unit,
@@ -298,14 +301,38 @@ fun TvVodSourceManagerOverlay(
                                         )
                                     }
                                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        M3Surface(color = accent.copy(alpha = 0.2f), shape = RoundedCornerShape(5.dp)) {
+                                        val isAdultSrc = VodAdultContentFilter.isAdultSource(src)
+                                        val isSuspected = !isAdultSrc && h?.isAdultSampled == true
+                                        val grpColor = if (src.resolvedGroup.isAdult) Color(0xFFFB7185) else accent
+                                        M3Surface(color = grpColor.copy(alpha = 0.2f), shape = RoundedCornerShape(5.dp)) {
                                             Text(
                                                 text = src.resolvedGroup.shortLabel,
-                                                color = accent,
+                                                color = grpColor,
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                             )
+                                        }
+                                        if (isAdultSrc && !src.resolvedGroup.isAdult) {
+                                            M3Surface(color = Color(0xFFFB7185).copy(alpha = 0.24f), shape = RoundedCornerShape(5.dp)) {
+                                                Text(
+                                                    text = "18+",
+                                                    color = Color(0xFFFB7185),
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                        } else if (isSuspected) {
+                                            M3Surface(color = Color(0xFFF59E0B).copy(alpha = 0.22f), shape = RoundedCornerShape(5.dp)) {
+                                                Text(
+                                                    text = "18+?",
+                                                    color = Color(0xFFFBBF24),
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                )
+                                            }
                                         }
                                         M3Surface(color = Color.White.copy(alpha = 0.08f), shape = RoundedCornerShape(5.dp)) {
                                             Text(
@@ -338,10 +365,12 @@ fun TvVodSourceManagerOverlay(
                                     canMoveUp = focusedIdx > 0,
                                     canMoveDown = focusedIdx in 0 until (allSources.size - 1),
                                     protocolLabel = detectProtocol(focusedSource.baseUrl).ifBlank { focusedSource.protocolHint.ifBlank { "REST" } },
+                                    isKidsProfile = isKidsProfile,
                                     accent = accent,
                                     onUse = { onSelectSource(focusedSource.id) },
                                     onPing = { onCheckSingleHealth(focusedSource) },
                                     onCycleGroup = { onCycleGroup(focusedSource.id) },
+                                    onToggleAdultMark = { mark -> onToggleAdultMark(focusedSource.id, mark) },
                                     onMoveUp = { onMoveSource(focusedSource.id, -1) },
                                     onMoveDown = { onMoveSource(focusedSource.id, 1) },
                                     onToggleEnabled = { onToggleEnabled(focusedSource.id) },
@@ -441,16 +470,19 @@ private fun TvVodFocusedSourcePanel(
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     protocolLabel: String,
+    isKidsProfile: Boolean = false,
     accent: Color,
     onUse: () -> Unit,
     onPing: () -> Unit,
     onCycleGroup: () -> Unit,
+    onToggleAdultMark: (Boolean) -> Unit = {},
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onToggleEnabled: () -> Unit,
     onRemove: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val isAdult = VodAdultContentFilter.isAdultSource(source)
     M3Surface(
         color = colors.background950,
         shape = RoundedCornerShape(14.dp),
@@ -483,6 +515,15 @@ private fun TvVodFocusedSourcePanel(
                 }
                 item(key = "act_group") {
                     TvFocusButton(label = "Nhóm: ${source.resolvedGroup.shortLabel}", onClick = onCycleGroup)
+                }
+                if (!isKidsProfile) {
+                    item(key = "act_adult") {
+                        TvFocusButton(
+                            label = if (isAdult) "✓ Nguồn 18+ (Bỏ gắn)" else "Đánh dấu 18+",
+                            selected = isAdult,
+                            onClick = { onToggleAdultMark(!isAdult) }
+                        )
+                    }
                 }
                 if (canMoveUp) {
                     item(key = "act_up") { TvFocusButton(label = "▲ Lên", onClick = onMoveUp) }

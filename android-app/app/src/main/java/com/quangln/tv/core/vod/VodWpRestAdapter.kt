@@ -14,6 +14,7 @@ internal class VodWpRestAdapter(private val client: OkHttpClient) {
 
     private val restBaseCache = ConcurrentHashMap<String, String>()
     private val siteTitleCache = ConcurrentHashMap<String, String>()
+    private val webResolver = VodWebPageResolver(client)
 
     fun normalizeWpSiteBase(rawUrl: String): String {
         val clean = rawUrl.trim().trimEnd('/')
@@ -215,49 +216,85 @@ internal class VodWpRestAdapter(private val client: OkHttpClient) {
 
         // Tier 2B & Tier 3: Blogger video.g resolver + iframejav / generic video iframes
         val combinedHtml = contentHtml + "\n" + pageHtml
-        val iframeUrls = extractIframeUrls(combinedHtml, postLink.ifBlank { siteBase })
-        var serverCounter = 1
-        for (iframeUrl in iframeUrls) {
-            if (iframeUrl.contains("blogger.com/video.g", ignoreCase = true)) {
-                val bloggerMp4 = resolveBloggerVideoUrl(iframeUrl, postLink.ifBlank { siteBase })
-                if (bloggerMp4 != null) {
-                    episodes.putIfAbsent(
-                        bloggerMp4,
+        val isDitNhau = VodWebPageResolver.isDitNhauHost(postLink.ifBlank { siteBase })
+        if (isDitNhau && postLink.startsWith("http", ignoreCase = true)) {
+            episodes[postLink] = VodEpisode(
+                label = "Trình phát Web (JS Player)",
+                url = postLink,
+                streamType = "embed",
+                headers = mapOf("Referer" to siteBase),
+                skipDefaultReferer = true
+            )
+        } else {
+            // Specialized resolvers (player.php, vscloud.club, data-video cd-vs, xhamster, .vl HLS)
+            webResolver.resolveFromHtml(postLink.ifBlank { siteBase }, combinedHtml).forEach { play ->
+                when (play) {
+                    is WebResolvedPlay.Direct -> episodes.putIfAbsent(
+                        play.url,
                         VodEpisode(
-                            label = "Blogger HD",
-                            url = bloggerMp4,
-                            streamType = "mp4",
+                            label = play.label,
+                            url = play.url,
+                            streamType = play.streamType,
+                            headers = if (!play.referer.isNullOrBlank()) mapOf("Referer" to play.referer) else emptyMap(),
                             skipDefaultReferer = true
                         )
                     )
-                } else {
-                    episodes.putIfAbsent(
-                        iframeUrl,
+                    is WebResolvedPlay.Embed -> episodes.putIfAbsent(
+                        play.url,
                         VodEpisode(
-                            label = "Blogger (Web)",
-                            url = iframeUrl,
+                            label = play.label,
+                            url = play.url,
                             streamType = "embed",
-                            headers = if (postLink.isNotBlank()) mapOf("Referer" to postLink) else emptyMap(),
+                            headers = if (!play.referer.isNullOrBlank()) mapOf("Referer" to play.referer) else emptyMap(),
                             skipDefaultReferer = true
                         )
                     )
                 }
-                continue
             }
-            val hostTag = extractHostShort(iframeUrl)
-            val lbl = if (hostTag.isNotBlank()) "Server $serverCounter ($hostTag) (Web)" else "Server $serverCounter (Web)"
-            serverCounter++
-            episodes.putIfAbsent(
-                iframeUrl,
-                VodEpisode(
-                    label = lbl,
-                    url = iframeUrl,
-                    streamType = "embed",
-                    headers = if (postLink.isNotBlank()) mapOf("Referer" to postLink) else emptyMap(),
-                    skipDefaultReferer = true
+            val iframeUrls = extractIframeUrls(combinedHtml, postLink.ifBlank { siteBase })
+            var serverCounter = 1
+            for (iframeUrl in iframeUrls) {
+                if (iframeUrl.contains("blogger.com/video.g", ignoreCase = true)) {
+                    val bloggerMp4 = resolveBloggerVideoUrl(iframeUrl, postLink.ifBlank { siteBase })
+                    if (bloggerMp4 != null) {
+                        episodes.putIfAbsent(
+                            bloggerMp4,
+                            VodEpisode(
+                                label = "Blogger HD",
+                                url = bloggerMp4,
+                                streamType = "mp4",
+                                skipDefaultReferer = true
+                            )
+                        )
+                    } else {
+                        episodes.putIfAbsent(
+                            iframeUrl,
+                            VodEpisode(
+                                label = "Blogger (Web)",
+                                url = iframeUrl,
+                                streamType = "embed",
+                                headers = if (postLink.isNotBlank()) mapOf("Referer" to postLink) else emptyMap(),
+                                skipDefaultReferer = true
+                            )
+                        )
+                    }
+                    continue
+                }
+                val hostTag = extractHostShort(iframeUrl)
+                val lbl = if (hostTag.isNotBlank()) "Server $serverCounter ($hostTag) (Web)" else "Server $serverCounter (Web)"
+                serverCounter++
+                episodes.putIfAbsent(
+                    iframeUrl,
+                    VodEpisode(
+                        label = lbl,
+                        url = iframeUrl,
+                        streamType = "embed",
+                        headers = if (postLink.isNotBlank()) mapOf("Referer" to postLink) else emptyMap(),
+                        skipDefaultReferer = true
+                    )
                 )
-            )
-            if (serverCounter > 8) break
+                if (serverCounter > 8) break
+            }
         }
 
         // Tier 4: Restricted WP-REST + dynamic JS Player fallback (load post page in WebView Sniffer)

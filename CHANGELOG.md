@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.14`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.15`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.14`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.15`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.14`** *(Hiện tại)* | `20` | **Cinematic Glass VOD + Bộ lọc Quốc gia & Combobox Năm**, **Phim Yêu thích VOD** đồng bộ, **Tìm kiếm song ngữ** + danh mục **Quay lén**, **Stremio Mức 1+2**, **Vietsub Âm thanh AI Hybrid 3 lớp (PP4)**, **WordPress REST (`WP_REST`)** & nâng cấp WebView Sniffer/Ad-Blocker. |
+| **`v4.2.15`** *(Hiện tại)* | `21` | **Làm lại cụm `Nguồn API khác` & `Luồng phát (N)`**, **tự động chuyển luồng tức thì khi lỗi**, **sửa bottom-nav che Quét QR & Trung tâm nguồn**, **đánh dấu nguồn 18+ thủ công**, và **tích hợp nguồn WebView/SPA trên 1 lõi duy nhất**. |
+| **`v4.2.14`** | `20` | **Cinematic Glass VOD + Bộ lọc Quốc gia & Combobox Năm**, **Phim Yêu thích VOD** đồng bộ, **Tìm kiếm song ngữ** + danh mục **Quay lén**, **Stremio Mức 1+2**, **Vietsub Âm thanh AI Hybrid 3 lớp (PP4)**, **WordPress REST (`WP_REST`)** & nâng cấp WebView Sniffer/Ad-Blocker. |
 | **`v4.2.13`** | `19` | **Ẩn / Hiện nội dung 18+ trong Kho Phim VOD** xác nhận bằng mật khẩu 6 số ở Cài đặt Mobile & TV; tự phát hiện & lọc 18+ khi quét nguồn, nhập Repo và sau khi dịch tiếng Việt. |
 | **`v4.2.12`** | `18` | **Vietsub Live TV Hybrid 2 Tầng (Hướng 4)** cho kênh quốc tế (`Media3 onCues` + `LiveAudioTapProcessor` VAD → Gemini / Groq / Server PC LAN Whisper + Thuyết minh Live) & sửa gọn tiêu đề Trung tâm nguồn Mobile. |
 | **`v4.2.11`** | `17` | **Phân nhóm nguồn VOD (6 nhóm)** + bộ nhập **Kho nguồn thuần HTTP JSON (`vod_repo.json`)** + hỗ trợ **Stremio HTTP Addon (`manifest.json`)** + **8 sửa lỗi giao diện Mobile & Android TV**. |
@@ -30,6 +31,26 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.15` (`versionCode = 21`) — Đổi nguồn/luồng phát thông minh, Tự chuyển luồng khi lỗi, Đánh dấu 18+ thủ công & Tích hợp `WEB_SPA` 1 lõi
+- **Thiết kế lại cụm `Nguồn API khác` & `Luồng phát (N)` trên Mobile & Android TV**:
+  - Phân biệt rõ hai hàng **Nguồn API khác** (kèm badge số nguồn, ping xanh/vàng/đỏ, làm sạch remark không cắt cụt ngoặc) và **Luồng phát (N)** (tách riêng tag `[Addon]` khỏi tên luồng, hiển thị `#idx`, badge `HLS`/`MP4`/`WEB`, trạng thái `▶ Đang phát`, gạch ngang `✕ Lỗi` cho luồng chết và tự cuộn đến luồng đang phát).
+  - Rút gọn nhãn trên Mobile tránh cắt cụt: `Tập (171)` khi `>= 100` tập và `Toàn màn hình` khi đang phát.
+- **Tự động chuyển luồng phát tức thì khi luồng hiện tại chết**:
+  - Bổ sung `lastFailedStreamUrl` & `streamErrorCount` trong `SlotPlaybackState` (`TvPlayerController.kt`) để báo chính xác luồng đơn VOD lỗi (lỗi phát, lỗi khởi tạo, watchdog timeout).
+  - Cả **Mobile** (`MobileVodScreen.kt`) và **Android TV** (`TvRootScreen.kt`, `TvVodOverlay.kt`) tự động ghi nhớ luồng hỏng (`failedStreamUrls` / `failedVodStreamUrls`) và chuyển ngay sang luồng chưa thử tiếp theo, kèm thông báo trực tiếp; vẫn cho chạm tay để thử lại luồng lỗi.
+- **Sửa lỗi thanh điều hướng dưới che `Quét QR` & `Trung tâm nguồn phim`**:
+  - Cập nhật `onOverlayVisibilityChanged` trong `MobileVodScreen.kt` bao phủ toàn bộ modal (`showSourceDialog`, `showQuickSourceSheet`, `showFilterDialog`, `showSecurityDialog`), reset ở `DisposableEffect.onDispose`, tăng `contentPadding` đáy lên `32.dp`.
+- **Cơ chế đánh dấu nguồn 18+ thủ công song song tự nhận diện**:
+  - Thêm `VodApiSource.manualAdultOverride: Boolean? = null` (tương thích ngược JSON cũ), ưu tiên override thủ công trước `isAutoDetectedAdultSource()`, bổ sung `setVodSourceAdultMark`, hiển thị badge `18+` đỏ / `18+?` vàng.
+  - Tách riêng `isKidsProfile` khỏi `hideAdultContent` (profile người lớn dù đang tắt 18+ vẫn gắn dấu `18+` được cho nguồn mới thêm). Bổ sung chip `18+` cuộn ngang + công tắc khi Thêm/Sửa nguồn trên Mobile và nút D-Pad `Đánh dấu 18+` trên TV.
+- **Tích hợp nguồn WebView / SPA trên 1 lõi WebView duy nhất (không tạo hệ thống WebView thứ 2)**:
+  - Thêm `CustomVodProtocol.WEB_SPA` và helper thuần Kotlin `VodWebPageResolver.kt` (`player.php`, `vscloud.club`, `data-video` Base64 → `emb.cd-vs.com`, `iframejav`/`xhamster`, `.vl` HLS, guard trang cha `ditnhau`).
+  - Ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt` cho luồng HLS đuôi lạ (`.vl`).
+  - Nâng cấp `VodEmbedPlayerOverlay.kt` với 2 chế độ tách biệt (`PLAYER` / `BROWSE_SPA`), third-party cookie, lifecycle `ON_PAUSE`/`ON_RESUME`, 28+ ad-hosts, chặn `/redirect?...apk`, `JS_SPA_CLEANER`, `JS_PLAYER_BOOSTER` (tự dừng timer khi video chạy), Sniffer bắt thêm `.vl`.
+  - Mở rộng `fetchVodRepoPreview()` đọc cả `vod_repo.json` chuẩn lẫn schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `adult18` & `manualAdultOverride = true`); cách ly hoàn toàn `WEB_SPA` khỏi tìm kiếm đa nguồn, tìm nguồn thay thế và auto-failover.
+
+---
 
 ### `v4.2.14` (`versionCode = 20`) — Cinematic Glass VOD, Lọc Quốc gia/Năm, Yêu thích, Stremio L1+L2, Vietsub Âm thanh AI & `WP_REST`
 - **Giao diện Kho Phim VOD Cinematic Glass (Phương án A) + Bộ lọc Quốc gia & Năm**:

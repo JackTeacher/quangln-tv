@@ -22,10 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +48,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +63,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,6 +127,8 @@ fun MobileVodDetailScreen(
     resolvingEpisodeLabel: String = "",
     resolvedEpisodeStreams: List<VodEpisode> = emptyList(),
     resolvedEpisodeError: String? = null,
+    failedStreamUrls: Set<String> = emptySet(),
+    autoFailoverNotice: String? = null,
     onSelectResolvedStream: (VodEpisode) -> Unit = {},
     onSwitchAlternative: (VodDetailAlternative) -> Unit = {},
     onSetVodFullscreen: (fullscreen: Boolean, preferPortrait: Boolean) -> Unit,
@@ -386,18 +392,19 @@ fun MobileVodDetailScreen(
                                 disabledContainerColor = colors.surface800,
                                 disabledContentColor = colors.textSecondary
                             ),
-                            modifier = Modifier.weight(1f).height(42.dp)
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
                         ) {
                             Icon(
                                 imageVector = if (activeEpisode != null) Icons.Rounded.Fullscreen else Icons.Rounded.PlayArrow,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(5.dp))
                             val firstLbl = activeEpisodes.firstOrNull()?.shortLabel
                             Text(
                                 text = when {
-                                    playingEpLabel != null -> "Toàn màn hình • $playingEpLabel"
+                                    activeEpisode != null -> "Toàn màn hình"
                                     detailLoading -> "Đang tải tập..."
                                     firstLbl != null && item.episodes.size > 1 -> formatEpisodeActionLabel(firstLbl)
                                     firstLbl != null -> "Xem ngay"
@@ -406,6 +413,7 @@ fun MobileVodDetailScreen(
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -478,8 +486,13 @@ fun MobileVodDetailScreen(
             }
 
             item(key = "detail_tabs") {
+                val epCount = item.episodes.size
                 val tabLabels = listOf(
-                    if (item.episodes.isNotEmpty()) "Tập phim (${item.episodes.size})" else "Tập phim",
+                    when {
+                        epCount >= 100 -> "Tập ($epCount)"
+                        epCount > 0 -> "Tập phim ($epCount)"
+                        else -> "Tập phim"
+                    },
                     "Thông tin",
                     "Liên quan (${relatedList.size})"
                 )
@@ -587,6 +600,8 @@ fun MobileVodDetailScreen(
                                     resolvedStreams = resolvedEpisodeStreams,
                                     resolvedError = resolvedEpisodeError,
                                     activeStreamUrl = activeEpisode?.url,
+                                    failedStreamUrls = failedStreamUrls,
+                                    autoFailoverNotice = autoFailoverNotice,
                                     accent = accent,
                                     onSelectStream = onSelectResolvedStream
                                 )
@@ -1080,6 +1095,36 @@ private fun MobileVodDetailSuggestedRail(
     }
 }
 
+private val STREAM_PREFIX_REGEX = Regex("^\\[([^\\]]+)\\]\\s*(.+)$")
+
+private fun formatCleanAltRemark(raw: String): String {
+    val clean = raw
+        .substringBefore(" • ")
+        .substringBefore(" (")
+        .substringBefore("(")
+        .trim()
+    return clean.take(18).trimEnd(' ', '-', '•', ',', '/')
+}
+
+private fun parseVodStreamLabel(ep: VodEpisode): Pair<String, String> {
+    val trimmed = ep.label.trim()
+    val match = STREAM_PREFIX_REGEX.matchEntire(trimmed)
+    return if (match != null) {
+        val addon = match.groupValues[1].trim()
+        val title = match.groupValues[2].trim().ifBlank { trimmed }
+        addon to title
+    } else {
+        "" to trimmed
+    }
+}
+
+private fun detectVodStreamFormatBadge(ep: VodEpisode): String = when {
+    ep.isEmbed -> "WEB"
+    ep.streamType.equals("hls", ignoreCase = true) || ".m3u8" in ep.url.lowercase() -> "HLS"
+    ep.streamType.equals("mp4", ignoreCase = true) || ".mp4" in ep.url.lowercase() -> "MP4"
+    else -> "HD"
+}
+
 @Composable
 private fun MobileVodAltSourcesBar(
     currentSourceName: String,
@@ -1089,68 +1134,148 @@ private fun MobileVodAltSourcesBar(
     onSwitch: (VodDetailAlternative) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    Column(
+    Surface(
+        color = Color(0xFF0E1624),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Đổi nguồn phát:",
-                color = colors.textSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-            if (searching && alternatives.isEmpty()) {
-                Text(
-                    text = "Đang kiểm tra nguồn khác...",
-                    color = accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Nguồn API khác",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        color = accent.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = "${alternatives.size + 1} nguồn",
+                            color = accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (searching && alternatives.isEmpty()) {
+                    Text(
+                        text = "Đang dò thêm...",
+                        color = accent,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "alt_cur") {
+                    Surface(
+                        color = accent.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.85f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = "✓ $currentSourceName",
+                                color = Color.White,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = "Đang xem",
+                                color = accent,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+                items(alternatives, key = { "alt_${it.source.id}_${it.item.id}" }) { alt ->
+                    MobileVodAltSourceCard(alt = alt, onClick = { onSwitch(alt) })
+                }
             }
         }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "alt_cur") {
-                Surface(
-                    color = accent.copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, accent)
-                ) {
+    }
+}
+
+@Composable
+private fun MobileVodAltSourceCard(
+    alt: VodDetailAlternative,
+    onClick: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val pingColor = when {
+        alt.pingMs <= 0 -> colors.textSecondary
+        alt.pingMs < 600 -> Color(0xFF34D399)
+        alt.pingMs <= 1500 -> Color(0xFFFBBF24)
+        else -> Color(0xFFFB7185)
+    }
+    val remark = remember(alt.item.remarks) { formatCleanAltRemark(alt.item.remarks) }
+    Surface(
+        onClick = onClick,
+        color = colors.surface800,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "↻ ${alt.source.name}",
+                    color = colors.textPrimary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (alt.pingMs > 0) {
                     Text(
-                        text = "✓ $currentSourceName",
-                        color = colors.textPrimary,
-                        fontSize = 11.5.sp,
+                        text = "${alt.pingMs}ms",
+                        color = pingColor,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        softWrap = false
                     )
                 }
             }
-            items(alternatives, key = { "alt_${it.source.id}_${it.item.id}" }) { alt ->
-                val pingPart = if (alt.pingMs > 0) " • ${alt.pingMs}ms" else ""
-                val qualPart = alt.item.remarks.takeIf { it.isNotBlank() }?.let { " • ${it.take(10)}" } ?: ""
-                Surface(
-                    onClick = { onSwitch(alt) },
-                    color = colors.surface800,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, colors.borderSubtle)
-                ) {
-                    Text(
-                        text = "↻ ${alt.source.name}$pingPart$qualPart",
-                        color = colors.textPrimary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+            if (remark.isNotBlank()) {
+                Text(
+                    text = remark,
+                    color = colors.textSecondary,
+                    fontSize = 9.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 150.dp)
+                )
             }
         }
     }
@@ -1198,10 +1323,22 @@ private fun MobileVodStremioStreamBar(
     resolvedStreams: List<VodEpisode>,
     resolvedError: String?,
     activeStreamUrl: String?,
+    failedStreamUrls: Set<String> = emptySet(),
+    autoFailoverNotice: String? = null,
     accent: Color,
     onSelectStream: (VodEpisode) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val listState = rememberLazyListState()
+    val activeIdx = remember(resolvedStreams, activeStreamUrl) {
+        if (activeStreamUrl.isNullOrBlank()) -1 else resolvedStreams.indexOfFirst { it.url == activeStreamUrl }
+    }
+    LaunchedEffect(activeIdx) {
+        if (activeIdx >= 0) {
+            listState.animateScrollToItem(activeIdx)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1246,33 +1383,192 @@ private fun MobileVodStremioStreamBar(
             }
         }
         if (resolvedStreams.size > 1) {
-            Text(
-                text = "Chọn nguồn phát (${resolvedStreams.size}):",
-                color = colors.textSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold
-            )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                itemsIndexed(resolvedStreams, key = { idx, ep -> "mob_st_${idx}_${ep.url}" }) { _, ep ->
-                    val active = activeStreamUrl != null && activeStreamUrl == ep.url
-                    Surface(
-                        onClick = { onSelectStream(ep) },
-                        color = if (active) accent.copy(alpha = 0.22f) else colors.surface800,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+            Surface(
+                color = Color(0xFF0E1624),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = ep.label,
-                            color = if (active) accent else colors.textPrimary,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Luồng phát (${resolvedStreams.size})",
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            val deadCount = failedStreamUrls.count { url -> resolvedStreams.any { it.url == url } }
+                            if (deadCount > 0) {
+                                Surface(
+                                    color = Color(0xFFFB7185).copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = "$deadCount lỗi",
+                                        color = Color(0xFFFB7185),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                    )
+                                }
+                            }
+                        }
+                        val pillColor = if (autoFailoverNotice?.startsWith("✕") == true) {
+                            Color(0xFFFB7185)
+                        } else if (autoFailoverNotice != null) {
+                            Color(0xFFFBBF24)
+                        } else {
+                            Color(0xFF34D399)
+                        }
+                        Surface(
+                            color = pillColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = autoFailoverNotice ?: "⚡ Tự đổi khi lỗi",
+                                color = pillColor,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .widthIn(max = 190.dp)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    LazyRow(
+                        state = listState,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(resolvedStreams, key = { idx, ep -> "mob_st_${idx}_${ep.url}" }) { idx, ep ->
+                            val isActive = activeStreamUrl != null && activeStreamUrl == ep.url
+                            val isFailed = ep.url in failedStreamUrls
+                            MobileVodStreamCard(
+                                index = idx,
+                                episode = ep,
+                                isActive = isActive,
+                                isFailed = isFailed,
+                                accent = accent,
+                                onClick = { onSelectStream(ep) }
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MobileVodStreamCard(
+    index: Int,
+    episode: VodEpisode,
+    isActive: Boolean,
+    isFailed: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val (addonTag, streamTitle) = remember(episode.label) { parseVodStreamLabel(episode) }
+    val fmtBadge = remember(episode.url, episode.streamType) { detectVodStreamFormatBadge(episode) }
+    val borderColor = when {
+        isActive -> accent
+        isFailed -> Color(0xFFFB7185).copy(alpha = 0.45f)
+        else -> Color.White.copy(alpha = 0.10f)
+    }
+    val bgColor = when {
+        isActive -> accent.copy(alpha = 0.20f)
+        isFailed -> Color(0xFF2D1219).copy(alpha = 0.72f)
+        else -> colors.surface800
+    }
+    val badgeColor = when {
+        isActive -> accent
+        isFailed -> Color(0xFFFB7185)
+        fmtBadge == "HLS" -> Color(0xFF34D399)
+        fmtBadge == "WEB" -> Color(0xFFFBBF24)
+        else -> Color(0xFF67E8F9)
+    }
+    val badgeText = when {
+        isActive -> "▶ Đang phát"
+        isFailed -> "✕ Lỗi"
+        else -> fmtBadge
+    }
+
+    Surface(
+        onClick = onClick,
+        color = bgColor,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(if (isActive) 1.5.dp else 1.dp, borderColor),
+        modifier = Modifier.widthIn(min = 132.dp, max = 216.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "#${index + 1}",
+                    color = if (isActive) accent else colors.textSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (addonTag.isNotBlank()) {
+                    Text(
+                        text = addonTag,
+                        color = colors.textSecondary,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 88.dp)
+                    )
+                }
+                Spacer(Modifier.weight(1f, fill = true))
+                Surface(
+                    color = badgeColor.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(4.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = badgeColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            Text(
+                text = streamTitle,
+                color = when {
+                    isFailed -> colors.textSecondary.copy(alpha = 0.65f)
+                    isActive -> Color.White
+                    else -> colors.textPrimary
+                },
+                fontSize = 11.5.sp,
+                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                textDecoration = if (isFailed) TextDecoration.LineThrough else TextDecoration.None,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

@@ -67,15 +67,19 @@ import coil.request.ImageRequest
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
+import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodEmbedRequest
+import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodFavorite
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.core.vod.findMatchingFavorite
 import com.quangln.tv.core.vod.visibleVodFavorites
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
+import com.quangln.tv.ui.shared.VodWebMode
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 
@@ -336,37 +340,61 @@ fun TvVodOverlay(
                 onClose = onClose
             )
 
-            TvVodBrowseSplitContent(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                isKids = isKids,
-                state = state,
-                activeSource = activeSource,
-                allSources = allSources,
-                visibleFavorites = visibleFavorites,
-                profileFavorites = profileFavorites,
-                knownSourceIds = knownSourceIds,
-                favoritesOnly = favoritesOnly,
-                focusedPosterItem = focusedPosterItem,
-                accent = vodAccent,
-                onSelectFavoritesOnly = { favoritesOnly = it },
-                onSelectCategory = { catId ->
-                    favoritesOnly = false
-                    vodViewModel.selectCategory(catId)
-                },
-                onSelectCountry = { slug ->
-                    favoritesOnly = false
-                    vodViewModel.selectCountry(slug)
-                },
-                onOpenYearCombobox = { showYearCombobox = true },
-                onResetFilters = { vodViewModel.resetFilters() },
-                onToggleFavorite = { item -> viewModel.toggleVodFavorite(item) },
-                onOpenDetail = { vodViewModel.openDetail(it) },
-                onFocusPoster = { focusedPosterItem = it },
-                onAddPreset = { viewModel.addPresetVodSource(it) },
-                onOpenSourceManager = { showSourceModal = true },
-                onRefresh = { vodViewModel.refresh() },
-                onLoadMore = { vodViewModel.loadMore() }
-            )
+            if (!favoritesOnly && state.isWebSpaMode && activeSource != null && state.detail == null && activeEmbedRequest == null) {
+                TvVodSpaBrowserPane(
+                    source = activeSource,
+                    resolving = state.resolvingWebSpa,
+                    accent = vodAccent,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    onPickDetailUrl = { detailUrl ->
+                        vodViewModel.openWebSpaDetail(activeSource, detailUrl) { item, ep ->
+                            if (!ep.isEmbed) {
+                                onPlayVodSession(TvVodPlaybackSession(item, activeSource.name, item.episodes, 0))
+                            } else {
+                                viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                                activeEmbedRequest = VodEmbedRequest(item, ep)
+                            }
+                        }
+                    },
+                    onSwitchToExoPlayer = { ch ->
+                        viewModel.selectChannel(ch)
+                        onClose()
+                    },
+                    onClose = onClose
+                )
+            } else {
+                TvVodBrowseSplitContent(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    isKids = isKids,
+                    state = state,
+                    activeSource = activeSource,
+                    allSources = allSources,
+                    visibleFavorites = visibleFavorites,
+                    profileFavorites = profileFavorites,
+                    knownSourceIds = knownSourceIds,
+                    favoritesOnly = favoritesOnly,
+                    focusedPosterItem = focusedPosterItem,
+                    accent = vodAccent,
+                    onSelectFavoritesOnly = { favoritesOnly = it },
+                    onSelectCategory = { catId ->
+                        favoritesOnly = false
+                        vodViewModel.selectCategory(catId)
+                    },
+                    onSelectCountry = { slug ->
+                        favoritesOnly = false
+                        vodViewModel.selectCountry(slug)
+                    },
+                    onOpenYearCombobox = { showYearCombobox = true },
+                    onResetFilters = { vodViewModel.resetFilters() },
+                    onToggleFavorite = { item -> viewModel.toggleVodFavorite(item) },
+                    onOpenDetail = { vodViewModel.openDetail(it) },
+                    onFocusPoster = { focusedPosterItem = it },
+                    onAddPreset = { viewModel.addPresetVodSource(it) },
+                    onOpenSourceManager = { showSourceModal = true },
+                    onRefresh = { vodViewModel.refresh() },
+                    onLoadMore = { vodViewModel.loadMore() }
+                )
+            }
         }
 
         // 10-FOOT FULLSCREEN DETAIL OVERLAY
@@ -393,7 +421,15 @@ fun TvVodOverlay(
                         activeEmbedRequest = VodEmbedRequest(picked, ep)
                     } else {
                         vodViewModel.closeDetail()
-                        onPlayVodSession(TvVodPlaybackSession(picked, state.detailSourceName.ifBlank { "Stremio" }, allStreams, idx))
+                        onPlayVodSession(
+                            TvVodPlaybackSession(
+                                item = picked,
+                                serverName = state.detailSourceName.ifBlank { "Stremio" },
+                                episodes = allStreams,
+                                currentIndex = idx,
+                                isMultiStreamMirror = allStreams.size > 1
+                            )
+                        )
                     }
                 },
                 isFavorite = profileFavorites.findMatchingFavorite(picked) != null,
@@ -414,7 +450,15 @@ fun TvVodOverlay(
                                 epIdx
                             }
                             vodViewModel.closeDetail()
-                            onPlayVodSession(TvVodPlaybackSession(movie, serverName, playList, playIdx))
+                            onPlayVodSession(
+                                TvVodPlaybackSession(
+                                    item = movie,
+                                    serverName = serverName,
+                                    episodes = playList,
+                                    currentIndex = playIdx,
+                                    isMultiStreamMirror = ep.isLazyStremio && playList.size > 1
+                                )
+                            )
                         }
                     }
                 },
@@ -440,6 +484,7 @@ fun TvVodOverlay(
                 vodMultiSourceSearch = settings.vodMultiSourceSearch,
                 tvCompanionUrl = tvCompanionUrl,
                 isKids = !allowAdultVod,
+                isKidsProfile = isKids,
                 savedVodRepos = settings.savedVodRepos,
                 accent = vodAccent,
                 sourceFirstFocus = sourceFirstFocus,
@@ -454,6 +499,7 @@ fun TvVodOverlay(
                 onCheckSingleHealth = { vodViewModel.checkSingleSourceHealth(it) },
                 onMoveSource = { id, dir -> viewModel.moveVodSource(id, dir) },
                 onCycleGroup = { id -> viewModel.cycleVodSourceGroup(id, !allowAdultVod) },
+                onToggleAdultMark = { id, markAdult -> viewModel.setVodSourceAdultMark(id, markAdult) },
                 onToggleEnabled = { viewModel.toggleVodSourceEnabled(it) },
                 onRemoveSource = { viewModel.removeVodSource(it) },
                 onAddPreset = { viewModel.addPresetVodSource(it) },
@@ -575,6 +621,66 @@ fun TvVodOverlay(
                 },
                 onClose = { activeEmbedRequest = null }
             )
+        }
+    }
+}
+
+@Composable
+private fun TvVodSpaBrowserPane(
+    source: VodApiSource,
+    resolving: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onPickDetailUrl: (String) -> Unit,
+    onSwitchToExoPlayer: (Channel) -> Unit,
+    onClose: () -> Unit
+) {
+    val homeReq = remember(source.id, source.baseUrl) {
+        val ep = VodEpisode(label = "Web", url = source.baseUrl, streamType = "embed", skipDefaultReferer = true)
+        val item = VodItem(
+            id = "spa_home_${source.id}",
+            sourceMode = VodSourceMode.CUSTOM_MACCMS,
+            title = source.name,
+            posterUrl = "",
+            episodes = listOf(ep),
+            referer = source.baseUrl,
+            sourceId = source.id,
+            sourceName = source.name,
+            sourceBaseUrl = source.baseUrl
+        )
+        VodEmbedRequest(item, ep)
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.Black)
+    ) {
+        VodEmbedPlayerOverlay(
+            request = homeReq,
+            isTv = true,
+            isFullscreen = false,
+            modifier = Modifier.fillMaxSize(),
+            mode = VodWebMode.BROWSE_SPA,
+            onBrowseDetailUrlPicked = onPickDetailUrl,
+            onSwitchToExoPlayer = onSwitchToExoPlayer,
+            onClose = onClose
+        )
+        if (resolving) {
+            M3Surface(
+                color = Color(0xCC020617),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, accent),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(color = accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text("Đang giải mã luồng phát...", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

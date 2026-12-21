@@ -3,6 +3,7 @@ package com.quangln.tv.ui.mobile
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.core.network.DiscoveredTv
 import com.quangln.tv.core.network.MobileCompanionClient
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
+import com.quangln.tv.core.vod.VodAdultContentFilter
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodHealthStatus
 import com.quangln.tv.core.vod.VodPresetSource
@@ -328,7 +332,12 @@ fun MobileVodSourceQuickSheet(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        VodSourceDualBadges(source = src, protocolText = proto, accent = accent)
+                                        VodSourceDualBadges(
+                                            source = src,
+                                            protocolText = proto,
+                                            accent = accent,
+                                            isAdultSuspected = h?.isAdultSampled == true
+                                        )
                                     }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -414,6 +423,7 @@ fun MobileVodSourceManagerModal(
     vodAutoFailover: Boolean,
     vodMultiSourceSearch: Boolean,
     isKids: Boolean = false,
+    isKidsProfile: Boolean = isKids,
     savedVodRepos: List<VodRepoSubscription> = emptyList(),
     repoPreview: VodRepoPreview? = null,
     isLoadingRepo: Boolean = false,
@@ -441,6 +451,8 @@ fun MobileVodSourceManagerModal(
     var newName by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
     var newGroupId by remember { mutableStateOf(VodSourceGroup.VIETSUB.id) }
+    var markNewAsAdult by remember { mutableStateOf(false) }
+    var userTouchedNewAdult by remember { mutableStateOf(false) }
     var repoUrlInput by remember { mutableStateOf("") }
     var editingSource by remember { mutableStateOf<VodApiSource?>(null) }
     var tvIpInput by remember(lastTvUrl) { mutableStateOf(lastTvUrl) }
@@ -499,7 +511,7 @@ fun MobileVodSourceManagerModal(
 
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (activeSource != null) {
@@ -564,9 +576,11 @@ fun MobileVodSourceManagerModal(
                             canMoveDown = srcIdx in 0 until (allSources.size - 1),
                             health = healthMap[src.id],
                             protocolLabel = detectProtocol(src.baseUrl).ifBlank { src.protocolHint.ifBlank { "API" } },
+                            isKidsProfile = isKidsProfile,
                             accent = accent,
                             onSelect = { viewModel.selectVodSource(src.id) },
                             onToggleEnabled = { viewModel.toggleVodSourceEnabled(src.id) },
+                            onToggleAdultMark = { mark -> viewModel.setVodSourceAdultMark(src.id, mark) },
                             onMoveUp = { viewModel.moveVodSource(src.id, -1) },
                             onMoveDown = { viewModel.moveVodSource(src.id, 1) },
                             onCheckHealth = { onCheckSingleHealth(src) },
@@ -589,7 +603,14 @@ fun MobileVodSourceManagerModal(
                         },
                         newGroupId = newGroupId,
                         onNewGroupIdChange = { newGroupId = it },
+                        markAsAdult = markNewAsAdult,
+                        userTouchedAdult = userTouchedNewAdult,
+                        onMarkAsAdultChange = { checked ->
+                            markNewAsAdult = checked
+                            userTouchedNewAdult = true
+                        },
                         isKids = isKids,
+                        isKidsProfile = isKidsProfile,
                         repoUrlInput = repoUrlInput,
                         onRepoUrlChange = { repoUrlInput = it },
                         repoPreview = repoPreview,
@@ -610,9 +631,17 @@ fun MobileVodSourceManagerModal(
                         accent = accent,
                         onAddCustom = {
                             val resolvedName = newName.ifBlank { urlProbeResult?.suggestedName.orEmpty() }
-                            if (viewModel.addVodSource(resolvedName, newUrl, groupId = newGroupId) != null) {
+                            val adultOverride = when {
+                                markNewAsAdult -> true
+                                userTouchedNewAdult -> false
+                                else -> null
+                            }
+                            val targetGroup = if (markNewAsAdult) VodSourceGroup.ADULT18.id else newGroupId
+                            if (viewModel.addVodSource(resolvedName, newUrl, groupId = targetGroup, manualAdultOverride = adultOverride) != null) {
                                 newName = ""
                                 newUrl = ""
+                                markNewAsAdult = false
+                                userTouchedNewAdult = false
                                 onClearProbe()
                             }
                         },
@@ -664,9 +693,10 @@ fun MobileVodSourceManagerModal(
         VodEditSourceDialog(
             source = target,
             isKids = isKids,
+            isKidsProfile = isKidsProfile,
             accent = accent,
-            onSave = { n, u, gid ->
-                if (viewModel.updateVodSource(target.id, n, u, gid)) {
+            onSave = { n, u, gid, markAdult ->
+                if (viewModel.updateVodSource(target.id, n, u, gid, updateAdultOverride = true, manualAdultOverride = markAdult)) {
                     editingSource = null
                 }
             },
@@ -834,9 +864,11 @@ private fun VodSourcePriorityCard(
     canMoveDown: Boolean,
     health: VodSourceHealth?,
     protocolLabel: String,
+    isKidsProfile: Boolean = false,
     accent: Color,
     onSelect: () -> Unit,
     onToggleEnabled: () -> Unit,
+    onToggleAdultMark: (Boolean) -> Unit = {},
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onCheckHealth: () -> Unit,
@@ -844,6 +876,9 @@ private fun VodSourcePriorityCard(
     onRemove: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val isAdult = VodAdultContentFilter.isAdultSource(source)
+    val isSuspected = !isAdult && health?.isAdultSampled == true
+    val adultRose = Color(0xFFFB7185)
     val pingText = when {
         !source.enabled -> "Đã tắt"
         health?.status == VodHealthStatus.CHECKING -> "Đang đo..."
@@ -886,7 +921,8 @@ private fun VodSourcePriorityCard(
                         VodSourceDualBadges(
                             source = source,
                             protocolText = health?.protocolLabel?.ifBlank { protocolLabel } ?: protocolLabel,
-                            accent = accent
+                            accent = accent,
+                            isAdultSuspected = isSuspected
                         )
                     }
                     Text(
@@ -905,11 +941,30 @@ private fun VodSourcePriorityCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 VodSmallActionChip("Ping", Icons.Rounded.Speed, colors.surface800, colors.textPrimary, onClick = onCheckHealth)
+                if (!isKidsProfile) {
+                    VodSmallActionChip(
+                        label = if (isAdult) "18+ ✓" else "18+",
+                        icon = Icons.Rounded.Warning,
+                        bg = when {
+                            isAdult -> adultRose.copy(alpha = 0.22f)
+                            isSuspected -> Color(0xFFF59E0B).copy(alpha = 0.20f)
+                            else -> colors.surface800
+                        },
+                        fg = when {
+                            isAdult -> adultRose
+                            isSuspected -> Color(0xFFFBBF24)
+                            else -> colors.textSecondary
+                        },
+                        onClick = { onToggleAdultMark(!isAdult) }
+                    )
+                }
                 if (canMoveUp) {
                     VodSmallActionChip("Lên", Icons.Rounded.ArrowUpward, colors.surface800, colors.textPrimary, onClick = onMoveUp)
                 }
@@ -959,7 +1014,11 @@ private fun VodAddSourceSection(
     onNewUrlChange: (String) -> Unit,
     newGroupId: String,
     onNewGroupIdChange: (String) -> Unit,
+    markAsAdult: Boolean = false,
+    userTouchedAdult: Boolean = false,
+    onMarkAsAdultChange: (Boolean) -> Unit = {},
     isKids: Boolean,
+    isKidsProfile: Boolean = isKids,
     repoUrlInput: String,
     onRepoUrlChange: (String) -> Unit,
     repoPreview: VodRepoPreview?,
@@ -995,13 +1054,19 @@ private fun VodAddSourceSection(
     )
     val syncProto = remember(newUrl) { detectProtocol(newUrl) }
 
-    LaunchedEffect(urlProbeResult?.suggestedName, urlProbeResult?.suggestedGroupId) {
+    LaunchedEffect(urlProbeResult?.suggestedName, urlProbeResult?.suggestedGroupId, urlProbeResult?.isAdultDetected, newUrl) {
         if (urlProbeResult?.ok == true) {
             if (newName.isBlank() && urlProbeResult.suggestedName.isNotBlank()) {
                 onNewNameChange(urlProbeResult.suggestedName)
             }
             if (urlProbeResult.suggestedGroupId.isNotBlank()) {
                 onNewGroupIdChange(urlProbeResult.suggestedGroupId)
+            }
+        }
+        if (!userTouchedAdult && !isKidsProfile) {
+            val autoAdult = (urlProbeResult?.isAdultDetected == true) || VodAdultContentFilter.isAdultUrl(newUrl)
+            if (autoAdult != markAsAdult) {
+                onMarkAsAdultChange(autoAdult)
             }
         }
     }
@@ -1106,8 +1171,55 @@ private fun VodAddSourceSection(
                         selectedGroupId = newGroupId,
                         isKids = isKids,
                         accent = accent,
-                        onSelectGroup = onNewGroupIdChange
+                        onSelectGroup = { gid ->
+                            onNewGroupIdChange(gid)
+                            if (!isKidsProfile) {
+                                onMarkAsAdultChange(gid == VodSourceGroup.ADULT18.id)
+                            }
+                        }
                     )
+                    if (!isKidsProfile) {
+                        Surface(
+                            color = if (markAsAdult) Color(0xFFFB7185).copy(alpha = 0.14f) else colors.surface800,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (markAsAdult) Color(0xFFFB7185).copy(alpha = 0.65f) else colors.borderSubtle
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = if (markAsAdult) Color(0xFFFB7185) else colors.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Đánh dấu nguồn 18+",
+                                        color = if (markAsAdult) Color(0xFFFDA4AF) else colors.textPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Tự ẩn nguồn này khi tắt chế độ 18+ trong Cài đặt",
+                                        color = colors.textSecondary,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                                Switch(
+                                    checked = markAsAdult,
+                                    onCheckedChange = onMarkAsAdultChange,
+                                    colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFFFB7185))
+                                )
+                            }
+                        }
+                    }
                     Button(
                         onClick = onAddCustom,
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
@@ -1277,14 +1389,16 @@ private fun VodToggleSettingRow(
 private fun VodEditSourceDialog(
     source: VodApiSource,
     isKids: Boolean,
+    isKidsProfile: Boolean = isKids,
     accent: Color,
-    onSave: (String, String, String) -> Unit,
+    onSave: (String, String, String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     var name by remember(source.id) { mutableStateOf(source.name) }
     var url by remember(source.id) { mutableStateOf(source.baseUrl) }
     var groupId by remember(source.id) { mutableStateOf(source.resolvedGroup.id) }
+    var markAsAdult by remember(source.id) { mutableStateOf(VodAdultContentFilter.isAdultSource(source)) }
     val tfColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = accent,
         unfocusedBorderColor = colors.borderSubtle,
@@ -1318,13 +1432,64 @@ private fun VodEditSourceDialog(
                     selectedGroupId = groupId,
                     isKids = isKids,
                     accent = accent,
-                    onSelectGroup = { groupId = it }
+                    onSelectGroup = { gid ->
+                        val prevGroupId = groupId
+                        groupId = gid
+                        if (gid == VodSourceGroup.ADULT18.id) {
+                            markAsAdult = true
+                        } else if (prevGroupId == VodSourceGroup.ADULT18.id) {
+                            markAsAdult = false
+                        }
+                    }
                 )
+                if (!isKidsProfile) {
+                    Surface(
+                        color = if (markAsAdult) Color(0xFFFB7185).copy(alpha = 0.14f) else colors.surface800,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (markAsAdult) Color(0xFFFB7185).copy(alpha = 0.65f) else colors.borderSubtle
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Đánh dấu nguồn 18+",
+                                    color = if (markAsAdult) Color(0xFFFDA4AF) else colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Ẩn khỏi danh sách khi tắt chế độ 18+",
+                                    color = colors.textSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Switch(
+                                checked = markAsAdult,
+                                onCheckedChange = { checked ->
+                                    markAsAdult = checked
+                                    if (checked) {
+                                        groupId = VodSourceGroup.ADULT18.id
+                                    } else if (groupId == VodSourceGroup.ADULT18.id) {
+                                        groupId = VodSourceGroup.CUSTOM.id
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFFFB7185))
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, url, groupId) },
+                onClick = { onSave(name, url, groupId, markAsAdult) },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent)
             ) {
                 Text("Lưu", fontWeight = FontWeight.Bold)

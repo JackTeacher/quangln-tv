@@ -2029,7 +2029,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         baseUrl: String,
         groupId: String = "",
         repoUrl: String = "",
-        protocolHint: String = ""
+        protocolHint: String = "",
+        manualAdultOverride: Boolean? = null
     ): VodApiSource? {
         val cleanUrl = baseUrl.trim().trimEnd('/')
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
@@ -2045,7 +2046,12 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
         val hostFallback = cleanUrl.substringAfter("://").substringBefore("/").ifBlank { "API Phim" }
         val cleanName = name.trim().ifBlank { hostFallback }
-        val resolvedGroupId = VodSourceGroup.fromId(groupId, cleanUrl).id
+        val baseGroup = VodSourceGroup.fromId(groupId, cleanUrl)
+        val resolvedGroupId = when {
+            manualAdultOverride == true -> VodSourceGroup.ADULT18.id
+            manualAdultOverride == false && baseGroup.isAdult -> VodSourceGroup.CUSTOM.id
+            else -> baseGroup.id
+        }
         val newSrc = VodApiSource(
             id = "vod_src_${System.currentTimeMillis()}",
             name = cleanName,
@@ -2053,13 +2059,28 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             enabled = true,
             groupId = resolvedGroupId,
             repoUrl = repoUrl.trim(),
-            protocolHint = protocolHint.trim()
+            protocolHint = protocolHint.trim(),
+            manualAdultOverride = manualAdultOverride
         )
         val updated = (listOf(newSrc) + settings.value.vodSources)
             .distinctBy { it.baseUrl.trim().trimEnd('/').lowercase() }
+        val isHiddenAdult = VodAdultContentFilter.isAdultSource(newSrc) && !settings.value.vodShowAdultContent
+        val nextActiveId = if (isHiddenAdult) {
+            settings.value.activeVodSourceId.takeIf { id ->
+                updated.any { it.id == id && it.enabled && !VodAdultContentFilter.isAdultSource(it) }
+            } ?: updated.firstOrNull { it.enabled && !VodAdultContentFilter.isAdultSource(it) }?.id
+                ?: updated.firstOrNull { !VodAdultContentFilter.isAdultSource(it) }?.id
+                ?: ""
+        } else {
+            newSrc.id
+        }
         viewModelScope.launch {
-            preferences.saveVodSources(updated, newSrc.id)
-            showToast("Đã thêm & chuyển sang: ${newSrc.name}")
+            preferences.saveVodSources(updated, nextActiveId)
+            if (isHiddenAdult) {
+                showToast("Đã thêm nguồn 18+ ${newSrc.name} (đang ẩn theo cài đặt 18+)")
+            } else {
+                showToast("Đã thêm & chuyển sang: ${newSrc.name}")
+            }
         }
         return newSrc
     }
@@ -2076,7 +2097,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         sourceId: String,
         name: String,
         baseUrl: String,
-        groupId: String? = null
+        groupId: String? = null,
+        updateAdultOverride: Boolean = false,
+        manualAdultOverride: Boolean? = null
     ): Boolean {
         val cleanUrl = baseUrl.trim().trimEnd('/')
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
@@ -2086,17 +2109,82 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val cleanName = name.trim().ifBlank { cleanUrl.substringAfter("://").substringBefore("/") }
         val updated = settings.value.vodSources.map {
             if (it.id == sourceId) {
-                val nextGroup = groupId?.let { gid -> VodSourceGroup.fromId(gid, cleanUrl).id } ?: it.groupId
-                it.copy(name = cleanName, baseUrl = cleanUrl, groupId = nextGroup)
+                val baseGroup = groupId?.let { gid -> VodSourceGroup.fromId(gid, cleanUrl) } ?: it.resolvedGroup
+                val nextOverride = if (updateAdultOverride) manualAdultOverride else it.manualAdultOverride
+                val nextGroup = when {
+                    nextOverride == true -> VodSourceGroup.ADULT18.id
+                    nextOverride == false && baseGroup.isAdult -> VodSourceGroup.CUSTOM.id
+                    else -> baseGroup.id
+                }
+                it.copy(
+                    name = cleanName,
+                    baseUrl = cleanUrl,
+                    groupId = nextGroup,
+                    manualAdultOverride = nextOverride
+                )
             } else {
                 it
             }
         }
+        val updatedTarget = updated.firstOrNull { it.id == sourceId }
+        val hideActive = updatedTarget != null &&
+            sourceId == settings.value.activeVodSourceId &&
+            VodAdultContentFilter.isAdultSource(updatedTarget) &&
+            !settings.value.vodShowAdultContent
+        val nextActiveId = if (hideActive) {
+            updated.firstOrNull { it.enabled && !VodAdultContentFilter.isAdultSource(it) }?.id
+                ?: updated.firstOrNull { !VodAdultContentFilter.isAdultSource(it) }?.id
+                ?: ""
+        } else {
+            settings.value.activeVodSourceId
+        }
         viewModelScope.launch {
-            preferences.saveVodSources(updated, settings.value.activeVodSourceId)
-            showToast("Đã cập nhật nguồn $cleanName")
+            preferences.saveVodSources(updated, nextActiveId)
+            if (hideActive) {
+                showToast("Đã cập nhật $cleanName là nguồn 18+ (đang ẩn theo cài đặt)")
+            } else {
+                showToast("Đã cập nhật nguồn $cleanName")
+            }
         }
         return true
+    }
+
+    fun setVodSourceAdultMark(sourceId: String, markAdult: Boolean) {
+        val current = settings.value.vodSources
+        val target = current.firstOrNull { it.id == sourceId } ?: return
+        val updated = current.map {
+            if (it.id == sourceId) {
+                val nextGroup = if (markAdult) {
+                    VodSourceGroup.ADULT18.id
+                } else if (it.resolvedGroup.isAdult) {
+                    VodSourceGroup.CUSTOM.id
+                } else {
+                    it.groupId
+                }
+                it.copy(groupId = nextGroup, manualAdultOverride = markAdult)
+            } else {
+                it
+            }
+        }
+        val hideActive = markAdult &&
+            !settings.value.vodShowAdultContent &&
+            settings.value.activeVodSourceId == sourceId
+        val nextActiveId = if (hideActive) {
+            updated.firstOrNull { it.enabled && !VodAdultContentFilter.isAdultSource(it) }?.id
+                ?: updated.firstOrNull { !VodAdultContentFilter.isAdultSource(it) }?.id
+                ?: ""
+        } else {
+            settings.value.activeVodSourceId
+        }
+        viewModelScope.launch {
+            preferences.saveVodSources(updated, nextActiveId)
+            val msg = when {
+                hideActive -> "Đã đánh dấu 18+ và ẩn nguồn ${target.name} theo cài đặt"
+                markAdult -> "Đã đánh dấu ${target.name} là nguồn 18+"
+                else -> "Đã bỏ đánh dấu 18+ cho ${target.name}"
+            }
+            showToast(msg)
+        }
     }
 
     fun cycleVodSourceGroup(sourceId: String, isKids: Boolean = false) {
@@ -2104,10 +2192,29 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val target = current.firstOrNull { it.id == sourceId } ?: return
         val nextGroup = VodSourceGroup.nextGroup(target.resolvedGroup, isKids)
         val updated = current.map {
-            if (it.id == sourceId) it.copy(groupId = nextGroup.id) else it
+            if (it.id == sourceId) {
+                val nextOverride = when {
+                    nextGroup.isAdult -> true
+                    it.resolvedGroup.isAdult && !nextGroup.isAdult -> false
+                    else -> it.manualAdultOverride
+                }
+                it.copy(groupId = nextGroup.id, manualAdultOverride = nextOverride)
+            } else {
+                it
+            }
+        }
+        val hideActive = nextGroup.isAdult &&
+            !settings.value.vodShowAdultContent &&
+            settings.value.activeVodSourceId == sourceId
+        val nextActiveId = if (hideActive) {
+            updated.firstOrNull { it.enabled && !VodAdultContentFilter.isAdultSource(it) }?.id
+                ?: updated.firstOrNull { !VodAdultContentFilter.isAdultSource(it) }?.id
+                ?: ""
+        } else {
+            settings.value.activeVodSourceId
         }
         viewModelScope.launch {
-            preferences.saveVodSources(updated, settings.value.activeVodSourceId)
+            preferences.saveVodSources(updated, nextActiveId)
             showToast("Đã chuyển ${target.name} → ${nextGroup.label}")
         }
     }
@@ -2126,14 +2233,16 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
 
             selectedEntries.forEachIndexed { idx, entry ->
                 val normUrl = entry.baseUrl.trim().trimEnd('/').lowercase()
-                val resolvedGroup = VodSourceGroup.fromId(entry.groupId, entry.baseUrl).id
+                val resolvedGroup = VodSourceGroup.fromId(entry.groupId, entry.baseUrl)
+                val markAdult = if (resolvedGroup.isAdult) true else null
                 val existing = byUrl[normUrl]
                 if (existing != null) {
                     replacedMap[existing.id] = existing.copy(
                         name = entry.name.ifBlank { existing.name },
-                        groupId = resolvedGroup,
+                        groupId = resolvedGroup.id,
                         repoUrl = preview.repoUrl,
-                        protocolHint = entry.protocolLabel.ifBlank { existing.protocolHint }
+                        protocolHint = entry.protocolLabel.ifBlank { existing.protocolHint },
+                        manualAdultOverride = markAdult ?: existing.manualAdultOverride
                     )
                 } else {
                     newlyAdded += VodApiSource(
@@ -2141,9 +2250,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         name = entry.name,
                         baseUrl = entry.baseUrl.trim().trimEnd('/'),
                         enabled = true,
-                        groupId = resolvedGroup,
+                        groupId = resolvedGroup.id,
                         repoUrl = preview.repoUrl,
-                        protocolHint = entry.protocolLabel
+                        protocolHint = entry.protocolLabel,
+                        manualAdultOverride = markAdult
                     )
                 }
             }

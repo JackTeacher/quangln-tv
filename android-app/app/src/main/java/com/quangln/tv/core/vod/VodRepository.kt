@@ -30,6 +30,54 @@ class VodRepository {
         .build()
 
     private val wpRestAdapter by lazy { VodWpRestAdapter(client) }
+    private val webPageResolver by lazy { VodWebPageResolver(client) }
+
+    fun isWebSpaHint(protocolHint: String): Boolean {
+        val norm = protocolHint.trim().lowercase(Locale.US)
+        return norm == "webview" || norm == "web_spa" || norm == "web-spa" || norm == "spa"
+    }
+
+    fun isWebSpaSource(source: VodApiSource?): Boolean {
+        if (source == null) return false
+        if (isWebSpaHint(source.protocolHint)) return true
+        return protocolCache[normalizeBaseUrl(source.baseUrl)] == CustomVodProtocol.WEB_SPA
+    }
+
+    suspend fun resolveWebSpaDetail(source: VodApiSource, detailUrl: String): VodItem = withContext(Dispatchers.IO) {
+        val resolved = webPageResolver.resolveUrl(detailUrl)
+        val episodes = resolved.map { play ->
+            when (play) {
+                is WebResolvedPlay.Direct -> VodEpisode(
+                    label = play.label,
+                    url = play.url,
+                    streamType = play.streamType,
+                    headers = if (!play.referer.isNullOrBlank()) mapOf("Referer" to play.referer) else emptyMap(),
+                    skipDefaultReferer = true
+                )
+                is WebResolvedPlay.Embed -> VodEpisode(
+                    label = play.label,
+                    url = play.url,
+                    streamType = "embed",
+                    headers = if (!play.referer.isNullOrBlank()) mapOf("Referer" to play.referer) else emptyMap(),
+                    skipDefaultReferer = true
+                )
+            }
+        }
+        val title = VodWebPageResolver.titleFromUrl(detailUrl, source.name)
+        VodItem(
+            id = "spa_${detailUrl.hashCode().toUInt()}",
+            sourceMode = VodSourceMode.CUSTOM_MACCMS,
+            title = title,
+            posterUrl = "",
+            categoryName = "Web",
+            remarks = if (episodes.any { !it.isEmbed }) "HLS" else "WebView",
+            episodes = episodes,
+            referer = detailUrl,
+            sourceId = source.id,
+            sourceName = source.name,
+            sourceBaseUrl = source.baseUrl
+        )
+    }
 
     fun detectProtocolLabelSync(rawUrl: String): String {
         val lower = rawUrl.trim().lowercase(Locale.US)
@@ -46,6 +94,35 @@ class VodRepository {
 
     suspend fun probeSource(source: VodApiSource): VodSourceHealth = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
+        if (isWebSpaHint(source.protocolHint)) {
+            val ok = runCatching {
+                val req = Request.Builder()
+                    .url(normalizeBaseUrl(source.baseUrl))
+                    .header("User-Agent", VodWebPageResolver.MOBILE_CHROME_UA)
+                    .build()
+                client.newCall(req).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+            val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
+            if (ok) {
+                protocolCache[normalizeBaseUrl(source.baseUrl)] = CustomVodProtocol.WEB_SPA
+                return@withContext VodSourceHealth(
+                    sourceId = source.id,
+                    status = if (ping <= 1200) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
+                    pingMs = ping,
+                    protocolLabel = "WebView",
+                    checkedAtMs = System.currentTimeMillis(),
+                    isAdultSampled = VodAdultContentFilter.isAdultSource(source) || VodAdultContentFilter.isAdultUrl(source.baseUrl)
+                )
+            }
+            return@withContext VodSourceHealth(
+                sourceId = source.id,
+                status = VodHealthStatus.ERROR,
+                pingMs = -1,
+                protocolLabel = "WebView",
+                errorMessage = "Không mở được trang web nguồn",
+                checkedAtMs = System.currentTimeMillis()
+            )
+        }
         val syncTag = detectProtocolLabelSync(source.baseUrl)
         val result = fetchCustomList(source.baseUrl, 1, "all", "")
         val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
@@ -58,6 +135,7 @@ class VodRepository {
                         CustomVodProtocol.MACCMS -> "MacCMS"
                         CustomVodProtocol.STREMIO_ADDON -> "Stremio"
                         CustomVodProtocol.WP_REST -> "WP-REST"
+                        CustomVodProtocol.WEB_SPA -> "WebView"
                         null -> "REST"
                     }
                 }
@@ -227,6 +305,63 @@ class VodRepository {
                 )
             }
 
+            // Support Vietnam WebView survey JSON schema (B_lay_duoc_stream_truc_tiep + A_phai_dung_webview)
+            if (!root.has("sources") && !root.has("items") &&
+                (root.has("A_phai_dung_webview") || root.has("B_lay_duoc_stream_truc_tiep"))
+            ) {
+                val parsedEntries = mutableListOf<VodRepoSourceEntry>()
+                val directArr = root.optJSONArray("B_lay_duoc_stream_truc_tiep") ?: JSONArray()
+                for (i in 0 until directArr.length()) {
+                    val o = directArr.optJSONObject(i) ?: continue
+                    val rawHost = optCleanString(o, "host").removePrefix("https://").removePrefix("http://").trim().trimEnd('/')
+                    if (rawHost.isBlank()) continue
+                    val apiUrl = optCleanString(o, "api").trim()
+                    val isWp = "/wp-json" in apiUrl.lowercase(Locale.US)
+                    val baseUrl = "https://$rawHost"
+                    val name = optCleanString(o, "ten").ifBlank { rawHost }
+                    val tags = buildList {
+                        if (isWp) add("WP-REST") else add("Direct HLS")
+                        add("18+")
+                    }
+                    parsedEntries += VodRepoSourceEntry(
+                        name = name,
+                        baseUrl = baseUrl,
+                        groupId = VodSourceGroup.ADULT18.id,
+                        protocolLabel = if (isWp) "WP-REST" else "WebView",
+                        tags = tags
+                    )
+                }
+                val webArr = root.optJSONArray("A_phai_dung_webview") ?: JSONArray()
+                for (i in 0 until webArr.length()) {
+                    val o = webArr.optJSONObject(i) ?: continue
+                    val rawHost = optCleanString(o, "host").removePrefix("https://").removePrefix("http://").trim().trimEnd('/')
+                    if (rawHost.isBlank()) continue
+                    val baseUrl = "https://$rawHost"
+                    val name = optCleanString(o, "ten").ifBlank { rawHost }
+                    val player = optCleanString(o, "player").take(24)
+                    val tags = buildList {
+                        add("WebView")
+                        if (player.isNotBlank()) add(player)
+                        add("18+")
+                    }
+                    parsedEntries += VodRepoSourceEntry(
+                        name = name,
+                        baseUrl = baseUrl,
+                        groupId = VodSourceGroup.ADULT18.id,
+                        protocolLabel = "WebView",
+                        tags = tags
+                    )
+                }
+                val deduped = parsedEntries.distinctBy { it.baseUrl.lowercase(Locale.US) }
+                if (deduped.isEmpty()) {
+                    error("File JSON WebView chưa có host hợp lệ nào")
+                }
+                val repoName = optCleanString(root, "ten")
+                    .ifBlank { optCleanString(root, "repoName") }
+                    .ifBlank { host }
+                return@runCatching VodRepoPreview(repoName = repoName, repoUrl = clean, entries = deduped)
+            }
+
             val arr = root.optJSONArray("sources") ?: root.optJSONArray("items") ?: JSONArray()
             val entries = buildList {
                 for (i in 0 until arr.length()) {
@@ -243,6 +378,7 @@ class VodRepository {
                     val rawProto = optCleanString(o, "protocol")
                     val proto = when (rawProto.lowercase(Locale.US)) {
                         "wp_rest", "wprest", "wordpress", "wp-rest" -> "WP-REST"
+                        "web_spa", "web-spa", "webview", "spa" -> "WebView"
                         "" -> detectProtocolLabelSync(rawSourceUrl).ifBlank { "HTTP" }
                         else -> rawProto
                     }
@@ -282,7 +418,7 @@ class VodRepository {
         keyword: String,
         kidsOnly: Boolean
     ): Result<List<VodItem>> = withContext(Dispatchers.IO) {
-        if (kidsOnly) return@withContext Result.success(emptyList())
+        if (kidsOnly || isWebSpaSource(source)) return@withContext Result.success(emptyList())
         fetchCustomList(source.baseUrl, 1, "all", keyword).map { page ->
             page.items.map { item ->
                 item.copy(
@@ -303,6 +439,7 @@ class VodRepository {
                 CustomVodProtocol.NGUONC_REST -> NGUONC_CATEGORIES
                 CustomVodProtocol.STREMIO_ADDON -> fetchStremioCategories(normalizeStremioRoot(clean))
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchCategories(clean)
+                CustomVodProtocol.WEB_SPA -> listOf(VodCategory("all", "Duyệt Web"))
             }
         }
     }
@@ -315,7 +452,8 @@ class VodRepository {
                 CustomVodProtocol.NGUONC_REST,
                 CustomVodProtocol.MACCMS,
                 CustomVodProtocol.STREMIO_ADDON,
-                CustomVodProtocol.WP_REST -> DEFAULT_VOD_COUNTRIES
+                CustomVodProtocol.WP_REST,
+                CustomVodProtocol.WEB_SPA -> DEFAULT_VOD_COUNTRIES
             }
         }
     }
@@ -345,7 +483,8 @@ class VodRepository {
         CustomVodProtocol.STREMIO_ADDON -> "en"
         CustomVodProtocol.WP_REST,
         CustomVodProtocol.KKPHIM_REST,
-        CustomVodProtocol.NGUONC_REST -> "en"
+        CustomVodProtocol.NGUONC_REST,
+        CustomVodProtocol.WEB_SPA -> "en"
         null -> "zh-CN"
     }
 
@@ -379,6 +518,7 @@ class VodRepository {
                 )
                 CustomVodProtocol.STREMIO_ADDON -> fetchStremioList(normalizeStremioRoot(clean), page, categoryId, keyword)
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchList(clean, page, categoryId, keyword)
+                CustomVodProtocol.WEB_SPA -> VodPage(emptyList(), page, 1, 0)
             }
         }
     }
@@ -396,6 +536,7 @@ class VodRepository {
                 CustomVodProtocol.NGUONC_REST -> fetchNguonCDetail(normalizeNguonCApiBase(clean), item)
                 CustomVodProtocol.STREMIO_ADDON -> fetchStremioDetail(normalizeStremioRoot(clean), item, extraStremioSources)
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchDetail(clean, item)
+                CustomVodProtocol.WEB_SPA -> item
             }
         }
     }
@@ -463,6 +604,10 @@ class VodRepository {
         }
         if (runCatching { wpRestAdapter.probeWpSite(cleanBase) }.getOrDefault(false)) {
             return CustomVodProtocol.WP_REST
+        }
+        val lowerHtml = baseProbe.lowercase(Locale.US)
+        if ("<!doctype html" in lowerHtml || "<html" in lowerHtml) {
+            return CustomVodProtocol.WEB_SPA
         }
         return CustomVodProtocol.MACCMS
     }

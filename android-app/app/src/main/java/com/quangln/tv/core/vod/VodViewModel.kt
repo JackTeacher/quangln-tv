@@ -53,7 +53,9 @@ data class VodUiState(
     val resolvingEpisodeLabel: String = "",
     val resolvedEpisodeStreams: List<VodEpisode> = emptyList(),
     val resolvedEpisodeError: String? = null,
-    val stremioSubtitles: List<VodSubtitleTrackOption> = emptyList()
+    val stremioSubtitles: List<VodSubtitleTrackOption> = emptyList(),
+    val isWebSpaMode: Boolean = false,
+    val resolvingWebSpa: Boolean = false
 ) {
     val canLoadMore: Boolean
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
@@ -179,6 +181,7 @@ class VodViewModel(
             return
         }
 
+        val isSpa = repository.isWebSpaSource(targetSource)
         _state.value = prev.copy(
             activeSourceId = targetSource.id,
             activeSourceName = targetSource.name,
@@ -196,14 +199,19 @@ class VodViewModel(
             page = 0,
             pageCount = 1,
             total = 0,
+            loading = false,
+            loadingMore = false,
             error = null,
             detail = null,
             detailLoading = false,
             detailError = null,
             isMultiSourceResult = false,
             detailAlternatives = emptyList(),
-            searchingAlternatives = false
+            searchingAlternatives = false,
+            isWebSpaMode = isSpa,
+            resolvingWebSpa = false
         )
+        if (isSpa) return
 
         catJob = viewModelScope.launch {
             repository.fetchCustomCategories(targetSource.baseUrl).onSuccess { cats ->
@@ -430,9 +438,9 @@ class VodViewModel(
                 )
                 _state.update { it.copy(healthMap = it.healthMap + (s.activeSourceId to failedHealth)) }
 
-                // Auto-Failover to priority backup source when browsing fails
+                // Auto-Failover to priority backup source when browsing fails (never failover into WEB_SPA)
                 if (autoFailoverEnabled && s.keyword.isBlank() && !s.kidsOnly) {
-                    val candidates = enabledSources.filter { it.id != s.activeSourceId }
+                    val candidates = enabledSources.filter { it.id != s.activeSourceId && !repository.isWebSpaSource(it) }
                     for (cand in candidates) {
                         val fbStart = System.currentTimeMillis()
                         val fbRes = repository.fetchCustomList(cand.baseUrl, 1, "all", "")
@@ -817,6 +825,47 @@ class VodViewModel(
         openDetail(nextItem)
     }
 
+    fun openWebSpaDetail(
+        source: VodApiSource,
+        detailUrl: String,
+        onResolved: (VodItem, VodEpisode) -> Unit
+    ) {
+        if (_state.value.resolvingWebSpa) return
+        _state.update { it.copy(resolvingWebSpa = true) }
+        viewModelScope.launch {
+            val item = runCatching { repository.resolveWebSpaDetail(source, detailUrl) }.getOrNull()
+            _state.update { it.copy(resolvingWebSpa = false) }
+            val firstEp = item?.episodes?.firstOrNull()
+            if (item != null && firstEp != null) {
+                onResolved(item, firstEp)
+            }
+        }
+    }
+
+    fun showResolvedDetail(item: VodItem, sourceName: String) {
+        detailRequestSeq++
+        detailJob?.cancel()
+        detailTranslateJob?.cancel()
+        altSearchJob?.cancel()
+        episodeResolveJob?.cancel()
+        stremioSubJob?.cancel()
+        _state.update {
+            it.copy(
+                detail = item,
+                detailLoading = false,
+                detailError = null,
+                detailSourceName = sourceName,
+                detailAlternatives = emptyList(),
+                searchingAlternatives = false,
+                resolvingEpisodeVideoId = null,
+                resolvingEpisodeLabel = "",
+                resolvedEpisodeStreams = emptyList(),
+                resolvedEpisodeError = null,
+                stremioSubtitles = emptyList()
+            )
+        }
+    }
+
     fun closeDetail() {
         detailRequestSeq++
         detailJob?.cancel()
@@ -846,7 +895,7 @@ class VodViewModel(
         val queryTitle = targetItem.title.substringBefore(" - ").substringBefore("(").trim()
         if (queryTitle.length < 2) return
         val otherSources = allKnownSources
-            .filter { it.enabled && it.id != currentSourceId }
+            .filter { it.enabled && it.id != currentSourceId && !repository.isWebSpaSource(it) }
             .take(3)
         if (otherSources.isEmpty()) return
 

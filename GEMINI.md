@@ -1,0 +1,81 @@
+# QUANGLN TV — Ngữ cảnh dự án (Project Memory)
+
+> Tệp này được Antigravity **tự động nạp** vào mọi cuộc trò chuyện trong workspace `D:\APP MOBILE\QUANGLN TV\`.
+> Cập nhật mục **Trạng thái hiện tại** mỗi khi phát hành phiên bản mới hoặc thay đổi kiến trúc quan trọng.
+
+---
+
+## 1. Thông tin dự án & Repository
+- **Ứng dụng**: **QUANGLN TV** (`com.quangln.tv`) — Tác giả: **Lương Ngọc Quảng**.
+- **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
+- **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
+- **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
+- **Phiên bản đã phát hành trên GitHub**: **`v4.2.15`** (`versionCode = 21`).
+- **Thay đổi trong `v4.2.15` (đã phát hành)**:
+  1. Thiết kế lại cụm **`Nguồn API khác`** & **`Luồng phát (N)`** trên Mobile & TV; sửa cắt cụt **`Tập (171)`**, **`Toàn màn hình`** và remark không còn vỡ dấu ngoặc.
+  2. **Tự động chuyển luồng phát tức thì** khi luồng hiện tại chết (`SlotPlaybackState.lastFailedStreamUrl` / `streamErrorCount` → `failedStreamUrls` trên Mobile & `failedVodStreamUrls` trong `TvRootScreen` trên TV).
+  3. **Sửa lỗi thanh điều hướng dưới che `MobileQrScannerOverlay` & `MobileVodSourceManagerModal`** (`onOverlayVisibilityChanged` bao gồm đủ `showSourceDialog`, `showQuickSourceSheet`, `showFilterDialog`, `showSecurityDialog`, reset ở `DisposableEffect.onDispose`, tăng `contentPadding` đáy `32.dp`).
+  4. **Đánh dấu nguồn 18+ thủ công** song song tự nhận diện (`VodApiSource.manualAdultOverride: Boolean? = null`, `setVodSourceAdultMark`, badge `18+` đỏ / `18+?` vàng, tách riêng `isKidsProfile` khỏi `hideAdultContent`, công tắc trên Thêm/Sửa nguồn Mobile & nút D-Pad trên TV).
+  5. **Tích hợp nguồn WebView / SPA trên 1 lõi duy nhất (không tạo hệ thống WebView thứ 2)**: thêm `CustomVodProtocol.WEB_SPA`, helper thuần Kotlin `VodWebPageResolver.kt` (`player.php`, `vscloud.club`, `data-video` Base64 → `emb.cd-vs.com`, `iframejav`/`xhamster`, `.vl` HLS, guard trang cha `ditnhau`), ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt`, nâng cấp `VodEmbedPlayerOverlay.kt` (2 chế độ `PLAYER`/`BROWSE_SPA`, third-party cookie, lifecycle `ON_PAUSE/ON_RESUME`, 28+ ad-hosts, `JS_SPA_CLEANER`/`JS_PLAYER_BOOSTER`, Sniffer bắt `.vl`), và mở rộng `fetchVodRepoPreview()` hỗ trợ thêm schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `18+` + chặn search/failover vào `WEB_SPA`).
+- **Kết quả kiểm chứng cục bộ gần nhất**:
+  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (2m 53s).
+  - `dexdump.exe` (`C:\Android\build-tools\37.0.0\dexdump.exe`):
+    - `app-mobile-debug.apk`: `12,359` methods, max `232` regs, **`>= 240: 0`**
+    - `app-tv-debug.apk`: `9,903` methods, max `233` regs, **`>= 240: 0`**
+
+---
+
+## 2. Bản đồ kiến trúc & tệp cốt lõi
+
+### Shared Core (`android-app/app/src/main/java/com/quangln/tv/`)
+- `core/player/TvPlayerController.kt` — Media3 ExoPlayer 1.5.1, `SlotPlaybackState` (kèm `lastFailedStreamUrl`, `streamErrorCount`, `failoverMessage`), Watchdog Fail-Fast, GPU Upscaler GLES, Multi-Window.
+- `core/vod/VodModels.kt` — `VodApiSource` (`manualAdultOverride`), `VodSourceGroup` (6 nhóm: `VIETSUB`, `ANIME`, `TVSHOW`, `ADDON`, `CUSTOM`, `ADULT18`), `CustomVodProtocol` (`MACCMS`, `KKPHIM_REST`, `NGUONC_REST`, `STREMIO_ADDON`, `WP_REST`, `WEB_SPA`), `VodItem.toPlaybackChannel`.
+- `core/vod/VodRepository.kt`, `VodWpRestAdapter.kt`, `VodWebPageResolver.kt`, `VodViewModel.kt` — Tải/lọc/gộp đa nguồn, Stremio L1+L2 (lazy episodes, xếp `Season >= 1` trước `Season 0`, gộp chéo stream addon, fallback Cinemeta, Season Picker, `/subtitles/`), WP-REST 4 dạng, `WEB_SPA` & resolver trang chi tiết (`player.php`, `vscloud.club`, `cd-vs`, `ditnhau` guard, `.vl`), tìm kiếm song ngữ.
+- `core/vod/VodAdultContentFilter.kt` — Tự nhận diện (`isAutoDetectedAdultSource`) + override thủ công (`manualAdultOverride`) cho 18+, mục `scan:quay-len` (`Quay lén`).
+- `core/vod/VodVietnameseTranslator.kt`, `VodFavorites.kt` — Việt hóa 2 tầng & Phim yêu thích theo hồ sơ.
+- `core/vod/VodAudioLookAheadEngine.kt`, `VodSubtitleController.kt`, `VodDubbingEngine.kt`, `core/player/LiveTvVietsubController.kt`, `LiveAudioTapProcessor.kt`, `LiveAudioAsrClient.kt` — Vietsub & Thuyết minh AI Hybrid 3 lớp (`PP4`) cho VOD + Vietsub Live TV Hybrid 2 tầng (`Hướng 4`).
+- `ui/shared/QuanglnViewModel.kt` — Quản lý nguồn VOD (`addVodSource`, `updateVodSource`, `setVodSourceAdultMark`, `cycleVodSourceGroup`), hồ sơ, khóa PIN 6 số, ẩn/hiện 18+, LAN TV Companion Sync.
+- `ui/shared/VodEmbedPlayerOverlay.kt` — WebView Player + Sniffer (`m3u8` / `mp4` / `googlevideo`) + Ad-Blocker.
+
+### Android Mobile (`android-app/app/src/mobile/java/com/quangln/tv/ui/mobile/`)
+- `MobileVodScreen.kt` — Tab Phim VOD, quản lý modal & bottom-nav visibility, instant auto-failover.
+- `MobileVodDetailScreen.kt` — Trang chi tiết phim, player 16:9 / fullscreen / xoay kiểu Cốc Cốc, `MobileVodAltSourcesBar` (`Nguồn API khác`), `MobileVodStremioStreamBar` (`Luồng phát (N)` + `MobileVodStreamCard`).
+- `MobileVodCinematicComponents.kt`, `MobileVodExoPlayerBox.kt` — UI Cinematic Glass & trình phát ExoPlayer Mobile.
+- `MobileVodSourceManager.kt`, `MobileVodRepoImportTab.kt` — Trung tâm nguồn phim, nhập `vod_repo.json` / Stremio `manifest.json`, badge `18+` / `18+?`, chip & công tắc gắn dấu 18+.
+- `MobileQrScannerOverlay.kt`, `MobileVodSubtitleModal.kt` — Quét QR CameraX + ZXing, tùy chỉnh phụ đề/thuyết minh.
+
+### Android TV (`android-app/app/src/tv/java/com/quangln/tv/ui/tv/`)
+- `TvRootScreen.kt` — Điều phối phát TV & VOD, OSD, instant auto-failover cho `isMultiStreamMirror`.
+- `TvVodOverlay.kt`, `TvVodDetailOverlay.kt` — Kho phim 10-foot, `TvVodPlaybackSession` (`isMultiStreamMirror`), `TvVodStremioStreamBar`.
+- `TvVodCinematicComponents.kt` — Hero spotlight, bộ lọc quốc gia & combobox năm tối ưu tương phản D-Pad.
+- `TvVodSourceManagerOverlay.kt`, `TvVodRepoComponents.kt`, `TvVodSubtitleOverlay.kt` — Quản lý nguồn + QR LAN + nút D-Pad `Đánh dấu 18+`.
+
+### Pipeline & Tài liệu
+- `pipeline/live_whisper_server.py` — Server Whisper LAN trả về `segments` kèm timestamp.
+- `CHANGELOG.md`, `README.md`, `docs/`.
+
+---
+
+## 3. Quy trình build, kiểm thử & phát hành (Bắt buộc)
+1. **Build cục bộ nhanh** (chỉ build Debug, KHÔNG tự ý build Release R8 local trừ khi user yêu cầu):
+   ```powershell
+   Set-Location "d:\APP MOBILE\QUANGLN TV\android-app"; .\gradlew.bat assembleMobileDebug assembleTvDebug --max-workers=2 --console=plain
+   ```
+2. **Release APK (R8)**: Để **GitHub Actions** build khi push tag `vX.Y.Z`.
+3. **Quét thanh ghi DEX (`< 240` regs)**: Luôn chạy `dexdump.exe` (`C:\Android\build-tools\*\dexdump.exe`) trên cả `app-mobile-debug.apk` và `app-tv-debug.apk`, đảm bảo **0 method `>= 240` regs** trong `Lcom/quangln/tv/` (phòng lỗi `VerifyError`).
+4. **Không tự ý commit / push / tạo tag**: Chỉ thực hiện khi người dùng yêu cầu rõ. Trên Windows PowerShell 5.1, push bằng `cmd /c "git push ..."`.
+5. **Bảo mật tệp nhạy cảm**: Tuyệt đối không commit `*.keystore`, `*.jks`, `keystore.properties`, `*PRIVATE*.txt`, `hs_err_*.log`, `replay_*.log`.
+
+---
+
+## 4. Quy tắc kỹ thuật & bẫy cần tránh
+- **Shell**: Windows PowerShell 5.1 — không dùng `&&` hoặc `||`; dùng `;` và kiểm tra `$LASTEXITCODE`.
+- **Media3**: Chỉ dùng `androidx.media3.*` (không dùng ExoPlayer2 cũ).
+- **Android ICU Regex**: Mọi `Regex(...)` trong Kotlin phải escape ký tự đặc biệt `[`, `]`, `{`, `}`, `)` (từng gây crash `PatternSyntaxException` trên `v4.2.9`).
+- **Compose for TV (`TvSurface`)**: `TvSurface` không lan truyền `LocalContentColor` của Material3 — luôn truyền tường minh `color` / `tint` cho `Text` và `Icon` bên trong `TvSurface`.
+- **Tên trường dễ nhầm**:
+  - `LiveTvVietsubConfig` dùng `asrEngineId` (không phải `engineId`).
+  - `SlotPlaybackState` không có trường `error` — dùng `failoverMessage`, `lastFailedStreamUrl`, `streamErrorCount`.
+- **Tách `isKidsProfile` và `hideAdultContent`**: Profile người lớn dù đang tắt hiển thị 18+ vẫn phải gắn dấu `18+` được cho nguồn mới thêm; chỉ `ProfileMode.KIDS` mới ẩn toàn bộ điều khiển 18+.
+- **Giao tiếp**: Trả lời ngắn gọn bằng tiếng Việt, gắn link `file:///` bấm được cho mọi tệp được nhắc tới.
+- **Bảo trì bộ nhớ**: Sau mỗi lần phát hành hoặc thay đổi kiến trúc lớn, cập nhật lại `GEMINI.md` và `CHANGELOG.md`.

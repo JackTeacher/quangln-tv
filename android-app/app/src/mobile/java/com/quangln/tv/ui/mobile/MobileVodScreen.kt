@@ -91,14 +91,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
+import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodCategory
+import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.core.vod.findMatchingFavorite
 import com.quangln.tv.core.vod.visibleVodFavorites
 import com.quangln.tv.ui.shared.QuanglnViewModel
+import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
+import com.quangln.tv.ui.shared.VodWebMode
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 
 @Composable
@@ -155,6 +160,10 @@ fun MobileVodScreen(
     var showSecurityDialog by remember { mutableStateOf(false) }
     var activeEpisode by remember(state.detail?.id) { mutableStateOf<VodEpisode?>(null) }
     var activeEpisodeIsExo by remember(state.detail?.id) { mutableStateOf(false) }
+    var failedStreamUrls by remember(state.detail?.id, state.resolvedEpisodeStreams) { mutableStateOf<Set<String>>(emptySet()) }
+    var autoFailoverNotice by remember(state.detail?.id) { mutableStateOf<String?>(null) }
+    val playerUiState by viewModel.playerUiState.collectAsStateWithLifecycle()
+    val slot0 = playerUiState.slotStates.firstOrNull()
 
     LaunchedEffect(isKids) {
         if (isKids) favoritesOnly = false
@@ -187,8 +196,66 @@ fun MobileVodScreen(
         }
     }
 
-    LaunchedEffect(isVodLocked, state.detail != null) {
-        onOverlayVisibilityChanged(isVodLocked || state.detail != null)
+    LaunchedEffect(
+        isVodLocked,
+        state.detail != null,
+        showSourceDialog,
+        showQuickSourceSheet,
+        showFilterDialog,
+        showSecurityDialog
+    ) {
+        onOverlayVisibilityChanged(
+            isVodLocked ||
+                state.detail != null ||
+                showSourceDialog ||
+                showQuickSourceSheet ||
+                showFilterDialog ||
+                showSecurityDialog
+        )
+    }
+
+    LaunchedEffect(slot0?.streamErrorCount, slot0?.lastFailedStreamUrl, slot0?.isReady, activeEpisode?.url, activeEpisodeIsExo) {
+        val ep = activeEpisode ?: return@LaunchedEffect
+        val s0 = slot0 ?: return@LaunchedEffect
+        if (!activeEpisodeIsExo) return@LaunchedEffect
+        if (s0.isReady && s0.lastFailedStreamUrl != ep.url && autoFailoverNotice != null) {
+            kotlinx.coroutines.delay(3500L)
+            autoFailoverNotice = null
+            return@LaunchedEffect
+        }
+        val failedUrl = s0.lastFailedStreamUrl
+        if (failedUrl.isBlank() || failedUrl != ep.url) return@LaunchedEffect
+        if (s0.channel?.id?.startsWith("vod_") != true) return@LaunchedEffect
+        if (ep.url in failedStreamUrls) return@LaunchedEffect
+
+        val nextFailed = failedStreamUrls + ep.url
+        failedStreamUrls = nextFailed
+
+        val detail = state.detail ?: return@LaunchedEffect
+        val candidates = if (state.resolvedEpisodeStreams.size > 1) {
+            state.resolvedEpisodeStreams
+        } else {
+            emptyList()
+        }
+        if (candidates.size <= 1) return@LaunchedEffect
+
+        val nextCandidate = candidates.firstOrNull { !it.isEmbed && it.url !in nextFailed }
+            ?: candidates.firstOrNull { it.isEmbed && it.url !in nextFailed }
+        if (nextCandidate != null) {
+            val nextIdx = candidates.indexOfFirst { it.url == nextCandidate.url } + 1
+            autoFailoverNotice = "⚡ Luồng lỗi → tự chuyển sang #$nextIdx"
+            if (nextCandidate.isEmbed) {
+                viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                activeEpisode = nextCandidate
+                activeEpisodeIsExo = false
+            } else {
+                activeEpisode = nextCandidate
+                activeEpisodeIsExo = true
+                viewModel.selectChannel(detail.toPlaybackChannel(nextCandidate), 0)
+            }
+        } else {
+            autoFailoverNotice = "✕ Đã thử hết ${nextFailed.size}/${candidates.size} luồng phát đều lỗi"
+        }
     }
 
     LaunchedEffect(state.detail) {
@@ -211,6 +278,7 @@ fun MobileVodScreen(
             activeEpisode = null
             activeEpisodeIsExo = false
             onEmbedPlayingChanged(false)
+            onOverlayVisibilityChanged(false)
             onSetVodFullscreen(false, true)
         }
     }
@@ -291,6 +359,60 @@ fun MobileVodScreen(
                 )
             }
 
+            if (!favoritesOnly && state.isWebSpaMode && activeSource != null && state.detail == null) {
+                MobileVodQuickSourcePill(
+                    activeSource = activeSource,
+                    health = state.healthMap[activeSource.id],
+                    totalCount = 0,
+                    sourceCount = allSources.size,
+                    accent = vodAccent,
+                    onOpenQuickSheet = { showQuickSourceSheet = true },
+                    onOpenManager = { showSourceDialog = true }
+                )
+                Spacer(Modifier.height(6.dp))
+                MobileVodSpaBrowserPane(
+                    source = activeSource,
+                    resolving = state.resolvingWebSpa,
+                    accent = vodAccent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = 86.dp + navBarBottom),
+                    onPickDetailUrl = { detailUrl ->
+                        vodViewModel.openWebSpaDetail(activeSource, detailUrl) { item, ep ->
+                            vodViewModel.showResolvedDetail(item, activeSource.name)
+                            if (ep.isEmbed) {
+                                viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                                activeEpisode = ep
+                                activeEpisodeIsExo = false
+                            } else {
+                                activeEpisode = ep
+                                activeEpisodeIsExo = true
+                                viewModel.selectChannel(item.toPlaybackChannel(ep), 0)
+                            }
+                        }
+                    },
+                    onSwitchToExoPlayer = { ch ->
+                        val directUrl = ch.streams.firstOrNull()?.url.orEmpty()
+                        val ep = VodEpisode(label = "HLS Direct", url = directUrl, streamType = ch.streams.firstOrNull()?.type ?: "hls")
+                        val item = VodItem(
+                            id = ch.id.removePrefix("vod_"),
+                            sourceMode = VodSourceMode.CUSTOM_MACCMS,
+                            title = ch.name,
+                            posterUrl = "",
+                            episodes = listOf(ep),
+                            sourceId = activeSource.id,
+                            sourceName = activeSource.name,
+                            sourceBaseUrl = activeSource.baseUrl
+                        )
+                        vodViewModel.showResolvedDetail(item, activeSource.name)
+                        activeEpisode = ep
+                        activeEpisodeIsExo = true
+                        viewModel.selectChannel(ch, 0)
+                    },
+                    onClose = { showQuickSourceSheet = true }
+                )
+            } else {
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -573,6 +695,7 @@ fun MobileVodScreen(
                     }
                 }
             }
+            }
         }
 
         if (showHero) {
@@ -615,7 +738,11 @@ fun MobileVodScreen(
             resolvingEpisodeLabel = state.resolvingEpisodeLabel,
             resolvedEpisodeStreams = state.resolvedEpisodeStreams,
             resolvedEpisodeError = state.resolvedEpisodeError,
+            failedStreamUrls = failedStreamUrls,
+            autoFailoverNotice = autoFailoverNotice,
             onSelectResolvedStream = { ep ->
+                failedStreamUrls = failedStreamUrls - ep.url
+                autoFailoverNotice = null
                 if (ep.isEmbed) {
                     viewModel.coordinator.controllers.forEach { it.setPaused(true) }
                     activeEpisode = ep
@@ -630,12 +757,16 @@ fun MobileVodScreen(
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
                 activeEpisode = null
                 activeEpisodeIsExo = false
+                failedStreamUrls = emptySet()
+                autoFailoverNotice = null
                 onSetVodFullscreen(false, true)
                 vodViewModel.switchDetailToAlternative(alt)
             },
             onSetVodFullscreen = onSetVodFullscreen,
             onRotateVodOrientation = onRotateVodOrientation,
             onPlayEpisode = { ep ->
+                failedStreamUrls = emptySet()
+                autoFailoverNotice = null
                 vodViewModel.resolveStremioEpisode(ep) { resolved, _ ->
                     if (resolved.isEmbed) {
                         viewModel.coordinator.controllers.forEach { it.setPaused(true) }
@@ -652,6 +783,8 @@ fun MobileVodScreen(
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
                 activeEpisode = null
                 activeEpisodeIsExo = false
+                failedStreamUrls = emptySet()
+                autoFailoverNotice = null
                 onSetVodFullscreen(false, true)
             },
             onSwitchEmbedToExoPlayer = { ch ->
@@ -662,14 +795,22 @@ fun MobileVodScreen(
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
                 activeEpisode = null
                 activeEpisodeIsExo = false
+                failedStreamUrls = emptySet()
+                autoFailoverNotice = null
                 onSetVodFullscreen(false, true)
                 vodViewModel.openDetail(rel)
             },
-            onReloadDetail = { vodViewModel.openDetail(picked) },
+            onReloadDetail = {
+                failedStreamUrls = emptySet()
+                autoFailoverNotice = null
+                vodViewModel.openDetail(picked)
+            },
             onBack = {
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
                 activeEpisode = null
                 activeEpisodeIsExo = false
+                failedStreamUrls = emptySet()
+                autoFailoverNotice = null
                 onSetVodFullscreen(false, true)
                 vodViewModel.closeDetail()
             }
@@ -710,6 +851,7 @@ fun MobileVodScreen(
             vodAutoFailover = settings.vodAutoFailover,
             vodMultiSourceSearch = settings.vodMultiSourceSearch,
             isKids = !allowAdultVod,
+            isKidsProfile = isKids,
             savedVodRepos = settings.savedVodRepos,
             repoPreview = state.repoPreview,
             isLoadingRepo = state.isLoadingRepo,
@@ -755,6 +897,62 @@ fun MobileVodScreen(
             accent = vodAccent,
             onDismiss = { showSecurityDialog = false }
         )
+    }
+}
+
+@Composable
+private fun MobileVodSpaBrowserPane(
+    source: VodApiSource,
+    resolving: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onPickDetailUrl: (String) -> Unit,
+    onSwitchToExoPlayer: (com.quangln.tv.core.data.Channel) -> Unit,
+    onClose: () -> Unit
+) {
+    val homeReq = remember(source.id, source.baseUrl) {
+        val ep = VodEpisode(label = "Web", url = source.baseUrl, streamType = "embed", skipDefaultReferer = true)
+        val item = VodItem(
+            id = "spa_home_${source.id}",
+            sourceMode = VodSourceMode.CUSTOM_MACCMS,
+            title = source.name,
+            posterUrl = "",
+            episodes = listOf(ep),
+            referer = source.baseUrl,
+            sourceId = source.id,
+            sourceName = source.name,
+            sourceBaseUrl = source.baseUrl
+        )
+        VodEmbedRequest(item, ep)
+    }
+    Box(modifier = modifier) {
+        VodEmbedPlayerOverlay(
+            request = homeReq,
+            isTv = false,
+            isFullscreen = false,
+            modifier = Modifier.fillMaxSize(),
+            mode = VodWebMode.BROWSE_SPA,
+            onBrowseDetailUrlPicked = onPickDetailUrl,
+            onSwitchToExoPlayer = onSwitchToExoPlayer,
+            onClose = onClose
+        )
+        if (resolving) {
+            Surface(
+                color = Color(0xCC020617),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, accent),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(color = accent, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("Đang giải mã luồng phát...", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

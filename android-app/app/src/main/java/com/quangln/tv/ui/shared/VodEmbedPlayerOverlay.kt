@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -66,13 +67,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.core.vod.VodWebPageResolver
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 import java.util.Locale
+
+enum class VodWebMode {
+    PLAYER,
+    BROWSE_SPA
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -81,6 +91,8 @@ fun VodEmbedPlayerOverlay(
     isTv: Boolean,
     isFullscreen: Boolean = true,
     modifier: Modifier = Modifier.fillMaxSize(),
+    mode: VodWebMode = VodWebMode.PLAYER,
+    onBrowseDetailUrlPicked: ((String) -> Unit)? = null,
     onToggleFullscreen: ((Boolean) -> Unit)? = null,
     onRotateOrientation: (() -> Unit)? = null,
     onSwitchToExoPlayer: (Channel) -> Unit,
@@ -90,6 +102,10 @@ fun VodEmbedPlayerOverlay(
     val vodAccent = colors.accent
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val currentOnToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
+    val currentOnBrowseDetailUrlPicked by rememberUpdatedState(onBrowseDetailUrlPicked)
+    val currentMode by rememberUpdatedState(mode)
+    val isBrowseSpa = mode == VodWebMode.BROWSE_SPA
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var showControls by remember { mutableStateOf(true) }
     var interactionTick by remember { mutableIntStateOf(0) }
@@ -98,6 +114,7 @@ fun VodEmbedPlayerOverlay(
     var detectedStreamType by remember(request.episode.url) { mutableStateOf("hls") }
     var detectedStreamHeaders by remember(request.episode.url) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var actionHint by remember { mutableStateOf<String?>(null) }
+    var canGoBackWeb by remember { mutableStateOf(false) }
 
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
     val loadedUrlHolder = remember { arrayOfNulls<String>(1) }
@@ -138,9 +155,15 @@ fun VodEmbedPlayerOverlay(
         }
     }
 
-    if (!isTv && (isFullscreen || onToggleFullscreen == null)) {
-        BackHandler {
-            if (isFullscreen && onToggleFullscreen != null) {
+    if (!isTv && (isFullscreen || onToggleFullscreen == null || isBrowseSpa)) {
+        BackHandler(enabled = !isBrowseSpa || canGoBackWeb) {
+            if (isBrowseSpa) {
+                val wv = webViewHolder[0]
+                if (wv?.canGoBack() == true) {
+                    wv.goBack()
+                    canGoBackWeb = wv.canGoBack()
+                }
+            } else if (isFullscreen && onToggleFullscreen != null) {
                 handleExitFullscreen()
             } else {
                 onClose()
@@ -148,15 +171,15 @@ fun VodEmbedPlayerOverlay(
         }
     }
 
-    LaunchedEffect(showControls, interactionTick, isTv) {
-        if (showControls) {
+    LaunchedEffect(showControls, interactionTick, isTv, isBrowseSpa) {
+        if (showControls && !isBrowseSpa) {
             delay(5000)
             showControls = false
         }
     }
 
-    LaunchedEffect(showControls, isTv) {
-        if (isTv) {
+    LaunchedEffect(showControls, isTv, isBrowseSpa) {
+        if (isTv && !isBrowseSpa) {
             delay(60)
             runCatching {
                 if (showControls) closeFocus.requestFocus() else rootFocus.requestFocus()
@@ -169,6 +192,29 @@ fun VodEmbedPlayerOverlay(
             delay(1400)
             actionHint = null
         }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            val wv = webViewHolder[0] ?: return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    runCatching {
+                        wv.onResume()
+                        wv.resumeTimers()
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    runCatching {
+                        wv.onPause()
+                        wv.pauseTimers()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     DisposableEffect(Unit) {
@@ -279,20 +325,29 @@ fun VodEmbedPlayerOverlay(
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     setBackgroundColor(android.graphics.Color.BLACK)
-                    isFocusable = !isTv
-                    isFocusableInTouchMode = !isTv
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    isFocusable = isBrowseSpa || !isTv
+                    isFocusableInTouchMode = isBrowseSpa || !isTv
+                    overScrollMode = View.OVER_SCROLL_NEVER
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
+                        databaseEnabled = true
                         mediaPlaybackRequiresUserGesture = false
                         loadWithOverviewMode = true
                         useWideViewPort = true
-                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        javaScriptCanOpenWindowsAutomatically = false
                         setSupportMultipleWindows(false)
+                        setSupportZoom(false)
                         builtInZoomControls = false
                         displayZoomControls = false
-                        if (customUserAgent.isNotBlank()) userAgentString = customUserAgent
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        cacheMode = WebSettings.LOAD_DEFAULT
+                        userAgentString = customUserAgent.ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
                     }
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webChromeClient = object : WebChromeClient() {
                         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                             if (view == null) return
@@ -320,9 +375,15 @@ fun VodEmbedPlayerOverlay(
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             isPageLoading = false
+                            canGoBackWeb = view?.canGoBack() == true
                             view?.evaluateJavascript(JS_BLOCK_POPUPS, null)
-                            if (request.episode.label.contains("JS Player", ignoreCase = true)) {
-                                view?.evaluateJavascript(JS_ISOLATE_PLAYER, null)
+                            if (currentMode == VodWebMode.BROWSE_SPA) {
+                                view?.evaluateJavascript(JS_SPA_CLEANER, null)
+                            } else {
+                                view?.evaluateJavascript(JS_PLAYER_BOOSTER, null)
+                                if (request.episode.label.contains("JS Player", ignoreCase = true)) {
+                                    view?.evaluateJavascript(JS_ISOLATE_PLAYER, null)
+                                }
                             }
                         }
 
@@ -341,6 +402,13 @@ fun VodEmbedPlayerOverlay(
                                 ) {
                                     return true
                                 }
+                                if (currentMode == VodWebMode.BROWSE_SPA) {
+                                    val picker = currentOnBrowseDetailUrlPicked
+                                    if (picker != null && VodWebPageResolver.isLikelyDetailUrl(targetStr, allowedRoot)) {
+                                        mainHandler.post { picker(targetStr) }
+                                        return true
+                                    }
+                                }
                             }
                             return false
                         }
@@ -350,7 +418,7 @@ fun VodEmbedPlayerOverlay(
                             req: WebResourceRequest?
                         ): WebResourceResponse? {
                             val reqUrl = req?.url?.toString().orEmpty()
-                            if (reqUrl.startsWith("http", ignoreCase = true) && isBlockedAdHost(reqUrl)) {
+                            if (reqUrl.startsWith("http", ignoreCase = true) && isBlockedAdRequest(reqUrl)) {
                                 return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                             }
                             val sniffedType = detectSniffedStreamType(reqUrl)
@@ -430,7 +498,43 @@ fun VodEmbedPlayerOverlay(
             }
         }
 
-        if (showControls) {
+        if (isBrowseSpa) {
+            BrowseSpaTopBar(
+                title = request.item.title,
+                canGoBack = canGoBackWeb,
+                detectedM3u8Url = detectedM3u8Url,
+                vodAccent = vodAccent,
+                onBack = {
+                    val wv = webViewHolder[0]
+                    if (wv?.canGoBack() == true) {
+                        wv.goBack()
+                        canGoBackWeb = wv.canGoBack()
+                    }
+                },
+                onSwitchToExoPlayer = { directUrl ->
+                    val effectiveHdrs = detectedStreamHeaders.ifEmpty { buildEmbedRequestHeaders(request.item, request.episode) }
+                    val explicitRef = effectiveHdrs.entries
+                        .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                        ?.value
+                        ?: request.episode.url
+                    val directChannel = request.item.toPlaybackChannel(
+                        episode = request.episode.copy(
+                            url = directUrl,
+                            streamType = detectedStreamType,
+                            headers = effectiveHdrs,
+                            skipDefaultReferer = true
+                        ),
+                        overrideReferer = explicitRef
+                    )
+                    onSwitchToExoPlayer(directChannel)
+                },
+                onReload = {
+                    isPageLoading = true
+                    webViewHolder[0]?.reload()
+                },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        } else if (showControls) {
             EmbedPlayerTopBar(
                 title = request.item.title,
                 episodeLabel = request.episode.label,
@@ -510,10 +614,14 @@ private fun buildEmbedRequestHeaders(item: VodItem, episode: VodEpisode): Map<St
 
 private val BLOCKED_AD_DOMAINS = listOf(
     "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-    "popads.net", "popcash.net", "exoclick.com", "juicyads.com",
+    "popads.net", "popcash.net", "exoclick.com", "exosrv.com", "juicyads.com",
     "trafficjunky.net", "adsterra", "propellerads", "hilltopads",
     "clickadu", "tsyndicate", "realsrv", "chaturbate", "stripchat",
-    "acscdn", "adskeeper", "mgid.com"
+    "acscdn", "adskeeper", "mgid.com", "adxcontent.com", "magsrv.com",
+    "pemsrv.com", "histats.com", "dtscout.com", "adsco.re", "jads.co",
+    "displayvertising.com", "short-link.app", "cloudflareinsights.com",
+    "google-analytics.com", "googletagmanager.com", "waust.at", "coosync.com",
+    "onclickalgo.com"
 )
 
 private fun isBlockedAdHost(rawUrl: String): Boolean {
@@ -521,12 +629,18 @@ private fun isBlockedAdHost(rawUrl: String): Boolean {
     return BLOCKED_AD_DOMAINS.any { it in lower }
 }
 
+private fun isBlockedAdRequest(rawUrl: String): Boolean {
+    val lower = rawUrl.lowercase(Locale.US)
+    if (BLOCKED_AD_DOMAINS.any { it in lower }) return true
+    return "/redirect?" in lower && "apk" in lower
+}
+
 private fun detectSniffedStreamType(rawUrl: String): String? {
     if (!rawUrl.startsWith("http", ignoreCase = true)) return null
     val lower = rawUrl.lowercase(Locale.US)
     val pathOnly = lower.substringBefore('?')
     return when {
-        ".m3u8" in lower -> "hls"
+        ".m3u8" in lower || ("/manifest-s1/" in lower && pathOnly.endsWith(".vl")) || pathOnly.endsWith(".vl") -> "hls"
         "googlevideo.com/videoplayback" in lower -> "mp4"
         pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm") -> {
             if ("thumb" in lower || "preview" in lower || "ad_" in lower || "/ads/" in lower) null else "mp4"
@@ -559,6 +673,33 @@ private fun mergeSniffedHeaders(
 private const val JS_BLOCK_POPUPS =
     "(function(){try{window.open=function(){return null;};window.alert=function(){};window.confirm=function(){return false;};}catch(e){}})();"
 
+private const val JS_SPA_CLEANER =
+    "(function(){try{" +
+        "if(window.__qln_spa_clean===1){return;}window.__qln_spa_clean=1;" +
+        "var css='.ad,.ads,.adsbox,.ad-container,[id^=\"ad-\"],[id^=\"ads\"],[class*=\"banner-ad\"],[class*=\"overlay-ad\"],[class*=\"popup-\"]{display:none !important;}';" +
+        "var st=document.createElement('style');st.type='text/css';st.appendChild(document.createTextNode(css));(document.head||document.documentElement).appendChild(st);" +
+        "var gate=/(18\\+|đồng ý|dong y|tôi đã đủ|toi da du|xác nhận|chap nhan|chấp nhận)/i;" +
+        "var nodes=document.querySelectorAll('button,a,div[role=\"button\"],span[role=\"button\"]');" +
+        "for(var i=0;i<nodes.length;i++){var t=(nodes[i].innerText||'').trim();if(t.length>0&&t.length<40&&gate.test(t)){try{nodes[i].click();break;}catch(e){}}}" +
+        "}catch(e){}})();"
+
+private const val JS_PLAYER_BOOSTER =
+    "(function(){try{" +
+        "if(window.__qln_wv_boost===1){return;}window.__qln_wv_boost=1;" +
+        "var css='.ad,.ads,.adsbox,.ad-container,[id^=\"ad-\"],[id^=\"ads\"],[class*=\"banner-ad\"],[class*=\"overlay-ad\"],[class*=\"popup-\"]{display:none !important;}';" +
+        "var st=document.createElement('style');st.type='text/css';st.appendChild(document.createTextNode(css));(document.head||document.documentElement).appendChild(st);" +
+        "var gate=/(18\\+|đồng ý|dong y|tôi đã đủ|toi da du|xác nhận|chap nhan|chấp nhận)/i;" +
+        "var nodes=document.querySelectorAll('button,a,div[role=\"button\"],span[role=\"button\"]');" +
+        "for(var i=0;i<nodes.length;i++){var t=(nodes[i].innerText||'').trim();if(t.length>0&&t.length<40&&gate.test(t)){try{nodes[i].click();break;}catch(e){}}}" +
+        "var sel=['.jw-icon-display','.vjs-big-play-button','.video2-btn','button[aria-label*=\"lay\"]','[class*=\"play-button\"]','[class*=\"play-btn\"]','.fp-play'];" +
+        "var tries=0;var timer=setInterval(function(){" +
+        "tries++;var v=document.querySelector('video');" +
+        "if(v){if(v.readyState>=2&&!v.paused){clearInterval(timer);return;}v.muted=false;if(v.paused){try{v.play();}catch(e){}}}" +
+        "for(var j=0;j<sel.length;j++){var el=document.querySelector(sel[j]);if(el&&el.offsetParent!==null){try{el.click();}catch(e){}break;}}" +
+        "if(tries>20){clearInterval(timer);}" +
+        "},650);" +
+        "}catch(e){}})();"
+
 private const val JS_ISOLATE_PLAYER =
     "(function(){try{" +
         "var hide='header,nav,footer,aside,.sidebar,#comments,.comments-area,.widget,.related-posts,.post-meta';" +
@@ -568,6 +709,60 @@ private const val JS_ISOLATE_PLAYER =
         "if(target){document.documentElement.style.background='#000';document.body.style.background='#000';document.body.style.overflow='hidden';" +
         "target.style.position='fixed';target.style.inset='0';target.style.width='100vw';target.style.height='100vh';target.style.zIndex='999999';target.style.border='0';target.style.background='#000';}" +
         "}catch(e){}})();"
+
+@Composable
+private fun BrowseSpaTopBar(
+    title: String,
+    canGoBack: Boolean,
+    detectedM3u8Url: String?,
+    vodAccent: Color,
+    onBack: () -> Unit,
+    onSwitchToExoPlayer: (String) -> Unit,
+    onReload: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color(0xD9020617))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (canGoBack) {
+            EmbedActionPill(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                label = "Lùi",
+                accent = vodAccent,
+                onClick = onBack
+            )
+        }
+        Text(
+            text = "$title • Web",
+            color = Color.White,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (detectedM3u8Url != null) {
+            EmbedActionPill(
+                icon = Icons.Rounded.PlayArrow,
+                label = "ExoPlayer",
+                accent = vodAccent,
+                highlighted = true,
+                onClick = { onSwitchToExoPlayer(detectedM3u8Url) }
+            )
+        }
+        EmbedActionPill(
+            icon = Icons.Rounded.Refresh,
+            label = "Tải lại",
+            accent = vodAccent,
+            onClick = onReload
+        )
+    }
+}
 
 @Composable
 private fun EmbedPlayerTopBar(

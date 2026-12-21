@@ -17,7 +17,8 @@ enum class CustomVodProtocol {
     KKPHIM_REST,
     NGUONC_REST,
     STREMIO_ADDON,
-    WP_REST
+    WP_REST,
+    WEB_SPA
 }
 
 enum class VodSourceGroup(
@@ -74,7 +75,8 @@ data class VodApiSource(
     val enabled: Boolean = true,
     val groupId: String = "",
     val repoUrl: String = "",
-    val protocolHint: String = ""
+    val protocolHint: String = "",
+    val manualAdultOverride: Boolean? = null
 ) {
     val resolvedMode: VodSourceMode
         get() = VodSourceMode.CUSTOM_MACCMS

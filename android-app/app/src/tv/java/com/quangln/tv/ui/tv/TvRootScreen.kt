@@ -183,6 +183,9 @@ fun TvRootScreen(
     var vodActionHint by remember { mutableStateOf<String?>(null) }
     var vodHudInteractionTick by remember { mutableIntStateOf(0) }
     var activeVodSession by remember { mutableStateOf<TvVodPlaybackSession?>(null) }
+    var failedVodStreamUrls by remember(activeVodSession?.item?.id, activeVodSession?.serverName, activeVodSession?.isMultiStreamMirror) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
     var showVodEpisodePicker by remember { mutableStateOf(false) }
     var showVodQualityPicker by remember { mutableStateOf(false) }
     var showVodSubtitleModal by remember { mutableStateOf(false) }
@@ -232,8 +235,27 @@ fun TvRootScreen(
 
     LaunchedEffect(vodActionHint) {
         if (vodActionHint != null) {
-            delay(1100)
+            delay(2000)
             vodActionHint = null
+        }
+    }
+
+    LaunchedEffect(activeSlotState.streamErrorCount, activeSlotState.lastFailedStreamUrl, activeVodSession?.currentIndex, activeVodSession?.isMultiStreamMirror, isVodPlayback) {
+        val session = activeVodSession ?: return@LaunchedEffect
+        if (!isVodPlayback || !session.isMultiStreamMirror) return@LaunchedEffect
+        val failedUrl = activeSlotState.lastFailedStreamUrl
+        val currentEp = session.episodes.getOrNull(session.currentIndex) ?: return@LaunchedEffect
+        if (failedUrl.isBlank() || failedUrl != currentEp.url) return@LaunchedEffect
+        if (currentEp.url in failedVodStreamUrls) return@LaunchedEffect
+
+        val nextFailed = failedVodStreamUrls + currentEp.url
+        failedVodStreamUrls = nextFailed
+        val nextIdx = session.episodes.indexOfFirst { !it.isEmbed && it.url !in nextFailed }
+        if (nextIdx >= 0) {
+            playVodSessionAt(session, nextIdx)
+            vodActionHint = "⚡ Luồng #${session.currentIndex + 1} lỗi → tự chuyển #${nextIdx + 1}/${session.episodes.size}"
+        } else {
+            vodActionHint = "✕ Đã thử hết ${nextFailed.size}/${session.episodes.size} luồng phát đều lỗi"
         }
     }
 

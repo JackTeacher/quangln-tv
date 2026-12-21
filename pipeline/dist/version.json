@@ -1,10 +1,15 @@
 {
-  "versionCode": 20,
-  "versionName": "4.2.14",
-  "releaseNotes": "• v4.2.14: Giao diện Kho Phim VOD Cinematic Glass + Bộ lọc Quốc gia & Combobox Năm (Mobile & TV); Phim Yêu thích VOD theo hồ sơ; Tìm kiếm song ngữ (từ khoá dịch & tên gốc) + danh mục Quay lén khi quét ra; Nâng cấp Stremio Mức 1+2 (lazy stream, gộp chéo addon, chọn mùa, phụ đề Stremio); Vietsub Âm thanh AI Hybrid 3 lớp (cache .srt + quét trước HLS 40s + Audio-Tap); Tích hợp nguồn WordPress REST (WP_REST) & nâng cấp WebView Sniffer / chặn quảng cáo.\n• v4.2.13: Bổ sung nút Ẩn / Hiện nội dung 18+ trong Cài đặt Kho Phim VOD (xác nhận mật khẩu 6 số).",
+  "versionCode": 21,
+  "versionName": "4.2.15",
+  "releaseNotes": "• v4.2.15: Làm lại giao diện Nguồn API khác & Luồng phát (N) trên Mobile/TV (hết cắt cụt Tập/Toàn màn hình); tự động chuyển luồng phát tức thì khi luồng hiện tại chết; sửa thanh điều hướng dưới che Quét QR & Trung tâm nguồn phim; thêm cơ chế đánh dấu nguồn 18+ thủ công song song tự nhận diện; tích hợp nguồn WebView/SPA trên 1 lõi duy nhất (VodWebPageResolver, hỗ trợ .vl HLS, cookie bên thứ 3, lifecycle, chặn 28+ host quảng cáo, vượt gate 18+, hỗ trợ schema Repo JSON kép).\n• v4.2.14: Giao diện Kho Phim VOD Cinematic Glass + Bộ lọc Quốc gia & Combobox Năm (Mobile & TV); Phim Yêu thích VOD theo hồ sơ; Tìm kiếm song ngữ + danh mục Quay lén; Stremio Mức 1+2; Vietsub Âm thanh AI Hybrid 3 lớp (PP4); WP-REST & WebView Sniffer.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 21,
+      "versionName": "4.2.15",
+      "notes": "Thiết kế lại cụm Nguồn API khác & Luồng phát (N) trên Mobile và Android TV (sửa cắt cụt Tập (171), Toàn màn hình, làm sạch remark, tách tag [Addon], badge HLS/MP4/WEB & tự cuộn đến luồng đang phát); tự động chuyển luồng phát tức thì ngay khi luồng hiện tại lỗi trên cả Mobile và TV (bổ sung lastFailedStreamUrl & streamErrorCount trong SlotPlaybackState, đánh dấu ✕ Lỗi cho luồng chết và cho phép chạm lại để thử thủ công); sửa lỗi thanh điều hướng dưới che màn hình Quét QR và Trung tâm nguồn phim; bổ sung đánh dấu nguồn 18+ thủ công (manualAdultOverride) song song tự nhận diện, badge 18+/18+?, tách riêng isKidsProfile khỏi hideAdultContent, công tắc 18+ khi thêm/sửa nguồn trên Mobile và nút D-Pad trên Android TV; tích hợp nguồn WebView/SPA trên 1 lõi duy nhất (CustomVodProtocol.WEB_SPA, VodWebPageResolver hỗ trợ player.php/vscloud.club/cd-vs/iframejav/xhamster/.vl HLS/ditnhau guard, ép MimeTypes.APPLICATION_M3U8, nâng cấp VodEmbedPlayerOverlay với 2 chế độ PLAYER/BROWSE_SPA, third-party cookie, lifecycle ON_PAUSE/ON_RESUME, 28+ ad-hosts, JS_SPA_CLEANER/JS_PLAYER_BOOSTER, mở rộng fetchVodRepoPreview đọc cả schema B_lay_duoc_stream_truc_tiep / A_phai_dung_webview và cách ly khỏi search/auto-failover)."
+    },
     {
       "versionCode": 20,
       "versionName": "4.2.14",

@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -87,7 +88,9 @@ data class SlotPlaybackState(
     val playbackSpeed: Float = 1.0f,
     val availableVideoHeights: List<Int> = emptyList(),
     val liveSubtitleText: String = "",
-    val hasEmbeddedSubtitles: Boolean = false
+    val hasEmbeddedSubtitles: Boolean = false,
+    val lastFailedStreamUrl: String = "",
+    val streamErrorCount: Int = 0
 ) {
     val activeStream: StreamSource?
         get() = channel?.streams?.getOrNull(activeStreamIndex)
@@ -807,9 +810,15 @@ class TvPlayerController(
                 .createMediaSource(mediaItem)
             useProgressive -> ProgressiveMediaSource.Factory(dataSourceFactory, DefaultExtractorsFactory())
                 .createMediaSource(mediaItem)
-            else -> HlsMediaSource.Factory(dataSourceFactory)
-                .setAllowChunklessPreparation(true)
-                .createMediaSource(mediaItem)
+            else -> {
+                val hlsItem = MediaItem.Builder()
+                    .setUri(Uri.parse(stream.url))
+                    .setMimeType(MimeTypes.APPLICATION_M3U8)
+                    .build()
+                HlsMediaSource.Factory(dataSourceFactory)
+                    .setAllowChunklessPreparation(true)
+                    .createMediaSource(hlsItem)
+            }
         }
 
         if (!channel.id.startsWith("vod_")) {
@@ -832,7 +841,8 @@ class TvPlayerController(
                 playbackSpeed = currentPlaybackSpeed,
                 availableVideoHeights = emptyList(),
                 liveSubtitleText = "",
-                hasEmbeddedSubtitles = false
+                hasEmbeddedSubtitles = false,
+                lastFailedStreamUrl = ""
             )
         }
         applyTrackSelectorParams()
@@ -935,11 +945,14 @@ class TvPlayerController(
             }
         }
         if (channel.streams.size <= 1) {
+            val failedUrl = current.activeStream?.url.orEmpty()
             onStreamHealthReported(channel.id, ChannelHealth.DEAD, -1)
             _state.update {
                 it.copy(
                     isBuffering = false,
-                    failoverMessage = "$reason • Không còn nguồn dự phòng"
+                    failoverMessage = "$reason • Không còn nguồn dự phòng",
+                    lastFailedStreamUrl = failedUrl,
+                    streamErrorCount = it.streamErrorCount + 1
                 )
             }
             onLog(LogLevel.ERROR, "[Failover] ${channel.name} chỉ có 1 nguồn, không thể chuyển tiếp.")
