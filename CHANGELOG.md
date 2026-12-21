@@ -53,6 +53,7 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
   - **Sửa kẹt popup quảng cáo `C168` & màn xác nhận `18+` trên `vnphich.com`**: chặn script/banner tự host (`/banner-popup`, `/banner-popunder`, `/shared/banner.js`, `/img/banners/`, `c168n`, `mb66`, `okfun88`), xoá DOM popup, gỡ `inert` + đặt cookie `nn_age_ok=1` và mở rộng regex `"Tôi đủ 18 tuổi — Vào trang"` (chỉ bấm trong dialog/gate, không bấm nhầm thẻ phim).
   - **Gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn (~48dp)** phía trên WebView (`BrowseSpaTopBar` tích hợp pill đổi nguồn, nút `Exo`, `↻`, `🔒`, `⚙`), không còn che logo/menu trang web.
   - **Chống tràn/đè WebView trang chi tiết & sạch badge**: thêm `.clipToBounds()`, nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ (`play.vlstream.net`...), khử trùng `[WebView] [WebView]`, đổi nhãn gọn `"Server 1 (Web)"` và tự co cột `effectiveEpCols` cho phim 1–2 tập (hết cắt chữ `"Trình p…"`).
+  - **Sửa báo giả chặn quảng cáo trên NguonC (`embed2.streamc.xyz`)**: gỡ selector mồi `.ad`/`.ads`/`.adsbox`, tách `GOOGLE_BAIT_DOMAINS` + `isAntiAdblockEmbedPage()` chạy `JS_SOFT_AUTOPLAY` nhẹ nhàng (vẫn chặn popup/QC nặng & redirect lạ), và trả `"application/javascript"` (`/*ok*/`) khi chặn `.js` ở các site khác.
 
 ---
 

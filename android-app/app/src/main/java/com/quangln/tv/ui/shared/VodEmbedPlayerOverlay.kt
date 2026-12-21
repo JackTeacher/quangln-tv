@@ -440,12 +440,17 @@ fun VodEmbedPlayerOverlay(
                                     }
                                 }, 450L)
                             } else {
-                                view?.evaluateJavascript(JS_PLAYER_BOOSTER, null)
-                                val shouldIsolate = request.episode.label.contains("JS Player", ignoreCase = true) ||
-                                    request.episode.url == request.item.referer ||
-                                    request.item.id.startsWith("spa_")
-                                if (shouldIsolate) {
-                                    view?.evaluateJavascript(JS_ISOLATE_PLAYER, null)
+                                val currentUrl = url.orEmpty().ifBlank { loadedUrlHolder[0].orEmpty() }
+                                if (isAntiAdblockEmbedPage(currentUrl)) {
+                                    view?.evaluateJavascript(JS_SOFT_AUTOPLAY, null)
+                                } else {
+                                    view?.evaluateJavascript(JS_PLAYER_BOOSTER, null)
+                                    val shouldIsolate = request.episode.label.contains("JS Player", ignoreCase = true) ||
+                                        request.episode.url == request.item.referer ||
+                                        request.item.id.startsWith("spa_")
+                                    if (shouldIsolate) {
+                                        view?.evaluateJavascript(JS_ISOLATE_PLAYER, null)
+                                    }
                                 }
                             }
                         }
@@ -481,8 +486,21 @@ fun VodEmbedPlayerOverlay(
                             req: WebResourceRequest?
                         ): WebResourceResponse? {
                             val reqUrl = req?.url?.toString().orEmpty()
-                            if (reqUrl.startsWith("http", ignoreCase = true) && isBlockedAdRequest(reqUrl)) {
-                                return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                            val pageUrl = loadedUrlHolder[0].orEmpty()
+                            val allowGoogleBait = currentMode == VodWebMode.PLAYER && isAntiAdblockEmbedPage(pageUrl)
+                            if (reqUrl.startsWith("http", ignoreCase = true) &&
+                                isBlockedAdRequest(reqUrl, allowGoogleBait = allowGoogleBait)
+                            ) {
+                                val pathLower = reqUrl.substringBefore('?').lowercase(Locale.US)
+                                return if (pathLower.endsWith(".js")) {
+                                    WebResourceResponse(
+                                        "application/javascript",
+                                        "utf-8",
+                                        ByteArrayInputStream("/*ok*/".toByteArray(Charsets.UTF_8))
+                                    )
+                                } else {
+                                    WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                                }
                             }
                             val sniffedType = detectSniffedStreamType(reqUrl)
                             if (sniffedType != null && (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffedType == "hls"))) {
@@ -640,26 +658,39 @@ private fun buildEmbedRequestHeaders(item: VodItem, episode: VodEpisode): Map<St
     return headers
 }
 
-private val BLOCKED_AD_DOMAINS = listOf(
+private val GOOGLE_BAIT_DOMAINS = listOf(
     "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "google-analytics.com", "googletagmanager.com", "cloudflareinsights.com"
+)
+
+private val BLOCKED_AD_DOMAINS = listOf(
     "popads.net", "popcash.net", "exoclick.com", "exosrv.com", "juicyads.com",
     "trafficjunky.net", "adsterra", "propellerads", "hilltopads",
     "clickadu", "tsyndicate", "realsrv", "chaturbate", "stripchat",
     "acscdn", "adskeeper", "mgid.com", "adxcontent.com", "magsrv.com",
     "pemsrv.com", "histats.com", "dtscout.com", "adsco.re", "jads.co",
-    "displayvertising.com", "short-link.app", "cloudflareinsights.com",
-    "google-analytics.com", "googletagmanager.com", "waust.at", "coosync.com",
+    "displayvertising.com", "short-link.app", "waust.at", "coosync.com",
     "onclickalgo.com"
 )
 
-private fun isBlockedAdHost(rawUrl: String): Boolean {
+private fun isAntiAdblockEmbedPage(rawUrl: String): Boolean {
     val lower = rawUrl.lowercase(Locale.US)
-    return BLOCKED_AD_DOMAINS.any { it in lower }
+    return "streamc." in lower ||
+        "nguonc" in lower ||
+        "embedc." in lower ||
+        "phimapi." in lower ||
+        "ophim" in lower
 }
 
-private fun isBlockedAdRequest(rawUrl: String): Boolean {
+private fun isBlockedAdHost(rawUrl: String): Boolean {
+    val lower = rawUrl.lowercase(Locale.US)
+    return BLOCKED_AD_DOMAINS.any { it in lower } || GOOGLE_BAIT_DOMAINS.any { it in lower }
+}
+
+private fun isBlockedAdRequest(rawUrl: String, allowGoogleBait: Boolean = false): Boolean {
     val lower = rawUrl.lowercase(Locale.US)
     if (BLOCKED_AD_DOMAINS.any { it in lower }) return true
+    if (!allowGoogleBait && GOOGLE_BAIT_DOMAINS.any { it in lower }) return true
     if ("/redirect?" in lower && "apk" in lower) return true
     return "/banner-popup" in lower ||
         "/banner-popunder" in lower ||
@@ -713,9 +744,18 @@ private fun mergeSniffedHeaders(
 private const val JS_BLOCK_POPUPS =
     "(function(){try{window.open=function(){return null;};window.alert=function(){};window.confirm=function(){return false;};}catch(e){}})();"
 
+private const val JS_SOFT_AUTOPLAY =
+    "(function(){try{" +
+        "if(window.__qln_soft_play===1){return;}window.__qln_soft_play=1;" +
+        "var tries=0;var iv=setInterval(function(){" +
+        "tries++;var v=document.querySelector('video');" +
+        "if(v){if(v.readyState>=2&&!v.paused){clearInterval(iv);return;}if(v.paused){try{v.play();}catch(e){}}}" +
+        "if(tries>14){clearInterval(iv);}},700);" +
+        "}catch(e){}})();"
+
 private const val JS_AD_AND_GATE_CLEANUP =
     "if(!document.getElementById('__qln_ad_css')){" +
-        "var css='.ad,.ads,.adsbox,.ad-container,[id^=\"ad-\"],[id^=\"ads\"],[class*=\"banner-ad\"],[class*=\"overlay-ad\"],[class*=\"popup-\"]," +
+        "var css='[class*=\"banner-ad\"],[class*=\"overlay-ad\"]," +
         "#banner-preload-popup,.banner-preload,#bannerCatfish,.tt-banner-catfish,.tt-banner-top,.tt-banner-underplayer," +
         "#banner-popunder,[class*=\"catfish\"],[id*=\"catfish\"],[class*=\"preload-popup\"]" +
         "{display:none !important;visibility:hidden !important;pointer-events:none !important;}';" +
