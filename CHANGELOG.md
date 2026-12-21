@@ -49,6 +49,10 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
   - Ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt` cho luồng HLS đuôi lạ (`.vl`).
   - Nâng cấp `VodEmbedPlayerOverlay.kt` với 2 chế độ tách biệt (`PLAYER` / `BROWSE_SPA`), third-party cookie, lifecycle `ON_PAUSE`/`ON_RESUME`, 28+ ad-hosts, chặn `/redirect?...apk`, `JS_SPA_CLEANER`, `JS_PLAYER_BOOSTER` (tự dừng timer khi video chạy), Sniffer bắt thêm `.vl`.
   - Mở rộng `fetchVodRepoPreview()` đọc cả `vod_repo.json` chuẩn lẫn schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `adult18` & `manualAdultOverride = true`); cách ly hoàn toàn `WEB_SPA` khỏi tìm kiếm đa nguồn, tìm nguồn thay thế và auto-failover.
+- **Hotfix bổ sung (`v4.2.15`)**:
+  - **Sửa kẹt popup quảng cáo `C168` & màn xác nhận `18+` trên `vnphich.com`**: chặn script/banner tự host (`/banner-popup`, `/banner-popunder`, `/shared/banner.js`, `/img/banners/`, `c168n`, `mb66`, `okfun88`), xoá DOM popup, gỡ `inert` + đặt cookie `nn_age_ok=1` và mở rộng regex `"Tôi đủ 18 tuổi — Vào trang"` (chỉ bấm trong dialog/gate, không bấm nhầm thẻ phim).
+  - **Gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn (~48dp)** phía trên WebView (`BrowseSpaTopBar` tích hợp pill đổi nguồn, nút `Exo`, `↻`, `🔒`, `⚙`), không còn che logo/menu trang web.
+  - **Chống tràn/đè WebView trang chi tiết & sạch badge**: thêm `.clipToBounds()`, nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ (`play.vlstream.net`...), khử trùng `[WebView] [WebView]`, đổi nhãn gọn `"Server 1 (Web)"` và tự co cột `effectiveEpCols` cho phim 1–2 tập (hết cắt chữ `"Trình p…"`).
 
 ---
 

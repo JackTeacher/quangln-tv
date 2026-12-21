@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -213,7 +214,7 @@ fun MobileVodDetailScreen(
             val playerModifier = if (effectivePlayerFullscreen) {
                 Modifier.fillMaxSize()
             } else {
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clipToBounds()
             }
             if (activeEpisodeIsExo) {
                 MobileVodExoPlayerBox(
@@ -331,7 +332,9 @@ fun MobileVodDetailScreen(
                             add(modeBadge to true)
                             if (item.year.isNotBlank()) add(item.year to false)
                             if (item.area.isNotBlank()) add(item.area to false)
-                            if (item.remarks.isNotBlank()) add(item.remarks to false)
+                            if (item.remarks.isNotBlank() && !item.remarks.equals(modeBadge, ignoreCase = true)) {
+                                add(item.remarks to false)
+                            }
                         }
                     }
                     FlowRow(
@@ -619,7 +622,12 @@ fun MobileVodDetailScreen(
                             }
                         }
 
-                        val rows = displayedEpisodes.chunked(epCols)
+                        val effectiveEpCols = when {
+                            displayedEpisodes.size <= 1 -> 1
+                            displayedEpisodes.size == 2 -> 2
+                            else -> epCols
+                        }
+                        val rows = displayedEpisodes.chunked(effectiveEpCols)
                         itemsIndexed(rows, key = { rIdx, _ -> "ep_row_${safeServerIdx}_${selectedSeason}_$rIdx" }) { rIdx, rowEps ->
                             Row(
                                 modifier = Modifier
@@ -662,7 +670,7 @@ fun MobileVodDetailScreen(
                                         }
                                     }
                                 }
-                                repeat(epCols - rowEps.size) {
+                                repeat(effectiveEpCols - rowEps.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
                             }

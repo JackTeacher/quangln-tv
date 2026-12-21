@@ -34,7 +34,7 @@ internal class VodWebPageResolver(private val client: OkHttpClient) {
             return listOf(
                 WebResolvedPlay.Embed(
                     url = clean,
-                    label = "Trình phát Web (JS Player)",
+                    label = "Server 1 (Web)",
                     referer = null,
                     isJsPage = true
                 )
@@ -47,7 +47,7 @@ internal class VodWebPageResolver(private val client: OkHttpClient) {
             listOf(
                 WebResolvedPlay.Embed(
                     url = clean,
-                    label = "Trình phát Web (JS Player)",
+                    label = "Server 1 (Web)",
                     referer = null,
                     isJsPage = true
                 )
@@ -61,7 +61,7 @@ internal class VodWebPageResolver(private val client: OkHttpClient) {
             return listOf(
                 WebResolvedPlay.Embed(
                     url = detailUrl,
-                    label = "Trình phát Web (JS Player)",
+                    label = "Server 1 (Web)",
                     referer = null,
                     isJsPage = true
                 )

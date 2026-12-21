@@ -32,13 +32,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -55,6 +60,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -92,7 +99,11 @@ fun VodEmbedPlayerOverlay(
     isFullscreen: Boolean = true,
     modifier: Modifier = Modifier.fillMaxSize(),
     mode: VodWebMode = VodWebMode.PLAYER,
+    applyBrowseStatusBarPadding: Boolean = false,
     onBrowseDetailUrlPicked: ((String) -> Unit)? = null,
+    onBrowseSwitchSource: (() -> Unit)? = null,
+    onBrowseOpenSourceManager: (() -> Unit)? = null,
+    onBrowseOpenSecurity: (() -> Unit)? = null,
     onToggleFullscreen: ((Boolean) -> Unit)? = null,
     onRotateOrientation: (() -> Unit)? = null,
     onSwitchToExoPlayer: (Channel) -> Unit,
@@ -238,8 +249,52 @@ fun VodEmbedPlayerOverlay(
         }
     }
 
+    Column(modifier = modifier.background(Color.Black)) {
+        if (isBrowseSpa) {
+            BrowseSpaTopBar(
+                title = request.item.title,
+                canGoBack = canGoBackWeb,
+                detectedM3u8Url = detectedM3u8Url,
+                vodAccent = vodAccent,
+                applyStatusBarPadding = applyBrowseStatusBarPadding,
+                onSwitchSource = onBrowseSwitchSource,
+                onOpenSourceManager = onBrowseOpenSourceManager,
+                onOpenSecurity = onBrowseOpenSecurity,
+                onBack = {
+                    val wv = webViewHolder[0]
+                    if (wv?.canGoBack() == true) {
+                        wv.goBack()
+                        canGoBackWeb = wv.canGoBack()
+                    }
+                },
+                onSwitchToExoPlayer = { directUrl ->
+                    val effectiveHdrs = detectedStreamHeaders.ifEmpty { buildEmbedRequestHeaders(request.item, request.episode) }
+                    val explicitRef = effectiveHdrs.entries
+                        .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                        ?.value
+                        ?: request.episode.url
+                    val directChannel = request.item.toPlaybackChannel(
+                        episode = request.episode.copy(
+                            url = directUrl,
+                            streamType = detectedStreamType,
+                            headers = effectiveHdrs,
+                            skipDefaultReferer = true
+                        ),
+                        overrideReferer = explicitRef
+                    )
+                    onSwitchToExoPlayer(directChannel)
+                },
+                onReload = {
+                    isPageLoading = true
+                    webViewHolder[0]?.reload()
+                }
+            )
+        }
     Box(
-        modifier = modifier
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .clipToBounds()
             .background(Color.Black)
             .focusRequester(rootFocus)
             .focusable(enabled = isTv)
@@ -379,9 +434,17 @@ fun VodEmbedPlayerOverlay(
                             view?.evaluateJavascript(JS_BLOCK_POPUPS, null)
                             if (currentMode == VodWebMode.BROWSE_SPA) {
                                 view?.evaluateJavascript(JS_SPA_CLEANER, null)
+                                mainHandler.postDelayed({
+                                    if (webViewHolder[0] === view && currentMode == VodWebMode.BROWSE_SPA) {
+                                        view?.evaluateJavascript(JS_SPA_CLEANER, null)
+                                    }
+                                }, 450L)
                             } else {
                                 view?.evaluateJavascript(JS_PLAYER_BOOSTER, null)
-                                if (request.episode.label.contains("JS Player", ignoreCase = true)) {
+                                val shouldIsolate = request.episode.label.contains("JS Player", ignoreCase = true) ||
+                                    request.episode.url == request.item.referer ||
+                                    request.item.id.startsWith("spa_")
+                                if (shouldIsolate) {
                                     view?.evaluateJavascript(JS_ISOLATE_PLAYER, null)
                                 }
                             }
@@ -498,43 +561,7 @@ fun VodEmbedPlayerOverlay(
             }
         }
 
-        if (isBrowseSpa) {
-            BrowseSpaTopBar(
-                title = request.item.title,
-                canGoBack = canGoBackWeb,
-                detectedM3u8Url = detectedM3u8Url,
-                vodAccent = vodAccent,
-                onBack = {
-                    val wv = webViewHolder[0]
-                    if (wv?.canGoBack() == true) {
-                        wv.goBack()
-                        canGoBackWeb = wv.canGoBack()
-                    }
-                },
-                onSwitchToExoPlayer = { directUrl ->
-                    val effectiveHdrs = detectedStreamHeaders.ifEmpty { buildEmbedRequestHeaders(request.item, request.episode) }
-                    val explicitRef = effectiveHdrs.entries
-                        .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
-                        ?.value
-                        ?: request.episode.url
-                    val directChannel = request.item.toPlaybackChannel(
-                        episode = request.episode.copy(
-                            url = directUrl,
-                            streamType = detectedStreamType,
-                            headers = effectiveHdrs,
-                            skipDefaultReferer = true
-                        ),
-                        overrideReferer = explicitRef
-                    )
-                    onSwitchToExoPlayer(directChannel)
-                },
-                onReload = {
-                    isPageLoading = true
-                    webViewHolder[0]?.reload()
-                },
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
-        } else if (showControls) {
+        if (!isBrowseSpa && showControls) {
             EmbedPlayerTopBar(
                 title = request.item.title,
                 episodeLabel = request.episode.label,
@@ -573,7 +600,7 @@ fun VodEmbedPlayerOverlay(
                 },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
-        } else {
+        } else if (!isBrowseSpa) {
             Surface(
                 onClick = {
                     showControls = true
@@ -598,6 +625,7 @@ fun VodEmbedPlayerOverlay(
                 }
             }
         }
+    }
     }
 }
 
@@ -632,7 +660,19 @@ private fun isBlockedAdHost(rawUrl: String): Boolean {
 private fun isBlockedAdRequest(rawUrl: String): Boolean {
     val lower = rawUrl.lowercase(Locale.US)
     if (BLOCKED_AD_DOMAINS.any { it in lower }) return true
-    return "/redirect?" in lower && "apk" in lower
+    if ("/redirect?" in lower && "apk" in lower) return true
+    return "/banner-popup" in lower ||
+        "/banner-popunder" in lower ||
+        "/shared/banner.js" in lower ||
+        "/img/banners/" in lower ||
+        "/images/banners/" in lower ||
+        "/uploads/banners/" in lower ||
+        "popunder.js" in lower ||
+        ("catfish" in lower && (".js" in lower || ".gif" in lower)) ||
+        "c168n." in lower ||
+        "c168_pop" in lower ||
+        "mb66" in lower ||
+        "okfun88" in lower
 }
 
 private fun detectSniffedStreamType(rawUrl: String): String? {
@@ -673,24 +713,37 @@ private fun mergeSniffedHeaders(
 private const val JS_BLOCK_POPUPS =
     "(function(){try{window.open=function(){return null;};window.alert=function(){};window.confirm=function(){return false;};}catch(e){}})();"
 
-private const val JS_SPA_CLEANER =
-    "(function(){try{" +
-        "if(window.__qln_spa_clean===1){return;}window.__qln_spa_clean=1;" +
-        "var css='.ad,.ads,.adsbox,.ad-container,[id^=\"ad-\"],[id^=\"ads\"],[class*=\"banner-ad\"],[class*=\"overlay-ad\"],[class*=\"popup-\"]{display:none !important;}';" +
-        "var st=document.createElement('style');st.type='text/css';st.appendChild(document.createTextNode(css));(document.head||document.documentElement).appendChild(st);" +
-        "var gate=/(18\\+|đồng ý|dong y|tôi đã đủ|toi da du|xác nhận|chap nhan|chấp nhận)/i;" +
+private const val JS_AD_AND_GATE_CLEANUP =
+    "if(!document.getElementById('__qln_ad_css')){" +
+        "var css='.ad,.ads,.adsbox,.ad-container,[id^=\"ad-\"],[id^=\"ads\"],[class*=\"banner-ad\"],[class*=\"overlay-ad\"],[class*=\"popup-\"]," +
+        "#banner-preload-popup,.banner-preload,#bannerCatfish,.tt-banner-catfish,.tt-banner-top,.tt-banner-underplayer," +
+        "#banner-popunder,[class*=\"catfish\"],[id*=\"catfish\"],[class*=\"preload-popup\"]" +
+        "{display:none !important;visibility:hidden !important;pointer-events:none !important;}';" +
+        "var st=document.createElement('style');st.id='__qln_ad_css';st.type='text/css';st.appendChild(document.createTextNode(css));" +
+        "(document.head||document.documentElement).appendChild(st);}" +
+        "var adSel='#banner-preload-popup,.banner-preload,#bannerCatfish,.tt-banner-catfish,#banner-popunder,.tt-banner-top,.tt-banner-underplayer';" +
+        "document.querySelectorAll(adSel).forEach(function(el){try{el.remove();}catch(e){el.style.display='none';}});" +
+        "try{if(document.body){document.body.style.overflow='';document.body.classList.remove('vp-locked');}}catch(e){}" +
+        "var ag=document.getElementById('age-gate');" +
+        "if(ag){try{document.cookie='nn_age_ok=1; Max-Age=2592000; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');}catch(e){}" +
+        "var agBtn=ag.querySelector('.age-gate__confirm,button[type=\"submit\"],form button');" +
+        "if(agBtn){try{agBtn.click();}catch(e){}}" +
+        "try{document.body.classList.remove('age-gate-open');}catch(e){}" +
+        "try{Array.prototype.forEach.call(document.body.children,function(el){el.inert=false;});}catch(e){}" +
+        "try{if(document.body.contains(ag)){ag.remove();}}catch(e){}}" +
+        "if(!ag){var gate=/(18\\+|18\\s*tu[oổ]i|đủ\\s*18|du\\s*18|vào\\s*trang|vao\\s*trang|đồng\\s*ý|dong\\s*y|tôi\\s*đã\\s*đủ|toi\\s*da\\s*du|xác\\s*nhận|chap\\s*nhan|chấp\\s*nhận|enter\\s*site)/i;" +
         "var nodes=document.querySelectorAll('button,a,div[role=\"button\"],span[role=\"button\"]');" +
-        "for(var i=0;i<nodes.length;i++){var t=(nodes[i].innerText||'').trim();if(t.length>0&&t.length<40&&gate.test(t)){try{nodes[i].click();break;}catch(e){}}}" +
-        "}catch(e){}})();"
+        "for(var i=0;i<nodes.length;i++){var el=nodes[i];if(el.hasAttribute('data-movie-link'))continue;" +
+        "if(!el.closest('[role=\"dialog\"],[id*=\"gate\"],[class*=\"gate\"],[id*=\"age\"],[class*=\"age\"],[class*=\"modal\"],[id*=\"modal\"]'))continue;" +
+        "var t=(el.innerText||'').trim();if(t.length>0&&t.length<55&&gate.test(t)){try{el.click();break;}catch(e){}}}}"
+
+private const val JS_SPA_CLEANER =
+    "(function(){try{$JS_AD_AND_GATE_CLEANUP}catch(e){}})();"
 
 private const val JS_PLAYER_BOOSTER =
     "(function(){try{" +
+        JS_AD_AND_GATE_CLEANUP +
         "if(window.__qln_wv_boost===1){return;}window.__qln_wv_boost=1;" +
-        "var css='.ad,.ads,.adsbox,.ad-container,[id^=\"ad-\"],[id^=\"ads\"],[class*=\"banner-ad\"],[class*=\"overlay-ad\"],[class*=\"popup-\"]{display:none !important;}';" +
-        "var st=document.createElement('style');st.type='text/css';st.appendChild(document.createTextNode(css));(document.head||document.documentElement).appendChild(st);" +
-        "var gate=/(18\\+|đồng ý|dong y|tôi đã đủ|toi da du|xác nhận|chap nhan|chấp nhận)/i;" +
-        "var nodes=document.querySelectorAll('button,a,div[role=\"button\"],span[role=\"button\"]');" +
-        "for(var i=0;i<nodes.length;i++){var t=(nodes[i].innerText||'').trim();if(t.length>0&&t.length<40&&gate.test(t)){try{nodes[i].click();break;}catch(e){}}}" +
         "var sel=['.jw-icon-display','.vjs-big-play-button','.video2-btn','button[aria-label*=\"lay\"]','[class*=\"play-button\"]','[class*=\"play-btn\"]','.fp-play'];" +
         "var tries=0;var timer=setInterval(function(){" +
         "tries++;var v=document.querySelector('video');" +
@@ -702,12 +755,27 @@ private const val JS_PLAYER_BOOSTER =
 
 private const val JS_ISOLATE_PLAYER =
     "(function(){try{" +
-        "var hide='header,nav,footer,aside,.sidebar,#comments,.comments-area,.widget,.related-posts,.post-meta';" +
-        "document.querySelectorAll(hide).forEach(function(el){el.style.display='none';});" +
+        "if(window.__qln_iso_run===1){return;}window.__qln_iso_run=1;" +
+        "var bad=/facebook|disqus|recaptcha|doubleclick|googlesyndication|adservice|banner|c168|mb66|okfun/i;" +
+        "var hideSel='header,nav,footer,aside,.sidebar,#comments,.comments-area,.widget,.related-posts,.post-meta,.video-info,.video-meta,.server-list,.tt-banner-top,.tt-banner-catfish,.tt-banner-underplayer';" +
+        "var tries=0;" +
+        "function pickTarget(){" +
         "var v=document.querySelector('video');" +
-        "var target=v||Array.prototype.slice.call(document.querySelectorAll('iframe')).find(function(f){var s=(f.src||'').toLowerCase();return s&&s.indexOf('facebook')<0&&s.indexOf('disqus')<0&&s.indexOf('recaptcha')<0;});" +
-        "if(target){document.documentElement.style.background='#000';document.body.style.background='#000';document.body.style.overflow='hidden';" +
-        "target.style.position='fixed';target.style.inset='0';target.style.width='100vw';target.style.height='100vh';target.style.zIndex='999999';target.style.border='0';target.style.background='#000';}" +
+        "if(v){var vr=v.getBoundingClientRect();if(vr.width>=120&&vr.height>=70)return v;}" +
+        "var frames=document.querySelectorAll('iframe');" +
+        "for(var i=0;i<frames.length;i++){var f=frames[i];var s=(f.src||f.getAttribute('data-src')||'').toLowerCase();" +
+        "if(!s||bad.test(s))continue;var r=f.getBoundingClientRect();if(r.width>=140&&r.height>=80)return f;}" +
+        "return null;}" +
+        "function applyIso(t){" +
+        "document.querySelectorAll(hideSel).forEach(function(el){if(!el.contains(t)){el.style.display='none';}});" +
+        "try{document.documentElement.style.background='#000';document.documentElement.style.overflow='hidden';" +
+        "if(document.body){document.body.style.background='#000';document.body.style.overflow='hidden';document.body.style.margin='0';document.body.style.padding='0';}}catch(e){}" +
+        "t.style.position='fixed';t.style.top='0';t.style.left='0';t.style.right='0';t.style.bottom='0';t.style.inset='0';" +
+        "t.style.width='100vw';t.style.height='100vh';t.style.maxWidth='100vw';t.style.maxHeight='100vh';" +
+        "t.style.zIndex='999999';t.style.border='0';t.style.margin='0';t.style.padding='0';t.style.background='#000';" +
+        "try{window.scrollTo(0,0);}catch(e){}}" +
+        "var first=pickTarget();if(first){applyIso(first);return;}" +
+        "var iv=setInterval(function(){tries++;var t=pickTarget();if(t){applyIso(t);clearInterval(iv);return;}if(tries>=16){clearInterval(iv);}},500);" +
         "}catch(e){}})();"
 
 @Composable
@@ -716,51 +784,135 @@ private fun BrowseSpaTopBar(
     canGoBack: Boolean,
     detectedM3u8Url: String?,
     vodAccent: Color,
+    applyStatusBarPadding: Boolean = false,
+    onSwitchSource: (() -> Unit)? = null,
+    onOpenSourceManager: (() -> Unit)? = null,
+    onOpenSecurity: (() -> Unit)? = null,
     onBack: () -> Unit,
     onSwitchToExoPlayer: (String) -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalQuanglnColors.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xD9020617))
+            .background(Color(0xFF0A101D))
+            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (canGoBack) {
-            EmbedActionPill(
-                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                label = "Lùi",
-                accent = vodAccent,
-                onClick = onBack
-            )
+            Surface(
+                onClick = onBack,
+                color = colors.surface800,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Lùi",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
-        Text(
-            text = "$title • Web",
-            color = Color.White,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Surface(
+            onClick = { onSwitchSource?.invoke() },
+            enabled = onSwitchSource != null,
+            color = colors.surface800,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, vodAccent.copy(alpha = 0.55f)),
             modifier = Modifier.weight(1f)
-        )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF22C55E))
+                )
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onSwitchSource != null) {
+                    Text(
+                        text = "Đổi",
+                        color = vodAccent,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Icon(
+                        Icons.Rounded.ArrowDropDown,
+                        contentDescription = null,
+                        tint = vodAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
         if (detectedM3u8Url != null) {
             EmbedActionPill(
                 icon = Icons.Rounded.PlayArrow,
-                label = "ExoPlayer",
+                label = "Exo",
                 accent = vodAccent,
                 highlighted = true,
                 onClick = { onSwitchToExoPlayer(detectedM3u8Url) }
             )
         }
-        EmbedActionPill(
-            icon = Icons.Rounded.Refresh,
-            label = "Tải lại",
-            accent = vodAccent,
-            onClick = onReload
-        )
+        Surface(
+            onClick = onReload,
+            color = colors.surface800,
+            shape = CircleShape,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+            modifier = Modifier.size(32.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Tải lại", tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+        }
+        if (onOpenSecurity != null) {
+            Surface(
+                onClick = onOpenSecurity,
+                color = colors.surface800,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Lock, contentDescription = "Khóa 18+", tint = vodAccent, modifier = Modifier.size(15.dp))
+                }
+            }
+        }
+        if (onOpenSourceManager != null) {
+            Surface(
+                onClick = onOpenSourceManager,
+                color = colors.surface800,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Quản lý nguồn", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
     }
 }
 

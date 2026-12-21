@@ -334,8 +334,9 @@ fun MobileVodScreen(
             .fillMaxSize()
             .background(colors.background950)
     ) {
+        val isShowingSpaBrowser = !favoritesOnly && state.isWebSpaMode && activeSource != null && state.detail == null
         Column(modifier = Modifier.fillMaxSize()) {
-            if (!showHero) {
+            if (!showHero && !isShowingSpaBrowser) {
                 MobileVodCompactTopBar(
                     isKids = isKids,
                     sourceLabel = state.activeSourceLabel,
@@ -359,17 +360,7 @@ fun MobileVodScreen(
                 )
             }
 
-            if (!favoritesOnly && state.isWebSpaMode && activeSource != null && state.detail == null) {
-                MobileVodQuickSourcePill(
-                    activeSource = activeSource,
-                    health = state.healthMap[activeSource.id],
-                    totalCount = 0,
-                    sourceCount = allSources.size,
-                    accent = vodAccent,
-                    onOpenQuickSheet = { showQuickSourceSheet = true },
-                    onOpenManager = { showSourceDialog = true }
-                )
-                Spacer(Modifier.height(6.dp))
+            if (isShowingSpaBrowser && activeSource != null) {
                 MobileVodSpaBrowserPane(
                     source = activeSource,
                     resolving = state.resolvingWebSpa,
@@ -378,6 +369,9 @@ fun MobileVodScreen(
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(bottom = 86.dp + navBarBottom),
+                    onSwitchSource = { showQuickSourceSheet = true },
+                    onOpenSourceManager = { showSourceDialog = true },
+                    onOpenSecurity = { showSecurityDialog = true },
                     onPickDetailUrl = { detailUrl ->
                         vodViewModel.openWebSpaDetail(activeSource, detailUrl) { item, ep ->
                             vodViewModel.showResolvedDetail(item, activeSource.name)
@@ -906,6 +900,9 @@ private fun MobileVodSpaBrowserPane(
     resolving: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
+    onSwitchSource: () -> Unit,
+    onOpenSourceManager: () -> Unit,
+    onOpenSecurity: () -> Unit,
     onPickDetailUrl: (String) -> Unit,
     onSwitchToExoPlayer: (com.quangln.tv.core.data.Channel) -> Unit,
     onClose: () -> Unit
@@ -932,7 +929,11 @@ private fun MobileVodSpaBrowserPane(
             isFullscreen = false,
             modifier = Modifier.fillMaxSize(),
             mode = VodWebMode.BROWSE_SPA,
+            applyBrowseStatusBarPadding = true,
             onBrowseDetailUrlPicked = onPickDetailUrl,
+            onBrowseSwitchSource = onSwitchSource,
+            onBrowseOpenSourceManager = onOpenSourceManager,
+            onBrowseOpenSecurity = onOpenSecurity,
             onSwitchToExoPlayer = onSwitchToExoPlayer,
             onClose = onClose
         )
