@@ -22,9 +22,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +52,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.core.vod.toFollowedModel
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 
 @Composable
@@ -112,6 +114,51 @@ internal fun TvVodSessionVerifyPanel(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun TvVodModelAvatar(
+    model: VodFollowedModel,
+    accent: Color,
+    sizeDp: Int,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    val imgReq = remember(model.avatarUrl, model.sourceBaseUrl, context) {
+        if (model.avatarUrl.isNotBlank()) {
+            ImageRequest.Builder(context)
+                .data(model.avatarUrl)
+                .apply { if (model.sourceBaseUrl.isNotBlank()) addHeader("Referer", model.sourceBaseUrl) }
+                .crossfade(true)
+                .build()
+        } else {
+            null
+        }
+    }
+    Box(
+        modifier = modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(colors.surface800),
+        contentAlignment = Alignment.Center
+    ) {
+        val fallback = model.displayName.trim().take(2).uppercase().ifBlank { "?" }
+        Text(
+            text = fallback,
+            color = accent,
+            fontSize = (sizeDp * 0.34f).coerceAtLeast(9f).sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        if (imgReq != null) {
+            AsyncImage(
+                model = imgReq,
+                contentDescription = model.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
@@ -380,6 +427,20 @@ internal fun TvVodFollowingPanel(
                 }
             }
 
+            if (modelSearchLoading || modelSearchResults.isNotEmpty() || modelSearchError != null) {
+                TvVodModelSearchResultsStrip(
+                    query = modelSearchQuery,
+                    results = modelSearchResults,
+                    loading = modelSearchLoading,
+                    error = modelSearchError,
+                    followedModels = followedModels,
+                    accent = accent,
+                    onOpenModelProfile = onOpenModelProfile,
+                    onToggleFollowModel = onToggleFollowModel,
+                    onClear = onClearModelSearch
+                )
+            }
+
             when {
                 feedError != null -> {
                     Text(feedError, color = colors.warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -435,20 +496,6 @@ internal fun TvVodFollowingPanel(
                 }
             }
 
-            if (modelSearchLoading || modelSearchResults.isNotEmpty() || modelSearchError != null) {
-                TvVodModelSearchResultsStrip(
-                    query = modelSearchQuery,
-                    results = modelSearchResults,
-                    loading = modelSearchLoading,
-                    error = modelSearchError,
-                    followedModels = followedModels,
-                    accent = accent,
-                    onOpenModelProfile = onOpenModelProfile,
-                    onToggleFollowModel = onToggleFollowModel,
-                    onClear = onClearModelSearch
-                )
-            }
-
             if (discoverModels.isNotEmpty()) {
                 Text(
                     text = "Khám phá thêm (/models)",
@@ -469,7 +516,7 @@ internal fun TvVodFollowingPanel(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Rounded.Person, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                                TvVodModelAvatar(model = dm, accent = accent, sizeDp = 26)
                                 Text(dm.displayName, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 TvFocusButton(
                                     label = "Xem",
@@ -495,45 +542,107 @@ internal fun TvVodDiscoverModelsPanel(
     followedModels: List<VodFollowedModel>,
     loading: Boolean,
     accent: Color,
+    modelSearchQuery: String = "",
+    modelSearchResults: List<VodFollowedModel> = emptyList(),
+    modelSearchLoading: Boolean = false,
+    modelSearchError: String? = null,
+    hasMore: Boolean = false,
+    loadingMore: Boolean = false,
+    currentPage: Int = 1,
+    onLoadMore: () -> Unit = {},
+    onOpenModelSearch: () -> Unit = {},
+    onClearModelSearch: () -> Unit = {},
     onOpenModelProfile: (VodFollowedModel) -> Unit,
     onToggleFollowModel: (VodFollowedModel) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    if (loading && models.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = accent)
-        }
-        return
-    }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(4.dp),
-        modifier = Modifier.fillMaxSize()
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(models, key = { "tv_dgrid_${it.key}" }) { dm ->
-            val isFol = followedModels.any { it.key == dm.key || (dm.modelId.isNotBlank() && it.modelId == dm.modelId) }
-            M3Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Danh sách Model (/models)",
+                color = colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            TvFocusButton(
+                label = if (modelSearchQuery.isBlank()) "🔍 Tìm model" else "Tìm: ${modelSearchQuery.take(10)}",
+                selected = modelSearchQuery.isNotBlank(),
+                onClick = onOpenModelSearch
+            )
+        }
+        if (modelSearchLoading || modelSearchResults.isNotEmpty() || modelSearchError != null) {
+            TvVodModelSearchResultsStrip(
+                query = modelSearchQuery,
+                results = modelSearchResults,
+                loading = modelSearchLoading,
+                error = modelSearchError,
+                followedModels = followedModels,
+                accent = accent,
+                onOpenModelProfile = onOpenModelProfile,
+                onToggleFollowModel = onToggleFollowModel,
+                onClear = onClearModelSearch
+            )
+        }
+        if (loading && models.isEmpty()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Person, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(dm.displayName, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(dm.site.ifBlank { "LiveCam Model" }, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
+                CircularProgressIndicator(color = accent)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(4.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+                items(models, key = { "tv_dgrid_${it.key}" }) { dm ->
+                    val isFol = followedModels.any { it.key == dm.key || (dm.modelId.isNotBlank() && it.modelId == dm.modelId) }
+                    M3Surface(
+                        color = colors.surface900,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvVodModelAvatar(model = dm, accent = accent, sizeDp = 38)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(dm.displayName, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(dm.site.ifBlank { "LiveCam Model" }, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvFocusButton(label = "Trang Model", onClick = { onOpenModelProfile(dm) })
+                                TvFocusButton(
+                                    label = if (isFol) "✓ Đang theo dõi" else "+ Theo dõi",
+                                    selected = isFol,
+                                    onClick = { onToggleFollowModel(dm) }
+                                )
+                            }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TvFocusButton(label = "Trang Model", onClick = { onOpenModelProfile(dm) })
-                        TvFocusButton(
-                            label = if (isFol) "✓ Đang theo dõi" else "+ Theo dõi",
-                            selected = isFol,
-                            onClick = { onToggleFollowModel(dm) }
-                        )
+                }
+                if (hasMore) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "tv_dm_more") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TvFocusButton(
+                                label = if (loadingMore) "Đang tải trang ${currentPage + 1}..." else "Tải thêm trang ${currentPage + 1}",
+                                selected = false,
+                                onClick = onLoadMore
+                            )
+                        }
                     }
                 }
             }
@@ -549,6 +658,7 @@ internal fun TvVodModelSearchResultsStrip(
     error: String?,
     followedModels: List<VodFollowedModel>,
     accent: Color,
+    clearLabel: String = "Xóa tìm",
     onOpenModelProfile: (VodFollowedModel) -> Unit,
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onClear: () -> Unit
@@ -566,7 +676,7 @@ internal fun TvVodModelSearchResultsStrip(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
-            TvFocusButton(label = "Xóa tìm", onClick = onClear)
+            TvFocusButton(label = clearLabel, onClick = onClear)
         }
         if (error != null && results.isEmpty() && !loading) {
             Text(error, color = colors.warning, fontSize = 12.sp)
@@ -584,7 +694,7 @@ internal fun TvVodModelSearchResultsStrip(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.Person, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                            TvVodModelAvatar(model = m, accent = accent, sizeDp = 28)
                             Text(m.displayName, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             TvFocusButton(label = "Xem", onClick = { onOpenModelProfile(m) })
                             TvFocusButton(
@@ -604,6 +714,7 @@ internal fun TvVodModelSearchResultsStrip(
 internal fun TvVodDetailModelFollowRow(
     item: VodItem,
     isModelFollowed: Boolean,
+    accent: Color = LocalQuanglnColors.current.accent,
     onOpenModelProfile: () -> Unit,
     onToggleFollowModel: () -> Unit,
     onSelectTag: (String) -> Unit
@@ -616,6 +727,18 @@ internal fun TvVodDetailModelFollowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                TvVodModelAvatar(
+                    model = item.toFollowedModel() ?: VodFollowedModel(
+                        key = item.id,
+                        modelId = item.modelId,
+                        slug = item.modelSlug,
+                        displayName = item.modelSlug,
+                        sourceBaseUrl = item.sourceBaseUrl,
+                        avatarUrl = item.posterUrl
+                    ),
+                    accent = accent,
+                    sizeDp = 30
+                )
                 Text(
                     text = "Model: ${item.modelSlug}" + (if (item.siteName.isNotBlank()) " • ${item.siteName}" else ""),
                     color = colors.textPrimary,

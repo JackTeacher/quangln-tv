@@ -2,6 +2,8 @@ package com.quangln.tv.ui.mobile
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +28,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -66,6 +67,7 @@ import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodSourceMode
+import com.quangln.tv.core.vod.toFollowedModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.shared.VodWebMode
 import com.quangln.tv.ui.theme.LocalQuanglnColors
@@ -373,6 +375,51 @@ internal fun MobileVodTagFilterBanner(
 }
 
 @Composable
+private fun MobileVodModelAvatar(
+    model: VodFollowedModel,
+    accent: Color,
+    sizeDp: Int,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    val imgReq = remember(model.avatarUrl, model.sourceBaseUrl, context) {
+        if (model.avatarUrl.isNotBlank()) {
+            ImageRequest.Builder(context)
+                .data(model.avatarUrl)
+                .apply { if (model.sourceBaseUrl.isNotBlank()) addHeader("Referer", model.sourceBaseUrl) }
+                .crossfade(true)
+                .build()
+        } else {
+            null
+        }
+    }
+    Box(
+        modifier = modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(colors.surface800),
+        contentAlignment = Alignment.Center
+    ) {
+        val fallback = model.displayName.trim().take(2).uppercase().ifBlank { "?" }
+        Text(
+            text = fallback,
+            color = accent,
+            fontSize = (sizeDp * 0.34f).coerceAtLeast(10f).sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+        if (imgReq != null) {
+            AsyncImage(
+                model = imgReq,
+                contentDescription = model.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
 internal fun MobileVodModelProfileBanner(
     model: VodFollowedModel,
     isFollowed: Boolean,
@@ -404,6 +451,7 @@ internal fun MobileVodModelProfileBanner(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }
+            MobileVodModelAvatar(model = model, accent = accent, sizeDp = 38)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = model.displayName,
@@ -482,7 +530,6 @@ internal fun MobileVodFollowingPanel(
     feedHasMore: Boolean = false,
     feedLoadingMore: Boolean = false,
     scanningBatch: Boolean = false,
-    lastScannedPage: Int = 1,
     modelSearchQuery: String = "",
     modelSearchResults: List<VodFollowedModel> = emptyList(),
     modelSearchLoading: Boolean = false,
@@ -502,11 +549,10 @@ internal fun MobileVodFollowingPanel(
     onOpenVideoDetail: (VodItem) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    val context = LocalContext.current
     val webCount = remember(followedModels) { followedModels.count { it.followedWeb } }
     val localCount = remember(followedModels) { followedModels.count { it.followedLocal } }
     val isSynced = webLoggedIn || webCount > 0 || hasSavedWebUrl
-    var localModelQuery by remember { mutableStateOf(modelSearchQuery) }
+    var localModelQuery by remember(modelSearchQuery) { mutableStateOf(modelSearchQuery) }
     val filteredModels = remember(followedModels, originFilter, localModelQuery) {
         val byOrigin = when (originFilter) {
             "web" -> followedModels.filter { it.followedWeb }
@@ -618,15 +664,14 @@ internal fun MobileVodFollowingPanel(
             )
         }
 
-        // Origin Filter Pills + Compact Web/Sync actions when synced
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        // Origin Filter Pills (own horizontally-scrollable row so labels never clip)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 val pills = listOf(
                     "all" to "Tất cả (${followedModels.size})",
@@ -655,22 +700,36 @@ internal fun MobileVodFollowingPanel(
             }
             if (isSynced) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
                         onClick = { if (!webSyncing) onResyncWeb() },
                         color = colors.surface900,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, colors.borderSubtle),
-                        modifier = Modifier.size(28.dp)
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, colors.borderSubtle)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
                             if (webSyncing) {
-                                CircularProgressIndicator(color = accent, modifier = Modifier.size(13.dp), strokeWidth = 1.8.dp)
+                                CircularProgressIndicator(color = accent, modifier = Modifier.size(12.dp), strokeWidth = 1.8.dp)
                             } else {
-                                Icon(Icons.Rounded.Sync, contentDescription = "Đồng bộ lại", tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.Sync, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
                             }
+                            Text(
+                                text = "Đồng bộ lại",
+                                color = colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                     Surface(
@@ -680,15 +739,15 @@ internal fun MobileVodFollowingPanel(
                         border = BorderStroke(1.dp, colors.borderSubtle)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             if (scanningBatch) {
                                 CircularProgressIndicator(color = accent, modifier = Modifier.size(11.dp), strokeWidth = 1.6.dp)
                             }
                             Text(
-                                text = "+5",
+                                text = "+5 trang",
                                 color = accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -704,13 +763,22 @@ internal fun MobileVodFollowingPanel(
                         border = BorderStroke(1.dp, colors.borderSubtle)
                     ) {
                         Text(
-                            text = "Web",
+                            text = "WebView",
                             color = accent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                    if (!webStatusNote.isNullOrBlank()) {
+                        Text(
+                            text = webStatusNote,
+                            color = colors.textSecondary,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -756,29 +824,7 @@ internal fun MobileVodFollowingPanel(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Box(
-                                modifier = Modifier.size(34.dp).clip(CircleShape).background(colors.surface800),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = model.displayName.take(2).uppercase(),
-                                    color = accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                if (model.avatarUrl.isNotBlank()) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(model.avatarUrl)
-                                            .apply { if (model.sourceBaseUrl.isNotBlank()) addHeader("Referer", model.sourceBaseUrl) }
-                                            .crossfade(true)
-                                            .build(),
-                                        contentDescription = model.displayName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
+                            MobileVodModelAvatar(model = model, accent = accent, sizeDp = 38)
                             Text(
                                 text = model.displayName,
                                 color = colors.textPrimary,
@@ -938,19 +984,15 @@ internal fun MobileVodModelRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier.size(38.dp).clip(CircleShape).background(colors.surface800),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Person, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-            }
+            MobileVodModelAvatar(model = model, accent = accent, sizeDp = 40)
             Column(modifier = Modifier.weight(1f)) {
                 Text(model.displayName, color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     text = listOf(model.site, model.category).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "LiveCam Model" },
                     color = colors.textSecondary,
                     fontSize = 11.sp,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             MobileVodFollowButton(isFollowed = isFollowed, accent = accent, onClick = onToggleFollow)
@@ -991,7 +1033,7 @@ internal fun MobileVodModelSearchBar(
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+            keyboardActions = KeyboardActions(onSearch = { if (!loading && query.isNotBlank()) onSubmit() }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = colors.textPrimary,
                 unfocusedTextColor = colors.textPrimary,
@@ -1005,6 +1047,7 @@ internal fun MobileVodModelSearchBar(
         )
         Surface(
             onClick = { if (!loading && query.isNotBlank()) onSubmit() },
+            enabled = !loading && query.isNotBlank(),
             color = accent,
             shape = RoundedCornerShape(12.dp)
         ) {
@@ -1105,7 +1148,18 @@ internal fun MobileVodDetailTagsAndModelBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Person, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                    MobileVodModelAvatar(
+                        model = item.toFollowedModel() ?: VodFollowedModel(
+                            key = item.id,
+                            modelId = item.modelId,
+                            slug = item.modelSlug,
+                            displayName = item.modelSlug,
+                            sourceBaseUrl = item.sourceBaseUrl,
+                            avatarUrl = item.posterUrl
+                        ),
+                        accent = accent,
+                        sizeDp = 34
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(item.modelSlug, color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(

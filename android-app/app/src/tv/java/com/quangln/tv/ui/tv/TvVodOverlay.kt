@@ -267,6 +267,14 @@ fun TvVodOverlay(
                     vodViewModel.closeDetail()
                     true
                 }
+                state.activeModelFilter != null -> {
+                    vodViewModel.clearModelProfile()
+                    true
+                }
+                state.activeTagFilter != null -> {
+                    vodViewModel.clearTagFilter()
+                    true
+                }
                 favoritesOnly -> {
                     favoritesOnly = false
                     true
@@ -310,10 +318,10 @@ fun TvVodOverlay(
         return
     }
 
-    LaunchedEffect(focusRestoreTick, state.detail, showSourceModal, showSearchKeyboard, showYearCombobox, vodSecurityFlow, sourceKeyboardField) {
+    LaunchedEffect(focusRestoreTick, state.detail, showSourceModal, showSearchKeyboard, showModelSearchKeyboard, showYearCombobox, vodSecurityFlow, sourceKeyboardField) {
         delay(80)
         when {
-            vodSecurityFlow != null || showSearchKeyboard || showYearCombobox || sourceKeyboardField != null -> Unit
+            vodSecurityFlow != null || showSearchKeyboard || showModelSearchKeyboard || showYearCombobox || sourceKeyboardField != null -> Unit
             showSourceModal -> {
                 val targetFocus = when (lastEditedSourceField) {
                     "name" -> sourceNameFieldFocus
@@ -340,6 +348,14 @@ fun TvVodOverlay(
             .onPreviewKeyEvent { ev ->
                 if (ev.type == KeyEventType.KeyDown && (ev.key == Key.Back || ev.key == Key.Escape)) {
                     when {
+                        webSessionModalUrl != null -> {
+                            webSessionModalUrl = null
+                            true
+                        }
+                        activeEmbedRequest != null -> {
+                            activeEmbedRequest = null
+                            true
+                        }
                         vodSecurityFlow != null -> {
                             vodSecurityFlow = if (vodSecurityFlow == "menu") null else "menu"
                             true
@@ -350,6 +366,7 @@ fun TvVodOverlay(
                             true
                         }
                         showSearchKeyboard -> { showSearchKeyboard = false; true }
+                        showModelSearchKeyboard -> { showModelSearchKeyboard = false; true }
                         showYearCombobox -> { showYearCombobox = false; true }
                         showSourceModal -> {
                             showSourceModal = false
@@ -357,7 +374,10 @@ fun TvVodOverlay(
                             true
                         }
                         state.detail != null -> { vodViewModel.closeDetail(); true }
+                        state.activeModelFilter != null -> { vodViewModel.clearModelProfile(); true }
+                        state.activeTagFilter != null -> { vodViewModel.clearTagFilter(); true }
                         favoritesOnly -> { favoritesOnly = false; true }
+                        followingOnly -> { followingOnly = false; true }
                         else -> { onClose(); true }
                     }
                 } else {
@@ -470,6 +490,10 @@ fun TvVodOverlay(
                     },
                     onOpenModelSearch = { showModelSearchKeyboard = true },
                     onClearModelSearch = { vodViewModel.clearModelSearch() },
+                    onClearGeneralSearchModels = { vodViewModel.clearGeneralSearchMatchedModels() },
+                    onLoadMoreDiscoverModels = { vodViewModel.loadMoreDiscoverModels() },
+                    onClearModelProfile = { vodViewModel.clearModelProfile() },
+                    onClearTagFilter = { vodViewModel.clearTagFilter() },
                     savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
                     onToggleFollowModel = { dm ->
                         val nowLocal = viewModel.toggleVodFollowedModel(dm)
@@ -790,6 +814,7 @@ fun TvVodOverlay(
                         vodViewModel.syncWebFollowedModels(
                             customFollowingUrl = customUrl ?: activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() },
                             capturedHtml = pageHtml,
+                            capturedPageUrl = currentUrl,
                             onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
                             onMerged = { sId, sUrl, models ->
                                 viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
@@ -903,6 +928,10 @@ private fun TvVodBrowseSplitContent(
     onLoadMoreFeed: () -> Unit = {},
     onOpenModelSearch: () -> Unit = {},
     onClearModelSearch: () -> Unit = {},
+    onClearGeneralSearchModels: () -> Unit = {},
+    onLoadMoreDiscoverModels: () -> Unit = {},
+    onClearModelProfile: () -> Unit = {},
+    onClearTagFilter: () -> Unit = {},
     savedWebFollowingUrl: String = "",
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onOpenModelProfile: (VodFollowedModel) -> Unit,
@@ -986,12 +1015,22 @@ private fun TvVodBrowseSplitContent(
                         onRetry = onRetrySessionVerify
                     )
                 }
-                state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null -> {
+                state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null && state.keyword.isBlank() -> {
                     TvVodDiscoverModelsPanel(
                         models = state.discoverModels,
                         followedModels = visibleFollowedModels,
                         loading = state.discoverModelsLoading,
                         accent = accent,
+                        modelSearchQuery = state.modelSearchQuery,
+                        modelSearchResults = state.modelSearchResults,
+                        modelSearchLoading = state.modelSearchLoading,
+                        modelSearchError = state.modelSearchError,
+                        hasMore = state.discoverModelsHasMore,
+                        loadingMore = state.discoverModelsLoadingMore,
+                        currentPage = state.discoverModelsPage,
+                        onLoadMore = onLoadMoreDiscoverModels,
+                        onOpenModelSearch = onOpenModelSearch,
+                        onClearModelSearch = onClearModelSearch,
                         onOpenModelProfile = onOpenModelProfile,
                         onToggleFollowModel = onToggleFollowModel
                     )
@@ -1056,19 +1095,36 @@ private fun TvVodBrowseSplitContent(
                             ) {
                                 state.activeModelFilter?.let { mf ->
                                     val isFol = visibleFollowedModels.any { it.key == mf.key || (mf.modelId.isNotBlank() && it.modelId == mf.modelId) }
+                                    TvVodModelAvatar(model = mf, accent = accent, sizeDp = 30)
                                     Text("Model: ${mf.displayName}", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     TvFocusButton(
                                         label = if (isFol) "✓ Đang theo dõi" else "+ Theo dõi",
                                         selected = isFol,
                                         onClick = { onToggleFollowModel(mf) }
                                     )
-                                    TvFocusButton(label = "← Quay lại", onClick = { onSelectCategory(state.selectedCategoryId) })
+                                    TvFocusButton(label = "← Quay lại", onClick = onClearModelProfile)
                                 }
                                 state.activeTagFilter?.let { tf ->
                                     Text("Tag: #$tf", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    TvFocusButton(label = "× Bỏ lọc", onClick = { onSelectCategory(state.selectedCategoryId) })
+                                    TvFocusButton(label = "× Bỏ lọc", onClick = onClearTagFilter)
                                 }
                             }
+                        }
+                        if (state.isHtmlNativeSource && state.keyword.isNotBlank() &&
+                            state.generalSearchMatchedModels.isNotEmpty() && !favoritesOnly && !followingOnly
+                        ) {
+                            TvVodModelSearchResultsStrip(
+                                query = state.keyword,
+                                results = state.generalSearchMatchedModels,
+                                loading = false,
+                                error = null,
+                                followedModels = visibleFollowedModels,
+                                accent = accent,
+                                clearLabel = "Đóng",
+                                onOpenModelProfile = onOpenModelProfile,
+                                onToggleFollowModel = onToggleFollowModel,
+                                onClear = onClearGeneralSearchModels
+                            )
                         }
                         when {
                             state.loading && state.items.isEmpty() -> {

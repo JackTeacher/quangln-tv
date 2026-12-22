@@ -405,52 +405,54 @@ fun MobileVodScreen(
                 )
             }
 
-            if (isShowingSpaBrowser && activeSource != null) {
-                MobileVodSpaBrowserPane(
-                    source = activeSource,
-                    resolving = state.resolvingWebSpa,
-                    accent = vodAccent,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(bottom = 86.dp + navBarBottom),
-                    onSwitchSource = { showQuickSourceSheet = true },
-                    onOpenSourceManager = { showSourceDialog = true },
-                    onOpenSecurity = { showSecurityDialog = true },
-                    onPickDetailUrl = { detailUrl ->
-                        vodViewModel.openWebSpaDetail(activeSource, detailUrl) { item, ep ->
-                            vodViewModel.showResolvedDetail(item, activeSource.name)
-                            if (ep.isEmbed) {
-                                viewModel.coordinator.controllers.forEach { it.setPaused(true) }
-                                activeEpisode = ep
-                                activeEpisodeIsExo = false
-                            } else {
-                                activeEpisode = ep
-                                activeEpisodeIsExo = true
-                                viewModel.selectChannel(item.toPlaybackChannel(ep), 0)
+            if (isShowingSpaBrowser) {
+                activeSource?.let { spaSource ->
+                    MobileVodSpaBrowserPane(
+                        source = spaSource,
+                        resolving = state.resolvingWebSpa,
+                        accent = vodAccent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(bottom = 86.dp + navBarBottom),
+                        onSwitchSource = { showQuickSourceSheet = true },
+                        onOpenSourceManager = { showSourceDialog = true },
+                        onOpenSecurity = { showSecurityDialog = true },
+                        onPickDetailUrl = { detailUrl ->
+                            vodViewModel.openWebSpaDetail(spaSource, detailUrl) { item, ep ->
+                                vodViewModel.showResolvedDetail(item, spaSource.name)
+                                if (ep.isEmbed) {
+                                    viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                                    activeEpisode = ep
+                                    activeEpisodeIsExo = false
+                                } else {
+                                    activeEpisode = ep
+                                    activeEpisodeIsExo = true
+                                    viewModel.selectChannel(item.toPlaybackChannel(ep), 0)
+                                }
                             }
-                        }
-                    },
-                    onSwitchToExoPlayer = { ch ->
-                        val directUrl = ch.streams.firstOrNull()?.url.orEmpty()
-                        val ep = VodEpisode(label = "HLS Direct", url = directUrl, streamType = ch.streams.firstOrNull()?.type ?: "hls")
-                        val item = VodItem(
-                            id = ch.id.removePrefix("vod_"),
-                            sourceMode = VodSourceMode.CUSTOM_MACCMS,
-                            title = ch.name,
-                            posterUrl = "",
-                            episodes = listOf(ep),
-                            sourceId = activeSource.id,
-                            sourceName = activeSource.name,
-                            sourceBaseUrl = activeSource.baseUrl
-                        )
-                        vodViewModel.showResolvedDetail(item, activeSource.name)
-                        activeEpisode = ep
-                        activeEpisodeIsExo = true
-                        viewModel.selectChannel(ch, 0)
-                    },
-                    onClose = { showQuickSourceSheet = true }
-                )
+                        },
+                        onSwitchToExoPlayer = { ch ->
+                            val directUrl = ch.streams.firstOrNull()?.url.orEmpty()
+                            val ep = VodEpisode(label = "HLS Direct", url = directUrl, streamType = ch.streams.firstOrNull()?.type ?: "hls")
+                            val item = VodItem(
+                                id = ch.id.removePrefix("vod_"),
+                                sourceMode = VodSourceMode.CUSTOM_MACCMS,
+                                title = ch.name,
+                                posterUrl = "",
+                                episodes = listOf(ep),
+                                sourceId = spaSource.id,
+                                sourceName = spaSource.name,
+                                sourceBaseUrl = spaSource.baseUrl
+                            )
+                            vodViewModel.showResolvedDetail(item, spaSource.name)
+                            activeEpisode = ep
+                            activeEpisodeIsExo = true
+                            viewModel.selectChannel(ch, 0)
+                        },
+                        onClose = { showQuickSourceSheet = true }
+                    )
+                }
             } else {
             LazyColumn(
                 modifier = Modifier
@@ -591,6 +593,28 @@ fun MobileVodScreen(
                     }
                 }
 
+                if (!favoritesOnly && !followingOnly && state.isHtmlNativeSource &&
+                    state.keyword.isNotBlank() && state.generalSearchMatchedModels.isNotEmpty()
+                ) {
+                    item(key = "lcr_search_models_box") {
+                        Box(modifier = Modifier.padding(horizontal = 14.dp)) {
+                            MobileVodModelSearchResultsBox(
+                                query = state.keyword,
+                                results = state.generalSearchMatchedModels,
+                                error = null,
+                                followedModels = visibleFollowedModels,
+                                accent = vodAccent,
+                                onOpenModel = { vodViewModel.openModelProfile(it) },
+                                onToggleFollow = { dm ->
+                                    val nowLocal = viewModel.toggleVodFollowedModel(dm)
+                                    vodViewModel.syncWebFollowAction(dm, nowLocal)
+                                },
+                                onClear = { vodViewModel.clearGeneralSearchMatchedModels() }
+                            )
+                        }
+                    }
+                }
+
                 when {
                     followingOnly && !isKids && state.isHtmlNativeSource -> {
                         item(key = "lcr_following_panel") {
@@ -610,7 +634,6 @@ fun MobileVodScreen(
                                 feedHasMore = state.followingFeedHasMore,
                                 feedLoadingMore = state.followingFeedLoadingMore,
                                 scanningBatch = state.followingScanningBatch,
-                                lastScannedPage = state.followingLastScannedPage,
                                 modelSearchQuery = state.modelSearchQuery,
                                 modelSearchResults = state.modelSearchResults,
                                 modelSearchLoading = state.modelSearchLoading,
@@ -689,9 +712,9 @@ fun MobileVodScreen(
                             )
                         }
                     }
-                    state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null -> {
+                    state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null && state.keyword.isBlank() -> {
                         item(key = "lcr_models_search_bar") {
-                            var dmQuery by remember { mutableStateOf(state.modelSearchQuery) }
+                            var dmQuery by remember(state.modelSearchQuery) { mutableStateOf(state.modelSearchQuery) }
                             Column(
                                 modifier = Modifier.padding(horizontal = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -733,6 +756,33 @@ fun MobileVodScreen(
                                     CircularProgressIndicator(color = vodAccent)
                                 }
                             }
+                        } else if (state.discoverModels.isEmpty()) {
+                            item(key = "lcr_models_empty") {
+                                Surface(
+                                    color = colors.surface900,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.borderSubtle),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Chưa tải được danh sách model.",
+                                            color = colors.textSecondary,
+                                            fontSize = 12.5.sp
+                                        )
+                                        OutlinedButton(
+                                            onClick = { vodViewModel.loadDiscoverModels(page = 1) },
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            Text("Thử lại", color = vodAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
                         } else {
                             items(state.discoverModels, key = { "dm_${it.key}" }) { dm ->
                                 val isFol = visibleFollowedModels.any { it.key == dm.key || (dm.modelId.isNotBlank() && it.modelId == dm.modelId) }
@@ -749,24 +799,38 @@ fun MobileVodScreen(
                                     )
                                 }
                             }
-                        }
-                    }
-                    state.isHtmlNativeSource && state.keyword.isNotBlank() && state.modelSearchResults.isNotEmpty() -> {
-                        item(key = "lcr_search_models_box") {
-                            Box(modifier = Modifier.padding(horizontal = 14.dp)) {
-                                MobileVodModelSearchResultsBox(
-                                    query = state.keyword,
-                                    results = state.modelSearchResults,
-                                    error = null,
-                                    followedModels = visibleFollowedModels,
-                                    accent = vodAccent,
-                                    onOpenModel = { vodViewModel.openModelProfile(it) },
-                                    onToggleFollow = { dm ->
-                                        val nowLocal = viewModel.toggleVodFollowedModel(dm)
-                                        vodViewModel.syncWebFollowAction(dm, nowLocal)
-                                    },
-                                    onClear = { vodViewModel.clearModelSearch() }
-                                )
+                            if (state.discoverModelsHasMore) {
+                                item(key = "lcr_models_load_more") {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { vodViewModel.loadMoreDiscoverModels() },
+                                            enabled = !state.discoverModelsLoadingMore,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            if (state.discoverModelsLoadingMore) {
+                                                CircularProgressIndicator(color = vodAccent, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    "Đang tải trang ${state.discoverModelsPage + 1}...",
+                                                    color = colors.textPrimary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            } else {
+                                                Text(
+                                                    "Tải thêm trang ${state.discoverModelsPage + 1}",
+                                                    color = vodAccent,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1123,6 +1187,7 @@ fun MobileVodScreen(
                     vodViewModel.syncWebFollowedModels(
                         customFollowingUrl = customUrl ?: activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() },
                         capturedHtml = pageHtml,
+                        capturedPageUrl = currentUrl,
                         onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
                         onMerged = { sId, sUrl, models ->
                             viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)

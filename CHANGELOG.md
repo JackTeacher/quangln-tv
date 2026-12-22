@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.18`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.19`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.18`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.19`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.18`** *(Hiện tại)* | `24` | **Sửa quét `livecamrips.to/followed`** (đọc DOM trực tiếp từ WebView khi bấm `✓ Đồng bộ`, sửa `rel="next"` Laravel, fallback `/{page}` & `/model/<slug>`) và **bổ sung Tìm theo Model** trên cả Mobile & Android TV. |
+| **`v4.2.19`** *(Hiện tại)* | `25` | **Nâng cấp LiveCamRips toàn diện** (`GET /search/<kw>`, multi-host embed, thumbnail canonical `id/10000`, `POST /interactions` chuẩn, `capturedPageUrl` sync), **phân trang `/models/featured/{page}`** (`Tải thêm trang N`), **tách `generalSearchMatchedModels`**, **avatar model thật trên Mobile & TV** và **sửa điều hướng Back/focus D-Pad TV**. |
+| **`v4.2.18`** | `24` | **Sửa quét `livecamrips.to/followed`** (đọc DOM trực tiếp từ WebView khi bấm `✓ Đồng bộ`, sửa `rel="next"` Laravel, fallback `/{page}` & `/model/<slug>`) và **bổ sung Tìm theo Model** trên cả Mobile & Android TV. |
 | **`v4.2.17`** | `23` | **Feed Following trực tiếp (`loadMore` vô hạn)**, **tích lũy cộng dồn avatar model (500 model)** + nút **`+5 trang`**, **lưu bền vững URL following (`vodWebFollowingUrl`)** & **thu gọn thẻ đồng bộ lớn** trên Mobile & TV. |
 | **`v4.2.16`** | `22` | **Lưới Poster Native `livecamrips.to` (Hướng 3)**, **Đã theo dõi 2 chế độ** (cục bộ `/models` + `/model/{id}/{slug}` qua QR LAN & đồng bộ tài khoản Web qua phiên WebView `CookieManager`), **xác minh HTTP 403 trung thực** & sửa chặn nhầm host QC. |
 | **`v4.2.15`** | `21` | **Làm lại cụm `Nguồn API khác` & `Luồng phát (N)`**, **tự động chuyển luồng tức thì khi lỗi**, **sửa bottom-nav che Quét QR & Trung tâm nguồn**, **đánh dấu nguồn 18+ thủ công**, và **tích hợp nguồn WebView/SPA trên 1 lõi duy nhất**. |
@@ -34,6 +35,20 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.19` (`versionCode = 25`) — Nâng cấp route LiveCamRips, phân trang `/models`, multi-host embed, avatar model & điều hướng TV
+- **Đồng bộ nâng cấp cốt lõi LiveCamRips (`VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`)**:
+  - Chuyển tìm kiếm sang route công khai `GET /search/<kw>` kèm xếp hạng khớp model; sửa payload `POST /interactions` (`type=follow`, `action`, `modelid` + `X-CSRF-TOKEN`) và hỗ trợ đường dẫn `/model/{id}` khi `slug` trống.
+  - Sửa `buildCanonicalThumbUrl` (`idNumber / 10000L`), nâng cấp `fetchDetail()` (multi-host embed: `Uqload`, `StreamCash`, `AbStream`, `Vidara`, `MixDrop`, `DoodStream`, trích xuất title/topic, fallback `json.optString("html")` cho `/related`).
+  - Bổ sung `htmlHash` chống lặp trang, `buildPagedUrl`/`alternatePagedUrls`, `hasEnabledPagingNext`, `HREF_BEFORE_REL_NEXT_REGEX` trong `crawlModelsAcrossPages()`, kiểm tra `capturedPageUrl` độc lập khi đồng bộ DOM WebView, siết điều kiện `looksLoggedIn` và escape regex ICU `\\-`.
+  - Tách riêng `generalSearchMatchedModels` khỏi `modelSearchResults`, thêm stale-response guards (`followingFeedRequestSeq`, `modelSearchJob`, `discoverModelsJob`) và reset sạch `keyword` khi chuyển danh mục/tag/model.
+- **Hoàn thiện phân trang `/models` & tìm kiếm HTML Native**:
+  - Thêm `DiscoverModelsPage`, `fetchDiscoverModelsPage(...)`, `fetchLiveCamRipsModelsPage(...)`, `loadMoreDiscoverModels()` và nút **`Tải thêm trang N`** trên cả Mobile (kèm trạng thái trống/*Thử lại*) lẫn Android TV.
+  - Thêm nhánh tìm kiếm nhanh riêng cho `isHtmlNativeSource` trong `executeSingleSourceSearch()` (bỏ dịch EN/ZH thừa, giữ phân trang thật cho `loadMore()`, bắt đúng HTTP 403 `LiveCamRipsSessionRequiredException`) và bỏ gọi dịch tự động trong `loadMore()`.
+- **Giao diện Mobile & Android TV (`MobileVodLiveCamRipsComponents.kt`, `MobileVodScreen.kt`, `TvVodLiveCamRipsComponents.kt`, `TvVodOverlay.kt`)**:
+  - Tái sử dụng `MobileVodModelAvatar` / `TvVodModelAvatar` (ảnh thật kèm fallback chữ cái đầu) ở danh sách theo dõi, khám phá, kết quả tìm model, thanh model trang chi tiết Mobile/TV và banner lọc model TV.
+  - Đưa hộp `generalSearchMatchedModels` ra ngoài nhánh `when` (không che lưới video tìm kiếm), tách 2 hàng chip lọc/nút thao tác cuộn ngang gọn trên Mobile, đồng bộ nút `🔍 Tìm model` trên TV và thêm `clearLabel`.
+  - Hoàn thiện xử lý phím `Back`/`Escape`, restore focus (`showModelSearchKeyboard`), `onClearModelProfile` và `onClearTagFilter` trên Android TV.
 
 ### `v4.2.18` (`versionCode = 24`) — Sửa quét `/followed` (WebView DOM Sync + phân trang Laravel) & Tìm theo Model
 - **Sửa lỗi quét trang `https://livecamrips.to/followed`**:
