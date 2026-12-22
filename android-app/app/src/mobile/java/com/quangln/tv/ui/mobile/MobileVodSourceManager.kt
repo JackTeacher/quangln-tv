@@ -453,6 +453,8 @@ fun MobileVodSourceManagerModal(
     var newGroupId by remember { mutableStateOf(VodSourceGroup.VIETSUB.id) }
     var markNewAsAdult by remember { mutableStateOf(false) }
     var userTouchedNewAdult by remember { mutableStateOf(false) }
+    var forceWebViewMode by remember { mutableStateOf(false) }
+    var userTouchedWebView by remember { mutableStateOf(false) }
     var repoUrlInput by remember { mutableStateOf("") }
     var editingSource by remember { mutableStateOf<VodApiSource?>(null) }
     var tvIpInput by remember(lastTvUrl) { mutableStateOf(lastTvUrl) }
@@ -609,6 +611,12 @@ fun MobileVodSourceManagerModal(
                             markNewAsAdult = checked
                             userTouchedNewAdult = true
                         },
+                        forceWebViewMode = forceWebViewMode,
+                        userTouchedWebView = userTouchedWebView,
+                        onForceWebViewModeChange = { checked ->
+                            forceWebViewMode = checked
+                            userTouchedWebView = true
+                        },
                         isKids = isKids,
                         isKidsProfile = isKidsProfile,
                         repoUrlInput = repoUrlInput,
@@ -637,11 +645,21 @@ fun MobileVodSourceManagerModal(
                                 else -> null
                             }
                             val targetGroup = if (markNewAsAdult) VodSourceGroup.ADULT18.id else newGroupId
-                            if (viewModel.addVodSource(resolvedName, newUrl, groupId = targetGroup, manualAdultOverride = adultOverride) != null) {
+                            val protoHint = if (forceWebViewMode) "WebView" else urlProbeResult?.protocolLabel.orEmpty()
+                            if (viewModel.addVodSource(
+                                    name = resolvedName,
+                                    baseUrl = newUrl,
+                                    groupId = targetGroup,
+                                    protocolHint = protoHint,
+                                    manualAdultOverride = adultOverride
+                                ) != null
+                            ) {
                                 newName = ""
                                 newUrl = ""
                                 markNewAsAdult = false
                                 userTouchedNewAdult = false
+                                forceWebViewMode = false
+                                userTouchedWebView = false
                                 onClearProbe()
                             }
                         },
@@ -695,8 +713,17 @@ fun MobileVodSourceManagerModal(
             isKids = isKids,
             isKidsProfile = isKidsProfile,
             accent = accent,
-            onSave = { n, u, gid, markAdult ->
-                if (viewModel.updateVodSource(target.id, n, u, gid, updateAdultOverride = true, manualAdultOverride = markAdult)) {
+            onSave = { n, u, gid, markAdult, protoHint ->
+                if (viewModel.updateVodSource(
+                        sourceId = target.id,
+                        name = n,
+                        baseUrl = u,
+                        groupId = gid,
+                        updateAdultOverride = true,
+                        manualAdultOverride = markAdult,
+                        protocolHint = protoHint
+                    )
+                ) {
                     editingSource = null
                 }
             },
@@ -1017,6 +1044,9 @@ private fun VodAddSourceSection(
     markAsAdult: Boolean = false,
     userTouchedAdult: Boolean = false,
     onMarkAsAdultChange: (Boolean) -> Unit = {},
+    forceWebViewMode: Boolean = false,
+    userTouchedWebView: Boolean = false,
+    onForceWebViewModeChange: (Boolean) -> Unit = {},
     isKids: Boolean,
     isKidsProfile: Boolean = isKids,
     repoUrlInput: String,
@@ -1054,13 +1084,19 @@ private fun VodAddSourceSection(
     )
     val syncProto = remember(newUrl) { detectProtocol(newUrl) }
 
-    LaunchedEffect(urlProbeResult?.suggestedName, urlProbeResult?.suggestedGroupId, urlProbeResult?.isAdultDetected, newUrl) {
+    LaunchedEffect(urlProbeResult?.suggestedName, urlProbeResult?.suggestedGroupId, urlProbeResult?.isAdultDetected, urlProbeResult?.protocolLabel, newUrl) {
         if (urlProbeResult?.ok == true) {
             if (newName.isBlank() && urlProbeResult.suggestedName.isNotBlank()) {
                 onNewNameChange(urlProbeResult.suggestedName)
             }
             if (urlProbeResult.suggestedGroupId.isNotBlank()) {
                 onNewGroupIdChange(urlProbeResult.suggestedGroupId)
+            }
+            if (!userTouchedWebView) {
+                val isWeb = urlProbeResult.protocolLabel.equals("WebView", ignoreCase = true)
+                if (isWeb != forceWebViewMode) {
+                    onForceWebViewModeChange(isWeb)
+                }
             }
         }
         if (!userTouchedAdult && !isKidsProfile) {
@@ -1127,6 +1163,8 @@ private fun VodAddSourceSection(
                                 colors.warning to "⚠ Quét nguồn phát hiện nội dung 18+ (đang bị ẩn trong Cài đặt) • ${urlProbeResult.pingMs}ms"
                             urlProbeResult != null && urlProbeResult.ok && urlProbeResult.isRepoUrl ->
                                 Color(0xFF22C55E) to "✓ Phát hiện Repo: ${urlProbeResult.suggestedName} • ${urlProbeResult.totalItems} nguồn"
+                            urlProbeResult != null && urlProbeResult.ok && urlProbeResult.protocolLabel.equals("WebView", ignoreCase = true) ->
+                                Color(0xFF22C55E) to "✓ Nhận diện: Trang Web (WebView) • ${urlProbeResult.pingMs}ms"
                             urlProbeResult != null && urlProbeResult.ok ->
                                 Color(0xFF22C55E) to "✓ Nhận diện: ${urlProbeResult.protocolLabel} • ${urlProbeResult.pingMs}ms • ${formatVodCountShort(urlProbeResult.totalItems)} phim"
                             urlProbeResult != null && !urlProbeResult.ok ->
@@ -1178,6 +1216,46 @@ private fun VodAddSourceSection(
                             }
                         }
                     )
+                    Surface(
+                        color = if (forceWebViewMode) accent.copy(alpha = 0.14f) else colors.surface800,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (forceWebViewMode) accent.copy(alpha = 0.65f) else colors.borderSubtle
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = null,
+                                tint = if (forceWebViewMode) accent else colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Chế độ duyệt Web (WebView)",
+                                    color = if (forceWebViewMode) accent else colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Bật cho trang web HTML/SPA không có API JSON",
+                                    color = colors.textSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Switch(
+                                checked = forceWebViewMode,
+                                onCheckedChange = onForceWebViewModeChange,
+                                colors = SwitchDefaults.colors(checkedTrackColor = accent)
+                            )
+                        }
+                    }
                     if (!isKidsProfile) {
                         Surface(
                             color = if (markAsAdult) Color(0xFFFB7185).copy(alpha = 0.14f) else colors.surface800,
@@ -1391,7 +1469,7 @@ private fun VodEditSourceDialog(
     isKids: Boolean,
     isKidsProfile: Boolean = isKids,
     accent: Color,
-    onSave: (String, String, String, Boolean) -> Unit,
+    onSave: (String, String, String, Boolean, String?) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
@@ -1399,6 +1477,7 @@ private fun VodEditSourceDialog(
     var url by remember(source.id) { mutableStateOf(source.baseUrl) }
     var groupId by remember(source.id) { mutableStateOf(source.resolvedGroup.id) }
     var markAsAdult by remember(source.id) { mutableStateOf(VodAdultContentFilter.isAdultSource(source)) }
+    var isWebViewMode by remember(source.id) { mutableStateOf(source.protocolHint.equals("WebView", ignoreCase = true) || source.protocolHint.equals("web_spa", ignoreCase = true)) }
     val tfColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = accent,
         unfocusedBorderColor = colors.borderSubtle,
@@ -1442,6 +1521,40 @@ private fun VodEditSourceDialog(
                         }
                     }
                 )
+                Surface(
+                    color = if (isWebViewMode) accent.copy(alpha = 0.14f) else colors.surface800,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isWebViewMode) accent.copy(alpha = 0.65f) else colors.borderSubtle
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Chế độ duyệt Web (WebView)",
+                                color = if (isWebViewMode) accent else colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Dùng cho trang HTML/SPA không có API JSON",
+                                color = colors.textSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Switch(
+                            checked = isWebViewMode,
+                            onCheckedChange = { isWebViewMode = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = accent)
+                        )
+                    }
+                }
                 if (!isKidsProfile) {
                     Surface(
                         color = if (markAsAdult) Color(0xFFFB7185).copy(alpha = 0.14f) else colors.surface800,
@@ -1489,7 +1602,14 @@ private fun VodEditSourceDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, url, groupId, markAsAdult) },
+                onClick = {
+                    val nextHint = when {
+                        isWebViewMode -> "WebView"
+                        source.protocolHint.equals("WebView", ignoreCase = true) || source.protocolHint.equals("web_spa", ignoreCase = true) -> ""
+                        else -> null
+                    }
+                    onSave(name, url, groupId, markAsAdult, nextHint)
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent)
             ) {
                 Text("Lưu", fontWeight = FontWeight.Bold)

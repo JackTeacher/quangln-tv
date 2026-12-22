@@ -17,12 +17,12 @@
   3. **Sửa lỗi thanh điều hướng dưới che `MobileQrScannerOverlay` & `MobileVodSourceManagerModal`** (`onOverlayVisibilityChanged` bao gồm đủ `showSourceDialog`, `showQuickSourceSheet`, `showFilterDialog`, `showSecurityDialog`, reset ở `DisposableEffect.onDispose`, tăng `contentPadding` đáy `32.dp`).
   4. **Đánh dấu nguồn 18+ thủ công** song song tự nhận diện (`VodApiSource.manualAdultOverride: Boolean? = null`, `setVodSourceAdultMark`, badge `18+` đỏ / `18+?` vàng, tách riêng `isKidsProfile` khỏi `hideAdultContent`, công tắc trên Thêm/Sửa nguồn Mobile & nút D-Pad trên TV).
   5. **Tích hợp nguồn WebView / SPA trên 1 lõi duy nhất (không tạo hệ thống WebView thứ 2)**: thêm `CustomVodProtocol.WEB_SPA`, helper thuần Kotlin `VodWebPageResolver.kt` (`player.php`, `vscloud.club`, `data-video` Base64 → `emb.cd-vs.com`, `iframejav`/`xhamster`, `.vl` HLS, guard trang cha `ditnhau`), ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt`, nâng cấp `VodEmbedPlayerOverlay.kt` (2 chế độ `PLAYER`/`BROWSE_SPA`, third-party cookie, lifecycle `ON_PAUSE/ON_RESUME`, 28+ ad-hosts, `JS_SPA_CLEANER`/`JS_PLAYER_BOOSTER`, Sniffer bắt `.vl`), và mở rộng `fetchVodRepoPreview()` hỗ trợ thêm schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `18+` + chặn search/failover vào `WEB_SPA`).
-  6. **Hotfix `v4.2.15`**: chặn script/banner tự host & sửa deadlock popup `C168` / `#age-gate` (`inert`) trên `vnphich.com`; gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn `BrowseSpaTopBar` phía trên WebView; thêm `.clipToBounds()` + nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ; khử trùng `[WebView]` badge & tự co `effectiveEpCols` cho phim 1–2 tập; sửa báo giả chặn quảng cáo trên NguonC (`streamc.xyz`) bằng cách gỡ selector mồi `.ad`/`.adsbox`, thêm `isAntiAdblockEmbedPage()` tách `GOOGLE_BAIT_DOMAINS` + `JS_SOFT_AUTOPLAY` và trả `application/javascript` cho `.js` bị chặn.
+  6. **Hotfix `v4.2.15`**: chặn script/banner tự host & sửa deadlock popup `C168` / `#age-gate` (`inert`) trên `vnphich.com`; gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn `BrowseSpaTopBar` phía trên WebView; thêm `.clipToBounds()` + nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ; khử trùng `[WebView]` badge & tự co `effectiveEpCols` cho phim 1–2 tập; sửa báo giả chặn quảng cáo trên NguonC (`streamc.xyz`) bằng cách gỡ selector mồi `.ad`/`.adsbox`, thêm `isAntiAdblockEmbedPage()` tách `GOOGLE_BAIT_DOMAINS` + `JS_SOFT_AUTOPLAY` và trả `application/javascript` cho `.js` bị chặn; thêm `probeHttpRaw()` nhận diện trang HTML (`200`/`403`/`503`) là `WEB_SPA` (hết lỗi `<!DOCTYPE`), lưu `protocolHint` + công tắc `Chế độ duyệt Web (WebView)` trên Mobile & TV, và nhận diện iframe `uqload` trong `VodWebPageResolver.kt`.
 - **Kết quả kiểm chứng cục bộ gần nhất**:
-  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (1m 8s).
+  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (1m 49s).
   - `dexdump.exe` (`C:\Android\build-tools\37.0.0\dexdump.exe`):
-    - `app-mobile-debug.apk`: `12,395` methods, max `232` regs, **`>= 240: 0`**
-    - `app-tv-debug.apk`: `9,935` methods, max `233` regs, **`>= 240: 0`**
+    - `app-mobile-debug.apk`: `12,426` methods, max `232` regs, **`>= 240: 0`**
+    - `app-tv-debug.apk`: `9,936` methods, max `233` regs, **`>= 240: 0`**
 
 ---
 

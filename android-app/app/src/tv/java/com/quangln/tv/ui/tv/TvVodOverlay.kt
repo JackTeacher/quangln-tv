@@ -522,7 +522,8 @@ fun TvVodOverlay(
                         val added = viewModel.addVodSource(
                             name = resolvedName,
                             baseUrl = newSourceUrl,
-                            groupId = state.urlProbeResult?.suggestedGroupId.orEmpty()
+                            groupId = state.urlProbeResult?.suggestedGroupId.orEmpty(),
+                            protocolHint = state.urlProbeResult?.protocolLabel.orEmpty()
                         )
                         if (added != null) {
                             newSourceName = ""

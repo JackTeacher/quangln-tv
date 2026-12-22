@@ -152,11 +152,16 @@ internal class VodWebPageResolver(private val client: OkHttpClient) {
             }
         }
 
-        // 4. iframejav / xhamster embed iframes
+        // 4. iframejav / xhamster / uqload embed iframes
         KNOWN_EMBED_IFRAME_REGEX.findAll(pageHtml).take(3).forEach { match ->
             val embedUrl = unescapeUrl(match.groupValues[1])
             if (embedUrl.startsWith("http", ignoreCase = true)) {
-                val tag = if ("xhamster" in embedUrl.lowercase(Locale.US)) "xHamster" else "iframejav"
+                val lowerEmbed = embedUrl.lowercase(Locale.US)
+                val tag = when {
+                    "xhamster" in lowerEmbed -> "xHamster"
+                    "uqload" in lowerEmbed -> "Uqload"
+                    else -> "iframejav"
+                }
                 out.putIfAbsent(
                     embedUrl,
                     WebResolvedPlay.Embed(
@@ -243,7 +248,7 @@ internal class VodWebPageResolver(private val client: OkHttpClient) {
         )
         private val UUID_CHARS_REGEX = Regex("^[0-9a-fA-F-]+$")
         private val KNOWN_EMBED_IFRAME_REGEX = Regex(
-            "<iframe[^>]+src=[\"'](https?://(?:iframejav\\.[^\"']+|[^\"']*xhamster\\.com/embed/[^\"']+))[\"']",
+            "<iframe[^>]+src=[\"'](https?://(?:iframejav\\.[^\"']+|[^\"']*xhamster\\.com/embed/[^\"']+|[^\"']*uqload\\.[^\"']+/embed-[^\"']+\\.html[^\"']*))[\"']",
             RegexOption.IGNORE_CASE
         )
         private val PLAYER_URL_M3U8_REGEX = Regex(

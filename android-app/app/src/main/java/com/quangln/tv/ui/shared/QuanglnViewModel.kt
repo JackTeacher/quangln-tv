@@ -2099,7 +2099,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         baseUrl: String,
         groupId: String? = null,
         updateAdultOverride: Boolean = false,
-        manualAdultOverride: Boolean? = null
+        manualAdultOverride: Boolean? = null,
+        protocolHint: String? = null
     ): Boolean {
         val cleanUrl = baseUrl.trim().trimEnd('/')
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
@@ -2120,7 +2121,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     name = cleanName,
                     baseUrl = cleanUrl,
                     groupId = nextGroup,
-                    manualAdultOverride = nextOverride
+                    manualAdultOverride = nextOverride,
+                    protocolHint = protocolHint?.trim() ?: it.protocolHint
                 )
             } else {
                 it

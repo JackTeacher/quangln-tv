@@ -54,6 +54,7 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
   - **Gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn (~48dp)** phía trên WebView (`BrowseSpaTopBar` tích hợp pill đổi nguồn, nút `Exo`, `↻`, `🔒`, `⚙`), không còn che logo/menu trang web.
   - **Chống tràn/đè WebView trang chi tiết & sạch badge**: thêm `.clipToBounds()`, nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ (`play.vlstream.net`...), khử trùng `[WebView] [WebView]`, đổi nhãn gọn `"Server 1 (Web)"` và tự co cột `effectiveEpCols` cho phim 1–2 tập (hết cắt chữ `"Trình p…"`).
   - **Sửa báo giả chặn quảng cáo trên NguonC (`embed2.streamc.xyz`)**: gỡ selector mồi `.ad`/`.ads`/`.adsbox`, tách `GOOGLE_BAIT_DOMAINS` + `isAntiAdblockEmbedPage()` chạy `JS_SOFT_AUTOPLAY` nhẹ nhàng (vẫn chặn popup/QC nặng & redirect lạ), và trả `"application/javascript"` (`/*ok*/`) khi chặn `.js` ở các site khác.
+  - **Sửa lỗi `<!DOCTYPE` khi dán URL trang HTML/WebView (`livecamrips.to`...)**: thêm `probeHttpRaw()` nhận diện đúng trang HTML (`200`/`403`/`503`) là `WEB_SPA`, chặn parse JSON sớm trong MacCMS, lưu `protocolHint` khi thêm/sửa nguồn trên Mobile & TV, thêm công tắc **Chế độ duyệt Web (WebView)** trong form Thêm/Sửa nguồn Mobile, và bổ sung nhận diện iframe `uqload` (`/embed-*.html`) trong `VodWebPageResolver.kt`.
 
 ---
 

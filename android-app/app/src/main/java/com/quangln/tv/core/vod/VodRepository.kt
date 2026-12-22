@@ -92,16 +92,27 @@ class VodRepository {
         }
     }
 
+    private fun probeHttpRaw(url: String): Triple<Int, String, String> = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", VodWebPageResolver.MOBILE_CHROME_UA)
+            .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val code = resp.code
+            val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
+            val body = resp.body?.string().orEmpty().take(4096)
+            Triple(code, contentType, body)
+        }
+    }.getOrDefault(Triple(0, "", ""))
+
     suspend fun probeSource(source: VodApiSource): VodSourceHealth = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         if (isWebSpaHint(source.protocolHint)) {
-            val ok = runCatching {
-                val req = Request.Builder()
-                    .url(normalizeBaseUrl(source.baseUrl))
-                    .header("User-Agent", VodWebPageResolver.MOBILE_CHROME_UA)
-                    .build()
-                client.newCall(req).execute().use { it.isSuccessful }
-            }.getOrDefault(false)
+            val (code, contentType, body) = probeHttpRaw(normalizeBaseUrl(source.baseUrl))
+            val lowerBody = body.lowercase(Locale.US)
+            val looksHtml = "text/html" in contentType || "<!doctype" in lowerBody || "<html" in lowerBody
+            val ok = code in 200..299 || ((code == 403 || code == 503) && looksHtml)
             val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
             if (ok) {
                 protocolCache[normalizeBaseUrl(source.baseUrl)] = CustomVodProtocol.WEB_SPA
@@ -119,7 +130,7 @@ class VodRepository {
                 status = VodHealthStatus.ERROR,
                 pingMs = -1,
                 protocolLabel = "WebView",
-                errorMessage = "Không mở được trang web nguồn",
+                errorMessage = if (code > 0) "Trang web trả về HTTP $code" else "Không mở được trang web nguồn",
                 checkedAtMs = System.currentTimeMillis()
             )
         }
@@ -558,7 +569,8 @@ class VodRepository {
     }
 
     private fun probeRemoteProtocol(cleanBase: String): CustomVodProtocol {
-        val baseProbe = runCatching { executeGet(cleanBase, cleanBase) }.getOrNull()?.trim().orEmpty()
+        val (rawCode, rawContentType, baseProbeRaw) = probeHttpRaw(cleanBase)
+        val baseProbe = if (rawCode in 200..299) baseProbeRaw.trim() else ""
         if (baseProbe.startsWith("{")) {
             val root = runCatching { JSONObject(baseProbe) }.getOrNull()
             if (root != null) {
@@ -605,8 +617,9 @@ class VodRepository {
         if (runCatching { wpRestAdapter.probeWpSite(cleanBase) }.getOrDefault(false)) {
             return CustomVodProtocol.WP_REST
         }
-        val lowerHtml = baseProbe.lowercase(Locale.US)
-        if ("<!doctype html" in lowerHtml || "<html" in lowerHtml) {
+        val lowerPreview = baseProbeRaw.lowercase(Locale.US)
+        val looksHtml = "text/html" in rawContentType || "<!doctype" in lowerPreview || "<html" in lowerPreview
+        if (looksHtml && (rawCode in 200..299 || rawCode == 403 || rawCode == 503)) {
             return CustomVodProtocol.WEB_SPA
         }
         return CustomVodProtocol.MACCMS
@@ -1688,7 +1701,11 @@ class VodRepository {
         runCatching {
             val cleanBase = normalizeMacCmsBase(baseUrl)
             val url = appendQuery(cleanBase, "ac=list")
-            val root = JSONObject(executeGet(url, cleanBase))
+            val rawBody = executeGet(url, cleanBase).trim()
+            if (!rawBody.startsWith("{")) {
+                error("Trang trả về HTML (không phải JSON API) — hãy bật chế độ WebView")
+            }
+            val root = JSONObject(rawBody)
             val clsArr = root.optJSONArray("class") ?: JSONArray()
             val cats = buildList {
                 add(VodCategory("all", "Tất cả", ""))
@@ -1723,7 +1740,11 @@ class VodRepository {
             }
             val url = appendQuery(cleanBase, query)
 
-            val root = JSONObject(executeGet(url, cleanBase))
+            val rawBody = executeGet(url, cleanBase).trim()
+            if (!rawBody.startsWith("{")) {
+                error("Trang trả về HTML (không phải JSON API) — hãy bật chế độ WebView")
+            }
+            val root = JSONObject(rawBody)
             val listArr = root.optJSONArray("list") ?: JSONArray()
             val code = root.optInt("code", 1)
             if (code != 1 && listArr.length() == 0) {
@@ -1754,7 +1775,11 @@ class VodRepository {
         runCatching {
             val cleanBase = normalizeMacCmsBase(baseUrl)
             val url = appendQuery(cleanBase, "ac=detail&ids=${encodeQuery(item.id)}")
-            val root = JSONObject(executeGet(url, cleanBase))
+            val rawBody = executeGet(url, cleanBase).trim()
+            if (!rawBody.startsWith("{")) {
+                error("Trang trả về HTML (không phải JSON API) — hãy bật chế độ WebView")
+            }
+            val root = JSONObject(rawBody)
             val arr = root.optJSONArray("list") ?: JSONArray()
             val code = root.optInt("code", 1)
             if (code != 1 && arr.length() == 0) {
