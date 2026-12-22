@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.17`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.18`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.17`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.18`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.17`** *(Hiện tại)* | `23` | **Feed Following trực tiếp (`loadMore` vô hạn)**, **tích lũy cộng dồn avatar model (500 model)** + nút **`+5 trang`**, **lưu bền vững URL following (`vodWebFollowingUrl`)** & **thu gọn thẻ đồng bộ lớn** trên Mobile & TV. |
+| **`v4.2.18`** *(Hiện tại)* | `24` | **Sửa quét `livecamrips.to/followed`** (đọc DOM trực tiếp từ WebView khi bấm `✓ Đồng bộ`, sửa `rel="next"` Laravel, fallback `/{page}` & `/model/<slug>`) và **bổ sung Tìm theo Model** trên cả Mobile & Android TV. |
+| **`v4.2.17`** | `23` | **Feed Following trực tiếp (`loadMore` vô hạn)**, **tích lũy cộng dồn avatar model (500 model)** + nút **`+5 trang`**, **lưu bền vững URL following (`vodWebFollowingUrl`)** & **thu gọn thẻ đồng bộ lớn** trên Mobile & TV. |
 | **`v4.2.16`** | `22` | **Lưới Poster Native `livecamrips.to` (Hướng 3)**, **Đã theo dõi 2 chế độ** (cục bộ `/models` + `/model/{id}/{slug}` qua QR LAN & đồng bộ tài khoản Web qua phiên WebView `CookieManager`), **xác minh HTTP 403 trung thực** & sửa chặn nhầm host QC. |
 | **`v4.2.15`** | `21` | **Làm lại cụm `Nguồn API khác` & `Luồng phát (N)`**, **tự động chuyển luồng tức thì khi lỗi**, **sửa bottom-nav che Quét QR & Trung tâm nguồn**, **đánh dấu nguồn 18+ thủ công**, và **tích hợp nguồn WebView/SPA trên 1 lõi duy nhất**. |
 | **`v4.2.14`** | `20` | **Cinematic Glass VOD + Bộ lọc Quốc gia & Combobox Năm**, **Phim Yêu thích VOD** đồng bộ, **Tìm kiếm song ngữ** + danh mục **Quay lén**, **Stremio Mức 1+2**, **Vietsub Âm thanh AI Hybrid 3 lớp (PP4)**, **WordPress REST (`WP_REST`)** & nâng cấp WebView Sniffer/Ad-Blocker. |
@@ -33,6 +34,16 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.18` (`versionCode = 24`) — Sửa quét `/followed` (WebView DOM Sync + phân trang Laravel) & Tìm theo Model
+- **Sửa lỗi quét trang `https://livecamrips.to/followed`**:
+  - `VodEmbedPlayerOverlay.kt`: bổ sung `onVerifyDoneWithHtml` để đọc trực tiếp DOM HTML đang mở (`document.documentElement.outerHTML`) và flush `CookieManager` ngay khi bấm **`✓ Đồng bộ`**.
+  - `VodLiveCamRipsAdapter.kt`: ưu tiên parse `capturedHtml` từ WebView; đưa `/followed` lên đầu danh sách tự dò, bỏ dừng sớm khi URL đầu trả rỗng; sửa `REL_NEXT_REGEX` hỗ trợ cả thứ tự `href` trước `rel="next"` chuẩn Laravel; thêm fallback phân trang dạng path `/{page}` khi `?page=` lặp HTML; thêm `MODEL_SLUG_ONLY_REGEX` bắt link `/model/<slug>` không có ID số.
+  - `MobileVodScreen.kt` & `TvVodOverlay.kt`: mặc định mở `$origin/followed` thay vì `/login` khi mở WebView đồng bộ.
+- **Bổ sung tính năng Tìm theo Model (Mobile & Android TV)**:
+  - `VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`: thêm `searchModels` (`GET /models?search=` + `POST /search` CSRF), `searchModelsByName(...)`, `clearModelSearch()` và tự trích dải **Model khớp từ khóa** khi tìm bằng nút `🔍` chung.
+  - Mobile (`MobileVodLiveCamRipsComponents.kt`, `MobileVodScreen.kt`): thêm `MobileVodModelSearchBar` & `MobileVodModelSearchResultsBox` ở tab Đã theo dõi (vừa lọc cục bộ vừa tìm Web), mục Danh sách Model (`/models`) và kết quả tìm kiếm chung.
+  - Android TV (`TvVodLiveCamRipsComponents.kt`, `TvVodOverlay.kt`): thêm nút D-Pad **`🔍 Tìm model`** ở rail trái (mở `TvVirtualKeyboardModal`) và dải kết quả `TvVodModelSearchResultsStrip` kèm nút **Xem** & **+ Theo dõi**.
 
 ### `v4.2.17` (`versionCode = 23`) — Feed Following trực tiếp (`loadMore` vô hạn), Tích lũy model cộng dồn & Thu gọn giao diện đã đồng bộ
 - **Feed Gốc Trực Tiếp có phân trang lười (`VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`)**:

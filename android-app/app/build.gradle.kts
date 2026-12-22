@@ -15,8 +15,8 @@ android {
         applicationId = "com.quangln.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "4.2.17"
+        versionCode = 24
+        versionName = "4.2.18"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

@@ -1,10 +1,15 @@
 {
-  "versionCode": 23,
-  "versionName": "4.2.17",
-  "releaseNotes": "• v4.2.17: Nâng cấp tab Đã theo dõi (LiveCamRips) sang kiến trúc Feed Gốc Trực Tiếp phân trang lười vô hạn (loadMore 1 request/trang cho cả hàng nghìn trang) + tích lũy cộng dồn avatar model (additive merge, giới hạn 500 model, không ghi đè mất model cũ) + nút quét nhanh +5 trang cũ; lưu bền vững URL trang following theo hồ sơ (UserProfile.vodWebFollowingUrl, đồng bộ QR LAN Mobile ↔ TV); thu gọn khối thẻ đồng bộ lớn sau khi đã đồng bộ xong thành cụm nút gọn (↻ / +5 / Web); hiển thị ảnh avatar thật của model (dự phòng chữ cái đầu) và cho phép bỏ theo dõi trực tiếp cả model Web/Máy.\n• v4.2.16: Bổ sung Lưới Poster Native cho livecamrips.to (Hướng 3) và cả 2 chế độ Đã theo dõi (cục bộ /models + /model/{id}/{slug} & đồng bộ tài khoản Web qua WebView CookieManager); xác minh phiên HTTP 403 trung thực; sửa lỗi chặn nhầm /website/Chaturbate & Stripchat trong VodEmbedPlayerOverlay.",
+  "versionCode": 24,
+  "versionName": "4.2.18",
+  "releaseNotes": "• v4.2.18: Sửa lỗi quét trang livecamrips.to/followed (đọc trực tiếp DOM HTML từ WebView khi bấm ✓ Đồng bộ, đưa /followed lên đầu danh sách dò, bỏ dừng sớm khi URL đầu rỗng, sửa regex rel=\"next\" hỗ trợ cả href trước rel=\"next\" chuẩn Laravel, thêm fallback phân trang /followed/{page} và link /model/<slug> không có ID số); bổ sung tính năng Tìm theo Model (GET /models?search= + POST /search CSRF, lọc nhanh dải avatar cục bộ + tìm trực tiếp trên Web, hiển thị dải Model khớp từ khóa trên kết quả tìm chung) cho cả Mobile & Android TV.\n• v4.2.17: Nâng cấp tab Đã theo dõi (LiveCamRips) sang kiến trúc Feed Gốc Trực Tiếp phân trang lười vô hạn (loadMore 1 request/trang cho cả hàng nghìn trang) + tích lũy cộng dồn avatar model (500 model) + nút +5 trang cũ; lưu bền vững URL following theo hồ sơ & thu gọn khối thẻ đồng bộ lớn.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 24,
+      "versionName": "4.2.18",
+      "notes": "Sửa lỗi quét trang https://livecamrips.to/followed và bổ sung Tìm theo Model trên Mobile & Android TV: thêm onVerifyDoneWithHtml trong VodEmbedPlayerOverlay để đọc trực tiếp document.documentElement.outerHTML khi bấm ✓ Đồng bộ trong WebView (flush CookieManager); ưu tiên parse DOM HTML từ WebView trong syncWebFollowedModels, đưa /followed lên đầu danh sách URL tự dò, bỏ dừng sớm khi URL đầu rỗng và mặc định mở /followed thay vì /login; sửa REL_NEXT_REGEX hỗ trợ cả thứ tự href trước rel=\"next\" chuẩn Laravel, thêm fallback phân trang dạng path /{page} khi ?page= lặp HTML, bổ sung MODEL_SLUG_ONLY_REGEX bắt link /model/<slug> không ID số; thêm searchModels (GET /models?search= + POST /search kèm CSRF), searchModelsByName/clearModelSearch trong VodViewModel, tự trích dải Model khớp từ khóa khi tìm bằng nút 🔍 chung; thêm MobileVodModelSearchBar & MobileVodModelSearchResultsBox trên Mobile (Đã theo dõi, Danh sách Model, tìm kiếm chung) và nút D-Pad 🔍 Tìm model + TvVodModelSearchResultsStrip trên Android TV."
+    },
     {
       "versionCode": 23,
       "versionName": "4.2.17",

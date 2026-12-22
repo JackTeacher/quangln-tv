@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
@@ -35,10 +36,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -146,7 +155,7 @@ internal fun MobileVodWebSessionModal(
     title: String,
     url: String,
     verifyActionLabel: String,
-    onDone: (currentUrl: String) -> Unit,
+    onDone: (currentUrl: String, pageHtml: String) -> Unit,
     onClose: () -> Unit
 ) {
     val req = remember(url, title) {
@@ -173,7 +182,7 @@ internal fun MobileVodWebSessionModal(
             mode = VodWebMode.BROWSE_SPA,
             applyBrowseStatusBarPadding = true,
             verifyActionLabel = verifyActionLabel,
-            onVerifyDone = onDone,
+            onVerifyDoneWithHtml = onDone,
             onBrowseSwitchSource = onClose,
             onSwitchToExoPlayer = {},
             onClose = onClose
@@ -474,7 +483,13 @@ internal fun MobileVodFollowingPanel(
     feedLoadingMore: Boolean = false,
     scanningBatch: Boolean = false,
     lastScannedPage: Int = 1,
+    modelSearchQuery: String = "",
+    modelSearchResults: List<VodFollowedModel> = emptyList(),
+    modelSearchLoading: Boolean = false,
+    modelSearchError: String? = null,
     accent: Color,
+    onSearchModel: (String) -> Unit = {},
+    onClearModelSearch: () -> Unit = {},
     onSelectModelId: (String?) -> Unit,
     onSelectOriginFilter: (String) -> Unit,
     onOpenWebLogin: () -> Unit,
@@ -491,12 +506,16 @@ internal fun MobileVodFollowingPanel(
     val webCount = remember(followedModels) { followedModels.count { it.followedWeb } }
     val localCount = remember(followedModels) { followedModels.count { it.followedLocal } }
     val isSynced = webLoggedIn || webCount > 0 || hasSavedWebUrl
-    val filteredModels = remember(followedModels, originFilter) {
-        when (originFilter) {
+    var localModelQuery by remember { mutableStateOf(modelSearchQuery) }
+    val filteredModels = remember(followedModels, originFilter, localModelQuery) {
+        val byOrigin = when (originFilter) {
             "web" -> followedModels.filter { it.followedWeb }
             "local" -> followedModels.filter { it.followedLocal }
             else -> followedModels
         }
+        val needle = localModelQuery.trim().lowercase()
+        if (needle.isEmpty()) byOrigin
+        else byOrigin.filter { needle in it.displayName.lowercase() || needle in it.slug.lowercase() }
     }
 
     Column(
@@ -569,6 +588,34 @@ internal fun MobileVodFollowingPanel(
                     }
                 }
             }
+        }
+
+        // Model Search Bar (filters local avatar strip + searches remote web models)
+        MobileVodModelSearchBar(
+            query = localModelQuery,
+            loading = modelSearchLoading,
+            accent = accent,
+            onQueryChange = { localModelQuery = it },
+            onSubmit = { onSearchModel(localModelQuery) },
+            onClear = {
+                localModelQuery = ""
+                onClearModelSearch()
+            }
+        )
+        if (modelSearchResults.isNotEmpty() || modelSearchError != null) {
+            MobileVodModelSearchResultsBox(
+                query = modelSearchQuery.ifBlank { localModelQuery },
+                results = modelSearchResults,
+                error = modelSearchError,
+                followedModels = followedModels,
+                accent = accent,
+                onOpenModel = onOpenModelProfile,
+                onToggleFollow = onToggleFollowModel,
+                onClear = {
+                    localModelQuery = ""
+                    onClearModelSearch()
+                }
+            )
         }
 
         // Origin Filter Pills + Compact Web/Sync actions when synced
@@ -907,6 +954,122 @@ internal fun MobileVodModelRowCard(
                 )
             }
             MobileVodFollowButton(isFollowed = isFollowed, accent = accent, onClick = onToggleFollow)
+        }
+    }
+}
+
+@Composable
+internal fun MobileVodModelSearchBar(
+    query: String,
+    loading: Boolean,
+    accent: Color,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClear: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            placeholder = {
+                Text("Tìm tên model...", color = colors.textSecondary, fontSize = 12.sp, maxLines = 1)
+            },
+            leadingIcon = {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    Surface(onClick = onClear, color = Color.Transparent, shape = CircleShape) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = colors.textSecondary, modifier = Modifier.padding(4.dp).size(16.dp))
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
+                focusedBorderColor = accent,
+                unfocusedBorderColor = colors.borderSubtle,
+                focusedContainerColor = colors.surface900,
+                unfocusedContainerColor = colors.surface900
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f)
+        )
+        Surface(
+            onClick = { if (!loading && query.isNotBlank()) onSubmit() },
+            color = accent,
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(color = colors.onAccent, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Tìm", color = colors.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MobileVodModelSearchResultsBox(
+    query: String,
+    results: List<VodFollowedModel>,
+    error: String?,
+    followedModels: List<VodFollowedModel>,
+    accent: Color,
+    onOpenModel: (VodFollowedModel) -> Unit,
+    onToggleFollow: (VodFollowedModel) -> Unit,
+    onClear: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Surface(
+        color = colors.surface900,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (results.isNotEmpty()) "Model khớp \"$query\" (${results.size})" else "Kết quả tìm model",
+                    color = colors.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(onClick = onClear, color = colors.surface800, shape = RoundedCornerShape(999.dp)) {
+                    Text("Đóng", color = colors.textSecondary, fontSize = 10.5.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+            if (error != null && results.isEmpty()) {
+                Text(error, color = colors.warning, fontSize = 11.5.sp)
+            } else {
+                results.take(12).forEach { m ->
+                    val isFol = followedModels.any { it.key == m.key || (m.modelId.isNotBlank() && it.modelId == m.modelId) }
+                    MobileVodModelRowCard(
+                        model = m,
+                        isFollowed = isFol,
+                        accent = accent,
+                        onOpen = { onOpenModel(m) },
+                        onToggleFollow = { onToggleFollow(m) }
+                    )
+                }
+            }
         }
     }
 }

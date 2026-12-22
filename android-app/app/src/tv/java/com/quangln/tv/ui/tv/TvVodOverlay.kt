@@ -138,6 +138,7 @@ fun TvVodOverlay(
     var webSessionModalMode by remember { mutableStateOf("verify_403") }
 
     var showSearchKeyboard by remember { mutableStateOf(false) }
+    var showModelSearchKeyboard by remember { mutableStateOf(false) }
     var showYearCombobox by remember { mutableStateOf(false) }
     var showSourceModal by remember { mutableStateOf(false) }
     var sourceKeyboardField by remember { mutableStateOf<String?>(null) }
@@ -247,6 +248,10 @@ fun TvVodOverlay(
                 }
                 showSearchKeyboard -> {
                     showSearchKeyboard = false
+                    true
+                }
+                showModelSearchKeyboard -> {
+                    showModelSearchKeyboard = false
                     true
                 }
                 showYearCombobox -> {
@@ -463,6 +468,8 @@ fun TvVodOverlay(
                             viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
                         }
                     },
+                    onOpenModelSearch = { showModelSearchKeyboard = true },
+                    onClearModelSearch = { vodViewModel.clearModelSearch() },
                     savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
                     onToggleFollowModel = { dm ->
                         val nowLocal = viewModel.toggleVodFollowedModel(dm)
@@ -705,6 +712,21 @@ fun TvVodOverlay(
             )
         }
 
+        // VIRTUAL KEYBOARD FOR MODEL SEARCH (D-PAD)
+        if (showModelSearchKeyboard) {
+            TvVirtualKeyboardModal(
+                initialText = state.modelSearchQuery,
+                onConfirm = { query ->
+                    showModelSearchKeyboard = false
+                    vodViewModel.searchModelsByName(query)
+                },
+                onDismiss = { showModelSearchKeyboard = false },
+                title = "Tìm theo tên Model (LiveCamRips)",
+                placeholder = "Nhập tên model cần tìm...",
+                maxLength = 48
+            )
+        }
+
         // VIRTUAL KEYBOARD FOR REMOTE SEARCH
         if (showSearchKeyboard) {
             TvVirtualKeyboardModal(
@@ -754,7 +776,7 @@ fun TvVodOverlay(
                 isTv = true,
                 mode = VodWebMode.BROWSE_SPA,
                 verifyActionLabel = if (isLoginSync) "✓ Đồng bộ" else "✓ Xong",
-                onVerifyDone = { currentUrl ->
+                onVerifyDoneWithHtml = { currentUrl, pageHtml ->
                     webSessionModalUrl = null
                     if (isLoginSync) {
                         val cleanPath = runCatching { java.net.URI(currentUrl).path.orEmpty().trim('/').lowercase() }.getOrDefault("")
@@ -767,6 +789,7 @@ fun TvVodOverlay(
                         }
                         vodViewModel.syncWebFollowedModels(
                             customFollowingUrl = customUrl ?: activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() },
+                            capturedHtml = pageHtml,
                             onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
                             onMerged = { sId, sUrl, models ->
                                 viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
@@ -878,6 +901,8 @@ private fun TvVodBrowseSplitContent(
     onResyncWeb: () -> Unit,
     onScanMoreModels: () -> Unit = {},
     onLoadMoreFeed: () -> Unit = {},
+    onOpenModelSearch: () -> Unit = {},
+    onClearModelSearch: () -> Unit = {},
     savedWebFollowingUrl: String = "",
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onOpenModelProfile: (VodFollowedModel) -> Unit,
@@ -930,13 +955,19 @@ private fun TvVodBrowseSplitContent(
                         feedHasMore = state.followingFeedHasMore,
                         feedLoadingMore = state.followingFeedLoadingMore,
                         scanningBatch = state.followingScanningBatch,
+                        modelSearchQuery = state.modelSearchQuery,
+                        modelSearchResults = state.modelSearchResults,
+                        modelSearchLoading = state.modelSearchLoading,
+                        modelSearchError = state.modelSearchError,
                         accent = accent,
+                        onOpenModelSearch = onOpenModelSearch,
+                        onClearModelSearch = onClearModelSearch,
                         onSelectModelKey = onSelectFollowingModelKey,
                         onOpenWebLogin = {
                             val target = state.discoveredFollowingUrl
                                 ?: savedWebFollowingUrl.takeIf { it.isNotBlank() }
-                                ?: activeSource?.baseUrl?.trimEnd('/')?.plus("/login")
-                                ?: "https://livecamrips.to/login"
+                                ?: activeSource?.baseUrl?.trimEnd('/')?.plus("/followed")
+                                ?: "https://livecamrips.to/followed"
                             onOpenWebSession(target, "login_sync")
                         },
                         onResyncWeb = onResyncWeb,

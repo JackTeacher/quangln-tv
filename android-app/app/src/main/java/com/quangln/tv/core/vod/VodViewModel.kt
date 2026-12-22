@@ -75,7 +75,11 @@ data class VodUiState(
     val webFollowSyncing: Boolean = false,
     val webFollowLoggedIn: Boolean = false,
     val webFollowStatusNote: String? = null,
-    val discoveredFollowingUrl: String? = null
+    val discoveredFollowingUrl: String? = null,
+    val modelSearchQuery: String = "",
+    val modelSearchResults: List<VodFollowedModel> = emptyList(),
+    val modelSearchLoading: Boolean = false,
+    val modelSearchError: String? = null
 ) {
     val canLoadMore: Boolean
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
@@ -250,7 +254,11 @@ class VodViewModel(
             webFollowSyncing = false,
             webFollowLoggedIn = false,
             webFollowStatusNote = null,
-            discoveredFollowingUrl = null
+            discoveredFollowingUrl = null,
+            modelSearchQuery = "",
+            modelSearchResults = emptyList(),
+            modelSearchLoading = false,
+            modelSearchError = null
         )
         if (isSpa) return
 
@@ -967,6 +975,7 @@ class VodViewModel(
 
     fun syncWebFollowedModels(
         customFollowingUrl: String? = null,
+        capturedHtml: String? = null,
         onFollowingUrlFound: ((String) -> Unit)? = null,
         onMerged: (sourceId: String, sourceBaseUrl: String, models: List<VodFollowedModel>) -> Unit
     ) {
@@ -976,7 +985,8 @@ class VodViewModel(
         viewModelScope.launch {
             val res = repository.syncLiveCamRipsWebFollowing(
                 baseUrl = s.customApiUrl,
-                customFollowingUrl = customFollowingUrl ?: s.discoveredFollowingUrl
+                customFollowingUrl = customFollowingUrl ?: s.discoveredFollowingUrl,
+                capturedHtml = capturedHtml
             )
             if (res.sessionRequiredUrl != null) {
                 _state.update {
@@ -1004,6 +1014,60 @@ class VodViewModel(
                     discoveredFollowingUrl = res.discoveredFollowingUrl ?: it.discoveredFollowingUrl
                 )
             }
+        }
+    }
+
+    fun searchModelsByName(query: String) {
+        val s = _state.value
+        val clean = query.trim()
+        if (!s.isHtmlNativeSource || s.customApiUrl.isBlank()) return
+        if (clean.isEmpty()) {
+            clearModelSearch()
+            return
+        }
+        _state.update {
+            it.copy(modelSearchQuery = clean, modelSearchLoading = true, modelSearchError = null)
+        }
+        viewModelScope.launch {
+            repository.searchLiveCamRipsModels(s.customApiUrl, clean).fold(
+                onSuccess = { models ->
+                    val stamped = models.map {
+                        it.copy(sourceId = s.activeSourceId, sourceBaseUrl = s.customApiUrl)
+                    }
+                    _state.update {
+                        it.copy(
+                            modelSearchResults = stamped,
+                            modelSearchLoading = false,
+                            modelSearchError = if (stamped.isEmpty()) "Không tìm thấy model \"$clean\"" else null,
+                            sessionVerificationUrl = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (err is LiveCamRipsSessionRequiredException) {
+                        _state.update {
+                            it.copy(
+                                modelSearchLoading = false,
+                                modelSearchError = err.message,
+                                sessionVerificationUrl = err.targetUrl
+                            )
+                        }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                modelSearchLoading = false,
+                                modelSearchError = err.message ?: "Không tìm được model \"$clean\""
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    fun clearModelSearch() {
+        _state.update {
+            it.copy(modelSearchQuery = "", modelSearchResults = emptyList(), modelSearchLoading = false, modelSearchError = null)
         }
     }
 
@@ -1467,12 +1531,20 @@ class VodViewModel(
 
             rememberTranslatedItems(finalItems)
             val updatedCats = maybeAppendScannedQuayLenCategory(_state.value.categories, finalItems)
+            val matchedModels = if (s.isHtmlNativeSource) {
+                finalItems.mapNotNull { it.toFollowedModel(followedLocal = false, followedWeb = false) }
+                    .distinctBy { it.key }
+                    .take(12)
+            } else {
+                emptyList()
+            }
             _state.value = _state.value.copy(
                 categories = updatedCats,
                 items = finalItems,
                 page = 1,
                 pageCount = 1,
                 total = finalItems.size,
+                modelSearchResults = if (s.isHtmlNativeSource) matchedModels else _state.value.modelSearchResults,
                 loading = false,
                 error = if (finalItems.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" (tiếng Việt & tên gốc)" else null
             )

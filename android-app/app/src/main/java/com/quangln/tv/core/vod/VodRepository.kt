@@ -41,6 +41,11 @@ class VodRepository {
             runCatching { liveCamRipsAdapter.fetchDiscoverModels(normalizeBaseUrl(baseUrl), page) }
         }
 
+    suspend fun searchLiveCamRipsModels(baseUrl: String, query: String): Result<List<VodFollowedModel>> =
+        withContext(Dispatchers.IO) {
+            runCatching { liveCamRipsAdapter.searchModels(normalizeBaseUrl(baseUrl), query) }
+        }
+
     suspend fun fetchLiveCamRipsFollowingFeed(
         baseUrl: String,
         models: List<VodFollowedModel>,
@@ -83,9 +88,10 @@ class VodRepository {
 
     suspend fun syncLiveCamRipsWebFollowing(
         baseUrl: String,
-        customFollowingUrl: String? = null
+        customFollowingUrl: String? = null,
+        capturedHtml: String? = null
     ): WebFollowSyncResult = withContext(Dispatchers.IO) {
-        liveCamRipsAdapter.syncWebFollowedModels(normalizeBaseUrl(baseUrl), customFollowingUrl)
+        liveCamRipsAdapter.syncWebFollowedModels(normalizeBaseUrl(baseUrl), customFollowingUrl, capturedHtml)
     }
 
     suspend fun toggleLiveCamRipsWebFollow(

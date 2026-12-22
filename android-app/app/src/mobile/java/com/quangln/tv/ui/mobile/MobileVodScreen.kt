@@ -611,14 +611,20 @@ fun MobileVodScreen(
                                 feedLoadingMore = state.followingFeedLoadingMore,
                                 scanningBatch = state.followingScanningBatch,
                                 lastScannedPage = state.followingLastScannedPage,
+                                modelSearchQuery = state.modelSearchQuery,
+                                modelSearchResults = state.modelSearchResults,
+                                modelSearchLoading = state.modelSearchLoading,
+                                modelSearchError = state.modelSearchError,
                                 accent = vodAccent,
+                                onSearchModel = { q -> vodViewModel.searchModelsByName(q) },
+                                onClearModelSearch = { vodViewModel.clearModelSearch() },
                                 onSelectModelId = { followingSelectedModelKey = it },
                                 onSelectOriginFilter = { followingOriginFilter = it },
                                 onOpenWebLogin = {
                                     webSessionModalMode = "login_sync"
                                     webSessionModalUrl = state.discoveredFollowingUrl
                                         ?: activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() }
-                                        ?: activeSource?.baseUrl?.trimEnd('/')?.plus("/login")
+                                        ?: activeSource?.baseUrl?.trimEnd('/')?.plus("/followed")
                                 },
                                 onResyncWeb = {
                                     vodViewModel.syncWebFollowedModels(
@@ -684,6 +690,43 @@ fun MobileVodScreen(
                         }
                     }
                     state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null -> {
+                        item(key = "lcr_models_search_bar") {
+                            var dmQuery by remember { mutableStateOf(state.modelSearchQuery) }
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MobileVodModelSearchBar(
+                                    query = dmQuery,
+                                    loading = state.modelSearchLoading,
+                                    accent = vodAccent,
+                                    onQueryChange = { dmQuery = it },
+                                    onSubmit = { vodViewModel.searchModelsByName(dmQuery) },
+                                    onClear = {
+                                        dmQuery = ""
+                                        vodViewModel.clearModelSearch()
+                                    }
+                                )
+                                if (state.modelSearchResults.isNotEmpty() || state.modelSearchError != null) {
+                                    MobileVodModelSearchResultsBox(
+                                        query = state.modelSearchQuery.ifBlank { dmQuery },
+                                        results = state.modelSearchResults,
+                                        error = state.modelSearchError,
+                                        followedModels = visibleFollowedModels,
+                                        accent = vodAccent,
+                                        onOpenModel = { vodViewModel.openModelProfile(it) },
+                                        onToggleFollow = { dm ->
+                                            val nowLocal = viewModel.toggleVodFollowedModel(dm)
+                                            vodViewModel.syncWebFollowAction(dm, nowLocal)
+                                        },
+                                        onClear = {
+                                            dmQuery = ""
+                                            vodViewModel.clearModelSearch()
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         if (state.discoverModelsLoading && state.discoverModels.isEmpty()) {
                             item(key = "lcr_models_loading") {
                                 Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
@@ -705,6 +748,25 @@ fun MobileVodScreen(
                                         }
                                     )
                                 }
+                            }
+                        }
+                    }
+                    state.isHtmlNativeSource && state.keyword.isNotBlank() && state.modelSearchResults.isNotEmpty() -> {
+                        item(key = "lcr_search_models_box") {
+                            Box(modifier = Modifier.padding(horizontal = 14.dp)) {
+                                MobileVodModelSearchResultsBox(
+                                    query = state.keyword,
+                                    results = state.modelSearchResults,
+                                    error = null,
+                                    followedModels = visibleFollowedModels,
+                                    accent = vodAccent,
+                                    onOpenModel = { vodViewModel.openModelProfile(it) },
+                                    onToggleFollow = { dm ->
+                                        val nowLocal = viewModel.toggleVodFollowedModel(dm)
+                                        vodViewModel.syncWebFollowAction(dm, nowLocal)
+                                    },
+                                    onClear = { vodViewModel.clearModelSearch() }
+                                )
                             }
                         }
                     }
@@ -1047,7 +1109,7 @@ fun MobileVodScreen(
             title = if (isLoginSync) "Đăng nhập tài khoản Web" else "Xác nhận phiên truy cập",
             url = targetUrl,
             verifyActionLabel = if (isLoginSync) "✓ Đồng bộ" else "✓ Xong",
-            onDone = { currentUrl ->
+            onDone = { currentUrl, pageHtml ->
                 webSessionModalUrl = null
                 if (isLoginSync) {
                     val cleanPath = runCatching { java.net.URI(currentUrl).path.orEmpty().trim('/').lowercase() }.getOrDefault("")
@@ -1060,6 +1122,7 @@ fun MobileVodScreen(
                     }
                     vodViewModel.syncWebFollowedModels(
                         customFollowingUrl = customUrl ?: activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() },
+                        capturedHtml = pageHtml,
                         onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
                         onMerged = { sId, sUrl, models ->
                             viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)

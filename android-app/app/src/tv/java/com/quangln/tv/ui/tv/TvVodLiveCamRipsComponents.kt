@@ -255,7 +255,13 @@ internal fun TvVodFollowingPanel(
     feedHasMore: Boolean = false,
     feedLoadingMore: Boolean = false,
     scanningBatch: Boolean = false,
+    modelSearchQuery: String = "",
+    modelSearchResults: List<VodFollowedModel> = emptyList(),
+    modelSearchLoading: Boolean = false,
+    modelSearchError: String? = null,
     accent: Color,
+    onOpenModelSearch: () -> Unit = {},
+    onClearModelSearch: () -> Unit = {},
     onSelectModelKey: (String?) -> Unit,
     onOpenWebLogin: () -> Unit,
     onResyncWeb: () -> Unit,
@@ -285,6 +291,14 @@ internal fun TvVodFollowingPanel(
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+                item(key = "tv_fol_search_model") {
+                    TvFocusButton(
+                        label = if (modelSearchQuery.isBlank()) "🔍 Tìm model" else "Tìm: ${modelSearchQuery.take(10)}",
+                        selected = modelSearchQuery.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenModelSearch
                     )
                 }
                 item(key = "tv_fol_all") {
@@ -421,6 +435,20 @@ internal fun TvVodFollowingPanel(
                 }
             }
 
+            if (modelSearchLoading || modelSearchResults.isNotEmpty() || modelSearchError != null) {
+                TvVodModelSearchResultsStrip(
+                    query = modelSearchQuery,
+                    results = modelSearchResults,
+                    loading = modelSearchLoading,
+                    error = modelSearchError,
+                    followedModels = followedModels,
+                    accent = accent,
+                    onOpenModelProfile = onOpenModelProfile,
+                    onToggleFollowModel = onToggleFollowModel,
+                    onClear = onClearModelSearch
+                )
+            }
+
             if (discoverModels.isNotEmpty()) {
                 Text(
                     text = "Khám phá thêm (/models)",
@@ -506,6 +534,65 @@ internal fun TvVodDiscoverModelsPanel(
                             selected = isFol,
                             onClick = { onToggleFollowModel(dm) }
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TvVodModelSearchResultsStrip(
+    query: String,
+    results: List<VodFollowedModel>,
+    loading: Boolean,
+    error: String?,
+    followedModels: List<VodFollowedModel>,
+    accent: Color,
+    onOpenModelProfile: (VodFollowedModel) -> Unit,
+    onToggleFollowModel: (VodFollowedModel) -> Unit,
+    onClear: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (loading) "Đang tìm model \"$query\"..." else "Model khớp \"$query\" (${results.size})",
+                color = colors.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            TvFocusButton(label = "Xóa tìm", onClick = onClear)
+        }
+        if (error != null && results.isEmpty() && !loading) {
+            Text(error, color = colors.warning, fontSize = 12.sp)
+        } else if (results.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(results.take(12), key = { "tv_msr_${it.key}" }) { m ->
+                    val isFol = followedModels.any { it.key == m.key || (m.modelId.isNotBlank() && it.modelId == m.modelId) }
+                    M3Surface(
+                        color = colors.surface900,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                            Text(m.displayName, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            TvFocusButton(label = "Xem", onClick = { onOpenModelProfile(m) })
+                            TvFocusButton(
+                                label = if (isFol) "✓ Đã theo" else "+ Theo dõi",
+                                selected = isFol,
+                                onClick = { onToggleFollowModel(m) }
+                            )
+                        }
                     }
                 }
             }

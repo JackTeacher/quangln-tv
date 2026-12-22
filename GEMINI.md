@@ -10,8 +10,11 @@
 - **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
 - **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
 - **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
-- **Phiên bản đã phát hành trên GitHub**: **`v4.2.17`** (`versionCode = 23`).
-- **Thay đổi trong `v4.2.17` (mới nhất)**:
+- **Phiên bản đã phát hành trên GitHub**: **`v4.2.18`** (`versionCode = 24`).
+- **Thay đổi trong `v4.2.18` (mới nhất)**:
+  1. **Sửa quét `https://livecamrips.to/followed`**: thêm `onVerifyDoneWithHtml` đọc trực tiếp DOM HTML (`document.documentElement.outerHTML`) trong `VodEmbedPlayerOverlay.kt`, ưu tiên `capturedHtml` trong `syncWebFollowedModels`, đưa `/followed` lên đầu & bỏ dừng sớm, mở `$origin/followed` mặc định, sửa `REL_NEXT_REGEX` (hỗ trợ cả `href` trước `rel="next"`), thêm fallback path `/{page}` và `MODEL_SLUG_ONLY_REGEX`.
+  2. **Tìm theo Model (Mobile & Android TV)**: thêm `searchModels` (`GET /models?search=` + `POST /search` CSRF), `searchModelsByName`/`clearModelSearch`, tự trích dải Model khớp khi tìm chung; thêm `MobileVodModelSearchBar`/`MobileVodModelSearchResultsBox` trên Mobile và nút D-Pad `🔍 Tìm model` + `TvVodModelSearchResultsStrip` trên TV.
+- **Thay đổi trong `v4.2.17` (trước đó)**:
   1. **Feed Following trực tiếp (`loadMore` vô hạn) & quét theo lô `+5 trang`**: thêm `FollowingFeedPage`, `fetchWebFollowingFeedPage(...)` (1 request/trang, regex phân trang không giới hạn số trang), `scanFollowingModelsBatch(...)`, `loadMoreFollowingFeed`, `scanMoreFollowingModels`, mở rộng `MODEL_LINK_REGEX` (slug có `.`/URL-encoded) và nâng `fetchFollowingFeed` lên 15 model theo lô 5.
   2. **Tích lũy cộng dồn & lưu bền vững URL**: thêm `UserProfile.vodWebFollowingUrl` (tự đồng bộ QR LAN), chuyển `mergeWebFollowedModels` sang `additive = true` (giới hạn `500` model), cho phép `toggleVodFollowedModel` bỏ theo dõi cả model Web/Máy, nhận mọi URL con hợp lệ khi bấm `✓ Đồng bộ`.
   3. **Thu gọn UI sau khi đồng bộ**: ẩn hoàn toàn khung thẻ đồng bộ lớn khi `webLoggedIn || webCount > 0 || hasSavedWebUrl`, thay bằng cụm nút gọn `↻` / `+5` / `Web` trên Mobile và `+5 trang cũ` trên TV, hiển thị `avatarUrl` thật kèm fallback chữ cái đầu và bỏ giới hạn cứng `30`/`24` video.
@@ -28,10 +31,10 @@
   5. **Tích hợp nguồn WebView / SPA trên 1 lõi duy nhất (không tạo hệ thống WebView thứ 2)**: thêm `CustomVodProtocol.WEB_SPA`, helper thuần Kotlin `VodWebPageResolver.kt` (`player.php`, `vscloud.club`, `data-video` Base64 → `emb.cd-vs.com`, `iframejav`/`xhamster`, `.vl` HLS, guard trang cha `ditnhau`), ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt`, nâng cấp `VodEmbedPlayerOverlay.kt` (2 chế độ `PLAYER`/`BROWSE_SPA`, third-party cookie, lifecycle `ON_PAUSE/ON_RESUME`, 28+ ad-hosts, `JS_SPA_CLEANER`/`JS_PLAYER_BOOSTER`, Sniffer bắt `.vl`), và mở rộng `fetchVodRepoPreview()` hỗ trợ thêm schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `18+` + chặn search/failover vào `WEB_SPA`).
   6. **Hotfix `v4.2.15`**: chặn script/banner tự host & sửa deadlock popup `C168` / `#age-gate` (`inert`) trên `vnphich.com`; gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn `BrowseSpaTopBar` phía trên WebView; thêm `.clipToBounds()` + nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ; khử trùng `[WebView]` badge & tự co `effectiveEpCols` cho phim 1–2 tập; sửa báo giả chặn quảng cáo trên NguonC (`streamc.xyz`) bằng cách gỡ selector mồi `.ad`/`.adsbox`, thêm `isAntiAdblockEmbedPage()` tách `GOOGLE_BAIT_DOMAINS` + `JS_SOFT_AUTOPLAY` và trả `application/javascript` cho `.js` bị chặn; thêm `probeHttpRaw()` nhận diện trang HTML (`200`/`403`/`503`) là `WEB_SPA` (hết lỗi `<!DOCTYPE`), lưu `protocolHint` + công tắc `Chế độ duyệt Web (WebView)` trên Mobile & TV, và nhận diện iframe `uqload` trong `VodWebPageResolver.kt`.
 - **Kết quả kiểm chứng cục bộ gần nhất**:
-  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (3m 36s).
+  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (3m 22s).
   - `dexdump.exe` (`C:\Android\build-tools\37.0.0\dexdump.exe`):
-    - `app-mobile-debug.apk`: `13,214` methods, max `232` regs, **`>= 240: 0`**
-    - `app-tv-debug.apk`: `10,696` methods, max `233` regs, **`>= 240: 0`**
+    - `app-mobile-debug.apk`: `13,376` methods, max `232` regs, **`>= 240: 0`**
+    - `app-tv-debug.apk`: `10,805` methods, max `233` regs, **`>= 240: 0`**
 
 ---
 

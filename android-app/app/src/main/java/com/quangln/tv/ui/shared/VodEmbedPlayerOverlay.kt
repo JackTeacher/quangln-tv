@@ -106,6 +106,7 @@ fun VodEmbedPlayerOverlay(
     onBrowseOpenSecurity: (() -> Unit)? = null,
     verifyActionLabel: String? = null,
     onVerifyDone: ((currentUrl: String) -> Unit)? = null,
+    onVerifyDoneWithHtml: ((currentUrl: String, pageHtml: String) -> Unit)? = null,
     onToggleFullscreen: ((Boolean) -> Unit)? = null,
     onRotateOrientation: (() -> Unit)? = null,
     onSwitchToExoPlayer: (Channel) -> Unit,
@@ -265,7 +266,20 @@ fun VodEmbedPlayerOverlay(
                 verifyActionLabel = verifyActionLabel,
                 onVerifyDone = {
                     runCatching { CookieManager.getInstance().flush() }
-                    onVerifyDone?.invoke(webViewHolder[0]?.url.orEmpty())
+                    val wv = webViewHolder[0]
+                    val currentUrl = wv?.url.orEmpty()
+                    val htmlCb = onVerifyDoneWithHtml
+                    if (htmlCb != null && wv != null) {
+                        wv.evaluateJavascript("document.documentElement ? document.documentElement.outerHTML : ''") { raw ->
+                            val decoded = runCatching {
+                                if (raw.isNullOrBlank() || raw == "null") ""
+                                else (org.json.JSONTokener(raw).nextValue() as? String).orEmpty()
+                            }.getOrDefault("")
+                            mainHandler.post { htmlCb(currentUrl, decoded) }
+                        }
+                    } else {
+                        onVerifyDone?.invoke(currentUrl)
+                    }
                 },
                 onBack = {
                     val wv = webViewHolder[0]
@@ -477,7 +491,7 @@ fun VodEmbedPlayerOverlay(
                                 ) {
                                     return true
                                 }
-                                if (currentMode == VodWebMode.BROWSE_SPA && onVerifyDone == null) {
+                                if (currentMode == VodWebMode.BROWSE_SPA && onVerifyDone == null && onVerifyDoneWithHtml == null) {
                                     val picker = currentOnBrowseDetailUrlPicked
                                     if (picker != null && VodWebPageResolver.isLikelyDetailUrl(targetStr, allowedRoot)) {
                                         mainHandler.post { picker(targetStr) }
