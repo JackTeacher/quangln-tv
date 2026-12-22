@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.20`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.21`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.20`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.21`).
 
 ---
 
@@ -8,13 +8,14 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.20`** *(Hiện tại)* | `26` | **Tải toàn bộ video của model đang theo dõi** (tối đa 25 trang, gom nền), **phân trang lưới `16 video/trang`** (`‹ 1 2 3 4 5 ›` có cache trên Mobile & TV), **sửa model chưa theo dõi trong `/models` bị hiện nhầm `✓ Đang theo dõi`** (`isFollowingPageUrl`, `figureCardsOnly`, `additive = false` khi đồng bộ lại) và **căn chỉnh cân đối thẻ `Tất cả`**. |
-| **`v4.2.19`** | `25` | **Nâng cấp LiveCamRips toàn diện** (`GET /search/<kw>`, multi-host embed, thumbnail canonical `id/10000`, `POST /interactions` chuẩn, `capturedPageUrl` sync), **phân trang `/models/featured/{page}`** (`Tải thêm trang N`), **tách `generalSearchMatchedModels`**, **avatar model thật trên Mobile & TV** và **sửa điều hướng Back/focus D-Pad TV**. |
-| **`v4.2.18`** | `24` | **Sửa quét `livecamrips.to/followed`** (đọc DOM trực tiếp từ WebView khi bấm `✓ Đồng bộ`, sửa `rel="next"` Laravel, fallback `/{page}` & `/model/<slug>`) và **bổ sung Tìm theo Model** trên cả Mobile & Android TV. |
-| **`v4.2.17`** | `23` | **Feed Following trực tiếp (`loadMore` vô hạn)**, **tích lũy cộng dồn avatar model (500 model)** + nút **`+5 trang`**, **lưu bền vững URL following (`vodWebFollowingUrl`)** & **thu gọn thẻ đồng bộ lớn** trên Mobile & TV. |
-| **`v4.2.16`** | `22` | **Lưới Poster Native `livecamrips.to` (Hướng 3)**, **Đã theo dõi 2 chế độ** (cục bộ `/models` + `/model/{id}/{slug}` qua QR LAN & đồng bộ tài khoản Web qua phiên WebView `CookieManager`), **xác minh HTTP 403 trung thực** & sửa chặn nhầm host QC. |
+| **`v4.2.21`** *(Hiện tại)* | `27` | **Sửa lỗi không tải được video khi bấm vào mục chưa theo dõi** từ danh sách kênh/người mẫu (bỏ chặn nhánh danh sách trước bộ lọc cá nhân, bổ sung stale-response guard, fallback đường dẫn & bảo vệ slug số). |
+| **`v4.2.20`** | `26` | **Tải toàn bộ video của mục đang theo dõi** (tối đa 25 trang, gom nền), **phân trang lưới `16 video/trang`** (`‹ 1 2 3 4 5 ›` có cache trên Mobile & TV), **sửa mục chưa theo dõi bị hiện nhầm `✓ Đang theo dõi`** (`isFollowingPageUrl`, `figureCardsOnly`, `additive = false` khi đồng bộ lại) và **căn chỉnh cân đối thẻ `Tất cả`**. |
+| **`v4.2.19`** | `25` | **Nâng cấp nguồn HTML Native toàn diện** (tìm kiếm `GET /search/<kw>`, multi-host embed, thumbnail canonical, đồng bộ tương tác & kiểm tra URL phiên WebView), **phân trang danh sách `/models`** (`Tải thêm trang N`), **tách kết quả tìm chung**, **avatar thật trên Mobile & TV** và **sửa điều hướng Back/focus D-Pad TV**. |
+| **`v4.2.18`** | `24` | **Sửa quét trang theo dõi (`/followed`)** (đọc DOM trực tiếp từ WebView khi bấm `✓ Đồng bộ`, sửa `rel="next"` Laravel, fallback `/{page}` & `/model/<slug>`) và **bổ sung Tìm kiếm trực tiếp** trên cả Mobile & Android TV. |
+| **`v4.2.17`** | `23` | **Feed Following trực tiếp (`loadMore` vô hạn)**, **tích lũy cộng dồn avatar (500 mục)** + nút **`+5 trang`**, **lưu bền vững URL following (`vodWebFollowingUrl`)** & **thu gọn thẻ đồng bộ lớn** trên Mobile & TV. |
+| **`v4.2.16`** | `22` | **Lưới Poster HTML Native (Hướng 3)**, **Đã theo dõi 2 chế độ** (cục bộ qua QR LAN & đồng bộ tài khoản Web qua phiên WebView `CookieManager`), **xác minh HTTP 403 trung thực** & sửa chặn nhầm host quảng cáo. |
 | **`v4.2.15`** | `21` | **Làm lại cụm `Nguồn API khác` & `Luồng phát (N)`**, **tự động chuyển luồng tức thì khi lỗi**, **sửa bottom-nav che Quét QR & Trung tâm nguồn**, **đánh dấu nguồn 18+ thủ công**, và **tích hợp nguồn WebView/SPA trên 1 lõi duy nhất**. |
-| **`v4.2.14`** | `20` | **Cinematic Glass VOD + Bộ lọc Quốc gia & Combobox Năm**, **Phim Yêu thích VOD** đồng bộ, **Tìm kiếm song ngữ** + danh mục **Quay lén**, **Stremio Mức 1+2**, **Vietsub Âm thanh AI Hybrid 3 lớp (PP4)**, **WordPress REST (`WP_REST`)** & nâng cấp WebView Sniffer/Ad-Blocker. |
+| **`v4.2.14`** | `20` | **Cinematic Glass VOD + Bộ lọc Quốc gia & Combobox Năm**, **Phim Yêu thích VOD** đồng bộ, **Tìm kiếm song ngữ** + danh mục lọc mở rộng (tuân thủ bộ lọc 18+), **Stremio Mức 1+2**, **Vietsub Âm thanh AI Hybrid 3 lớp (PP4)**, **WordPress REST (`WP_REST`)** & nâng cấp WebView Sniffer/Ad-Blocker. |
 | **`v4.2.13`** | `19` | **Ẩn / Hiện nội dung 18+ trong Kho Phim VOD** xác nhận bằng mật khẩu 6 số ở Cài đặt Mobile & TV; tự phát hiện & lọc 18+ khi quét nguồn, nhập Repo và sau khi dịch tiếng Việt. |
 | **`v4.2.12`** | `18` | **Vietsub Live TV Hybrid 2 Tầng (Hướng 4)** cho kênh quốc tế (`Media3 onCues` + `LiveAudioTapProcessor` VAD → Gemini / Groq / Server PC LAN Whisper + Thuyết minh Live) & sửa gọn tiêu đề Trung tâm nguồn Mobile. |
 | **`v4.2.11`** | `17` | **Phân nhóm nguồn VOD (6 nhóm)** + bộ nhập **Kho nguồn thuần HTTP JSON (`vod_repo.json`)** + hỗ trợ **Stremio HTTP Addon (`manifest.json`)** + **8 sửa lỗi giao diện Mobile & Android TV**. |
@@ -37,70 +38,78 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 ## Chi tiết nâng cấp theo từng phiên bản
 
-### `v4.2.20` (`versionCode = 26`) — Lấy toàn bộ video model theo dõi, phân trang `16/trang`, sửa `Đang theo dõi` giả & cân đối thẻ `Tất cả`
-- **Bấm vào 1 model đang theo dõi → lấy toàn bộ video của model đó**:
-  - Thêm `ModelVideosPage` & `fetchModelVideosPage(...)` trong `VodLiveCamRipsAdapter.kt` và `fetchLiveCamRipsModelVideosPage(...)` trong `VodRepository.kt`.
-  - Cập nhật `loadFollowingFeed()` trong `VodViewModel.kt`: hiển thị ngay trang 1 và tự gom nền tối đa `25` trang cũ (chống trùng `id`, lặp `htmlHash`, hủy job khi đổi model/nguồn).
+### `v4.2.21` (`versionCode = 27`) — Sửa lỗi không tải được video khi bấm vào mục chưa theo dõi
+- **Sửa chặn sớm trong `VodViewModel.refresh()`**:
+  - Bổ sung điều kiện chỉ vào nhánh tải danh sách `/models` khi `activeModelFilter == null && activeTagFilter.isNullOrBlank()`, khắc phục lỗi bấm vào mục chưa theo dõi từ tab **Danh sách Model** bị trả về rỗng (*"Không tìm thấy phim phù hợp"*).
+  - Thêm so sánh `activeModelFilter?.key`, `activeTagFilter` (và `keyword` ở `loadMore()`) trong stale-response guard để tránh đè dữ liệu khi chuyển nhanh giữa các mục.
+- **Fallback đường dẫn & bảo vệ slug số trong adapter HTML Native**:
+  - Nếu đường dẫn `/model/<rest>` lỗi (không phải HTTP 403) hoặc trả rỗng ở trang 1, tự thử lại bằng `GET /search/<slug>` (vẫn giữ nguyên luồng xác minh phiên khi gặp HTTP 403) và gán sẵn `modelId`/`modelSlug` cho các mục trả về.
+  - Cập nhật `stripPagingFromPath()` bảo vệ đường dẫn `/model/{id}` và `/model/{id}/{slug}` (≤ 3 phân đoạn không có `/page/`) để slug kết thúc bằng số không bị cắt nhầm thành số trang.
+
+### `v4.2.20` (`versionCode = 26`) — Lấy toàn bộ video mục theo dõi, phân trang `16/trang`, sửa `Đang theo dõi` giả & cân đối thẻ `Tất cả`
+- **Bấm vào 1 mục đang theo dõi → lấy toàn bộ video**:
+  - Thêm `ModelVideosPage` & `fetchModelVideosPage(...)` trong adapter HTML Native và wrapper tương ứng trong `VodRepository.kt`.
+  - Cập nhật `loadFollowingFeed()` trong `VodViewModel.kt`: hiển thị ngay trang 1 và tự gom nền tối đa `25` trang cũ (chống trùng `id`, lặp `htmlHash`, hủy job khi đổi mục/nguồn).
 - **Phân trang lưới theo trang (`16 video / trang`) thay cho nút `Tải thêm trang 2`**:
   - Thêm `FOLLOWING_GRID_PAGE_SIZE = 16`, cache trang web `followingWebPageCache`, `followingFeedTotalPages`/`followingFeedTotalItems`/`followingSelectedModelName` và `selectFollowingFeedPage(...)`.
   - Mobile: thêm `MobileVodFollowingPaginationBar` (`‹ 1 2 3 4 5 ›` + `Trang X / Y • N video/trang`).
   - Android TV: thêm hàng nút D-Pad `‹ Trước`, `[1] [2] [3]...`, `Sau ›`.
-- **Sửa model chưa theo dõi trong `Khám phá thêm (/models)` bị hiện nhầm `✓ Đang theo dõi`**:
-  - Thêm `isFollowingPageUrl()` + `getHtmlWithUrl()` kiểm tra URL thật sau redirect (`resp.request.url`), `sliceFigureCardBlock()` cắt gọn block trước `<footer>`/`tm-paging`/`<section>`/`<aside>`, `figureCardsOnly = true` khi trích model từ trang theo dõi và gỡ `/models/following`/`/following/models` khỏi danh sách dò.
-  - Chuyển **`Đồng bộ lại`** và **`✓ Đồng bộ`** sang `additive = false` (quét tối đa 5 trang `/followed`) để dọn sạch model `Web` bị lẫn cũ (giữ nguyên model **Trên máy**).
+- **Sửa mục chưa theo dõi trong `Khám phá thêm` bị hiện nhầm `✓ Đang theo dõi`**:
+  - Thêm `isFollowingPageUrl()` + `getHtmlWithUrl()` kiểm tra URL thật sau redirect (`resp.request.url`), `sliceFigureCardBlock()` cắt gọn block trước `<footer>`/`tm-paging`/`<section>`/`<aside>`, `figureCardsOnly = true` khi trích mục từ trang theo dõi và gỡ đường dẫn trùng khỏi danh sách dò.
+  - Chuyển **`Đồng bộ lại`** và **`✓ Đồng bộ`** sang `additive = false` (quét tối đa 5 trang `/followed`) để dọn sạch danh sách `Web` bị lẫn cũ (giữ nguyên mục **Trên máy**).
 - **Căn chỉnh cân đối thẻ `Tất cả` (Mobile)**:
-  - Đồng bộ kích thước `Tất cả` bằng đúng thẻ model kế bên (`82.dp × 94.dp`, vòng số `38.dp`, 3 dòng: vòng số → `Tất cả` → `Feed`) và đưa `webStatusNote` xuống dưới hàng nút để không bị cắt chữ.
+  - Đồng bộ kích thước `Tất cả` bằng đúng thẻ kế bên (`82.dp × 94.dp`, vòng số `38.dp`, 3 dòng: vòng số → `Tất cả` → `Feed`) và đưa `webStatusNote` xuống dưới hàng nút để không bị cắt chữ.
 
-### `v4.2.19` (`versionCode = 25`) — Nâng cấp route LiveCamRips, phân trang `/models`, multi-host embed, avatar model & điều hướng TV
-- **Đồng bộ nâng cấp cốt lõi LiveCamRips (`VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`)**:
-  - Chuyển tìm kiếm sang route công khai `GET /search/<kw>` kèm xếp hạng khớp model; sửa payload `POST /interactions` (`type=follow`, `action`, `modelid` + `X-CSRF-TOKEN`) và hỗ trợ đường dẫn `/model/{id}` khi `slug` trống.
-  - Sửa `buildCanonicalThumbUrl` (`idNumber / 10000L`), nâng cấp `fetchDetail()` (multi-host embed: `Uqload`, `StreamCash`, `AbStream`, `Vidara`, `MixDrop`, `DoodStream`, trích xuất title/topic, fallback `json.optString("html")` cho `/related`).
+### `v4.2.19` (`versionCode = 25`) — Nâng cấp nguồn HTML Native, phân trang danh sách, player nhúng đa host, avatar & điều hướng TV
+- **Đồng bộ nâng cấp lõi nguồn HTML Native (`VodRepository.kt`, `VodViewModel.kt`, adapter HTML Native)**:
+  - Chuyển tìm kiếm sang route `GET /search/<kw>` kèm xếp hạng khớp; sửa payload `POST /interactions` (`type=follow`, `action`, `modelid` + `X-CSRF-TOKEN`) và hỗ trợ đường dẫn khi `slug` trống.
+  - Sửa `buildCanonicalThumbUrl`, nâng cấp `fetchDetail()` (hỗ trợ player nhúng đa host, trích xuất title/topic, fallback `json.optString("html")` cho `/related`).
   - Bổ sung `htmlHash` chống lặp trang, `buildPagedUrl`/`alternatePagedUrls`, `hasEnabledPagingNext`, `HREF_BEFORE_REL_NEXT_REGEX` trong `crawlModelsAcrossPages()`, kiểm tra `capturedPageUrl` độc lập khi đồng bộ DOM WebView, siết điều kiện `looksLoggedIn` và escape regex ICU `\\-`.
-  - Tách riêng `generalSearchMatchedModels` khỏi `modelSearchResults`, thêm stale-response guards (`followingFeedRequestSeq`, `modelSearchJob`, `discoverModelsJob`) và reset sạch `keyword` khi chuyển danh mục/tag/model.
+  - Tách riêng `generalSearchMatchedModels` khỏi `modelSearchResults`, thêm stale-response guards (`followingFeedRequestSeq`, `modelSearchJob`, `discoverModelsJob`) và reset sạch `keyword` khi chuyển danh mục/tag/mục.
 - **Hoàn thiện phân trang `/models` & tìm kiếm HTML Native**:
-  - Thêm `DiscoverModelsPage`, `fetchDiscoverModelsPage(...)`, `fetchLiveCamRipsModelsPage(...)`, `loadMoreDiscoverModels()` và nút **`Tải thêm trang N`** trên cả Mobile (kèm trạng thái trống/*Thử lại*) lẫn Android TV.
-  - Thêm nhánh tìm kiếm nhanh riêng cho `isHtmlNativeSource` trong `executeSingleSourceSearch()` (bỏ dịch EN/ZH thừa, giữ phân trang thật cho `loadMore()`, bắt đúng HTTP 403 `LiveCamRipsSessionRequiredException`) và bỏ gọi dịch tự động trong `loadMore()`.
-- **Giao diện Mobile & Android TV (`MobileVodLiveCamRipsComponents.kt`, `MobileVodScreen.kt`, `TvVodLiveCamRipsComponents.kt`, `TvVodOverlay.kt`)**:
-  - Tái sử dụng `MobileVodModelAvatar` / `TvVodModelAvatar` (ảnh thật kèm fallback chữ cái đầu) ở danh sách theo dõi, khám phá, kết quả tìm model, thanh model trang chi tiết Mobile/TV và banner lọc model TV.
-  - Đưa hộp `generalSearchMatchedModels` ra ngoài nhánh `when` (không che lưới video tìm kiếm), tách 2 hàng chip lọc/nút thao tác cuộn ngang gọn trên Mobile, đồng bộ nút `🔍 Tìm model` trên TV và thêm `clearLabel`.
-  - Hoàn thiện xử lý phím `Back`/`Escape`, restore focus (`showModelSearchKeyboard`), `onClearModelProfile` và `onClearTagFilter` trên Android TV.
+  - Thêm `DiscoverModelsPage`, `fetchDiscoverModelsPage(...)`, `loadMoreDiscoverModels()` và nút **`Tải thêm trang N`** trên cả Mobile (kèm trạng thái trống/*Thử lại*) lẫn Android TV.
+  - Thêm nhánh tìm kiếm nhanh riêng cho `isHtmlNativeSource` trong `executeSingleSourceSearch()` (bỏ dịch EN/ZH thừa, giữ phân trang thật cho `loadMore()`, bắt đúng HTTP 403) và bỏ gọi dịch tự động trong `loadMore()`.
+- **Giao diện Mobile & Android TV (`MobileVodScreen.kt`, `TvVodOverlay.kt`, component HTML Native Mobile/TV)**:
+  - Hiển thị avatar thật kèm fallback chữ cái đầu ở danh sách theo dõi, khám phá, kết quả tìm kiếm, thanh thông tin trang chi tiết Mobile/TV và banner lọc trên TV.
+  - Đưa hộp `generalSearchMatchedModels` ra ngoài nhánh `when` (không che lưới video tìm kiếm), tách 2 hàng chip lọc/nút thao tác cuộn ngang gọn trên Mobile, đồng bộ nút `🔍 Tìm kiếm` trên TV và thêm `clearLabel`.
+  - Hoàn thiện xử lý phím `Back`/`Escape`, restore focus, `onClearModelProfile` và `onClearTagFilter` trên Android TV.
 
-### `v4.2.18` (`versionCode = 24`) — Sửa quét `/followed` (WebView DOM Sync + phân trang Laravel) & Tìm theo Model
-- **Sửa lỗi quét trang `https://livecamrips.to/followed`**:
+### `v4.2.18` (`versionCode = 24`) — Sửa quét trang theo dõi (`/followed`, WebView DOM Sync + phân trang Laravel) & Tìm kiếm theo tên
+- **Sửa lỗi quét trang theo dõi (`/followed`)**:
   - `VodEmbedPlayerOverlay.kt`: bổ sung `onVerifyDoneWithHtml` để đọc trực tiếp DOM HTML đang mở (`document.documentElement.outerHTML`) và flush `CookieManager` ngay khi bấm **`✓ Đồng bộ`**.
-  - `VodLiveCamRipsAdapter.kt`: ưu tiên parse `capturedHtml` từ WebView; đưa `/followed` lên đầu danh sách tự dò, bỏ dừng sớm khi URL đầu trả rỗng; sửa `REL_NEXT_REGEX` hỗ trợ cả thứ tự `href` trước `rel="next"` chuẩn Laravel; thêm fallback phân trang dạng path `/{page}` khi `?page=` lặp HTML; thêm `MODEL_SLUG_ONLY_REGEX` bắt link `/model/<slug>` không có ID số.
+  - Adapter HTML Native: ưu tiên parse `capturedHtml` từ WebView; đưa `/followed` lên đầu danh sách tự dò, bỏ dừng sớm khi URL đầu trả rỗng; sửa `REL_NEXT_REGEX` hỗ trợ cả thứ tự `href` trước `rel="next"` chuẩn Laravel; thêm fallback phân trang dạng path `/{page}` khi `?page=` lặp HTML; thêm `MODEL_SLUG_ONLY_REGEX` bắt link không có ID số.
   - `MobileVodScreen.kt` & `TvVodOverlay.kt`: mặc định mở `$origin/followed` thay vì `/login` khi mở WebView đồng bộ.
-- **Bổ sung tính năng Tìm theo Model (Mobile & Android TV)**:
-  - `VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`: thêm `searchModels` (`GET /models?search=` + `POST /search` CSRF), `searchModelsByName(...)`, `clearModelSearch()` và tự trích dải **Model khớp từ khóa** khi tìm bằng nút `🔍` chung.
-  - Mobile (`MobileVodLiveCamRipsComponents.kt`, `MobileVodScreen.kt`): thêm `MobileVodModelSearchBar` & `MobileVodModelSearchResultsBox` ở tab Đã theo dõi (vừa lọc cục bộ vừa tìm Web), mục Danh sách Model (`/models`) và kết quả tìm kiếm chung.
-  - Android TV (`TvVodLiveCamRipsComponents.kt`, `TvVodOverlay.kt`): thêm nút D-Pad **`🔍 Tìm model`** ở rail trái (mở `TvVirtualKeyboardModal`) và dải kết quả `TvVodModelSearchResultsStrip` kèm nút **Xem** & **+ Theo dõi**.
+- **Bổ sung tính năng Tìm kiếm theo tên (Mobile & Android TV)**:
+  - `VodRepository.kt`, `VodViewModel.kt`, adapter HTML Native: thêm `searchModels` (`GET /models?search=` + `POST /search` CSRF), `searchModelsByName(...)`, `clearModelSearch()` và tự trích dải kết quả khớp từ khóa khi tìm bằng nút `🔍` chung.
+  - Mobile (`MobileVodScreen.kt`): thêm thanh tìm kiếm & hộp kết quả ở tab Đã theo dõi, mục Danh sách và kết quả tìm kiếm chung.
+  - Android TV (`TvVodOverlay.kt`): thêm nút D-Pad **`🔍 Tìm kiếm`** ở rail trái (mở `TvVirtualKeyboardModal`) và dải kết quả kèm nút **Xem** & **+ Theo dõi**.
 
-### `v4.2.17` (`versionCode = 23`) — Feed Following trực tiếp (`loadMore` vô hạn), Tích lũy model cộng dồn & Thu gọn giao diện đã đồng bộ
-- **Feed Gốc Trực Tiếp có phân trang lười (`VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`)**:
+### `v4.2.17` (`versionCode = 23`) — Feed Following trực tiếp (`loadMore` vô hạn), Tích lũy cộng dồn & Thu gọn giao diện đã đồng bộ
+- **Feed Gốc Trực Tiếp có phân trang lười (`VodRepository.kt`, `VodViewModel.kt`, adapter HTML Native)**:
   - Chuyển tab **Đã theo dõi → Tất cả / Web** sang gọi thẳng trang following gốc (1 request/trang), thêm `FollowingFeedPage`, `fetchWebFollowingFeedPage(...)` (khớp mọi số trang `>= 2`, kể cả hàng nghìn trang) và nút **`Tải thêm trang N`** trên Mobile & Android TV.
-  - Thêm `scanFollowingModelsBatch(...)` (**`+5 trang`**) quét nhẹ theo từng đợt để gom thêm avatar model cũ mà không treo máy; nâng `fetchFollowingFeed` lên `15` model theo lô `5` request song song.
+  - Thêm `scanFollowingModelsBatch(...)` (**`+5 trang`**) quét nhẹ theo từng đợt để gom thêm avatar cũ mà không treo máy; nâng `fetchFollowingFeed` lên `15` mục theo lô `5` request song song.
   - Mở rộng `MODEL_LINK_REGEX` (nhận cả slug có dấu `.` / URL-encoded) và chấp nhận mọi URL con hợp lệ đang mở trong WebView khi bấm **`✓ Đồng bộ`**.
 - **Lưu bền vững URL Following & Tích lũy cộng dồn (`ChannelModels.kt`, `QuanglnViewModel.kt`)**:
   - Thêm `UserProfile.vodWebFollowingUrl` (tự lưu theo hồ sơ & đồng bộ QR LAN Mobile ↔ TV).
-  - Chuyển `mergeWebFollowedModels(...)` sang chế độ **cộng dồn (`additive = true`)**, nâng giới hạn lên **`500` model**, không xóa/hạ cờ model cũ khi quét lại trang 1.
-  - Sửa `toggleVodFollowedModel(...)` cho phép bỏ theo dõi trực tiếp cả model có nguồn `Web` lẫn `Máy`.
-- **Thu gọn giao diện sau khi đồng bộ (`MobileVodLiveCamRipsComponents.kt`, `TvVodLiveCamRipsComponents.kt`)**:
+  - Chuyển `mergeWebFollowedModels(...)` sang chế độ **cộng dồn (`additive = true`)**, nâng giới hạn lên **`500` mục**, không xóa/hạ cờ mục cũ khi quét lại trang 1.
+  - Sửa `toggleVodFollowedModel(...)` cho phép bỏ theo dõi trực tiếp cả mục có nguồn `Web` lẫn `Máy`.
+- **Thu gọn giao diện sau khi đồng bộ (Mobile & Android TV)**:
   - Khi đã đồng bộ xong (`webLoggedIn || webCount > 0 || hasSavedWebUrl`), **ẩn hoàn toàn khối thẻ đồng bộ lớn**, thay bằng cụm nút gọn **`↻`** / **`+5`** / **`Web`** ngay cùng hàng bộ lọc trên Mobile và nút **`+5 trang cũ`** trên rail TV.
-  - Hiển thị ảnh `avatarUrl` thật cho avatar model (dự phòng chữ cái viết tắt), bỏ giới hạn cứng `30`/`24` video trên feed và tránh reset trang khi tích lũy thêm model.
+  - Hiển thị ảnh `avatarUrl` thật (dự phòng chữ cái viết tắt), bỏ giới hạn cứng `30`/`24` video trên feed và tránh reset trang khi tích lũy thêm mục mới.
 
-### `v4.2.16` (`versionCode = 22`) — Lưới Poster Native `livecamrips.to` (Hướng 3) & Đã theo dõi 2 chế độ (Mobile & Android TV)
-- **Bộ parse HTML Native (`VodLiveCamRipsAdapter.kt`, `CustomVodProtocol.LIVECAMRIPS_HTML`)**:
-  - Hỗ trợ `parseList()` (`<figure class="tm-video-item">`), danh mục `Featured`/`All`/`Female`/`Couple`/`Trans`/`Danh sách Model`, phân trang `/category/{Cat}/{page}`, lọc `/tag/{slug}/{page}`, trang model `/model/{id}/{slug}`, tìm kiếm `POST /search` (CSRF), chi tiết `/video/{id}` (`uqload.vc` embed → Sniffer `master.m3u8` lên ExoPlayer) kèm AJAX `/video/{id}/related`.
-  - Tự động nâng cấp mọi nguồn `livecamrips.*` sang `HTML Native`, chặn tìm kiếm/auto-failover chéo và tự gắn nhãn `18+` (mở rộng `VodAdultContentFilter.ADULT_URL_TOKENS`).
+### `v4.2.16` (`versionCode = 22`) — Lưới Poster HTML Native (Hướng 3) & Đã theo dõi 2 chế độ (Mobile & Android TV)
+- **Bộ parse HTML Native (`CustomVodProtocol` HTML Native)**:
+  - Hỗ trợ `parseList()` (`<figure class="tm-video-item">`), danh mục phân loại, phân trang `/category/{Cat}/{page}`, lọc `/tag/{slug}/{page}`, trang chi tiết theo mục, tìm kiếm `POST /search` (CSRF), player nhúng chuyển luồng HLS lên ExoPlayer kèm AJAX `/video/{id}/related`.
+  - Tự động nhận diện nguồn HTML tương thích sang chế độ `HTML Native`, chặn tìm kiếm/auto-failover chéo và tự gắn nhãn `18+` (mở rộng bộ từ khóa lọc URL trong `VodAdultContentFilter`).
 - **Tính năng Đã theo dõi (Following) kết hợp cả 2 cách**:
-  - **Theo dõi cục bộ trong app** (`UserProfile.vodFollowedModels` + `VodFollowedModel`): hoạt động ngay không cần đăng nhập dựa trên `/models` & `/model/{id}/{slug}`, tự động đồng bộ Mobile ↔ Android TV qua QR LAN.
+  - **Theo dõi cục bộ trong app** (`UserProfile.vodFollowedModels` + `VodFollowedModel`): hoạt động ngay không cần đăng nhập, tự động đồng bộ Mobile ↔ Android TV qua QR LAN.
   - **Đồng bộ tài khoản Web**: tự đăng nhập trực tiếp trong `WebView` hiển thị (`CookieManager.flush()`, không hỏi/lưu mật khẩu), tự dò link trang following (hoặc dùng đúng URL người dùng mở khi bấm **`✓ Đồng bộ`**), gộp khử trùng giữ cờ `Web`/`Máy` và đồng bộ ngược best-effort qua `POST /interactions` khi đã đăng nhập.
 - **Xác minh phiên HTTP 403 trung thực & sửa Ad-Blocker `VodEmbedPlayerOverlay.kt`**:
-  - Khi `OkHttp` nhận `HTTP 403`/`503` hoặc challenge, hiển thị thẻ mời mở `WebView` hiển thị để người dùng tự xác nhận (không dùng `r.jina.ai`, không bypass ngầm).
-  - Sửa `isBlockedAdHost` / `isBlockedAdRequest` chỉ kiểm tra **host** (tránh chặn nhầm đường dẫn `/website/Chaturbate`, `/website/Stripchat`); thêm `verifyActionLabel` / `onVerifyDone` trên `BrowseSpaTopBar`.
+  - Khi `OkHttp` nhận `HTTP 403`/`503` hoặc challenge, hiển thị thẻ mời mở `WebView` hiển thị để người dùng tự xác nhận (không bypass ngầm).
+  - Sửa `isBlockedAdHost` / `isBlockedAdRequest` chỉ kiểm tra **host** (tránh chặn nhầm đường dẫn hợp lệ chứa từ khóa quảng cáo); thêm `verifyActionLabel` / `onVerifyDone` trên `BrowseSpaTopBar`.
 - **Giao diện Mobile & Android TV (10-foot D-Pad)**:
-  - Mobile: `MobileVodLiveCamRipsComponents.kt`, chip `Đã theo dõi (N)`, lưới 2 cột (3 cột tablet), ẩn bottom nav khi mở modal WebView, trang Model & chip `#tag` bấm được.
-  - Android TV: `TvVodLiveCamRipsComponents.kt`, nút `★ Đã theo dõi (N)` trên sidebar, lưới 4 cột ngang 16:9, panel 2 cột Đã theo dõi & hỗ trợ phím Back thoát modal WebView.
+  - Mobile: chip `Đã theo dõi (N)`, lưới 2 cột (3 cột tablet), ẩn bottom nav khi mở modal WebView, trang hồ sơ & chip `#tag` bấm được.
+  - Android TV: nút `★ Đã theo dõi (N)` trên sidebar, lưới 4 cột ngang 16:9, panel 2 cột Đã theo dõi & hỗ trợ phím Back thoát modal WebView.
 
 ### `v4.2.15` (`versionCode = 21`) — Đổi nguồn/luồng phát thông minh, Tự chuyển luồng khi lỗi, Đánh dấu 18+ thủ công & Tích hợp `WEB_SPA` 1 lõi
 - **Thiết kế lại cụm `Nguồn API khác` & `Luồng phát (N)` trên Mobile & Android TV**:
@@ -115,16 +124,16 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
   - Thêm `VodApiSource.manualAdultOverride: Boolean? = null` (tương thích ngược JSON cũ), ưu tiên override thủ công trước `isAutoDetectedAdultSource()`, bổ sung `setVodSourceAdultMark`, hiển thị badge `18+` đỏ / `18+?` vàng.
   - Tách riêng `isKidsProfile` khỏi `hideAdultContent` (profile người lớn dù đang tắt 18+ vẫn gắn dấu `18+` được cho nguồn mới thêm). Bổ sung chip `18+` cuộn ngang + công tắc khi Thêm/Sửa nguồn trên Mobile và nút D-Pad `Đánh dấu 18+` trên TV.
 - **Tích hợp nguồn WebView / SPA trên 1 lõi WebView duy nhất (không tạo hệ thống WebView thứ 2)**:
-  - Thêm `CustomVodProtocol.WEB_SPA` và helper thuần Kotlin `VodWebPageResolver.kt` (`player.php`, `vscloud.club`, `data-video` Base64 → `emb.cd-vs.com`, `iframejav`/`xhamster`, `.vl` HLS, guard trang cha `ditnhau`).
+  - Thêm `CustomVodProtocol.WEB_SPA` và helper thuần Kotlin `VodWebPageResolver.kt` hỗ trợ giải mã player nhúng đa dạng, luồng HLS đuôi lạ (`.vl`) và bảo vệ tránh bắt nhầm trang cha.
   - Ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt` cho luồng HLS đuôi lạ (`.vl`).
   - Nâng cấp `VodEmbedPlayerOverlay.kt` với 2 chế độ tách biệt (`PLAYER` / `BROWSE_SPA`), third-party cookie, lifecycle `ON_PAUSE`/`ON_RESUME`, 28+ ad-hosts, chặn `/redirect?...apk`, `JS_SPA_CLEANER`, `JS_PLAYER_BOOSTER` (tự dừng timer khi video chạy), Sniffer bắt thêm `.vl`.
   - Mở rộng `fetchVodRepoPreview()` đọc cả `vod_repo.json` chuẩn lẫn schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `adult18` & `manualAdultOverride = true`); cách ly hoàn toàn `WEB_SPA` khỏi tìm kiếm đa nguồn, tìm nguồn thay thế và auto-failover.
 - **Hotfix bổ sung (`v4.2.15`)**:
-  - **Sửa kẹt popup quảng cáo `C168` & màn xác nhận `18+` trên `vnphich.com`**: chặn script/banner tự host (`/banner-popup`, `/banner-popunder`, `/shared/banner.js`, `/img/banners/`, `c168n`, `mb66`, `okfun88`), xoá DOM popup, gỡ `inert` + đặt cookie `nn_age_ok=1` và mở rộng regex `"Tôi đủ 18 tuổi — Vào trang"` (chỉ bấm trong dialog/gate, không bấm nhầm thẻ phim).
+  - **Sửa kẹt popup quảng cáo & cổng xác nhận độ tuổi trên nguồn WebView**: chặn script/banner quảng cáo tự host, xoá DOM popup, gỡ `inert` + đặt cookie xác nhận độ tuổi và mở rộng regex nút xác nhận an toàn (chỉ bấm trong dialog/gate, không bấm nhầm thẻ phim).
   - **Gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn (~48dp)** phía trên WebView (`BrowseSpaTopBar` tích hợp pill đổi nguồn, nút `Exo`, `↻`, `🔒`, `⚙`), không còn che logo/menu trang web.
-  - **Chống tràn/đè WebView trang chi tiết & sạch badge**: thêm `.clipToBounds()`, nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ (`play.vlstream.net`...), khử trùng `[WebView] [WebView]`, đổi nhãn gọn `"Server 1 (Web)"` và tự co cột `effectiveEpCols` cho phim 1–2 tập (hết cắt chữ `"Trình p…"`).
-  - **Sửa báo giả chặn quảng cáo trên NguonC (`embed2.streamc.xyz`)**: gỡ selector mồi `.ad`/`.ads`/`.adsbox`, tách `GOOGLE_BAIT_DOMAINS` + `isAntiAdblockEmbedPage()` chạy `JS_SOFT_AUTOPLAY` nhẹ nhàng (vẫn chặn popup/QC nặng & redirect lạ), và trả `"application/javascript"` (`/*ok*/`) khi chặn `.js` ở các site khác.
-  - **Sửa lỗi `<!DOCTYPE` khi dán URL trang HTML/WebView (`livecamrips.to`...)**: thêm `probeHttpRaw()` nhận diện đúng trang HTML (`200`/`403`/`503`) là `WEB_SPA`, chặn parse JSON sớm trong MacCMS, lưu `protocolHint` khi thêm/sửa nguồn trên Mobile & TV, thêm công tắc **Chế độ duyệt Web (WebView)** trong form Thêm/Sửa nguồn Mobile, và bổ sung nhận diện iframe `uqload` (`/embed-*.html`) trong `VodWebPageResolver.kt`.
+  - **Chống tràn/đè WebView trang chi tiết & sạch badge**: thêm `.clipToBounds()`, nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ, khử trùng `[WebView] [WebView]`, đổi nhãn gọn `"Server 1 (Web)"` và tự co cột `effectiveEpCols` cho phim 1–2 tập (hết cắt chữ `"Trình p…"`).
+  - **Sửa báo giả chặn quảng cáo trên NguonC**: gỡ selector mồi `.ad`/`.ads`/`.adsbox`, tách `GOOGLE_BAIT_DOMAINS` + `isAntiAdblockEmbedPage()` chạy `JS_SOFT_AUTOPLAY` nhẹ nhàng (vẫn chặn popup/QC nặng & redirect lạ), và trả `"application/javascript"` (`/*ok*/`) khi chặn `.js` ở các site khác.
+  - **Sửa lỗi `<!DOCTYPE` khi dán URL trang HTML/WebView**: thêm `probeHttpRaw()` nhận diện đúng trang HTML (`200`/`403`/`503`) là `WEB_SPA`, chặn parse JSON sớm trong MacCMS, lưu `protocolHint` khi thêm/sửa nguồn trên Mobile & TV, thêm công tắc **Chế độ duyệt Web (WebView)** trong form Thêm/Sửa nguồn Mobile, và bổ sung nhận diện iframe nhúng trong `VodWebPageResolver.kt`.
 
 ---
 
@@ -134,9 +143,9 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
   - Bổ sung **Bộ lọc Quốc gia** (API gốc cho KKPhim/OPhim/NguonC, lọc client dự phòng cho MacCMS/Stremio/WP-REST) và **Combobox chọn Năm** trên TV (đã phối lại màu nền tối & chữ tương phản rõ ở mọi trạng thái focus D-Pad) cùng **Hộp thoại lọc nâng cao** trên Mobile.
 - **Phim Yêu thích VOD theo hồ sơ (`VodFavorites.kt`)**:
   - Lưu & đồng bộ danh sách phim yêu thích theo từng hồ sơ giữa Mobile và Android TV, đánh dấu nguồn đã xóa nếu người dùng gỡ API gốc.
-- **Tìm kiếm song ngữ & Danh mục `Quay lén` tự động**:
+- **Tìm kiếm song ngữ & Danh mục lọc mở rộng tự động**:
   - Giữ `originalTitle`, lập chỉ mục đã dịch theo phiên & dịch ngược từ khóa tìm kiếm theo giao thức nguồn (`zh-CN` cho MacCMS, `en` cho Stremio/WP-REST/dự phòng KKPhim/NguonC).
-  - Mở rộng từ điển nhận diện và tự bổ sung mục `Quay lén` (`scan:quay-len`) khi quét ra và đang **bật hiển thị 18+** (ẩn hoàn toàn khi tắt 18+ hoặc ở Hồ sơ Trẻ em).
+  - Mở rộng từ điển nhận diện và tự bổ sung danh mục lọc mở rộng khi quét ra và đang **bật hiển thị 18+** (ẩn hoàn toàn khi tắt 18+ hoặc ở Hồ sơ Trẻ em).
 - **Nâng cấp Stremio Mức 1 + Mức 2**:
   - Chuyển sang tải tập **Lazy On-Demand**, bỏ giới hạn 12 tập & sửa bẫy Season 0 (xếp `Season >= 1` lên trước `Đặc biệt`).
   - **Gộp chéo nhiều Stremio Stream Addon**, fallback danh mục Cinemeta cho Stream-only Addon, hỗ trợ `streamType = "auto"` (`DefaultMediaSourceFactory`), bỏ nhồi `Referer` giả, cảnh báo `configurationRequired` và báo đúng chẩn đoán lỗi HTTP 429/403/timeout/torrent-only.
@@ -146,7 +155,7 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
   - Lớp 2: **Quét trước HLS `.m3u8` 40s** (chỉ giải mã luồng audio bằng `MediaExtractor` + `MediaCodec` sang 16kHz Mono WAV → Whisper `verbose_json` / Gemini Audio → dịch ngữ cảnh, khớp miệng 0ms).
   - Lớp 3: Fallback **Audio-Tap trực tiếp ExoPlayer** (`LiveAudioTapProcessor`) cho MP4/HLS mã hóa/Stremio proxy. Cập nhật `pipeline/live_whisper_server.py` trả về mảng `segments` có mốc thời gian.
 - **Tích hợp nguồn WordPress REST (`WP_REST` — `VodWpRestAdapter.kt`) & Nâng cấp WebView Sniffer**:
-  - Hỗ trợ cả 4 loại nguồn WP-REST: `m3u8` trực tiếp, `m3u8`/Embed Blogger (`video.g`), Embed `iframejav`, và WP-REST giới hạn + JS Player động (fallback `per_page=10` bỏ `_embed`, poster 5 lớp, giải mã `atob` một lớp).
+  - Hỗ trợ cả 4 loại nguồn WP-REST: `m3u8` trực tiếp, `m3u8`/Embed Blogger (`video.g`), Embed player phụ, và WP-REST giới hạn + JS Player động (fallback `per_page=10` bỏ `_embed`, poster 5 lớp, giải mã `atob` một lớp).
   - Nâng cấp `VodEmbedPlayerOverlay`: chặn popup/mạng quảng cáo, cô lập khung `<video>`/`<iframe>` cho trang JS Player, bắt cả `.m3u8`, `.mp4`/`.mkv`/`.webm`, `googlevideo.com/videoplayback` kèm đúng header khi chuyển về ExoPlayer.
 
 ---

@@ -91,7 +91,27 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             cat.startsWith(VOD_LCR_MODEL_PREFIX) -> {
                 val rest = cat.removePrefix(VOD_LCR_MODEL_PREFIX).trim().trim('/')
                 val url = buildPagedUrl("$origin/model/$rest", safePage)
-                getHtml(url, "$origin/")
+                val primaryHtml = try {
+                    getHtml(url, "$origin/")
+                } catch (ex: LiveCamRipsSessionRequiredException) {
+                    throw ex
+                } catch (_: Throwable) {
+                    ""
+                }
+                val fallbackSlug = rest.substringAfterLast('/').trim()
+                if (fallbackSlug.isNotBlank() && (primaryHtml.isBlank() || (safePage == 1 && parseList(primaryHtml, baseUrl).isEmpty()))) {
+                    val searchUrl = buildPagedUrl("$origin/search/${encodePathSegment(fallbackSlug)}", safePage)
+                    try {
+                        getHtml(searchUrl, "$origin/")
+                    } catch (ex: LiveCamRipsSessionRequiredException) {
+                        throw ex
+                    } catch (_: Throwable) {
+                        if (primaryHtml.isNotBlank()) primaryHtml else throw IllegalStateException("Không tải được video của model $fallbackSlug")
+                    }
+                } else {
+                    if (primaryHtml.isBlank()) throw IllegalStateException("Không tải được video của model $rest")
+                    primaryHtml
+                }
             }
             else -> {
                 val safeCat = when (cat.lowercase(Locale.US)) {
@@ -107,7 +127,25 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             }
         }
 
-        val items = parseList(html, baseUrl)
+        val parsedItems = parseList(html, baseUrl)
+        val items = if (cat.startsWith(VOD_LCR_MODEL_PREFIX)) {
+            val rest = cat.removePrefix(VOD_LCR_MODEL_PREFIX).trim().trim('/')
+            val parts = rest.split('/').filter { it.isNotBlank() }
+            val fallbackId = parts.firstOrNull()?.takeIf { it.all(Char::isDigit) }.orEmpty()
+            val fallbackSlug = when {
+                parts.size >= 2 -> parts.drop(1).joinToString("/")
+                parts.size == 1 && !parts[0].all(Char::isDigit) -> parts[0]
+                else -> ""
+            }
+            parsedItems.map {
+                it.copy(
+                    modelId = it.modelId.ifBlank { fallbackId },
+                    modelSlug = it.modelSlug.ifBlank { fallbackSlug }
+                )
+            }
+        } else {
+            parsedItems
+        }
         val hasNext = detectHasNextPage(html, safePage, items.size)
         return VodPage(
             items = items,
@@ -862,7 +900,13 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
     private fun stripPagingFromPath(rawPath: String): String {
         var p = rawPath.trim().trimEnd('/')
         if (p.isBlank()) return "/"
-        if (Regex("^/model/\\d+$", RegexOption.IGNORE_CASE).matches(p)) return p
+        val segments = p.trimStart('/').split('/').filter { it.isNotBlank() }
+        if (segments.firstOrNull()?.equals("model", ignoreCase = true) == true) {
+            val secondLast = segments.getOrNull(segments.size - 2)?.lowercase(Locale.US)
+            if (segments.size <= 3 && secondLast != "page") {
+                return p
+            }
+        }
         p = p.replace(Regex("/(?:page/)?\\d+$", RegexOption.IGNORE_CASE), "").trimEnd('/')
         return p.ifBlank { "/" }
     }

@@ -483,7 +483,9 @@ class VodViewModel(
             return
         }
 
-        if (s.isHtmlNativeSource && s.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID) {
+        if (s.isHtmlNativeSource && s.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID &&
+            s.activeModelFilter == null && s.activeTagFilter.isNullOrBlank()
+        ) {
             _state.update { it.copy(loading = false, error = null) }
             loadDiscoverModels(page = 1)
             return
@@ -516,7 +518,9 @@ class VodViewModel(
                     _state.value.selectedCategoryId != s.selectedCategoryId ||
                     _state.value.selectedCountrySlug != s.selectedCountrySlug ||
                     _state.value.selectedYear != s.selectedYear ||
-                    _state.value.keyword != s.keyword
+                    _state.value.keyword != s.keyword ||
+                    _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
+                    _state.value.activeTagFilter != s.activeTagFilter
                 ) return@onSuccess
                 val rawInstantItems = page.items.map { raw ->
                     translator.localizeItemInstant(raw).copy(
@@ -671,7 +675,10 @@ class VodViewModel(
             result.onSuccess { page ->
                 if (_state.value.activeSourceId != s.activeSourceId ||
                     _state.value.selectedCountrySlug != s.selectedCountrySlug ||
-                    _state.value.selectedYear != s.selectedYear
+                    _state.value.selectedYear != s.selectedYear ||
+                    _state.value.keyword != s.keyword ||
+                    _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
+                    _state.value.activeTagFilter != s.activeTagFilter
                 ) return@onSuccess
                 val instantPageItems = filterItemsByCountryAndYear(
                     filterAdultItems(
