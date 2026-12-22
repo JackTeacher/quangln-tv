@@ -65,6 +65,13 @@ data class VodUiState(
     val followingFeedItems: List<VodItem> = emptyList(),
     val followingFeedLoading: Boolean = false,
     val followingFeedError: String? = null,
+    val followingFeedPage: Int = 0,
+    val followingFeedHasMore: Boolean = false,
+    val followingFeedNextUrl: String? = null,
+    val followingFeedLoadingMore: Boolean = false,
+    val followingUsingDirectWebFeed: Boolean = false,
+    val followingLastScannedPage: Int = 1,
+    val followingScanningBatch: Boolean = false,
     val webFollowSyncing: Boolean = false,
     val webFollowLoggedIn: Boolean = false,
     val webFollowStatusNote: String? = null,
@@ -233,6 +240,13 @@ class VodViewModel(
             followingFeedItems = emptyList(),
             followingFeedLoading = false,
             followingFeedError = null,
+            followingFeedPage = 0,
+            followingFeedHasMore = false,
+            followingFeedNextUrl = null,
+            followingFeedLoadingMore = false,
+            followingUsingDirectWebFeed = false,
+            followingLastScannedPage = 1,
+            followingScanningBatch = false,
             webFollowSyncing = false,
             webFollowLoggedIn = false,
             webFollowStatusNote = null,
@@ -713,14 +727,108 @@ class VodViewModel(
         }
     }
 
-    fun loadFollowingFeed(models: List<VodFollowedModel>, filterModelId: String? = null) {
+    fun loadFollowingFeed(
+        models: List<VodFollowedModel>,
+        filterModelId: String? = null,
+        savedWebFollowingUrl: String = "",
+        originFilter: String = "all",
+        onModelsDiscovered: ((sourceId: String, sourceBaseUrl: String, models: List<VodFollowedModel>) -> Unit)? = null
+    ) {
         val s = _state.value
         if (!s.isHtmlNativeSource || s.customApiUrl.isBlank()) return
-        if (models.isEmpty()) {
-            _state.update { it.copy(followingFeedItems = emptyList(), followingFeedLoading = false, followingFeedError = null) }
+        val effectiveFollowingUrl = s.discoveredFollowingUrl?.takeIf { it.isNotBlank() }
+            ?: savedWebFollowingUrl.takeIf { it.isNotBlank() }
+        val useDirectWebFeed = filterModelId.isNullOrBlank() &&
+            originFilter != "local" &&
+            !effectiveFollowingUrl.isNullOrBlank()
+
+        if (useDirectWebFeed) {
+            _state.update {
+                it.copy(
+                    followingFeedLoading = true,
+                    followingFeedLoadingMore = false,
+                    followingFeedError = null,
+                    followingUsingDirectWebFeed = true,
+                    discoveredFollowingUrl = effectiveFollowingUrl
+                )
+            }
+            viewModelScope.launch {
+                repository.fetchLiveCamRipsWebFollowingPage(
+                    baseUrl = s.customApiUrl,
+                    followingUrl = effectiveFollowingUrl!!,
+                    page = 1,
+                    nextPageUrl = null
+                ).fold(
+                    onSuccess = { feedPage ->
+                        val stamped = feedPage.items.map {
+                            it.copy(sourceId = s.activeSourceId, sourceName = s.activeSourceName, sourceBaseUrl = s.customApiUrl)
+                        }
+                        if (feedPage.discoveredModels.isNotEmpty()) {
+                            onModelsDiscovered?.invoke(s.activeSourceId, s.customApiUrl, feedPage.discoveredModels)
+                        }
+                        _state.update {
+                            it.copy(
+                                followingFeedItems = stamped,
+                                followingFeedLoading = false,
+                                followingFeedLoadingMore = false,
+                                followingFeedError = null,
+                                followingFeedPage = feedPage.page,
+                                followingFeedHasMore = feedPage.hasMore,
+                                followingFeedNextUrl = feedPage.nextPageUrl,
+                                followingUsingDirectWebFeed = true,
+                                followingLastScannedPage = maxOf(it.followingLastScannedPage, feedPage.page),
+                                webFollowLoggedIn = true,
+                                sessionVerificationUrl = null
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        if (err is LiveCamRipsSessionRequiredException) {
+                            _state.update {
+                                it.copy(
+                                    followingFeedLoading = false,
+                                    followingFeedError = err.message,
+                                    sessionVerificationUrl = err.targetUrl
+                                )
+                            }
+                        } else {
+                            _state.update {
+                                it.copy(
+                                    followingFeedLoading = false,
+                                    followingFeedError = err.message ?: "Không tải được feed đang theo dõi"
+                                )
+                            }
+                        }
+                    }
+                )
+            }
             return
         }
-        _state.update { it.copy(followingFeedLoading = true, followingFeedError = null) }
+
+        if (models.isEmpty()) {
+            _state.update {
+                it.copy(
+                    followingFeedItems = emptyList(),
+                    followingFeedLoading = false,
+                    followingFeedError = null,
+                    followingFeedPage = 0,
+                    followingFeedHasMore = false,
+                    followingFeedNextUrl = null,
+                    followingUsingDirectWebFeed = false
+                )
+            }
+            return
+        }
+        _state.update {
+            it.copy(
+                followingFeedLoading = true,
+                followingFeedLoadingMore = false,
+                followingFeedError = null,
+                followingUsingDirectWebFeed = false,
+                followingFeedHasMore = false,
+                followingFeedNextUrl = null
+            )
+        }
         viewModelScope.launch {
             repository.fetchLiveCamRipsFollowingFeed(s.customApiUrl, models, filterModelId).fold(
                 onSuccess = { items ->
@@ -732,6 +840,9 @@ class VodViewModel(
                             followingFeedItems = stamped,
                             followingFeedLoading = false,
                             followingFeedError = null,
+                            followingFeedPage = 1,
+                            followingFeedHasMore = false,
+                            followingFeedNextUrl = null,
                             sessionVerificationUrl = null
                         )
                     }
@@ -758,8 +869,105 @@ class VodViewModel(
         }
     }
 
+    fun loadMoreFollowingFeed(
+        savedWebFollowingUrl: String = "",
+        onModelsDiscovered: ((sourceId: String, sourceBaseUrl: String, models: List<VodFollowedModel>) -> Unit)? = null
+    ) {
+        val s = _state.value
+        if (!s.isHtmlNativeSource || !s.followingUsingDirectWebFeed || s.followingFeedLoadingMore || !s.followingFeedHasMore) return
+        val effectiveFollowingUrl = s.discoveredFollowingUrl?.takeIf { it.isNotBlank() }
+            ?: savedWebFollowingUrl.takeIf { it.isNotBlank() }
+            ?: return
+        val nextPage = (s.followingFeedPage + 1).coerceAtLeast(2)
+        _state.update { it.copy(followingFeedLoadingMore = true) }
+        viewModelScope.launch {
+            repository.fetchLiveCamRipsWebFollowingPage(
+                baseUrl = s.customApiUrl,
+                followingUrl = effectiveFollowingUrl,
+                page = nextPage,
+                nextPageUrl = s.followingFeedNextUrl
+            ).fold(
+                onSuccess = { feedPage ->
+                    val stamped = feedPage.items.map {
+                        it.copy(sourceId = s.activeSourceId, sourceName = s.activeSourceName, sourceBaseUrl = s.customApiUrl)
+                    }
+                    if (feedPage.discoveredModels.isNotEmpty()) {
+                        onModelsDiscovered?.invoke(s.activeSourceId, s.customApiUrl, feedPage.discoveredModels)
+                    }
+                    _state.update { cur ->
+                        val merged = (cur.followingFeedItems + stamped).distinctBy { it.id }
+                        cur.copy(
+                            followingFeedItems = merged,
+                            followingFeedLoadingMore = false,
+                            followingFeedPage = feedPage.page,
+                            followingFeedHasMore = feedPage.hasMore,
+                            followingFeedNextUrl = feedPage.nextPageUrl,
+                            followingLastScannedPage = maxOf(cur.followingLastScannedPage, feedPage.page)
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (err is LiveCamRipsSessionRequiredException) {
+                        _state.update {
+                            it.copy(followingFeedLoadingMore = false, sessionVerificationUrl = err.targetUrl)
+                        }
+                    } else {
+                        _state.update { it.copy(followingFeedLoadingMore = false) }
+                    }
+                }
+            )
+        }
+    }
+
+    fun scanMoreFollowingModels(
+        savedWebFollowingUrl: String = "",
+        batchSize: Int = 5,
+        onModelsDiscovered: (sourceId: String, sourceBaseUrl: String, models: List<VodFollowedModel>) -> Unit
+    ) {
+        val s = _state.value
+        if (!s.isHtmlNativeSource || s.followingScanningBatch) return
+        val effectiveFollowingUrl = s.discoveredFollowingUrl?.takeIf { it.isNotBlank() }
+            ?: savedWebFollowingUrl.takeIf { it.isNotBlank() }
+            ?: return
+        val startPage = (s.followingLastScannedPage + 1).coerceAtLeast(2)
+        _state.update { it.copy(followingScanningBatch = true) }
+        viewModelScope.launch {
+            repository.scanLiveCamRipsFollowingBatch(
+                baseUrl = s.customApiUrl,
+                followingUrl = effectiveFollowingUrl,
+                startPage = startPage,
+                batchSize = batchSize
+            ).fold(
+                onSuccess = { (models, lastPage) ->
+                    if (models.isNotEmpty()) {
+                        onModelsDiscovered(s.activeSourceId, s.customApiUrl, models)
+                    }
+                    _state.update {
+                        it.copy(
+                            followingScanningBatch = false,
+                            followingLastScannedPage = maxOf(it.followingLastScannedPage, lastPage),
+                            webFollowStatusNote = if (models.isNotEmpty()) {
+                                "Đã quét tới trang $lastPage (+${models.size} model gặp)."
+                            } else {
+                                "Đã quét tới trang $lastPage (hết trang)."
+                            }
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (err is LiveCamRipsSessionRequiredException) {
+                        _state.update { it.copy(followingScanningBatch = false, sessionVerificationUrl = err.targetUrl) }
+                    } else {
+                        _state.update { it.copy(followingScanningBatch = false) }
+                    }
+                }
+            )
+        }
+    }
+
     fun syncWebFollowedModels(
         customFollowingUrl: String? = null,
+        onFollowingUrlFound: ((String) -> Unit)? = null,
         onMerged: (sourceId: String, sourceBaseUrl: String, models: List<VodFollowedModel>) -> Unit
     ) {
         val s = _state.value
@@ -781,6 +989,9 @@ class VodViewModel(
                     )
                 }
                 return@launch
+            }
+            res.discoveredFollowingUrl?.takeIf { it.isNotBlank() }?.let { foundUrl ->
+                onFollowingUrlFound?.invoke(foundUrl)
             }
             if (res.loggedIn && res.models.isNotEmpty()) {
                 onMerged(s.activeSourceId, s.customApiUrl, res.models)

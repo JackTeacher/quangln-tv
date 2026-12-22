@@ -1,10 +1,15 @@
 {
-  "versionCode": 22,
-  "versionName": "4.2.16",
-  "releaseNotes": "• v4.2.16: Bổ sung Lưới Poster Native cho livecamrips.to (Hướng 3: CustomVodProtocol.LIVECAMRIPS_HTML, VodLiveCamRipsAdapter bóc parseList/parseVideo/related/search CSRF/models) và cả 2 chế độ Đã theo dõi (Theo dõi cục bộ /models + /model/{id}/{slug} đồng bộ QR LAN qua UserProfile.vodFollowedModels & Đồng bộ tài khoản Web qua phiên WebView CookieManager không lưu mật khẩu); xác minh phiên HTTP 403 trung thực (không bypass ngầm); sửa lỗi chặn nhầm /website/Chaturbate & Stripchat trong VodEmbedPlayerOverlay (kiểm tra theo host); đồng bộ giao diện Mobile (2 cột/3 cột tablet, chip Đã theo dõi, trang model, tag) & Android TV (10-foot 4 cột, sidebar ★ Đã theo dõi).\n• v4.2.15 (hotfix): Làm lại giao diện Nguồn API khác & Luồng phát (N) trên Mobile/TV (hết cắt cụt Tập/Toàn màn hình); tự động chuyển luồng phát tức thì khi luồng hiện tại chết; sửa thanh điều hướng dưới che Quét QR & Trung tâm nguồn phim; thêm cơ chế đánh dấu nguồn 18+ thủ công song song tự nhận diện; tích hợp nguồn WebView/SPA trên 1 lõi duy nhất.",
+  "versionCode": 23,
+  "versionName": "4.2.17",
+  "releaseNotes": "• v4.2.17: Nâng cấp tab Đã theo dõi (LiveCamRips) sang kiến trúc Feed Gốc Trực Tiếp phân trang lười vô hạn (loadMore 1 request/trang cho cả hàng nghìn trang) + tích lũy cộng dồn avatar model (additive merge, giới hạn 500 model, không ghi đè mất model cũ) + nút quét nhanh +5 trang cũ; lưu bền vững URL trang following theo hồ sơ (UserProfile.vodWebFollowingUrl, đồng bộ QR LAN Mobile ↔ TV); thu gọn khối thẻ đồng bộ lớn sau khi đã đồng bộ xong thành cụm nút gọn (↻ / +5 / Web); hiển thị ảnh avatar thật của model (dự phòng chữ cái đầu) và cho phép bỏ theo dõi trực tiếp cả model Web/Máy.\n• v4.2.16: Bổ sung Lưới Poster Native cho livecamrips.to (Hướng 3) và cả 2 chế độ Đã theo dõi (cục bộ /models + /model/{id}/{slug} & đồng bộ tài khoản Web qua WebView CookieManager); xác minh phiên HTTP 403 trung thực; sửa lỗi chặn nhầm /website/Chaturbate & Stripchat trong VodEmbedPlayerOverlay.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 23,
+      "versionName": "4.2.17",
+      "notes": "Nâng cấp kiến trúc Đã theo dõi (LiveCamRips) trên Mobile & Android TV: chuyển feed Tất cả/Web sang gọi thẳng trang following gốc phân trang lười vô hạn (FollowingFeedPage, fetchWebFollowingFeedPage, hỗ trợ mọi số trang >= 2 kể cả trang 1.000+); thêm scanFollowingModelsBatch (+5 trang cũ) chạy theo lô nhẹ nhàng; chuyển mergeWebFollowedModels sang chế độ cộng dồn (additive = true, nâng giới hạn lên 500 model, không mất model cũ khi đồng bộ lại); thêm UserProfile.vodWebFollowingUrl lưu bền vững URL trang following theo hồ sơ (đồng bộ QR LAN Mobile ↔ TV) và nhận mọi URL con hợp lệ đang mở trong WebView khi bấm ✓ Đồng bộ; mở rộng MODEL_LINK_REGEX (hỗ trợ slug chứa dấu '.' / URL-encoded) và tăng fetchFollowingFeed lên 15 model theo lô 5; sửa toggleVodFollowedModel cho phép bỏ theo dõi cả model Web/Máy; ẩn khối thẻ đồng bộ lớn sau khi đã đồng bộ xong (thu gọn thành cụm nút ↻ / +5 / Web trên Mobile và tiêu đề gọn trên TV), hiển thị ảnh avatar thật kèm fallback chữ cái đầu và bỏ giới hạn cứng 30/24 video trên feed."
+    },
     {
       "versionCode": 22,
       "versionName": "4.2.16",

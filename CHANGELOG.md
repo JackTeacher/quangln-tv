@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.16`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.17`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.16`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.17`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.16`** *(Hiện tại)* | `22` | **Lưới Poster Native `livecamrips.to` (Hướng 3)**, **Đã theo dõi 2 chế độ** (cục bộ `/models` + `/model/{id}/{slug}` qua QR LAN & đồng bộ tài khoản Web qua phiên WebView `CookieManager`), **xác minh HTTP 403 trung thực** & sửa chặn nhầm host QC. |
+| **`v4.2.17`** *(Hiện tại)* | `23` | **Feed Following trực tiếp (`loadMore` vô hạn)**, **tích lũy cộng dồn avatar model (500 model)** + nút **`+5 trang`**, **lưu bền vững URL following (`vodWebFollowingUrl`)** & **thu gọn thẻ đồng bộ lớn** trên Mobile & TV. |
+| **`v4.2.16`** | `22` | **Lưới Poster Native `livecamrips.to` (Hướng 3)**, **Đã theo dõi 2 chế độ** (cục bộ `/models` + `/model/{id}/{slug}` qua QR LAN & đồng bộ tài khoản Web qua phiên WebView `CookieManager`), **xác minh HTTP 403 trung thực** & sửa chặn nhầm host QC. |
 | **`v4.2.15`** | `21` | **Làm lại cụm `Nguồn API khác` & `Luồng phát (N)`**, **tự động chuyển luồng tức thì khi lỗi**, **sửa bottom-nav che Quét QR & Trung tâm nguồn**, **đánh dấu nguồn 18+ thủ công**, và **tích hợp nguồn WebView/SPA trên 1 lõi duy nhất**. |
 | **`v4.2.14`** | `20` | **Cinematic Glass VOD + Bộ lọc Quốc gia & Combobox Năm**, **Phim Yêu thích VOD** đồng bộ, **Tìm kiếm song ngữ** + danh mục **Quay lén**, **Stremio Mức 1+2**, **Vietsub Âm thanh AI Hybrid 3 lớp (PP4)**, **WordPress REST (`WP_REST`)** & nâng cấp WebView Sniffer/Ad-Blocker. |
 | **`v4.2.13`** | `19` | **Ẩn / Hiện nội dung 18+ trong Kho Phim VOD** xác nhận bằng mật khẩu 6 số ở Cài đặt Mobile & TV; tự phát hiện & lọc 18+ khi quét nguồn, nhập Repo và sau khi dịch tiếng Việt. |
@@ -32,6 +33,19 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.17` (`versionCode = 23`) — Feed Following trực tiếp (`loadMore` vô hạn), Tích lũy model cộng dồn & Thu gọn giao diện đã đồng bộ
+- **Feed Gốc Trực Tiếp có phân trang lười (`VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`)**:
+  - Chuyển tab **Đã theo dõi → Tất cả / Web** sang gọi thẳng trang following gốc (1 request/trang), thêm `FollowingFeedPage`, `fetchWebFollowingFeedPage(...)` (khớp mọi số trang `>= 2`, kể cả hàng nghìn trang) và nút **`Tải thêm trang N`** trên Mobile & Android TV.
+  - Thêm `scanFollowingModelsBatch(...)` (**`+5 trang`**) quét nhẹ theo từng đợt để gom thêm avatar model cũ mà không treo máy; nâng `fetchFollowingFeed` lên `15` model theo lô `5` request song song.
+  - Mở rộng `MODEL_LINK_REGEX` (nhận cả slug có dấu `.` / URL-encoded) và chấp nhận mọi URL con hợp lệ đang mở trong WebView khi bấm **`✓ Đồng bộ`**.
+- **Lưu bền vững URL Following & Tích lũy cộng dồn (`ChannelModels.kt`, `QuanglnViewModel.kt`)**:
+  - Thêm `UserProfile.vodWebFollowingUrl` (tự lưu theo hồ sơ & đồng bộ QR LAN Mobile ↔ TV).
+  - Chuyển `mergeWebFollowedModels(...)` sang chế độ **cộng dồn (`additive = true`)**, nâng giới hạn lên **`500` model**, không xóa/hạ cờ model cũ khi quét lại trang 1.
+  - Sửa `toggleVodFollowedModel(...)` cho phép bỏ theo dõi trực tiếp cả model có nguồn `Web` lẫn `Máy`.
+- **Thu gọn giao diện sau khi đồng bộ (`MobileVodLiveCamRipsComponents.kt`, `TvVodLiveCamRipsComponents.kt`)**:
+  - Khi đã đồng bộ xong (`webLoggedIn || webCount > 0 || hasSavedWebUrl`), **ẩn hoàn toàn khối thẻ đồng bộ lớn**, thay bằng cụm nút gọn **`↻`** / **`+5`** / **`Web`** ngay cùng hàng bộ lọc trên Mobile và nút **`+5 trang cũ`** trên rail TV.
+  - Hiển thị ảnh `avatarUrl` thật cho avatar model (dự phòng chữ cái viết tắt), bỏ giới hạn cứng `30`/`24` video trên feed và tránh reset trang khi tích lũy thêm model.
 
 ### `v4.2.16` (`versionCode = 22`) — Lưới Poster Native `livecamrips.to` (Hướng 3) & Đã theo dõi 2 chế độ (Mobile & Android TV)
 - **Bộ parse HTML Native (`VodLiveCamRipsAdapter.kt`, `CustomVodProtocol.LIVECAMRIPS_HTML`)**:

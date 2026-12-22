@@ -221,6 +221,7 @@ data class UserProfile(
     val favoriteIds: List<String> = listOf("vtv1", "vtv3", "htv7", "nhk"),
     val vodFavorites: List<VodFavorite> = emptyList(),
     val vodFollowedModels: List<VodFollowedModel> = emptyList(),
+    val vodWebFollowingUrl: String = "",
     val recentChannelIds: List<String> = listOf("vtv1", "vtv3", "htv7", "htv9", "thvl1"),
     val lastChannelId: String = "vtv1",
     val mode: String = "",

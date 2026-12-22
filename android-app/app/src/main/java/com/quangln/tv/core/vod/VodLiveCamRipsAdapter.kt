@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URI
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -24,6 +25,15 @@ data class WebFollowSyncResult(
     val discoveredFollowingUrl: String? = null,
     val sessionRequiredUrl: String? = null,
     val message: String = ""
+)
+
+data class FollowingFeedPage(
+    val items: List<VodItem>,
+    val discoveredModels: List<VodFollowedModel>,
+    val page: Int,
+    val nextPageUrl: String?,
+    val hasMore: Boolean,
+    val resolvedFollowingUrl: String? = null
 )
 
 internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
@@ -188,32 +198,36 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             models.filter { it.modelId == filterModelId || it.key == filterModelId || it.slug == filterModelId }
         } else {
             models
-        }.take(6)
+        }.take(15)
         if (targetModels.isEmpty()) return@coroutineScope emptyList()
 
         var sessionChallenge: LiveCamRipsSessionRequiredException? = null
-        val results = targetModels.map { model ->
-            async {
-                withTimeoutOrNull(8_000L) {
-                    runCatching {
-                        val path = if (model.modelId.isNotBlank()) "${model.modelId}/${model.slug}" else model.slug
-                        val url = "$origin/model/$path"
-                        val html = getHtml(url, "$origin/")
-                        parseList(html, baseUrl).take(if (targetModels.size == 1) 24 else 6)
-                            .map { it.copy(modelId = it.modelId.ifBlank { model.modelId }, modelSlug = it.modelSlug.ifBlank { model.slug }) }
-                    }.onFailure { err ->
-                        if (err is LiveCamRipsSessionRequiredException && sessionChallenge == null) {
-                            sessionChallenge = err
-                        }
-                    }.getOrDefault(emptyList())
-                }.orEmpty()
-            }
-        }.awaitAll().flatten()
+        val collected = mutableListOf<VodItem>()
+        for (batch in targetModels.chunked(5)) {
+            val batchResults = batch.map { model ->
+                async {
+                    withTimeoutOrNull(8_000L) {
+                        runCatching {
+                            val path = if (model.modelId.isNotBlank()) "${model.modelId}/${model.slug}" else model.slug
+                            val url = "$origin/model/$path"
+                            val html = getHtml(url, "$origin/")
+                            parseList(html, baseUrl).take(if (targetModels.size == 1) 24 else 4)
+                                .map { it.copy(modelId = it.modelId.ifBlank { model.modelId }, modelSlug = it.modelSlug.ifBlank { model.slug }) }
+                        }.onFailure { err ->
+                            if (err is LiveCamRipsSessionRequiredException && sessionChallenge == null) {
+                                sessionChallenge = err
+                            }
+                        }.getOrDefault(emptyList())
+                    }.orEmpty()
+                }
+            }.awaitAll().flatten()
+            collected.addAll(batchResults)
+        }
 
-        if (results.isEmpty() && sessionChallenge != null) {
+        if (collected.isEmpty() && sessionChallenge != null) {
             throw sessionChallenge!!
         }
-        results.distinctBy { it.id }.sortedByDescending { it.year }
+        collected.distinctBy { it.id }.sortedByDescending { it.year }
     }
 
     fun syncWebFollowedModels(
@@ -237,9 +251,14 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
         }
 
         val lowerHome = homeHtml.lowercase(Locale.US)
-        val navFollowingUrl = DISCOVER_FOLLOWING_LINK_REGEX.find(homeHtml)
-            ?.groupValues?.getOrNull(1)
-            ?.let { resolveAbsoluteUrl(origin, decodeHtmlEntities(it)) }
+        val navFollowingUrls = DISCOVER_FOLLOWING_LINK_REGEX.findAll(homeHtml)
+            .map { resolveAbsoluteUrl(origin, decodeHtmlEntities(it.groupValues[1])) }
+            .distinct()
+            .toList()
+        val navFollowingUrl = navFollowingUrls.firstOrNull {
+            val l = it.lowercase(Locale.US)
+            "follow" in l || "subscrib" in l || "favorit" in l || "my-models" in l
+        } ?: navFollowingUrls.firstOrNull()
         val looksLoggedIn =
             "/logout" in lowerHome ||
                 "\"logout\"" in lowerHome ||
@@ -250,8 +269,10 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
 
         val candidateUrls = buildList {
             if (!customFollowingUrl.isNullOrBlank()) add(customFollowingUrl.trim())
-            if (!navFollowingUrl.isNullOrBlank()) add(navFollowingUrl)
+            addAll(navFollowingUrls)
             add("$origin/following")
+            add("$origin/following/models")
+            add("$origin/models/following")
             add("$origin/followed")
             add("$origin/subscriptions")
             add("$origin/account/following")
@@ -274,7 +295,13 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             }
             val lowerPage = pageHtml.lowercase(Locale.US)
             if (isLoginPageHtml(lowerPage)) continue
-            val models = extractModelsFromHtml(pageHtml, baseUrl, followedLocal = false, followedWeb = true)
+            val models = crawlModelsAcrossPages(
+                origin = origin,
+                startUrl = candUrl,
+                firstHtml = pageHtml,
+                baseUrl = baseUrl,
+                maxPages = 2
+            )
             if (models.isNotEmpty() || candUrl == customFollowingUrl || candUrl == navFollowingUrl) {
                 return WebFollowSyncResult(
                     loggedIn = true,
@@ -395,6 +422,219 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
         return out
     }
 
+    fun fetchWebFollowingFeedPage(
+        baseUrl: String,
+        followingUrl: String,
+        page: Int = 1,
+        nextPageUrl: String? = null
+    ): FollowingFeedPage {
+        val origin = extractOrigin(baseUrl)
+        val safePage = page.coerceAtLeast(1)
+        val targetUrl = if (safePage > 1 && !nextPageUrl.isNullOrBlank()) {
+            nextPageUrl.trim()
+        } else {
+            buildPagedUrl(followingUrl.trim(), safePage)
+        }
+        val html = getHtml(targetUrl, "$origin/")
+        if (isLoginPageHtml(html.lowercase(Locale.US))) {
+            throw LiveCamRipsSessionRequiredException(followingUrl.trim(), 401)
+        }
+        val items = parseList(html, baseUrl)
+        val models = extractModelsFromHtml(html, baseUrl, followedLocal = false, followedWeb = true)
+        val discoveredNext = findNextPageUrl(origin, followingUrl.trim(), html, safePage, items.size)
+        return FollowingFeedPage(
+            items = items,
+            discoveredModels = models,
+            page = safePage,
+            nextPageUrl = discoveredNext,
+            hasMore = discoveredNext != null,
+            resolvedFollowingUrl = followingUrl.trim()
+        )
+    }
+
+    fun scanFollowingModelsBatch(
+        baseUrl: String,
+        followingUrl: String,
+        startPage: Int,
+        batchSize: Int = 5
+    ): Pair<List<VodFollowedModel>, Int> {
+        val origin = extractOrigin(baseUrl)
+        val cleanStart = startPage.coerceAtLeast(1)
+        val safeBatch = batchSize.coerceIn(1, 10)
+        val collected = LinkedHashMap<String, VodFollowedModel>()
+        var lastScanned = cleanStart - 1
+        var nextUrl: String? = null
+        var lastHash = 0
+
+        for (offset in 0 until safeBatch) {
+            val pageNum = cleanStart + offset
+            val targetUrl = if (offset > 0 && !nextUrl.isNullOrBlank()) {
+                nextUrl!!
+            } else {
+                buildPagedUrl(followingUrl.trim(), pageNum)
+            }
+            val html = runCatching { getHtml(targetUrl, "$origin/") }.getOrNull().orEmpty()
+            if (html.isBlank()) break
+            if (isLoginPageHtml(html.lowercase(Locale.US))) {
+                throw LiveCamRipsSessionRequiredException(followingUrl.trim(), 401)
+            }
+            val curHash = html.hashCode()
+            if (curHash == lastHash) break
+            lastHash = curHash
+            val models = extractModelsFromHtml(html, baseUrl, followedLocal = false, followedWeb = true)
+            val itemsCount = parseList(html, baseUrl).size
+            models.forEach { m ->
+                val existing = collected[m.key]
+                if (existing == null) collected[m.key] = m
+                else if (existing.avatarUrl.isBlank() && m.avatarUrl.isNotBlank()) {
+                    collected[m.key] = existing.copy(avatarUrl = m.avatarUrl)
+                }
+            }
+            lastScanned = pageNum
+            nextUrl = findNextPageUrl(origin, followingUrl.trim(), html, pageNum, itemsCount)
+            if (nextUrl == null) break
+        }
+        return collected.values.toList() to lastScanned.coerceAtLeast(cleanStart - 1)
+    }
+
+    private fun buildPagedUrl(baseUrl: String, page: Int): String {
+        val clean = baseUrl.substringBefore('#').trim()
+        if (page <= 1) return clean
+        val withoutPage = clean
+            .replace(Regex("([?&])page=\\d+"), "$1")
+            .replace(Regex("\\?$"), "")
+            .replace(Regex("&$"), "")
+            .replace(Regex("\\?&"), "?")
+        val sep = if ('?' in withoutPage) '&' else '?'
+        return "${withoutPage}${sep}page=$page"
+    }
+
+    private fun findNextPageUrl(
+        origin: String,
+        baseSectionUrl: String,
+        html: String,
+        currentPage: Int,
+        itemCount: Int
+    ): String? {
+        REL_NEXT_REGEX.find(html)?.groupValues?.getOrNull(1)?.let { raw ->
+            val abs = normalizePageUrl(resolveAbsoluteUrl(origin, decodeHtmlEntities(raw)))
+            if (abs.startsWith(origin, true)) return abs
+        }
+        val nextPageNum = currentPage + 1
+        val sectionPath = runCatching { URI(baseSectionUrl).path.orEmpty().trimEnd('/').lowercase(Locale.US) }
+            .getOrDefault("")
+        val exactNextQuery = Regex("(?:^|&)page=$nextPageNum(?:$|&)")
+        val exactNextPath = Regex("^/(?:page/)?$nextPageNum$")
+        HREF_REGEX.findAll(html).forEach { hm ->
+            val raw = decodeHtmlEntities(hm.groupValues[1])
+            if (raw.isBlank() || raw.startsWith("#") || raw.startsWith("javascript:", true)) return@forEach
+            val abs = normalizePageUrl(resolveAbsoluteUrl(origin, raw))
+            if (!abs.startsWith(origin, true)) return@forEach
+            val parsed = runCatching { URI(abs) }.getOrNull() ?: return@forEach
+            val pathLower = parsed.path.orEmpty().trimEnd('/').lowercase(Locale.US)
+            val queryLower = parsed.query.orEmpty().lowercase(Locale.US)
+            val sameSection = sectionPath.isBlank() || pathLower == sectionPath || pathLower.startsWith("$sectionPath/")
+            if (!sameSection) return@forEach
+            if (exactNextQuery.containsMatchIn(queryLower) ||
+                (sectionPath.isNotBlank() && exactNextPath.matches(pathLower.removePrefix(sectionPath)))
+            ) {
+                return abs
+            }
+        }
+        return if (itemCount >= 12) buildPagedUrl(baseSectionUrl, nextPageNum) else null
+    }
+
+    private fun crawlModelsAcrossPages(
+        origin: String,
+        startUrl: String,
+        firstHtml: String,
+        baseUrl: String,
+        maxPages: Int = 15
+    ): List<VodFollowedModel> {
+        val merged = LinkedHashMap<String, VodFollowedModel>()
+        val visited = LinkedHashSet<String>()
+        val queue = ArrayDeque<String>()
+
+        fun addModels(list: List<VodFollowedModel>) {
+            list.forEach { m ->
+                val existing = merged[m.key]
+                if (existing == null) {
+                    merged[m.key] = m
+                } else if (existing.avatarUrl.isBlank() && m.avatarUrl.isNotBlank()) {
+                    merged[m.key] = existing.copy(
+                        avatarUrl = m.avatarUrl,
+                        site = existing.site.ifBlank { m.site },
+                        category = existing.category.ifBlank { m.category }
+                    )
+                }
+            }
+        }
+
+        val normalizedStart = normalizePageUrl(startUrl)
+        visited.add(normalizedStart)
+        addModels(extractModelsFromHtml(firstHtml, baseUrl, followedLocal = false, followedWeb = true))
+
+        // Enqueue secondary tabs that specifically list followed models (e.g. /following/models, ?tab=models)
+        val startPathPrefix = runCatching {
+            URI(startUrl).path.orEmpty().trimEnd('/').substringBefore('?')
+        }.getOrDefault("")
+        SUB_MODELS_TAB_REGEX.findAll(firstHtml).forEach { m ->
+            val rawHref = decodeHtmlEntities(m.groupValues[1])
+            val abs = normalizePageUrl(resolveAbsoluteUrl(origin, rawHref))
+            val l = abs.lowercase(Locale.US)
+            if (abs !in visited && ("follow" in l || "subscrib" in l || "favorit" in l || "my-models" in l || "tab=model" in l || "type=model" in l)) {
+                queue.addLast(abs)
+            }
+        }
+
+        fun enqueuePaginationLinks(html: String, currentUrl: String) {
+            val basePrefix = startPathPrefix.ifBlank {
+                runCatching { URI(currentUrl).path.orEmpty().trimEnd('/') }.getOrDefault("")
+            }.lowercase(Locale.US)
+            REL_NEXT_REGEX.find(html)?.groupValues?.getOrNull(1)?.let { raw ->
+                val abs = normalizePageUrl(resolveAbsoluteUrl(origin, decodeHtmlEntities(raw)))
+                if (abs !in visited && !queue.contains(abs) && abs.startsWith(origin, true)) {
+                    queue.addLast(abs)
+                }
+            }
+            HREF_REGEX.findAll(html).forEach { hm ->
+                val raw = decodeHtmlEntities(hm.groupValues[1])
+                if (raw.isBlank() || raw.startsWith("#") || raw.startsWith("javascript:", true)) return@forEach
+                val abs = normalizePageUrl(resolveAbsoluteUrl(origin, raw))
+                if (abs in visited || queue.contains(abs) || !abs.startsWith(origin, true)) return@forEach
+                val parsed = runCatching { URI(abs) }.getOrNull() ?: return@forEach
+                val pathLower = parsed.path.orEmpty().trimEnd('/').lowercase(Locale.US)
+                val queryLower = parsed.query.orEmpty().lowercase(Locale.US)
+                val sameSection = basePrefix.isBlank() || pathLower == basePrefix || pathLower.startsWith("$basePrefix/")
+                if (!sameSection) return@forEach
+                val isPageQuery = PAGE_QUERY_REGEX.containsMatchIn(queryLower)
+                val isPagePath = basePrefix.isNotBlank() && pathLower.removePrefix(basePrefix).matches(PAGE_PATH_SUFFIX_REGEX)
+                if (isPageQuery || isPagePath) {
+                    queue.addLast(abs)
+                }
+            }
+        }
+
+        enqueuePaginationLinks(firstHtml, startUrl)
+        var lastHash = firstHtml.hashCode()
+        while (queue.isNotEmpty() && visited.size < maxPages) {
+            val nextUrl = queue.removeFirst()
+            if (!visited.add(nextUrl)) continue
+            val nextHtml = runCatching { getHtml(nextUrl, startUrl) }.getOrNull().orEmpty()
+            if (nextHtml.isBlank()) continue
+            val nextHash = nextHtml.hashCode()
+            if (nextHash == lastHash) continue
+            lastHash = nextHash
+            if (isLoginPageHtml(nextHtml.lowercase(Locale.US))) continue
+            addModels(extractModelsFromHtml(nextHtml, baseUrl, followedLocal = false, followedWeb = true))
+            enqueuePaginationLinks(nextHtml, nextUrl)
+        }
+        return merged.values.toList()
+    }
+
+    private fun normalizePageUrl(rawUrl: String): String =
+        rawUrl.substringBefore('#').trimEnd('/')
+
     private fun extractModelsFromHtml(
         html: String,
         baseUrl: String,
@@ -407,7 +647,8 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
         val now = System.currentTimeMillis()
         MODEL_LINK_REGEX.findAll(clean).forEach { match ->
             val modelId = match.groupValues[1].trim()
-            val slug = match.groupValues[2].trim()
+            val rawSlug = match.groupValues[2].trim().trimEnd('/', '.', ',')
+            val slug = runCatching { URLDecoder.decode(rawSlug, "UTF-8") }.getOrDefault(rawSlug).trim()
             if (modelId.isBlank() || slug.isBlank()) return@forEach
             val key = "lcr:$modelId"
             if (out.containsKey(key)) return@forEach
@@ -427,7 +668,7 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             out[key] = VodFollowedModel(
                 key = key,
                 modelId = modelId,
-                slug = slug,
+                slug = rawSlug,
                 displayName = slug,
                 site = site,
                 category = category,
@@ -574,7 +815,7 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
         private val VIDEO_ID_REGEX = Regex("video-id\\D{0,4}(\\d{5,})", RegexOption.IGNORE_CASE)
         private val IMG_SRC_REGEX = Regex("<img[^>]*src=[\"']+([^\"'\\\\]+)", RegexOption.IGNORE_CASE)
         private val DURATION_REGEX = Regex("tm-bg-dark[^>]*>\\s*([\\d:]+)\\s*<", RegexOption.IGNORE_CASE)
-        private val MODEL_LINK_REGEX = Regex("/model/(\\d+)/([a-zA-Z0-9_\\-]+)", RegexOption.IGNORE_CASE)
+        private val MODEL_LINK_REGEX = Regex("/model/(\\d+)/([^\"'\\s<>/?#\\\\]+)", RegexOption.IGNORE_CASE)
         private val SITE_LINK_REGEX = Regex("/website/([a-zA-Z0-9_\\-]+)", RegexOption.IGNORE_CASE)
         private val CATEGORY_LINK_REGEX = Regex("/category/([a-zA-Z0-9_\\-]+)", RegexOption.IGNORE_CASE)
         private val DATE_REGEX = Regex("(\\d{4}-\\d{2}-\\d{2}[^<\"\\\\]*)", RegexOption.IGNORE_CASE)
@@ -587,8 +828,19 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
         private val META_CSRF_REGEX = Regex("name=[\"']csrf-token[\"'][^>]*content=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
         private val INPUT_CSRF_REGEX = Regex("name=[\"']_token[\"'][^>]*value=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
         private val DISCOVER_FOLLOWING_LINK_REGEX = Regex(
-            "href=[\"']([^\"']*(?:/following|/followed|/subscriptions|/favorites)[^\"']*)[\"']",
+            "href=[\"']([^\"']*(?:/following|/followed|/subscriptions|/favorites|/my-models|/models/following|/following/models|/account|/profile)[^\"']*)[\"']",
             RegexOption.IGNORE_CASE
         )
+        private val SUB_MODELS_TAB_REGEX = Regex(
+            "href=[\"']([^\"']*(?:/following/models|/models/following|tab=models?|type=models?)[^\"']*)[\"']",
+            RegexOption.IGNORE_CASE
+        )
+        private val REL_NEXT_REGEX = Regex(
+            "<a[^>]*rel=[\"']next[\"'][^>]*href=[\"']([^\"']+)[\"']",
+            RegexOption.IGNORE_CASE
+        )
+        private val HREF_REGEX = Regex("href=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+        private val PAGE_QUERY_REGEX = Regex("(?:^|&)page=(?:[2-9]|\\d{2,})(?:$|&)")
+        private val PAGE_PATH_SUFFIX_REGEX = Regex("^/(?:page/)?(?:[2-9]|\\d{2,})$")
     }
 }

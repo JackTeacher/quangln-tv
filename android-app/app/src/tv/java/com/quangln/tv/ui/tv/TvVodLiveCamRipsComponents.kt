@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -245,14 +246,21 @@ internal fun TvVodFollowingPanel(
     feedItems: List<VodItem>,
     selectedModelKey: String?,
     webLoggedIn: Boolean,
+    hasSavedWebUrl: Boolean = false,
     webSyncing: Boolean,
     webStatusNote: String?,
     feedLoading: Boolean,
     feedError: String?,
+    feedPage: Int = 1,
+    feedHasMore: Boolean = false,
+    feedLoadingMore: Boolean = false,
+    scanningBatch: Boolean = false,
     accent: Color,
     onSelectModelKey: (String?) -> Unit,
     onOpenWebLogin: () -> Unit,
     onResyncWeb: () -> Unit,
+    onScanMoreModels: () -> Unit = {},
+    onLoadMoreFeed: () -> Unit = {},
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onOpenModelProfile: (VodFollowedModel) -> Unit,
     onOpenVideoDetail: (VodItem) -> Unit
@@ -316,6 +324,16 @@ internal fun TvVodFollowingPanel(
                         onClick = onResyncWeb
                     )
                 }
+                if (webLoggedIn || hasSavedWebUrl) {
+                    item(key = "tv_fol_scan5") {
+                        TvFocusButton(
+                            label = if (scanningBatch) "Đang quét..." else "+5 trang cũ",
+                            selected = false,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = onScanMoreModels
+                        )
+                    }
+                }
             }
         }
 
@@ -328,18 +346,20 @@ internal fun TvVodFollowingPanel(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (webLoggedIn) "Đã theo dõi • Đã đồng bộ Web" else "Đã theo dõi • Cục bộ & QR LAN",
+                        text = if (webLoggedIn) "Đã theo dõi (${followedModels.size})" else "Đã theo dõi • Cục bộ & QR LAN",
                         color = colors.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Text(
-                        text = webStatusNote ?: "Chọn model bên trái để lọc feed hoặc thêm từ mục Khám phá bên dưới.",
-                        color = colors.textSecondary,
-                        fontSize = 11.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (!webLoggedIn || webStatusNote != null) {
+                        Text(
+                            text = webStatusNote ?: "Chọn model bên trái để lọc feed hoặc thêm từ mục Khám phá bên dưới.",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 if (webSyncing || feedLoading) {
                     CircularProgressIndicator(color = accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -376,12 +396,26 @@ internal fun TvVodFollowingPanel(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        items(feedItems.take(12), key = { "tv_ff_${it.id}" }) { vid ->
+                        items(feedItems, key = { "tv_ff_${it.id}" }) { vid ->
                             TvVodCamPosterCard(
                                 item = vid,
                                 accent = accent,
                                 onClick = { onOpenVideoDetail(vid) }
                             )
+                        }
+                        if (feedHasMore) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "tv_ff_more") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    TvFocusButton(
+                                        label = if (feedLoadingMore) "Đang tải trang ${feedPage + 1}..." else "Tải thêm trang ${feedPage + 1}",
+                                        selected = false,
+                                        onClick = onLoadMoreFeed
+                                    )
+                                }
+                            }
                         }
                     }
                 }

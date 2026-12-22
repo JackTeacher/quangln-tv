@@ -49,6 +49,38 @@ class VodRepository {
         runCatching { liveCamRipsAdapter.fetchFollowingFeed(normalizeBaseUrl(baseUrl), models, filterModelId) }
     }
 
+    suspend fun fetchLiveCamRipsWebFollowingPage(
+        baseUrl: String,
+        followingUrl: String,
+        page: Int = 1,
+        nextPageUrl: String? = null
+    ): Result<FollowingFeedPage> = withContext(Dispatchers.IO) {
+        runCatching {
+            liveCamRipsAdapter.fetchWebFollowingFeedPage(
+                baseUrl = normalizeBaseUrl(baseUrl),
+                followingUrl = followingUrl,
+                page = page,
+                nextPageUrl = nextPageUrl
+            )
+        }
+    }
+
+    suspend fun scanLiveCamRipsFollowingBatch(
+        baseUrl: String,
+        followingUrl: String,
+        startPage: Int,
+        batchSize: Int = 5
+    ): Result<Pair<List<VodFollowedModel>, Int>> = withContext(Dispatchers.IO) {
+        runCatching {
+            liveCamRipsAdapter.scanFollowingModelsBatch(
+                baseUrl = normalizeBaseUrl(baseUrl),
+                followingUrl = followingUrl,
+                startPage = startPage,
+                batchSize = batchSize
+            )
+        }
+    }
+
     suspend fun syncLiveCamRipsWebFollowing(
         baseUrl: String,
         customFollowingUrl: String? = null

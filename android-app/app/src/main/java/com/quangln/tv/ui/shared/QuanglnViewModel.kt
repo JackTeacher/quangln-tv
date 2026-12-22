@@ -820,29 +820,25 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val existing = current.firstOrNull {
             it.key == model.key || (model.modelId.isNotBlank() && it.modelId == model.modelId)
         }
-        val nowFollowedLocal: Boolean
-        val updatedList = if (existing != null) {
-            if (existing.followedLocal) {
-                nowFollowedLocal = false
-                val updated = existing.copy(followedLocal = false)
-                if (updated.isActiveFollow) current.map { if (it.key == existing.key) updated else it }
-                else current.filterNot { it.key == existing.key }
-            } else {
-                nowFollowedLocal = true
-                current.map {
-                    if (it.key == existing.key) {
-                        it.copy(
-                            followedLocal = true,
-                            site = model.site.ifBlank { it.site },
-                            avatarUrl = model.avatarUrl.ifBlank { it.avatarUrl },
-                            followedAtMs = System.currentTimeMillis()
-                        )
-                    } else it
-                }
+        val nowFollowed: Boolean
+        val updatedList = if (existing != null && existing.isActiveFollow) {
+            nowFollowed = false
+            current.filterNot { it.key == existing.key }
+        } else if (existing != null) {
+            nowFollowed = true
+            current.map {
+                if (it.key == existing.key) {
+                    it.copy(
+                        followedLocal = true,
+                        site = model.site.ifBlank { it.site },
+                        avatarUrl = model.avatarUrl.ifBlank { it.avatarUrl },
+                        followedAtMs = System.currentTimeMillis()
+                    )
+                } else it
             }
         } else {
-            nowFollowedLocal = true
-            (listOf(model.copy(followedLocal = true, followedAtMs = System.currentTimeMillis())) + current).take(300)
+            nowFollowed = true
+            (listOf(model.copy(followedLocal = true, followedAtMs = System.currentTimeMillis())) + current).take(500)
         }
         val updatedProfiles = s.profiles.map { p ->
             if (p.id == profile.id) p.copy(vodFollowedModels = updatedList) else p
@@ -850,11 +846,31 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             preferences.saveProfiles(updatedProfiles)
         }
-        showToast(if (nowFollowedLocal) "Đã theo dõi ${model.displayName}" else "Đã bỏ theo dõi ${model.displayName}")
-        return nowFollowedLocal
+        showToast(if (nowFollowed) "Đã theo dõi ${model.displayName}" else "Đã bỏ theo dõi ${model.displayName}")
+        return nowFollowed
     }
 
-    fun mergeWebFollowedModels(sourceId: String, sourceBaseUrl: String, webModels: List<com.quangln.tv.core.vod.VodFollowedModel>) {
+    fun saveVodWebFollowingUrl(url: String) {
+        val clean = url.trim()
+        if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) return
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: return
+        if (profile.vodWebFollowingUrl == clean) return
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodWebFollowingUrl = clean) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+    }
+
+    fun mergeWebFollowedModels(
+        sourceId: String,
+        sourceBaseUrl: String,
+        webModels: List<com.quangln.tv.core.vod.VodFollowedModel>,
+        additive: Boolean = true
+    ) {
+        if (webModels.isEmpty() && additive) return
         val s = settings.value
         val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: s.profiles.firstOrNull() ?: return
         if (profile.resolvedMode == ProfileMode.KIDS) return
@@ -866,7 +882,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             val match = webByKey[existing.key] ?: webModels.firstOrNull {
                 existing.modelId.isNotBlank() && it.modelId == existing.modelId
             }
-            val nextWeb = match != null
+            val nextWeb = if (additive) (existing.followedWeb || match != null) else (match != null)
             val merged = existing.copy(
                 followedWeb = nextWeb,
                 site = match?.site?.ifBlank { existing.site } ?: existing.site,
@@ -892,7 +908,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             )
         }
 
-        val mergedList = (newlyAdded + updatedExisting).take(300)
+        val mergedList = (newlyAdded + updatedExisting).take(500)
+        if (mergedList == current) return
         val updatedProfiles = s.profiles.map { p ->
             if (p.id == profile.id) p.copy(vodFollowedModels = mergedList) else p
         }

@@ -464,23 +464,33 @@ internal fun MobileVodFollowingPanel(
     selectedModelId: String?,
     originFilter: String,
     webLoggedIn: Boolean,
+    hasSavedWebUrl: Boolean = false,
     webSyncing: Boolean,
     webStatusNote: String?,
     feedLoading: Boolean,
     feedError: String?,
+    feedPage: Int = 1,
+    feedHasMore: Boolean = false,
+    feedLoadingMore: Boolean = false,
+    scanningBatch: Boolean = false,
+    lastScannedPage: Int = 1,
     accent: Color,
     onSelectModelId: (String?) -> Unit,
     onSelectOriginFilter: (String) -> Unit,
     onOpenWebLogin: () -> Unit,
     onResyncWeb: () -> Unit,
+    onScanMoreModels: () -> Unit = {},
+    onLoadMoreFeed: () -> Unit = {},
     onRefreshFeed: () -> Unit,
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onOpenModelProfile: (VodFollowedModel) -> Unit,
     onOpenVideoDetail: (VodItem) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
     val webCount = remember(followedModels) { followedModels.count { it.followedWeb } }
     val localCount = remember(followedModels) { followedModels.count { it.followedLocal } }
+    val isSynced = webLoggedIn || webCount > 0 || hasSavedWebUrl
     val filteredModels = remember(followedModels, originFilter) {
         when (originFilter) {
             "web" -> followedModels.filter { it.followedWeb }
@@ -495,99 +505,167 @@ internal fun MobileVodFollowingPanel(
             .padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Web Account Sync Card
-        Surface(
-            color = colors.surface900,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(
-                1.dp,
-                if (webLoggedIn) Color(0xFF10B981).copy(alpha = 0.45f) else colors.warning.copy(alpha = 0.45f)
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Sync,
-                        contentDescription = null,
-                        tint = if (webLoggedIn) Color(0xFF10B981) else colors.warning,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (webLoggedIn) "Đã đồng bộ tài khoản Web ($webCount model)" else "Chưa đồng bộ tài khoản Web",
-                            color = colors.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = webStatusNote ?: if (webLoggedIn) {
-                                "Dùng cookie phiên WebView • không lưu mật khẩu"
-                            } else {
-                                "Theo dõi cục bộ dùng ngay; đăng nhập WebView để kéo thêm danh sách từ web."
-                            },
-                            color = colors.textSecondary,
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (webSyncing) {
-                        CircularProgressIndicator(color = accent, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onOpenWebLogin,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1.3f)
+        // Only show full Web Account Sync banner when NOT yet synced
+        if (!isSynced) {
+            Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = if (webLoggedIn) "Mở trang Web" else "Đăng nhập WebView",
-                            color = colors.onAccent,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = null,
+                            tint = colors.warning,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Chưa đồng bộ tài khoản Web",
+                                color = colors.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = webStatusNote ?: "Theo dõi cục bộ dùng ngay; đăng nhập WebView để kéo thêm danh sách từ web.",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (webSyncing) {
+                            CircularProgressIndicator(color = accent, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = onResyncWeb,
-                        enabled = !webSyncing,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Đồng bộ lại", color = colors.textPrimary, fontSize = 11.5.sp, maxLines = 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onOpenWebLogin,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1.3f)
+                        ) {
+                            Text(
+                                text = "Đăng nhập WebView",
+                                color = colors.onAccent,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onResyncWeb,
+                            enabled = !webSyncing,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Đồng bộ lại", color = colors.textPrimary, fontSize = 11.5.sp, maxLines = 1)
+                        }
                     }
                 }
             }
         }
 
-        // Origin Filter Pills
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val pills = listOf(
-                "all" to "Tất cả (${followedModels.size})",
-                "web" to "Web ($webCount)",
-                "local" to "Trên máy ($localCount)"
-            )
-            pills.forEach { (key, label) ->
-                val active = originFilter == key
-                Surface(
-                    onClick = { onSelectOriginFilter(key) },
-                    color = if (active) colors.selectedChipBg else colors.surface900,
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, if (active) colors.selectedChipBg else colors.borderSubtle)
+        // Origin Filter Pills + Compact Web/Sync actions when synced
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val pills = listOf(
+                    "all" to "Tất cả (${followedModels.size})",
+                    "web" to "Web ($webCount)",
+                    "local" to "Trên máy ($localCount)"
+                )
+                pills.forEach { (key, label) ->
+                    val active = originFilter == key
+                    Surface(
+                        onClick = { onSelectOriginFilter(key) },
+                        color = if (active) colors.selectedChipBg else colors.surface900,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, if (active) colors.selectedChipBg else colors.borderSubtle)
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) colors.selectedChipText else colors.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+            if (isSynced) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = label,
-                        color = if (active) colors.selectedChipText else colors.textPrimary,
-                        fontSize = 11.5.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                    )
+                    Surface(
+                        onClick = { if (!webSyncing) onResyncWeb() },
+                        color = colors.surface900,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (webSyncing) {
+                                CircularProgressIndicator(color = accent, modifier = Modifier.size(13.dp), strokeWidth = 1.8.dp)
+                            } else {
+                                Icon(Icons.Rounded.Sync, contentDescription = "Đồng bộ lại", tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = { if (!scanningBatch) onScanMoreModels() },
+                        color = colors.surface900,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, colors.borderSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            if (scanningBatch) {
+                                CircularProgressIndicator(color = accent, modifier = Modifier.size(11.dp), strokeWidth = 1.6.dp)
+                            }
+                            Text(
+                                text = "+5",
+                                color = accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenWebLogin,
+                        color = colors.surface900,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, colors.borderSubtle)
+                    ) {
+                        Text(
+                            text = "Web",
+                            color = accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         }
@@ -641,6 +719,18 @@ internal fun MobileVodFollowingPanel(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
+                                if (model.avatarUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(model.avatarUrl)
+                                            .apply { if (model.sourceBaseUrl.isNotBlank()) addHeader("Referer", model.sourceBaseUrl) }
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = model.displayName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
                             Text(
                                 text = model.displayName,
@@ -719,7 +809,7 @@ internal fun MobileVodFollowingPanel(
                 }
             }
             else -> {
-                val rows = feedItems.take(12).chunked(2)
+                val rows = feedItems.chunked(2)
                 rows.forEach { row ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         row.forEach { vid ->
@@ -731,6 +821,27 @@ internal fun MobileVodFollowingPanel(
                             )
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                if (feedHasMore) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        OutlinedButton(
+                            onClick = onLoadMoreFeed,
+                            enabled = !feedLoadingMore,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (feedLoadingMore) {
+                                CircularProgressIndicator(color = accent, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Đang tải trang ${feedPage + 1}...", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            } else {
+                                Text("Tải thêm trang ${feedPage + 1}", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

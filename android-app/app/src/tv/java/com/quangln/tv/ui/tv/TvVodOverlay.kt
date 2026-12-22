@@ -176,12 +176,19 @@ fun TvVodOverlay(
         }
     }
 
-    LaunchedEffect(followingOnly, followingSelectedModelKey, visibleFollowedModels, state.activeSourceId) {
+    LaunchedEffect(followingOnly, followingSelectedModelKey, state.activeSourceId, activeProfile.vodWebFollowingUrl) {
         if (followingOnly && state.isHtmlNativeSource) {
             val targetId = followingSelectedModelKey?.let { key ->
                 visibleFollowedModels.firstOrNull { it.key == key }?.modelId?.ifBlank { key }
             }
-            vodViewModel.loadFollowingFeed(visibleFollowedModels, targetId)
+            vodViewModel.loadFollowingFeed(
+                models = visibleFollowedModels,
+                filterModelId = targetId,
+                savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
+                onModelsDiscovered = { sId, sUrl, models ->
+                    viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                }
+            )
             if (state.discoverModels.isEmpty()) {
                 vodViewModel.loadDiscoverModels(page = 1)
             }
@@ -433,10 +440,30 @@ fun TvVodOverlay(
                         webSessionModalUrl = url
                     },
                     onResyncWeb = {
-                        vodViewModel.syncWebFollowedModels { sId, sUrl, models ->
-                            viewModel.mergeWebFollowedModels(sId, sUrl, models)
+                        vodViewModel.syncWebFollowedModels(
+                            customFollowingUrl = activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() },
+                            onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                            onMerged = { sId, sUrl, models ->
+                                viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                            }
+                        )
+                    },
+                    onScanMoreModels = {
+                        vodViewModel.scanMoreFollowingModels(
+                            savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
+                            batchSize = 5
+                        ) { sId, sUrl, models ->
+                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
                         }
                     },
+                    onLoadMoreFeed = {
+                        vodViewModel.loadMoreFollowingFeed(
+                            savedWebFollowingUrl = activeProfile.vodWebFollowingUrl
+                        ) { sId, sUrl, models ->
+                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                        }
+                    },
+                    savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
                     onToggleFollowModel = { dm ->
                         val nowLocal = viewModel.toggleVodFollowedModel(dm)
                         vodViewModel.syncWebFollowAction(dm, nowLocal)
@@ -730,12 +757,21 @@ fun TvVodOverlay(
                 onVerifyDone = { currentUrl ->
                     webSessionModalUrl = null
                     if (isLoginSync) {
+                        val cleanPath = runCatching { java.net.URI(currentUrl).path.orEmpty().trim('/').lowercase() }.getOrDefault("")
                         val customUrl = currentUrl.takeIf {
-                            it.contains("follow", true) || it.contains("subscrib", true) || it.contains("favorit", true)
+                            it.startsWith("http", ignoreCase = true) &&
+                                cleanPath.isNotBlank() &&
+                                cleanPath != "login" &&
+                                cleanPath != "register" &&
+                                cleanPath != "logout"
                         }
-                        vodViewModel.syncWebFollowedModels(customFollowingUrl = customUrl) { sId, sUrl, models ->
-                            viewModel.mergeWebFollowedModels(sId, sUrl, models)
-                        }
+                        vodViewModel.syncWebFollowedModels(
+                            customFollowingUrl = customUrl ?: activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() },
+                            onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                            onMerged = { sId, sUrl, models ->
+                                viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                            }
+                        )
                     } else {
                         vodViewModel.onSessionVerified()
                     }
@@ -840,6 +876,9 @@ private fun TvVodBrowseSplitContent(
     onSelectFollowingModelKey: (String?) -> Unit,
     onOpenWebSession: (url: String, mode: String) -> Unit,
     onResyncWeb: () -> Unit,
+    onScanMoreModels: () -> Unit = {},
+    onLoadMoreFeed: () -> Unit = {},
+    savedWebFollowingUrl: String = "",
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onOpenModelProfile: (VodFollowedModel) -> Unit,
     onRetrySessionVerify: () -> Unit,
@@ -882,19 +921,27 @@ private fun TvVodBrowseSplitContent(
                         feedItems = state.followingFeedItems,
                         selectedModelKey = followingSelectedModelKey,
                         webLoggedIn = state.webFollowLoggedIn,
+                        hasSavedWebUrl = savedWebFollowingUrl.isNotBlank(),
                         webSyncing = state.webFollowSyncing,
                         webStatusNote = state.webFollowStatusNote,
                         feedLoading = state.followingFeedLoading,
                         feedError = state.followingFeedError,
+                        feedPage = state.followingFeedPage,
+                        feedHasMore = state.followingFeedHasMore,
+                        feedLoadingMore = state.followingFeedLoadingMore,
+                        scanningBatch = state.followingScanningBatch,
                         accent = accent,
                         onSelectModelKey = onSelectFollowingModelKey,
                         onOpenWebLogin = {
                             val target = state.discoveredFollowingUrl
+                                ?: savedWebFollowingUrl.takeIf { it.isNotBlank() }
                                 ?: activeSource?.baseUrl?.trimEnd('/')?.plus("/login")
                                 ?: "https://livecamrips.to/login"
                             onOpenWebSession(target, "login_sync")
                         },
                         onResyncWeb = onResyncWeb,
+                        onScanMoreModels = onScanMoreModels,
+                        onLoadMoreFeed = onLoadMoreFeed,
                         onToggleFollowModel = onToggleFollowModel,
                         onOpenModelProfile = onOpenModelProfile,
                         onOpenVideoDetail = onOpenDetail
