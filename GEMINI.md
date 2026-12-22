@@ -10,8 +10,13 @@
 - **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
 - **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
 - **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
-- **Phiên bản đã phát hành trên GitHub**: **`v4.2.15`** (`versionCode = 21`).
-- **Thay đổi trong `v4.2.15` (đã phát hành)**:
+- **Phiên bản đã phát hành trên GitHub**: **`v4.2.16`** (`versionCode = 22`).
+- **Thay đổi trong `v4.2.16` (mới nhất)**:
+  1. **Lưới Poster Native cho `livecamrips.to` (Hướng 3)**: thêm `CustomVodProtocol.LIVECAMRIPS_HTML` và `VodLiveCamRipsAdapter.kt` (`parseList`, `/category/{Cat}/{page}`, `/tag/{slug}/{page}`, `/model/{id}/{slug}`, `POST /search` CSRF, `/video/{id}` + `uqload.vc` + AJAX `/video/{id}/related`, `/models`), tự động nâng cấp nguồn `livecamrips.*` sang `HTML Native`, mở rộng `VodAdultContentFilter.ADULT_URL_TOKENS`.
+  2. **Đã theo dõi (Following) 2 chế độ**: `VodFollowedModel` lưu theo `UserProfile.vodFollowedModels` (tự đồng bộ QR LAN Mobile ↔ TV) cho theo dõi cục bộ `/models` + `/model/{id}/{slug}`; kết hợp đồng bộ tài khoản Web qua phiên WebView `CookieManager` (không lưu mật khẩu, best-effort `POST /interactions`).
+  3. **Xác minh phiên HTTP 403 trung thực & sửa Ad-Blocker**: không dùng `r.jina.ai` hay bypass ngầm; sửa `isBlockedAdHost`/`isBlockedAdRequest` trong `VodEmbedPlayerOverlay.kt` chỉ kiểm tra **host** (hết chặn nhầm `/website/Chaturbate` & `/website/Stripchat`), thêm `verifyActionLabel`/`onVerifyDone` trên `BrowseSpaTopBar`.
+  4. **Giao diện Mobile & Android TV**: tạo `MobileVodLiveCamRipsComponents.kt` và `TvVodLiveCamRipsComponents.kt`, nối vào `MobileVodScreen.kt`, `MobileVodDetailScreen.kt`, `TvVodCinematicComponents.kt`, `TvVodOverlay.kt`, `TvVodDetailOverlay.kt`.
+- **Thay đổi trong `v4.2.15` (trước đó)**:
   1. Thiết kế lại cụm **`Nguồn API khác`** & **`Luồng phát (N)`** trên Mobile & TV; sửa cắt cụt **`Tập (171)`**, **`Toàn màn hình`** và remark không còn vỡ dấu ngoặc.
   2. **Tự động chuyển luồng phát tức thì** khi luồng hiện tại chết (`SlotPlaybackState.lastFailedStreamUrl` / `streamErrorCount` → `failedStreamUrls` trên Mobile & `failedVodStreamUrls` trong `TvRootScreen` trên TV).
   3. **Sửa lỗi thanh điều hướng dưới che `MobileQrScannerOverlay` & `MobileVodSourceManagerModal`** (`onOverlayVisibilityChanged` bao gồm đủ `showSourceDialog`, `showQuickSourceSheet`, `showFilterDialog`, `showSecurityDialog`, reset ở `DisposableEffect.onDispose`, tăng `contentPadding` đáy `32.dp`).
@@ -19,10 +24,10 @@
   5. **Tích hợp nguồn WebView / SPA trên 1 lõi duy nhất (không tạo hệ thống WebView thứ 2)**: thêm `CustomVodProtocol.WEB_SPA`, helper thuần Kotlin `VodWebPageResolver.kt` (`player.php`, `vscloud.club`, `data-video` Base64 → `emb.cd-vs.com`, `iframejav`/`xhamster`, `.vl` HLS, guard trang cha `ditnhau`), ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt`, nâng cấp `VodEmbedPlayerOverlay.kt` (2 chế độ `PLAYER`/`BROWSE_SPA`, third-party cookie, lifecycle `ON_PAUSE/ON_RESUME`, 28+ ad-hosts, `JS_SPA_CLEANER`/`JS_PLAYER_BOOSTER`, Sniffer bắt `.vl`), và mở rộng `fetchVodRepoPreview()` hỗ trợ thêm schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `18+` + chặn search/failover vào `WEB_SPA`).
   6. **Hotfix `v4.2.15`**: chặn script/banner tự host & sửa deadlock popup `C168` / `#age-gate` (`inert`) trên `vnphich.com`; gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn `BrowseSpaTopBar` phía trên WebView; thêm `.clipToBounds()` + nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ; khử trùng `[WebView]` badge & tự co `effectiveEpCols` cho phim 1–2 tập; sửa báo giả chặn quảng cáo trên NguonC (`streamc.xyz`) bằng cách gỡ selector mồi `.ad`/`.adsbox`, thêm `isAntiAdblockEmbedPage()` tách `GOOGLE_BAIT_DOMAINS` + `JS_SOFT_AUTOPLAY` và trả `application/javascript` cho `.js` bị chặn; thêm `probeHttpRaw()` nhận diện trang HTML (`200`/`403`/`503`) là `WEB_SPA` (hết lỗi `<!DOCTYPE`), lưu `protocolHint` + công tắc `Chế độ duyệt Web (WebView)` trên Mobile & TV, và nhận diện iframe `uqload` trong `VodWebPageResolver.kt`.
 - **Kết quả kiểm chứng cục bộ gần nhất**:
-  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (1m 49s).
+  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (4m).
   - `dexdump.exe` (`C:\Android\build-tools\37.0.0\dexdump.exe`):
-    - `app-mobile-debug.apk`: `12,426` methods, max `232` regs, **`>= 240: 0`**
-    - `app-tv-debug.apk`: `9,936` methods, max `233` regs, **`>= 240: 0`**
+    - `app-mobile-debug.apk`: `13,058` methods, max `232` regs, **`>= 240: 0`**
+    - `app-tv-debug.apk`: `10,546` methods, max `233` regs, **`>= 240: 0`**
 
 ---
 

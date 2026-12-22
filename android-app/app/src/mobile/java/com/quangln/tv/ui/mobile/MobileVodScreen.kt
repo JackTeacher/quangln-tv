@@ -91,16 +91,20 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
+import com.quangln.tv.core.vod.VOD_LCR_MODELS_CATEGORY_ID
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodCategory
 import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
+import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.core.vod.findMatchingFavorite
+import com.quangln.tv.core.vod.toFollowedModel
 import com.quangln.tv.core.vod.visibleVodFavorites
+import com.quangln.tv.core.vod.visibleVodFollowedModels
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.shared.VodWebMode
@@ -150,8 +154,16 @@ fun MobileVodScreen(
     val visibleFavorites = remember(profileFavorites, allowAdultVod) {
         profileFavorites.visibleVodFavorites(allowAdultVod)
     }
+    val visibleFollowedModels = remember(activeProfile.vodFollowedModels, allowAdultVod) {
+        activeProfile.vodFollowedModels.visibleVodFollowedModels(allowAdultVod)
+    }
 
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var followingOnly by rememberSaveable { mutableStateOf(false) }
+    var followingOriginFilter by rememberSaveable { mutableStateOf("all") }
+    var followingSelectedModelKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var webSessionModalUrl by remember { mutableStateOf<String?>(null) }
+    var webSessionModalMode by remember { mutableStateOf("verify_403") }
     var searchInput by remember(state.keyword) { mutableStateOf(state.keyword) }
     var showSearchBar by remember { mutableStateOf(false) }
     var showQuickSourceSheet by remember { mutableStateOf(false) }
@@ -166,7 +178,29 @@ fun MobileVodScreen(
     val slot0 = playerUiState.slotStates.firstOrNull()
 
     LaunchedEffect(isKids) {
-        if (isKids) favoritesOnly = false
+        if (isKids) {
+            favoritesOnly = false
+            followingOnly = false
+        }
+    }
+
+    LaunchedEffect(state.isHtmlNativeSource) {
+        if (!state.isHtmlNativeSource) {
+            followingOnly = false
+            followingSelectedModelKey = null
+        }
+    }
+
+    LaunchedEffect(followingOnly, followingSelectedModelKey, visibleFollowedModels, state.activeSourceId) {
+        if (followingOnly && state.isHtmlNativeSource) {
+            val targetId = followingSelectedModelKey?.let { key ->
+                visibleFollowedModels.firstOrNull { it.key == key }?.modelId?.ifBlank { key }
+            }
+            vodViewModel.loadFollowingFeed(visibleFollowedModels, targetId)
+            if (state.discoverModels.isEmpty()) {
+                vodViewModel.loadDiscoverModels(page = 1)
+            }
+        }
     }
 
     val stopExoIfVodPlaying = {
@@ -202,7 +236,8 @@ fun MobileVodScreen(
         showSourceDialog,
         showQuickSourceSheet,
         showFilterDialog,
-        showSecurityDialog
+        showSecurityDialog,
+        webSessionModalUrl != null
     ) {
         onOverlayVisibilityChanged(
             isVodLocked ||
@@ -210,7 +245,8 @@ fun MobileVodScreen(
                 showSourceDialog ||
                 showQuickSourceSheet ||
                 showFilterDialog ||
-                showSecurityDialog
+                showSecurityDialog ||
+                webSessionModalUrl != null
         )
     }
 
@@ -294,15 +330,16 @@ fun MobileVodScreen(
         return
     }
 
-    val showHero = !favoritesOnly && state.items.isNotEmpty() && state.keyword.isBlank() && !showSearchBar && state.error == null
+    val showHero = !favoritesOnly && !followingOnly && !state.isHtmlNativeSource && state.items.isNotEmpty() && state.keyword.isBlank() && !showSearchBar && state.error == null
+    val effectiveGridCols = if (state.isHtmlNativeSource) (if (isTablet) 3 else 2) else gridCols
     val heroItems = remember(state.items, showHero) {
         if (showHero) state.items.take(5) else emptyList()
     }
     val recommendedItems = remember(state.items, showHero) {
         if (showHero && state.items.size > 5) state.items.drop(5).take(10) else emptyList()
     }
-    val chunkedGridRows = remember(state.items, gridCols) {
-        state.items.chunked(gridCols)
+    val chunkedGridRows = remember(state.items, effectiveGridCols) {
+        state.items.chunked(effectiveGridCols)
     }
     val favoriteGridRows = remember(visibleFavorites, gridCols) {
         visibleFavorites.chunked(gridCols)
@@ -471,19 +508,29 @@ fun MobileVodScreen(
                             accent = vodAccent,
                             favoritesCount = visibleFavorites.size,
                             favoritesSelected = favoritesOnly,
+                            showFollowingTab = state.isHtmlNativeSource,
+                            followingCount = visibleFollowedModels.size,
+                            followingSelected = followingOnly,
                             onSelectFavorites = {
                                 favoritesOnly = true
+                                followingOnly = false
+                                showSearchBar = false
+                            },
+                            onSelectFollowing = {
+                                followingOnly = true
+                                favoritesOnly = false
                                 showSearchBar = false
                             },
                             onSelectCategory = {
                                 favoritesOnly = false
+                                followingOnly = false
                                 vodViewModel.selectCategory(it)
                             }
                         )
                     }
                 }
 
-                if (!isKids && !favoritesOnly && activeSource != null) {
+                if (!isKids && !favoritesOnly && !followingOnly && !state.isHtmlNativeSource && activeSource != null) {
                     item(key = "vod_countries") {
                         MobileVodCountryFilterStrip(
                             countries = state.countries,
@@ -497,7 +544,34 @@ fun MobileVodScreen(
                     }
                 }
 
-                if (!favoritesOnly && recommendedItems.isNotEmpty()) {
+                if (!isKids && !favoritesOnly && !followingOnly && state.isHtmlNativeSource) {
+                    state.activeModelFilter?.let { mf ->
+                        val isFol = visibleFollowedModels.any { it.key == mf.key || (mf.modelId.isNotBlank() && it.modelId == mf.modelId) }
+                        item(key = "lcr_model_banner") {
+                            MobileVodModelProfileBanner(
+                                model = mf,
+                                isFollowed = isFol,
+                                accent = vodAccent,
+                                onToggleFollow = {
+                                    val nowLocal = viewModel.toggleVodFollowedModel(mf)
+                                    vodViewModel.syncWebFollowAction(mf, nowLocal)
+                                },
+                                onBack = { vodViewModel.clearModelProfile() }
+                            )
+                        }
+                    }
+                    state.activeTagFilter?.let { tf ->
+                        item(key = "lcr_tag_banner") {
+                            MobileVodTagFilterBanner(
+                                tag = tf,
+                                accent = vodAccent,
+                                onClear = { vodViewModel.clearTagFilter() }
+                            )
+                        }
+                    }
+                }
+
+                if (!favoritesOnly && !followingOnly && recommendedItems.isNotEmpty()) {
                     item(key = "vod_recommended") {
                         MobileVodRecommendedRail(
                             items = recommendedItems,
@@ -510,6 +584,88 @@ fun MobileVodScreen(
                 }
 
                 when {
+                    followingOnly && !isKids && state.isHtmlNativeSource -> {
+                        item(key = "lcr_following_panel") {
+                            MobileVodFollowingPanel(
+                                followedModels = visibleFollowedModels,
+                                discoverModels = state.discoverModels,
+                                feedItems = state.followingFeedItems,
+                                selectedModelId = followingSelectedModelKey,
+                                originFilter = followingOriginFilter,
+                                webLoggedIn = state.webFollowLoggedIn,
+                                webSyncing = state.webFollowSyncing,
+                                webStatusNote = state.webFollowStatusNote,
+                                feedLoading = state.followingFeedLoading,
+                                feedError = state.followingFeedError,
+                                accent = vodAccent,
+                                onSelectModelId = { followingSelectedModelKey = it },
+                                onSelectOriginFilter = { followingOriginFilter = it },
+                                onOpenWebLogin = {
+                                    webSessionModalMode = "login_sync"
+                                    webSessionModalUrl = state.discoveredFollowingUrl
+                                        ?: activeSource?.baseUrl?.trimEnd('/')?.plus("/login")
+                                },
+                                onResyncWeb = {
+                                    vodViewModel.syncWebFollowedModels { sId, sUrl, models ->
+                                        viewModel.mergeWebFollowedModels(sId, sUrl, models)
+                                    }
+                                },
+                                onRefreshFeed = {
+                                    val targetId = followingSelectedModelKey?.let { key ->
+                                        visibleFollowedModels.firstOrNull { it.key == key }?.modelId?.ifBlank { key }
+                                    }
+                                    vodViewModel.loadFollowingFeed(visibleFollowedModels, targetId)
+                                },
+                                onToggleFollowModel = { dm ->
+                                    val nowLocal = viewModel.toggleVodFollowedModel(dm)
+                                    vodViewModel.syncWebFollowAction(dm, nowLocal)
+                                },
+                                onOpenModelProfile = { dm ->
+                                    followingOnly = false
+                                    vodViewModel.openModelProfile(dm)
+                                },
+                                onOpenVideoDetail = { vodViewModel.openDetail(it) }
+                            )
+                        }
+                    }
+                    state.isHtmlNativeSource && state.sessionVerificationUrl != null && !favoritesOnly -> {
+                        item(key = "lcr_session_verify") {
+                            MobileVodSessionVerifyCard(
+                                targetUrl = state.sessionVerificationUrl.orEmpty(),
+                                accent = vodAccent,
+                                onOpenWebVerify = {
+                                    webSessionModalMode = "verify_403"
+                                    webSessionModalUrl = state.sessionVerificationUrl
+                                },
+                                onRetry = { vodViewModel.onSessionVerified() }
+                            )
+                        }
+                    }
+                    state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null -> {
+                        if (state.discoverModelsLoading && state.discoverModels.isEmpty()) {
+                            item(key = "lcr_models_loading") {
+                                Box(modifier = Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = vodAccent)
+                                }
+                            }
+                        } else {
+                            items(state.discoverModels, key = { "dm_${it.key}" }) { dm ->
+                                val isFol = visibleFollowedModels.any { it.key == dm.key || (dm.modelId.isNotBlank() && it.modelId == dm.modelId) }
+                                Box(modifier = Modifier.padding(horizontal = 14.dp)) {
+                                    MobileVodModelRowCard(
+                                        model = dm,
+                                        isFollowed = isFol,
+                                        accent = vodAccent,
+                                        onOpen = { vodViewModel.openModelProfile(dm) },
+                                        onToggleFollow = {
+                                            val nowLocal = viewModel.toggleVodFollowedModel(dm)
+                                            vodViewModel.syncWebFollowAction(dm, nowLocal)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     favoritesOnly && !isKids -> {
                         if (visibleFavorites.isEmpty()) {
                             item(key = "vod_fav_empty") {
@@ -663,17 +819,26 @@ fun MobileVodScreen(
                                 horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 rowItems.forEach { item ->
-                                    val isFav = profileFavorites.findMatchingFavorite(item) != null
-                                    MobileVodCinematicPosterCard(
-                                        item = item,
-                                        accent = vodAccent,
-                                        modifier = Modifier.weight(1f),
-                                        isFavorite = isFav,
-                                        onToggleFavorite = { viewModel.toggleVodFavorite(item) },
-                                        onClick = { vodViewModel.openDetail(item) }
-                                    )
+                                    if (state.isHtmlNativeSource) {
+                                        MobileVodCamPosterCard(
+                                            item = item,
+                                            accent = vodAccent,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = { vodViewModel.openDetail(item) }
+                                        )
+                                    } else {
+                                        val isFav = profileFavorites.findMatchingFavorite(item) != null
+                                        MobileVodCinematicPosterCard(
+                                            item = item,
+                                            accent = vodAccent,
+                                            modifier = Modifier.weight(1f),
+                                            isFavorite = isFav,
+                                            onToggleFavorite = { viewModel.toggleVodFavorite(item) },
+                                            onClick = { vodViewModel.openDetail(item) }
+                                        )
+                                    }
                                 }
-                                repeat(gridCols - rowItems.size) {
+                                repeat(effectiveGridCols - rowItems.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
                             }
@@ -712,15 +877,38 @@ fun MobileVodScreen(
 
     val picked = state.detail
     if (picked != null) {
+        val pickedModel = picked.toFollowedModel()
+        val pickedModelFollowed = pickedModel != null && visibleFollowedModels.any {
+            it.key == pickedModel.key || (pickedModel.modelId.isNotBlank() && it.modelId == pickedModel.modelId)
+        }
         MobileVodDetailScreen(
             viewModel = viewModel,
             item = picked,
             detailLoading = state.detailLoading,
             detailError = state.detailError,
             activeSourceLabel = state.detailSourceName.ifBlank { state.activeSourceLabel },
-            relatedItems = state.items.filter { it.id != picked.id },
+            relatedItems = picked.detailRelatedItems.ifEmpty { state.items.filter { it.id != picked.id } },
             isFavorite = profileFavorites.findMatchingFavorite(picked) != null,
             onToggleFavorite = { viewModel.toggleVodFavorite(picked) },
+            isModelFollowed = pickedModelFollowed,
+            onToggleFollowModel = {
+                pickedModel?.let { m ->
+                    val nowLocal = viewModel.toggleVodFollowedModel(m)
+                    vodViewModel.syncWebFollowAction(m, nowLocal)
+                }
+            },
+            onOpenModelProfile = {
+                pickedModel?.let { m ->
+                    followingOnly = false
+                    favoritesOnly = false
+                    vodViewModel.openModelProfile(m)
+                }
+            },
+            onSelectTag = { tag ->
+                followingOnly = false
+                favoritesOnly = false
+                vodViewModel.selectTagFilter(tag)
+            },
             accent = vodAccent,
             isLandscape = isLandscape,
             isEmbedFullscreen = isEmbedFullscreen,
@@ -808,6 +996,29 @@ fun MobileVodScreen(
                 onSetVodFullscreen(false, true)
                 vodViewModel.closeDetail()
             }
+        )
+    }
+
+    webSessionModalUrl?.let { targetUrl ->
+        val isLoginSync = webSessionModalMode == "login_sync"
+        MobileVodWebSessionModal(
+            title = if (isLoginSync) "Đăng nhập tài khoản Web" else "Xác nhận phiên truy cập",
+            url = targetUrl,
+            verifyActionLabel = if (isLoginSync) "✓ Đồng bộ" else "✓ Xong",
+            onDone = { currentUrl ->
+                webSessionModalUrl = null
+                if (isLoginSync) {
+                    val customUrl = currentUrl.takeIf {
+                        it.contains("follow", true) || it.contains("subscrib", true) || it.contains("favorit", true)
+                    }
+                    vodViewModel.syncWebFollowedModels(customFollowingUrl = customUrl) { sId, sUrl, models ->
+                        viewModel.mergeWebFollowedModels(sId, sUrl, models)
+                    }
+                } else {
+                    vodViewModel.onSessionVerified()
+                }
+            },
+            onClose = { webSessionModalUrl = null }
         )
     }
 
@@ -1076,7 +1287,11 @@ private fun MobileVodCategoryStrip(
     accent: Color,
     favoritesCount: Int = 0,
     favoritesSelected: Boolean = false,
+    showFollowingTab: Boolean = false,
+    followingCount: Int = 0,
+    followingSelected: Boolean = false,
     onSelectFavorites: () -> Unit = {},
+    onSelectFollowing: () -> Unit = {},
     onSelectCategory: (String) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
@@ -1085,6 +1300,29 @@ private fun MobileVodCategoryStrip(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             contentPadding = PaddingValues(start = 14.dp, end = 30.dp)
         ) {
+            if (showFollowingTab) {
+                item(key = "cat_following_special") {
+                    Surface(
+                        onClick = onSelectFollowing,
+                        color = if (followingSelected) colors.selectedChipBg else accent.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (followingSelected) colors.selectedChipBg else accent.copy(alpha = 0.48f)
+                        )
+                    ) {
+                        Text(
+                            text = "Đã theo dõi ($followingCount)",
+                            color = if (followingSelected) colors.selectedChipText else colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
             item(key = "cat_favorites_special") {
                 Surface(
                     onClick = onSelectFavorites,
@@ -1118,7 +1356,7 @@ private fun MobileVodCategoryStrip(
                 }
             }
             items(categories, key = { it.id }) { cat ->
-                val selected = !favoritesSelected && cat.id == selectedCategoryId
+                val selected = !favoritesSelected && !followingSelected && cat.id == selectedCategoryId
                 Surface(
                     onClick = { onSelectCategory(cat.id) },
                     color = if (selected) colors.selectedChipBg else colors.surface900,

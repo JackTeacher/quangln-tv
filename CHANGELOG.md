@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.15`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.16`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.15`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.16`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.15`** *(Hiện tại)* | `21` | **Làm lại cụm `Nguồn API khác` & `Luồng phát (N)`**, **tự động chuyển luồng tức thì khi lỗi**, **sửa bottom-nav che Quét QR & Trung tâm nguồn**, **đánh dấu nguồn 18+ thủ công**, và **tích hợp nguồn WebView/SPA trên 1 lõi duy nhất**. |
+| **`v4.2.16`** *(Hiện tại)* | `22` | **Lưới Poster Native `livecamrips.to` (Hướng 3)**, **Đã theo dõi 2 chế độ** (cục bộ `/models` + `/model/{id}/{slug}` qua QR LAN & đồng bộ tài khoản Web qua phiên WebView `CookieManager`), **xác minh HTTP 403 trung thực** & sửa chặn nhầm host QC. |
+| **`v4.2.15`** | `21` | **Làm lại cụm `Nguồn API khác` & `Luồng phát (N)`**, **tự động chuyển luồng tức thì khi lỗi**, **sửa bottom-nav che Quét QR & Trung tâm nguồn**, **đánh dấu nguồn 18+ thủ công**, và **tích hợp nguồn WebView/SPA trên 1 lõi duy nhất**. |
 | **`v4.2.14`** | `20` | **Cinematic Glass VOD + Bộ lọc Quốc gia & Combobox Năm**, **Phim Yêu thích VOD** đồng bộ, **Tìm kiếm song ngữ** + danh mục **Quay lén**, **Stremio Mức 1+2**, **Vietsub Âm thanh AI Hybrid 3 lớp (PP4)**, **WordPress REST (`WP_REST`)** & nâng cấp WebView Sniffer/Ad-Blocker. |
 | **`v4.2.13`** | `19` | **Ẩn / Hiện nội dung 18+ trong Kho Phim VOD** xác nhận bằng mật khẩu 6 số ở Cài đặt Mobile & TV; tự phát hiện & lọc 18+ khi quét nguồn, nhập Repo và sau khi dịch tiếng Việt. |
 | **`v4.2.12`** | `18` | **Vietsub Live TV Hybrid 2 Tầng (Hướng 4)** cho kênh quốc tế (`Media3 onCues` + `LiveAudioTapProcessor` VAD → Gemini / Groq / Server PC LAN Whisper + Thuyết minh Live) & sửa gọn tiêu đề Trung tâm nguồn Mobile. |
@@ -31,6 +32,20 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.16` (`versionCode = 22`) — Lưới Poster Native `livecamrips.to` (Hướng 3) & Đã theo dõi 2 chế độ (Mobile & Android TV)
+- **Bộ parse HTML Native (`VodLiveCamRipsAdapter.kt`, `CustomVodProtocol.LIVECAMRIPS_HTML`)**:
+  - Hỗ trợ `parseList()` (`<figure class="tm-video-item">`), danh mục `Featured`/`All`/`Female`/`Couple`/`Trans`/`Danh sách Model`, phân trang `/category/{Cat}/{page}`, lọc `/tag/{slug}/{page}`, trang model `/model/{id}/{slug}`, tìm kiếm `POST /search` (CSRF), chi tiết `/video/{id}` (`uqload.vc` embed → Sniffer `master.m3u8` lên ExoPlayer) kèm AJAX `/video/{id}/related`.
+  - Tự động nâng cấp mọi nguồn `livecamrips.*` sang `HTML Native`, chặn tìm kiếm/auto-failover chéo và tự gắn nhãn `18+` (mở rộng `VodAdultContentFilter.ADULT_URL_TOKENS`).
+- **Tính năng Đã theo dõi (Following) kết hợp cả 2 cách**:
+  - **Theo dõi cục bộ trong app** (`UserProfile.vodFollowedModels` + `VodFollowedModel`): hoạt động ngay không cần đăng nhập dựa trên `/models` & `/model/{id}/{slug}`, tự động đồng bộ Mobile ↔ Android TV qua QR LAN.
+  - **Đồng bộ tài khoản Web**: tự đăng nhập trực tiếp trong `WebView` hiển thị (`CookieManager.flush()`, không hỏi/lưu mật khẩu), tự dò link trang following (hoặc dùng đúng URL người dùng mở khi bấm **`✓ Đồng bộ`**), gộp khử trùng giữ cờ `Web`/`Máy` và đồng bộ ngược best-effort qua `POST /interactions` khi đã đăng nhập.
+- **Xác minh phiên HTTP 403 trung thực & sửa Ad-Blocker `VodEmbedPlayerOverlay.kt`**:
+  - Khi `OkHttp` nhận `HTTP 403`/`503` hoặc challenge, hiển thị thẻ mời mở `WebView` hiển thị để người dùng tự xác nhận (không dùng `r.jina.ai`, không bypass ngầm).
+  - Sửa `isBlockedAdHost` / `isBlockedAdRequest` chỉ kiểm tra **host** (tránh chặn nhầm đường dẫn `/website/Chaturbate`, `/website/Stripchat`); thêm `verifyActionLabel` / `onVerifyDone` trên `BrowseSpaTopBar`.
+- **Giao diện Mobile & Android TV (10-foot D-Pad)**:
+  - Mobile: `MobileVodLiveCamRipsComponents.kt`, chip `Đã theo dõi (N)`, lưới 2 cột (3 cột tablet), ẩn bottom nav khi mở modal WebView, trang Model & chip `#tag` bấm được.
+  - Android TV: `TvVodLiveCamRipsComponents.kt`, nút `★ Đã theo dõi (N)` trên sidebar, lưới 4 cột ngang 16:9, panel 2 cột Đã theo dõi & hỗ trợ phím Back thoát modal WebView.
 
 ### `v4.2.15` (`versionCode = 21`) — Đổi nguồn/luồng phát thông minh, Tự chuyển luồng khi lỗi, Đánh dấu 18+ thủ công & Tích hợp `WEB_SPA` 1 lõi
 - **Thiết kế lại cụm `Nguồn API khác` & `Luồng phát (N)` trên Mobile & Android TV**:

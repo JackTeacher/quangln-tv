@@ -104,6 +104,8 @@ fun VodEmbedPlayerOverlay(
     onBrowseSwitchSource: (() -> Unit)? = null,
     onBrowseOpenSourceManager: (() -> Unit)? = null,
     onBrowseOpenSecurity: (() -> Unit)? = null,
+    verifyActionLabel: String? = null,
+    onVerifyDone: ((currentUrl: String) -> Unit)? = null,
     onToggleFullscreen: ((Boolean) -> Unit)? = null,
     onRotateOrientation: (() -> Unit)? = null,
     onSwitchToExoPlayer: (Channel) -> Unit,
@@ -260,6 +262,11 @@ fun VodEmbedPlayerOverlay(
                 onSwitchSource = onBrowseSwitchSource,
                 onOpenSourceManager = onBrowseOpenSourceManager,
                 onOpenSecurity = onBrowseOpenSecurity,
+                verifyActionLabel = verifyActionLabel,
+                onVerifyDone = {
+                    runCatching { CookieManager.getInstance().flush() }
+                    onVerifyDone?.invoke(webViewHolder[0]?.url.orEmpty())
+                },
                 onBack = {
                     val wv = webViewHolder[0]
                     if (wv?.canGoBack() == true) {
@@ -470,7 +477,7 @@ fun VodEmbedPlayerOverlay(
                                 ) {
                                     return true
                                 }
-                                if (currentMode == VodWebMode.BROWSE_SPA) {
+                                if (currentMode == VodWebMode.BROWSE_SPA && onVerifyDone == null) {
                                     val picker = currentOnBrowseDetailUrlPicked
                                     if (picker != null && VodWebPageResolver.isLikelyDetailUrl(targetStr, allowedRoot)) {
                                         mainHandler.post { picker(targetStr) }
@@ -683,14 +690,18 @@ private fun isAntiAdblockEmbedPage(rawUrl: String): Boolean {
 }
 
 private fun isBlockedAdHost(rawUrl: String): Boolean {
-    val lower = rawUrl.lowercase(Locale.US)
-    return BLOCKED_AD_DOMAINS.any { it in lower } || GOOGLE_BAIT_DOMAINS.any { it in lower }
+    val host = runCatching { Uri.parse(rawUrl).host?.lowercase(Locale.US).orEmpty() }.getOrDefault("")
+    if (host.isBlank()) return false
+    return BLOCKED_AD_DOMAINS.any { it in host } || GOOGLE_BAIT_DOMAINS.any { it in host }
 }
 
 private fun isBlockedAdRequest(rawUrl: String, allowGoogleBait: Boolean = false): Boolean {
     val lower = rawUrl.lowercase(Locale.US)
-    if (BLOCKED_AD_DOMAINS.any { it in lower }) return true
-    if (!allowGoogleBait && GOOGLE_BAIT_DOMAINS.any { it in lower }) return true
+    val host = runCatching { Uri.parse(rawUrl).host?.lowercase(Locale.US).orEmpty() }.getOrDefault("")
+    if (host.isNotBlank()) {
+        if (BLOCKED_AD_DOMAINS.any { it in host }) return true
+        if (!allowGoogleBait && GOOGLE_BAIT_DOMAINS.any { it in host }) return true
+    }
     if ("/redirect?" in lower && "apk" in lower) return true
     return "/banner-popup" in lower ||
         "/banner-popunder" in lower ||
@@ -828,6 +839,8 @@ private fun BrowseSpaTopBar(
     onSwitchSource: (() -> Unit)? = null,
     onOpenSourceManager: (() -> Unit)? = null,
     onOpenSecurity: (() -> Unit)? = null,
+    verifyActionLabel: String? = null,
+    onVerifyDone: (() -> Unit)? = null,
     onBack: () -> Unit,
     onSwitchToExoPlayer: (String) -> Unit,
     onReload: () -> Unit,
@@ -905,6 +918,23 @@ private fun BrowseSpaTopBar(
                         modifier = Modifier.size(16.dp)
                     )
                 }
+            }
+        }
+        if (!verifyActionLabel.isNullOrBlank() && onVerifyDone != null) {
+            Surface(
+                onClick = onVerifyDone,
+                color = Color(0xFF10B981),
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(
+                    text = verifyActionLabel,
+                    color = Color(0xFF022C22),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
             }
         }
         if (detectedM3u8Url != null) {
@@ -1015,7 +1045,7 @@ private fun EmbedPlayerTopBar(
                 )
             }
 
-            if (detectedM3u8Url != null) {
+        if (detectedM3u8Url != null) {
                 EmbedActionPill(
                     icon = Icons.Rounded.PlayArrow,
                     label = "ExoPlayer",

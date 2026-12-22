@@ -66,17 +66,21 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ProfileMode
+import com.quangln.tv.core.vod.VOD_LCR_MODELS_CATEGORY_ID
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodFavorite
+import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.core.vod.findMatchingFavorite
+import com.quangln.tv.core.vod.toFollowedModel
 import com.quangln.tv.core.vod.visibleVodFavorites
+import com.quangln.tv.core.vod.visibleVodFollowedModels
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.shared.VodWebMode
@@ -124,7 +128,14 @@ fun TvVodOverlay(
     val visibleFavorites = remember(profileFavorites, allowAdultVod) {
         profileFavorites.visibleVodFavorites(allowAdultVod)
     }
+    val visibleFollowedModels = remember(activeProfile.vodFollowedModels, allowAdultVod) {
+        activeProfile.vodFollowedModels.visibleVodFollowedModels(allowAdultVod)
+    }
     var favoritesOnly by remember { mutableStateOf(false) }
+    var followingOnly by remember { mutableStateOf(false) }
+    var followingSelectedModelKey by remember { mutableStateOf<String?>(null) }
+    var webSessionModalUrl by remember { mutableStateOf<String?>(null) }
+    var webSessionModalMode by remember { mutableStateOf("verify_403") }
 
     var showSearchKeyboard by remember { mutableStateOf(false) }
     var showYearCombobox by remember { mutableStateOf(false) }
@@ -152,7 +163,29 @@ fun TvVodOverlay(
     }
 
     LaunchedEffect(isKids) {
-        if (isKids) favoritesOnly = false
+        if (isKids) {
+            favoritesOnly = false
+            followingOnly = false
+        }
+    }
+
+    LaunchedEffect(state.isHtmlNativeSource) {
+        if (!state.isHtmlNativeSource) {
+            followingOnly = false
+            followingSelectedModelKey = null
+        }
+    }
+
+    LaunchedEffect(followingOnly, followingSelectedModelKey, visibleFollowedModels, state.activeSourceId) {
+        if (followingOnly && state.isHtmlNativeSource) {
+            val targetId = followingSelectedModelKey?.let { key ->
+                visibleFollowedModels.firstOrNull { it.key == key }?.modelId?.ifBlank { key }
+            }
+            vodViewModel.loadFollowingFeed(visibleFollowedModels, targetId)
+            if (state.discoverModels.isEmpty()) {
+                vodViewModel.loadDiscoverModels(page = 1)
+            }
+        }
     }
 
     LaunchedEffect(state.detail) {
@@ -184,6 +217,10 @@ fun TvVodOverlay(
     DisposableEffect(vodViewModel, onClose) {
         onRegisterBackInterceptor {
             when {
+                webSessionModalUrl != null -> {
+                    webSessionModalUrl = null
+                    true
+                }
                 activeEmbedRequest != null -> {
                     activeEmbedRequest = null
                     true
@@ -220,6 +257,10 @@ fun TvVodOverlay(
                 }
                 favoritesOnly -> {
                     favoritesOnly = false
+                    true
+                }
+                followingOnly -> {
+                    followingOnly = false
                     true
                 }
                 else -> {
@@ -371,17 +412,49 @@ fun TvVodOverlay(
                     allSources = allSources,
                     visibleFavorites = visibleFavorites,
                     profileFavorites = profileFavorites,
+                    visibleFollowedModels = visibleFollowedModels,
                     knownSourceIds = knownSourceIds,
                     favoritesOnly = favoritesOnly,
+                    followingOnly = followingOnly,
+                    followingSelectedModelKey = followingSelectedModelKey,
                     focusedPosterItem = focusedPosterItem,
                     accent = vodAccent,
-                    onSelectFavoritesOnly = { favoritesOnly = it },
+                    onSelectFavoritesOnly = {
+                        favoritesOnly = it
+                        if (it) followingOnly = false
+                    },
+                    onSelectFollowingOnly = {
+                        followingOnly = it
+                        if (it) favoritesOnly = false
+                    },
+                    onSelectFollowingModelKey = { followingSelectedModelKey = it },
+                    onOpenWebSession = { url, mode ->
+                        webSessionModalMode = mode
+                        webSessionModalUrl = url
+                    },
+                    onResyncWeb = {
+                        vodViewModel.syncWebFollowedModels { sId, sUrl, models ->
+                            viewModel.mergeWebFollowedModels(sId, sUrl, models)
+                        }
+                    },
+                    onToggleFollowModel = { dm ->
+                        val nowLocal = viewModel.toggleVodFollowedModel(dm)
+                        vodViewModel.syncWebFollowAction(dm, nowLocal)
+                    },
+                    onOpenModelProfile = { dm ->
+                        followingOnly = false
+                        favoritesOnly = false
+                        vodViewModel.openModelProfile(dm)
+                    },
+                    onRetrySessionVerify = { vodViewModel.onSessionVerified() },
                     onSelectCategory = { catId ->
                         favoritesOnly = false
+                        followingOnly = false
                         vodViewModel.selectCategory(catId)
                     },
                     onSelectCountry = { slug ->
                         favoritesOnly = false
+                        followingOnly = false
                         vodViewModel.selectCountry(slug)
                     },
                     onOpenYearCombobox = { showYearCombobox = true },
@@ -400,13 +473,17 @@ fun TvVodOverlay(
         // 10-FOOT FULLSCREEN DETAIL OVERLAY
         val picked = state.detail
         if (picked != null) {
+            val pickedModel = picked.toFollowedModel()
+            val pickedModelFollowed = pickedModel != null && visibleFollowedModels.any {
+                it.key == pickedModel.key || (pickedModel.modelId.isNotBlank() && it.modelId == pickedModel.modelId)
+            }
             TvVodDetailOverlay(
                 item = picked,
                 detailLoading = state.detailLoading,
                 detailError = state.detailError,
                 activeSourceLabel = state.detailSourceName.ifBlank { state.activeSourceLabel },
                 activeEpisodeUrl = activeVodEpisodeUrl ?: activeEmbedRequest?.episode?.url,
-                relatedItems = state.items.filter { it.id != picked.id },
+                relatedItems = picked.detailRelatedItems.ifEmpty { state.items.filter { it.id != picked.id } },
                 detailAlternatives = state.detailAlternatives,
                 searchingAlternatives = state.searchingAlternatives,
                 resolvingEpisodeVideoId = state.resolvingEpisodeVideoId,
@@ -434,6 +511,25 @@ fun TvVodOverlay(
                 },
                 isFavorite = profileFavorites.findMatchingFavorite(picked) != null,
                 onToggleFavorite = { viewModel.toggleVodFavorite(picked) },
+                isModelFollowed = pickedModelFollowed,
+                onToggleFollowModel = {
+                    pickedModel?.let { m ->
+                        val nowLocal = viewModel.toggleVodFollowedModel(m)
+                        vodViewModel.syncWebFollowAction(m, nowLocal)
+                    }
+                },
+                onOpenModelProfile = {
+                    pickedModel?.let { m ->
+                        followingOnly = false
+                        favoritesOnly = false
+                        vodViewModel.openModelProfile(m)
+                    }
+                },
+                onSelectTag = { tag ->
+                    followingOnly = false
+                    favoritesOnly = false
+                    vodViewModel.selectTagFilter(tag)
+                },
                 accent = vodAccent,
                 firstFocusRequester = detailFirstFocus,
                 onPlayEpisode = { movie, serverName, serverEps, epIdx ->
@@ -612,6 +708,43 @@ fun TvVodOverlay(
         }
 
         // FULLSCREEN WEBVIEW EMBED PLAYER (NGUONC / LINK_EMBED FALLBACK)
+        webSessionModalUrl?.let { targetUrl ->
+            val isLoginSync = webSessionModalMode == "login_sync"
+            val req = remember(targetUrl) {
+                val ep = VodEpisode(label = "Web", url = targetUrl, streamType = "embed", skipDefaultReferer = true)
+                val item = VodItem(
+                    id = "tv_lcr_session_${targetUrl.hashCode()}",
+                    sourceMode = VodSourceMode.CUSTOM_MACCMS,
+                    title = if (isLoginSync) "Đăng nhập tài khoản Web" else "Xác nhận phiên truy cập",
+                    posterUrl = "",
+                    episodes = listOf(ep),
+                    referer = targetUrl
+                )
+                VodEmbedRequest(item, ep)
+            }
+            VodEmbedPlayerOverlay(
+                request = req,
+                isTv = true,
+                mode = VodWebMode.BROWSE_SPA,
+                verifyActionLabel = if (isLoginSync) "✓ Đồng bộ" else "✓ Xong",
+                onVerifyDone = { currentUrl ->
+                    webSessionModalUrl = null
+                    if (isLoginSync) {
+                        val customUrl = currentUrl.takeIf {
+                            it.contains("follow", true) || it.contains("subscrib", true) || it.contains("favorit", true)
+                        }
+                        vodViewModel.syncWebFollowedModels(customFollowingUrl = customUrl) { sId, sUrl, models ->
+                            viewModel.mergeWebFollowedModels(sId, sUrl, models)
+                        }
+                    } else {
+                        vodViewModel.onSessionVerified()
+                    }
+                },
+                onSwitchToExoPlayer = {},
+                onClose = { webSessionModalUrl = null }
+            )
+        }
+
         activeEmbedRequest?.let { req ->
             VodEmbedPlayerOverlay(
                 request = req,
@@ -695,11 +828,21 @@ private fun TvVodBrowseSplitContent(
     allSources: List<com.quangln.tv.core.vod.VodApiSource>,
     visibleFavorites: List<VodFavorite>,
     profileFavorites: List<VodFavorite>,
+    visibleFollowedModels: List<VodFollowedModel>,
     knownSourceIds: Set<String>,
     favoritesOnly: Boolean,
+    followingOnly: Boolean,
+    followingSelectedModelKey: String?,
     focusedPosterItem: VodItem?,
     accent: Color,
     onSelectFavoritesOnly: (Boolean) -> Unit,
+    onSelectFollowingOnly: (Boolean) -> Unit,
+    onSelectFollowingModelKey: (String?) -> Unit,
+    onOpenWebSession: (url: String, mode: String) -> Unit,
+    onResyncWeb: () -> Unit,
+    onToggleFollowModel: (VodFollowedModel) -> Unit,
+    onOpenModelProfile: (VodFollowedModel) -> Unit,
+    onRetrySessionVerify: () -> Unit,
     onSelectCategory: (String) -> Unit,
     onSelectCountry: (String) -> Unit,
     onOpenYearCombobox: () -> Unit,
@@ -722,12 +865,59 @@ private fun TvVodBrowseSplitContent(
             selectedCategoryId = state.selectedCategoryId,
             favoritesCount = visibleFavorites.size,
             favoritesOnly = favoritesOnly,
+            showFollowingTab = state.isHtmlNativeSource,
+            followingCount = visibleFollowedModels.size,
+            followingOnly = followingOnly,
             onSelectFavoritesOnly = onSelectFavoritesOnly,
+            onSelectFollowingOnly = onSelectFollowingOnly,
             onSelectCategory = onSelectCategory
         )
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             when {
+                followingOnly && !isKids && state.isHtmlNativeSource -> {
+                    TvVodFollowingPanel(
+                        followedModels = visibleFollowedModels,
+                        discoverModels = state.discoverModels,
+                        feedItems = state.followingFeedItems,
+                        selectedModelKey = followingSelectedModelKey,
+                        webLoggedIn = state.webFollowLoggedIn,
+                        webSyncing = state.webFollowSyncing,
+                        webStatusNote = state.webFollowStatusNote,
+                        feedLoading = state.followingFeedLoading,
+                        feedError = state.followingFeedError,
+                        accent = accent,
+                        onSelectModelKey = onSelectFollowingModelKey,
+                        onOpenWebLogin = {
+                            val target = state.discoveredFollowingUrl
+                                ?: activeSource?.baseUrl?.trimEnd('/')?.plus("/login")
+                                ?: "https://livecamrips.to/login"
+                            onOpenWebSession(target, "login_sync")
+                        },
+                        onResyncWeb = onResyncWeb,
+                        onToggleFollowModel = onToggleFollowModel,
+                        onOpenModelProfile = onOpenModelProfile,
+                        onOpenVideoDetail = onOpenDetail
+                    )
+                }
+                state.isHtmlNativeSource && state.sessionVerificationUrl != null && !favoritesOnly -> {
+                    TvVodSessionVerifyPanel(
+                        targetUrl = state.sessionVerificationUrl.orEmpty(),
+                        accent = accent,
+                        onOpenWebVerify = { onOpenWebSession(state.sessionVerificationUrl.orEmpty(), "verify_403") },
+                        onRetry = onRetrySessionVerify
+                    )
+                }
+                state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null -> {
+                    TvVodDiscoverModelsPanel(
+                        models = state.discoverModels,
+                        followedModels = visibleFollowedModels,
+                        loading = state.discoverModelsLoading,
+                        accent = accent,
+                        onOpenModelProfile = onOpenModelProfile,
+                        onToggleFollowModel = onToggleFollowModel
+                    )
+                }
                 favoritesOnly && !isKids -> {
                     if (visibleFavorites.isEmpty()) {
                         TvVodFavoritesEmptyPanel(
@@ -759,7 +949,7 @@ private fun TvVodBrowseSplitContent(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         val heroItem = focusedPosterItem ?: state.items.firstOrNull()
-                        if (heroItem != null && state.detail == null && state.items.isNotEmpty()) {
+                        if (heroItem != null && state.detail == null && state.items.isNotEmpty() && !state.isHtmlNativeSource) {
                             TvVodAmbientHero(
                                 item = heroItem,
                                 activeSourceLabel = state.activeSourceLabel,
@@ -769,16 +959,39 @@ private fun TvVodBrowseSplitContent(
                                 onToggleFavorite = { onToggleFavorite(heroItem) }
                             )
                         }
-                        TvVodCountryFilterRibbon(
-                            countries = state.countries,
-                            selectedCountrySlug = state.selectedCountrySlug,
-                            selectedYear = state.selectedYear,
-                            hasActiveFilters = state.hasActiveFilters,
-                            accent = accent,
-                            onSelectCountry = onSelectCountry,
-                            onOpenYearCombobox = onOpenYearCombobox,
-                            onResetFilters = onResetFilters
-                        )
+                        if (!state.isHtmlNativeSource) {
+                            TvVodCountryFilterRibbon(
+                                countries = state.countries,
+                                selectedCountrySlug = state.selectedCountrySlug,
+                                selectedYear = state.selectedYear,
+                                hasActiveFilters = state.hasActiveFilters,
+                                accent = accent,
+                                onSelectCountry = onSelectCountry,
+                                onOpenYearCombobox = onOpenYearCombobox,
+                                onResetFilters = onResetFilters
+                            )
+                        } else if (state.activeModelFilter != null || state.activeTagFilter != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                state.activeModelFilter?.let { mf ->
+                                    val isFol = visibleFollowedModels.any { it.key == mf.key || (mf.modelId.isNotBlank() && it.modelId == mf.modelId) }
+                                    Text("Model: ${mf.displayName}", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    TvFocusButton(
+                                        label = if (isFol) "✓ Đang theo dõi" else "+ Theo dõi",
+                                        selected = isFol,
+                                        onClick = { onToggleFollowModel(mf) }
+                                    )
+                                    TvFocusButton(label = "← Quay lại", onClick = { onSelectCategory(state.selectedCategoryId) })
+                                }
+                                state.activeTagFilter?.let { tf ->
+                                    Text("Tag: #$tf", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    TvFocusButton(label = "× Bỏ lọc", onClick = { onSelectCategory(state.selectedCategoryId) })
+                                }
+                            }
+                        }
                         when {
                             state.loading && state.items.isEmpty() -> {
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -824,20 +1037,29 @@ private fun TvVodBrowseSplitContent(
                             }
                             else -> {
                                 LazyVerticalGrid(
-                                    columns = GridCells.Fixed(5),
+                                    columns = GridCells.Fixed(if (state.isHtmlNativeSource) 4 else 5),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 18.dp),
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
                                     itemsIndexed(state.items, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
-                                        TvVodCinematicPosterCard(
-                                            item = item,
-                                            accent = accent,
-                                            isFavorite = profileFavorites.findMatchingFavorite(item) != null,
-                                            onFocused = { onFocusPoster(item) },
-                                            onClick = { onOpenDetail(item) }
-                                        )
+                                        if (state.isHtmlNativeSource) {
+                                            TvVodCamPosterCard(
+                                                item = item,
+                                                accent = accent,
+                                                onFocused = { onFocusPoster(item) },
+                                                onClick = { onOpenDetail(item) }
+                                            )
+                                        } else {
+                                            TvVodCinematicPosterCard(
+                                                item = item,
+                                                accent = accent,
+                                                isFavorite = profileFavorites.findMatchingFavorite(item) != null,
+                                                onFocused = { onFocusPoster(item) },
+                                                onClick = { onOpenDetail(item) }
+                                            )
+                                        }
                                     }
                                     if (state.canLoadMore) {
                                         item(span = { GridItemSpan(maxLineSpan) }) {

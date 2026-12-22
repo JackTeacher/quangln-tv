@@ -117,6 +117,10 @@ fun MobileVodDetailScreen(
     relatedItems: List<VodItem>,
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
+    isModelFollowed: Boolean = false,
+    onToggleFollowModel: () -> Unit = {},
+    onOpenModelProfile: () -> Unit = {},
+    onSelectTag: (String) -> Unit = {},
     accent: Color,
     isLandscape: Boolean,
     isEmbedFullscreen: Boolean,
@@ -473,6 +477,19 @@ fun MobileVodDetailScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (item.modelSlug.isNotBlank() || item.tags.isNotEmpty()) {
+                item(key = "detail_model_and_tags") {
+                    MobileVodDetailTagsAndModelBar(
+                        item = item,
+                        isModelFollowed = isModelFollowed,
+                        accent = accent,
+                        onOpenModelProfile = onOpenModelProfile,
+                        onToggleFollowModel = onToggleFollowModel,
+                        onSelectTag = onSelectTag
+                    )
                 }
             }
 

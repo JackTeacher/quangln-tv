@@ -18,7 +18,8 @@ enum class CustomVodProtocol {
     NGUONC_REST,
     STREMIO_ADDON,
     WP_REST,
-    WEB_SPA
+    WEB_SPA,
+    LIVECAMRIPS_HTML
 }
 
 enum class VodSourceGroup(
@@ -165,6 +166,60 @@ data class VodDetailAlternative(
 )
 
 const val VOD_SCANNED_QUAY_LEN_CATEGORY_ID = "scan:quay-len"
+const val VOD_LCR_MODELS_CATEGORY_ID = "lcr:models"
+const val VOD_LCR_TAG_PREFIX = "lcr:tag:"
+const val VOD_LCR_MODEL_PREFIX = "lcr:model:"
+
+@Serializable
+data class VodFollowedModel(
+    val key: String,
+    val modelId: String,
+    val slug: String,
+    val displayName: String,
+    val site: String = "",
+    val category: String = "",
+    val sourceId: String = "",
+    val sourceBaseUrl: String = "",
+    val avatarUrl: String = "",
+    val followedLocal: Boolean = true,
+    val followedWeb: Boolean = false,
+    val followedAtMs: Long = 0L
+) {
+    val isActiveFollow: Boolean
+        get() = followedLocal || followedWeb
+}
+
+fun List<VodFollowedModel>.visibleVodFollowedModels(allowAdultContent: Boolean): List<VodFollowedModel> =
+    if (!allowAdultContent) {
+        emptyList()
+    } else {
+        filter { it.isActiveFollow }.sortedByDescending { it.followedAtMs }
+    }
+
+fun VodItem.toFollowedModel(
+    followedLocal: Boolean = true,
+    followedWeb: Boolean = false,
+    nowMs: Long = System.currentTimeMillis()
+): VodFollowedModel? {
+    val cleanSlug = modelSlug.trim()
+    val cleanId = modelId.trim()
+    if (cleanSlug.isBlank() && cleanId.isBlank()) return null
+    val resolvedKey = if (cleanId.isNotBlank()) "lcr:$cleanId" else "slug:${cleanSlug.lowercase()}"
+    return VodFollowedModel(
+        key = resolvedKey,
+        modelId = cleanId,
+        slug = cleanSlug.ifBlank { cleanId },
+        displayName = cleanSlug.ifBlank { cleanId },
+        site = siteName.ifBlank { area },
+        category = categoryName,
+        sourceId = sourceId,
+        sourceBaseUrl = sourceBaseUrl,
+        avatarUrl = posterUrl,
+        followedLocal = followedLocal,
+        followedWeb = followedWeb,
+        followedAtMs = nowMs
+    )
+}
 
 data class VodCategory(
     val id: String,
@@ -293,7 +348,12 @@ data class VodItem(
     val sourceName: String = "",
     val sourceBaseUrl: String = "",
     val altSources: List<VodItem> = emptyList(),
-    val originalTitle: String = ""
+    val originalTitle: String = "",
+    val modelId: String = "",
+    val modelSlug: String = "",
+    val siteName: String = "",
+    val tags: List<String> = emptyList(),
+    val detailRelatedItems: List<VodItem> = emptyList()
 ) {
     val displayMeta: String
         get() = listOf(year, area, categoryName, remarks)

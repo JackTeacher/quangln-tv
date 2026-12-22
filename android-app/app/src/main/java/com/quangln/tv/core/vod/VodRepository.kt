@@ -31,6 +31,39 @@ class VodRepository {
 
     private val wpRestAdapter by lazy { VodWpRestAdapter(client) }
     private val webPageResolver by lazy { VodWebPageResolver(client) }
+    private val liveCamRipsAdapter by lazy { VodLiveCamRipsAdapter(client) }
+
+    fun isHtmlNativeSource(source: VodApiSource?): Boolean =
+        source != null && VodLiveCamRipsAdapter.isLiveCamRipsUrl(source.baseUrl)
+
+    suspend fun fetchLiveCamRipsModels(baseUrl: String, page: Int = 1): Result<List<VodFollowedModel>> =
+        withContext(Dispatchers.IO) {
+            runCatching { liveCamRipsAdapter.fetchDiscoverModels(normalizeBaseUrl(baseUrl), page) }
+        }
+
+    suspend fun fetchLiveCamRipsFollowingFeed(
+        baseUrl: String,
+        models: List<VodFollowedModel>,
+        filterModelId: String? = null
+    ): Result<List<VodItem>> = withContext(Dispatchers.IO) {
+        runCatching { liveCamRipsAdapter.fetchFollowingFeed(normalizeBaseUrl(baseUrl), models, filterModelId) }
+    }
+
+    suspend fun syncLiveCamRipsWebFollowing(
+        baseUrl: String,
+        customFollowingUrl: String? = null
+    ): WebFollowSyncResult = withContext(Dispatchers.IO) {
+        liveCamRipsAdapter.syncWebFollowedModels(normalizeBaseUrl(baseUrl), customFollowingUrl)
+    }
+
+    suspend fun toggleLiveCamRipsWebFollow(
+        baseUrl: String,
+        modelId: String,
+        slug: String,
+        follow: Boolean
+    ): Boolean = withContext(Dispatchers.IO) {
+        liveCamRipsAdapter.toggleWebFollowInteraction(normalizeBaseUrl(baseUrl), modelId, slug, follow)
+    }
 
     fun isWebSpaHint(protocolHint: String): Boolean {
         val norm = protocolHint.trim().lowercase(Locale.US)
@@ -39,6 +72,7 @@ class VodRepository {
 
     fun isWebSpaSource(source: VodApiSource?): Boolean {
         if (source == null) return false
+        if (VodLiveCamRipsAdapter.isLiveCamRipsUrl(source.baseUrl)) return false
         if (isWebSpaHint(source.protocolHint)) return true
         return protocolCache[normalizeBaseUrl(source.baseUrl)] == CustomVodProtocol.WEB_SPA
     }
@@ -82,6 +116,7 @@ class VodRepository {
     fun detectProtocolLabelSync(rawUrl: String): String {
         val lower = rawUrl.trim().lowercase(Locale.US)
         return when {
+            VodLiveCamRipsAdapter.isLiveCamRipsUrl(lower) -> "HTML Native"
             "/wp-json" in lower -> "WP-REST"
             "manifest.json" in lower || "stremio" in lower -> "Stremio"
             "nguonc" in lower || "/api/films" in lower || "/api/film" in lower -> "NguonC"
@@ -108,6 +143,45 @@ class VodRepository {
 
     suspend fun probeSource(source: VodApiSource): VodSourceHealth = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
+        if (VodLiveCamRipsAdapter.isLiveCamRipsUrl(source.baseUrl)) {
+            val clean = normalizeBaseUrl(source.baseUrl)
+            protocolCache[clean] = CustomVodProtocol.LIVECAMRIPS_HTML
+            return@withContext try {
+                val page = liveCamRipsAdapter.fetchList(clean, 1, "Featured", "")
+                val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
+                VodSourceHealth(
+                    sourceId = source.id,
+                    status = if (ping <= 1500) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
+                    pingMs = ping,
+                    protocolLabel = "HTML Native",
+                    totalItems = page.total.coerceAtLeast(page.items.size),
+                    categoryCount = liveCamRipsAdapter.categories().size,
+                    checkedAtMs = System.currentTimeMillis(),
+                    isAdultSampled = true
+                )
+            } catch (_: LiveCamRipsSessionRequiredException) {
+                val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
+                VodSourceHealth(
+                    sourceId = source.id,
+                    status = VodHealthStatus.ALIVE,
+                    pingMs = ping,
+                    protocolLabel = "HTML Native",
+                    categoryCount = liveCamRipsAdapter.categories().size,
+                    checkedAtMs = System.currentTimeMillis(),
+                    isAdultSampled = true
+                )
+            } catch (err: Throwable) {
+                VodSourceHealth(
+                    sourceId = source.id,
+                    status = VodHealthStatus.ERROR,
+                    pingMs = -1,
+                    protocolLabel = "HTML Native",
+                    errorMessage = err.message ?: "Không kết nối được nguồn HTML",
+                    checkedAtMs = System.currentTimeMillis(),
+                    isAdultSampled = true
+                )
+            }
+        }
         if (isWebSpaHint(source.protocolHint)) {
             val (code, contentType, body) = probeHttpRaw(normalizeBaseUrl(source.baseUrl))
             val lowerBody = body.lowercase(Locale.US)
@@ -147,6 +221,7 @@ class VodRepository {
                         CustomVodProtocol.STREMIO_ADDON -> "Stremio"
                         CustomVodProtocol.WP_REST -> "WP-REST"
                         CustomVodProtocol.WEB_SPA -> "WebView"
+                        CustomVodProtocol.LIVECAMRIPS_HTML -> "HTML Native"
                         null -> "REST"
                     }
                 }
@@ -429,7 +504,7 @@ class VodRepository {
         keyword: String,
         kidsOnly: Boolean
     ): Result<List<VodItem>> = withContext(Dispatchers.IO) {
-        if (kidsOnly || isWebSpaSource(source)) return@withContext Result.success(emptyList())
+        if (kidsOnly || isWebSpaSource(source) || isHtmlNativeSource(source)) return@withContext Result.success(emptyList())
         fetchCustomList(source.baseUrl, 1, "all", keyword).map { page ->
             page.items.map { item ->
                 item.copy(
@@ -451,6 +526,7 @@ class VodRepository {
                 CustomVodProtocol.STREMIO_ADDON -> fetchStremioCategories(normalizeStremioRoot(clean))
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchCategories(clean)
                 CustomVodProtocol.WEB_SPA -> listOf(VodCategory("all", "Duyệt Web"))
+                CustomVodProtocol.LIVECAMRIPS_HTML -> liveCamRipsAdapter.categories()
             }
         }
     }
@@ -464,7 +540,8 @@ class VodRepository {
                 CustomVodProtocol.MACCMS,
                 CustomVodProtocol.STREMIO_ADDON,
                 CustomVodProtocol.WP_REST,
-                CustomVodProtocol.WEB_SPA -> DEFAULT_VOD_COUNTRIES
+                CustomVodProtocol.WEB_SPA,
+                CustomVodProtocol.LIVECAMRIPS_HTML -> DEFAULT_VOD_COUNTRIES
             }
         }
     }
@@ -474,6 +551,7 @@ class VodRepository {
         protocolCache[clean]?.let { return it }
         val lower = clean.lowercase(Locale.US)
         return when {
+            VodLiveCamRipsAdapter.isLiveCamRipsUrl(lower) -> CustomVodProtocol.LIVECAMRIPS_HTML
             "/wp-json" in lower -> CustomVodProtocol.WP_REST
             "manifest.json" in lower -> CustomVodProtocol.STREMIO_ADDON
             "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> CustomVodProtocol.MACCMS
@@ -495,7 +573,8 @@ class VodRepository {
         CustomVodProtocol.WP_REST,
         CustomVodProtocol.KKPHIM_REST,
         CustomVodProtocol.NGUONC_REST,
-        CustomVodProtocol.WEB_SPA -> "en"
+        CustomVodProtocol.WEB_SPA,
+        CustomVodProtocol.LIVECAMRIPS_HTML -> "en"
         null -> "zh-CN"
     }
 
@@ -530,6 +609,7 @@ class VodRepository {
                 CustomVodProtocol.STREMIO_ADDON -> fetchStremioList(normalizeStremioRoot(clean), page, categoryId, keyword)
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchList(clean, page, categoryId, keyword)
                 CustomVodProtocol.WEB_SPA -> VodPage(emptyList(), page, 1, 0)
+                CustomVodProtocol.LIVECAMRIPS_HTML -> liveCamRipsAdapter.fetchList(clean, page, categoryId, keyword)
             }
         }
     }
@@ -548,6 +628,7 @@ class VodRepository {
                 CustomVodProtocol.STREMIO_ADDON -> fetchStremioDetail(normalizeStremioRoot(clean), item, extraStremioSources)
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchDetail(clean, item)
                 CustomVodProtocol.WEB_SPA -> item
+                CustomVodProtocol.LIVECAMRIPS_HTML -> liveCamRipsAdapter.fetchDetail(clean, item)
             }
         }
     }
@@ -556,6 +637,7 @@ class VodRepository {
         protocolCache[cleanBase]?.let { return it }
         val lower = cleanBase.lowercase(Locale.US)
         val detected = when {
+            VodLiveCamRipsAdapter.isLiveCamRipsUrl(lower) -> CustomVodProtocol.LIVECAMRIPS_HTML
             "/wp-json" in lower -> CustomVodProtocol.WP_REST
             "manifest.json" in lower -> CustomVodProtocol.STREMIO_ADDON
             "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> CustomVodProtocol.MACCMS

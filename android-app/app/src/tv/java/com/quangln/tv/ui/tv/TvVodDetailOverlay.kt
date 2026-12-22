@@ -262,6 +262,10 @@ fun TvVodDetailOverlay(
     onSelectResolvedStream: (VodEpisode) -> Unit = {},
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
+    isModelFollowed: Boolean = false,
+    onToggleFollowModel: () -> Unit = {},
+    onOpenModelProfile: () -> Unit = {},
+    onSelectTag: (String) -> Unit = {},
     accent: Color,
     firstFocusRequester: FocusRequester,
     onPlayEpisode: (item: VodItem, serverName: String, serverEpisodes: List<VodEpisode>, episodeIndex: Int) -> Unit,
@@ -348,6 +352,18 @@ fun TvVodDetailOverlay(
                     onReloadDetail = onReloadDetail,
                     onClose = onClose
                 )
+            }
+
+            if (item.modelSlug.isNotBlank() || item.tags.isNotEmpty()) {
+                item(key = "tv_detail_model_follow") {
+                    TvVodDetailModelFollowRow(
+                        item = item,
+                        isModelFollowed = isModelFollowed,
+                        onOpenModelProfile = onOpenModelProfile,
+                        onToggleFollowModel = onToggleFollowModel,
+                        onSelectTag = onSelectTag
+                    )
+                }
             }
 
             if (detailAlternatives.isNotEmpty() || searchingAlternatives) {

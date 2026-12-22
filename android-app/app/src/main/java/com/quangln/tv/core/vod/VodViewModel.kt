@@ -55,7 +55,20 @@ data class VodUiState(
     val resolvedEpisodeError: String? = null,
     val stremioSubtitles: List<VodSubtitleTrackOption> = emptyList(),
     val isWebSpaMode: Boolean = false,
-    val resolvingWebSpa: Boolean = false
+    val resolvingWebSpa: Boolean = false,
+    val isHtmlNativeSource: Boolean = false,
+    val sessionVerificationUrl: String? = null,
+    val activeTagFilter: String? = null,
+    val activeModelFilter: VodFollowedModel? = null,
+    val discoverModels: List<VodFollowedModel> = emptyList(),
+    val discoverModelsLoading: Boolean = false,
+    val followingFeedItems: List<VodItem> = emptyList(),
+    val followingFeedLoading: Boolean = false,
+    val followingFeedError: String? = null,
+    val webFollowSyncing: Boolean = false,
+    val webFollowLoggedIn: Boolean = false,
+    val webFollowStatusNote: String? = null,
+    val discoveredFollowingUrl: String? = null
 ) {
     val canLoadMore: Boolean
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
@@ -182,6 +195,7 @@ class VodViewModel(
         }
 
         val isSpa = repository.isWebSpaSource(targetSource)
+        val isHtmlNative = repository.isHtmlNativeSource(targetSource)
         _state.value = prev.copy(
             activeSourceId = targetSource.id,
             activeSourceName = targetSource.name,
@@ -190,7 +204,7 @@ class VodViewModel(
             kidsOnly = kidsOnly,
             hideAdultContent = effectiveHide,
             categories = defaultCategories,
-            selectedCategoryId = "all",
+            selectedCategoryId = if (isHtmlNative) "Featured" else "all",
             countries = DEFAULT_VOD_COUNTRIES,
             selectedCountrySlug = "all",
             selectedYear = "all",
@@ -209,7 +223,20 @@ class VodViewModel(
             detailAlternatives = emptyList(),
             searchingAlternatives = false,
             isWebSpaMode = isSpa,
-            resolvingWebSpa = false
+            resolvingWebSpa = false,
+            isHtmlNativeSource = isHtmlNative,
+            sessionVerificationUrl = null,
+            activeTagFilter = null,
+            activeModelFilter = null,
+            discoverModels = emptyList(),
+            discoverModelsLoading = false,
+            followingFeedItems = emptyList(),
+            followingFeedLoading = false,
+            followingFeedError = null,
+            webFollowSyncing = false,
+            webFollowLoggedIn = false,
+            webFollowStatusNote = null,
+            discoveredFollowingUrl = null
         )
         if (isSpa) return
 
@@ -345,7 +372,7 @@ class VodViewModel(
         val enabledSources = allKnownSources.filter {
             it.enabled && (!hideAdultEnabled || !VodAdultContentFilter.isAdultSource(it))
         }
-        val useMultiSearch = s.keyword.isNotBlank() && multiSourceSearchEnabled && !s.kidsOnly && enabledSources.size > 1
+        val useMultiSearch = !s.isHtmlNativeSource && s.keyword.isNotBlank() && multiSourceSearchEnabled && !s.kidsOnly && enabledSources.size > 1
 
         _state.value = s.copy(
             loading = true,
@@ -369,12 +396,28 @@ class VodViewModel(
             return
         }
 
+        if (s.isHtmlNativeSource && s.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID) {
+            _state.update { it.copy(loading = false, error = null) }
+            loadDiscoverModels(page = 1)
+            return
+        }
+
+        val effectiveCategoryId = when {
+            s.activeModelFilter != null -> {
+                val m = s.activeModelFilter
+                val path = if (m.modelId.isNotBlank()) "${m.modelId}/${m.slug}" else m.slug
+                "$VOD_LCR_MODEL_PREFIX$path"
+            }
+            !s.activeTagFilter.isNullOrBlank() -> "$VOD_LCR_TAG_PREFIX${s.activeTagFilter}"
+            else -> s.selectedCategoryId
+        }
+
         listJob = viewModelScope.launch {
             val startedMs = System.currentTimeMillis()
             val result = repository.fetchCustomList(
                 baseUrl = s.customApiUrl,
                 page = 1,
-                categoryId = s.selectedCategoryId,
+                categoryId = effectiveCategoryId,
                 keyword = s.keyword,
                 countrySlug = s.selectedCountrySlug,
                 yearFilter = s.selectedYear
@@ -421,13 +464,26 @@ class VodViewModel(
                     total = page.total,
                     loading = false,
                     error = null,
+                    sessionVerificationUrl = null,
                     healthMap = _state.value.healthMap + (s.activeSourceId to updatedHealth)
                 )
-                if (shouldUpdateCats || updatedCats.any { translator.detectForeignScriptLang(it.name) != null }) {
-                    launchCategoryTranslation(s.activeSourceId, updatedCats)
+                if (!s.isHtmlNativeSource) {
+                    if (shouldUpdateCats || updatedCats.any { translator.detectForeignScriptLang(it.name) != null }) {
+                        launchCategoryTranslation(s.activeSourceId, updatedCats)
+                    }
+                    launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, instantItems)
                 }
-                launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, instantItems)
             }.onFailure { err ->
+                if (err is LiveCamRipsSessionRequiredException) {
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            error = null,
+                            sessionVerificationUrl = err.targetUrl
+                        )
+                    }
+                    return@launch
+                }
                 val failedHealth = VodSourceHealth(
                     sourceId = s.activeSourceId,
                     status = VodHealthStatus.ERROR,
@@ -439,7 +495,7 @@ class VodViewModel(
                 _state.update { it.copy(healthMap = it.healthMap + (s.activeSourceId to failedHealth)) }
 
                 // Auto-Failover to priority backup source when browsing fails (never failover into WEB_SPA)
-                if (autoFailoverEnabled && s.keyword.isBlank() && !s.kidsOnly) {
+                if (autoFailoverEnabled && !s.isHtmlNativeSource && s.keyword.isBlank() && !s.kidsOnly) {
                     val candidates = enabledSources.filter { it.id != s.activeSourceId && !repository.isWebSpaSource(it) }
                     for (cand in candidates) {
                         val fbStart = System.currentTimeMillis()
@@ -506,12 +562,21 @@ class VodViewModel(
         val s = _state.value
         if (!s.canLoadMore || s.customApiUrl.isBlank()) return
 
+        val effectiveCategoryId = when {
+            s.activeModelFilter != null -> {
+                val m = s.activeModelFilter
+                val path = if (m.modelId.isNotBlank()) "${m.modelId}/${m.slug}" else m.slug
+                "$VOD_LCR_MODEL_PREFIX$path"
+            }
+            !s.activeTagFilter.isNullOrBlank() -> "$VOD_LCR_TAG_PREFIX${s.activeTagFilter}"
+            else -> s.selectedCategoryId
+        }
         _state.value = s.copy(loadingMore = true)
         listJob = viewModelScope.launch {
             val result = repository.fetchCustomList(
                 baseUrl = s.customApiUrl,
                 page = s.page + 1,
-                categoryId = s.selectedCategoryId,
+                categoryId = effectiveCategoryId,
                 keyword = s.keyword,
                 countrySlug = s.selectedCountrySlug,
                 yearFilter = s.selectedYear
@@ -545,20 +610,198 @@ class VodViewModel(
                     loadingMore = false
                 )
                 launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, instantPageItems)
-            }.onFailure {
-                _state.value = _state.value.copy(loadingMore = false)
+            }.onFailure { err ->
+                if (err is LiveCamRipsSessionRequiredException) {
+                    _state.update { it.copy(loadingMore = false, sessionVerificationUrl = err.targetUrl) }
+                } else {
+                    _state.value = _state.value.copy(loadingMore = false)
+                }
             }
         }
     }
 
     fun selectCategory(categoryId: String) {
-        if (_state.value.selectedCategoryId == categoryId) return
+        if (_state.value.selectedCategoryId == categoryId && _state.value.activeTagFilter == null && _state.value.activeModelFilter == null) return
         _state.value = _state.value.copy(
             selectedCategoryId = categoryId,
+            activeTagFilter = null,
+            activeModelFilter = null,
             items = emptyList(),
             page = 0
         )
         refresh()
+    }
+
+    fun onSessionVerified() {
+        _state.update { it.copy(sessionVerificationUrl = null, error = null) }
+        refresh()
+    }
+
+    fun selectTagFilter(tag: String) {
+        val clean = tag.trim().lowercase()
+        if (clean.isBlank()) return
+        _state.update {
+            it.copy(
+                activeTagFilter = clean,
+                activeModelFilter = null,
+                detail = null,
+                items = emptyList(),
+                page = 0,
+                error = null
+            )
+        }
+        refresh()
+    }
+
+    fun clearTagFilter() {
+        if (_state.value.activeTagFilter == null) return
+        _state.update { it.copy(activeTagFilter = null, items = emptyList(), page = 0) }
+        refresh()
+    }
+
+    fun openModelProfile(model: VodFollowedModel) {
+        _state.update {
+            it.copy(
+                activeModelFilter = model,
+                activeTagFilter = null,
+                detail = null,
+                items = emptyList(),
+                page = 0,
+                error = null
+            )
+        }
+        refresh()
+    }
+
+    fun clearModelProfile() {
+        if (_state.value.activeModelFilter == null) return
+        _state.update { it.copy(activeModelFilter = null, items = emptyList(), page = 0) }
+        refresh()
+    }
+
+    fun loadDiscoverModels(page: Int = 1) {
+        val s = _state.value
+        if (!s.isHtmlNativeSource || s.customApiUrl.isBlank()) return
+        _state.update { it.copy(discoverModelsLoading = true) }
+        viewModelScope.launch {
+            repository.fetchLiveCamRipsModels(s.customApiUrl, page).fold(
+                onSuccess = { models ->
+                    val stamped = models.map {
+                        it.copy(sourceId = s.activeSourceId, sourceBaseUrl = s.customApiUrl)
+                    }
+                    _state.update {
+                        it.copy(
+                            discoverModels = stamped,
+                            discoverModelsLoading = false,
+                            sessionVerificationUrl = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (err is LiveCamRipsSessionRequiredException) {
+                        _state.update {
+                            it.copy(
+                                discoverModelsLoading = false,
+                                sessionVerificationUrl = err.targetUrl
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(discoverModelsLoading = false) }
+                    }
+                }
+            )
+        }
+    }
+
+    fun loadFollowingFeed(models: List<VodFollowedModel>, filterModelId: String? = null) {
+        val s = _state.value
+        if (!s.isHtmlNativeSource || s.customApiUrl.isBlank()) return
+        if (models.isEmpty()) {
+            _state.update { it.copy(followingFeedItems = emptyList(), followingFeedLoading = false, followingFeedError = null) }
+            return
+        }
+        _state.update { it.copy(followingFeedLoading = true, followingFeedError = null) }
+        viewModelScope.launch {
+            repository.fetchLiveCamRipsFollowingFeed(s.customApiUrl, models, filterModelId).fold(
+                onSuccess = { items ->
+                    val stamped = items.map {
+                        it.copy(sourceId = s.activeSourceId, sourceName = s.activeSourceName, sourceBaseUrl = s.customApiUrl)
+                    }
+                    _state.update {
+                        it.copy(
+                            followingFeedItems = stamped,
+                            followingFeedLoading = false,
+                            followingFeedError = null,
+                            sessionVerificationUrl = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (err is LiveCamRipsSessionRequiredException) {
+                        _state.update {
+                            it.copy(
+                                followingFeedLoading = false,
+                                followingFeedError = err.message,
+                                sessionVerificationUrl = err.targetUrl
+                            )
+                        }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                followingFeedLoading = false,
+                                followingFeedError = err.message ?: "Không tải được feed đang theo dõi"
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    fun syncWebFollowedModels(
+        customFollowingUrl: String? = null,
+        onMerged: (sourceId: String, sourceBaseUrl: String, models: List<VodFollowedModel>) -> Unit
+    ) {
+        val s = _state.value
+        if (!s.isHtmlNativeSource || s.customApiUrl.isBlank()) return
+        _state.update { it.copy(webFollowSyncing = true, webFollowStatusNote = null) }
+        viewModelScope.launch {
+            val res = repository.syncLiveCamRipsWebFollowing(
+                baseUrl = s.customApiUrl,
+                customFollowingUrl = customFollowingUrl ?: s.discoveredFollowingUrl
+            )
+            if (res.sessionRequiredUrl != null) {
+                _state.update {
+                    it.copy(
+                        webFollowSyncing = false,
+                        webFollowLoggedIn = res.loggedIn,
+                        webFollowStatusNote = res.message,
+                        discoveredFollowingUrl = res.discoveredFollowingUrl ?: it.discoveredFollowingUrl,
+                        sessionVerificationUrl = res.sessionRequiredUrl
+                    )
+                }
+                return@launch
+            }
+            if (res.loggedIn && res.models.isNotEmpty()) {
+                onMerged(s.activeSourceId, s.customApiUrl, res.models)
+            }
+            _state.update {
+                it.copy(
+                    webFollowSyncing = false,
+                    webFollowLoggedIn = res.loggedIn,
+                    webFollowStatusNote = res.message,
+                    discoveredFollowingUrl = res.discoveredFollowingUrl ?: it.discoveredFollowingUrl
+                )
+            }
+        }
+    }
+
+    fun syncWebFollowAction(model: VodFollowedModel, follow: Boolean) {
+        val s = _state.value
+        if (!s.isHtmlNativeSource || !s.webFollowLoggedIn || s.customApiUrl.isBlank()) return
+        viewModelScope.launch {
+            repository.toggleLiveCamRipsWebFollow(s.customApiUrl, model.modelId, model.slug, follow)
+        }
     }
 
     fun selectCountry(countrySlug: String) {
@@ -674,12 +917,14 @@ class VodViewModel(
             stremioSubtitles = emptyList()
         )
 
-        if (seededAlts.isEmpty() && !s.kidsOnly) {
+        if (seededAlts.isEmpty() && !s.kidsOnly && !s.isHtmlNativeSource) {
             launchBackgroundAlternativeSearch(reqId, instantItem, effectiveSourceId)
         }
 
         if (!needsResolve) {
-            launchDetailTranslation(reqId, instantItem, translateLatin)
+            if (!s.isHtmlNativeSource) {
+                launchDetailTranslation(reqId, instantItem, translateLatin)
+            }
             return
         }
 
@@ -713,13 +958,23 @@ class VodViewModel(
                 if (firstEp != null && !firstEp.isLazyStremio && firstEp.stremioVideoId.isNotBlank()) {
                     fetchStremioSubtitlesForVideo(reqId, effectiveBaseUrl, firstEp.stremioMetaType, firstEp.stremioVideoId)
                 }
-                launchDetailTranslation(reqId, instantFull, translateLatin)
+                if (!s.isHtmlNativeSource) {
+                    launchDetailTranslation(reqId, instantFull, translateLatin)
+                }
             }.onFailure { err ->
                 if (detailRequestSeq != reqId) return@onFailure
-                _state.value = _state.value.copy(
-                    detailLoading = false,
-                    detailError = err.message ?: "Không tải được chi tiết phim"
-                )
+                if (err is LiveCamRipsSessionRequiredException) {
+                    _state.value = _state.value.copy(
+                        detailLoading = false,
+                        detailError = err.message,
+                        sessionVerificationUrl = err.targetUrl
+                    )
+                } else {
+                    _state.value = _state.value.copy(
+                        detailLoading = false,
+                        detailError = err.message ?: "Không tải được chi tiết phim"
+                    )
+                }
             }
         }
     }

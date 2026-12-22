@@ -812,6 +812,95 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun toggleVodFollowedModel(model: com.quangln.tv.core.vod.VodFollowedModel): Boolean {
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: s.profiles.firstOrNull() ?: return false
+        if (profile.resolvedMode == ProfileMode.KIDS) return false
+        val current = profile.vodFollowedModels
+        val existing = current.firstOrNull {
+            it.key == model.key || (model.modelId.isNotBlank() && it.modelId == model.modelId)
+        }
+        val nowFollowedLocal: Boolean
+        val updatedList = if (existing != null) {
+            if (existing.followedLocal) {
+                nowFollowedLocal = false
+                val updated = existing.copy(followedLocal = false)
+                if (updated.isActiveFollow) current.map { if (it.key == existing.key) updated else it }
+                else current.filterNot { it.key == existing.key }
+            } else {
+                nowFollowedLocal = true
+                current.map {
+                    if (it.key == existing.key) {
+                        it.copy(
+                            followedLocal = true,
+                            site = model.site.ifBlank { it.site },
+                            avatarUrl = model.avatarUrl.ifBlank { it.avatarUrl },
+                            followedAtMs = System.currentTimeMillis()
+                        )
+                    } else it
+                }
+            }
+        } else {
+            nowFollowedLocal = true
+            (listOf(model.copy(followedLocal = true, followedAtMs = System.currentTimeMillis())) + current).take(300)
+        }
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodFollowedModels = updatedList) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+        showToast(if (nowFollowedLocal) "Đã theo dõi ${model.displayName}" else "Đã bỏ theo dõi ${model.displayName}")
+        return nowFollowedLocal
+    }
+
+    fun mergeWebFollowedModels(sourceId: String, sourceBaseUrl: String, webModels: List<com.quangln.tv.core.vod.VodFollowedModel>) {
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: s.profiles.firstOrNull() ?: return
+        if (profile.resolvedMode == ProfileMode.KIDS) return
+        val current = profile.vodFollowedModels
+        val webByKey = webModels.associateBy { it.key }
+        val now = System.currentTimeMillis()
+
+        val updatedExisting = current.mapNotNull { existing ->
+            val match = webByKey[existing.key] ?: webModels.firstOrNull {
+                existing.modelId.isNotBlank() && it.modelId == existing.modelId
+            }
+            val nextWeb = match != null
+            val merged = existing.copy(
+                followedWeb = nextWeb,
+                site = match?.site?.ifBlank { existing.site } ?: existing.site,
+                category = match?.category?.ifBlank { existing.category } ?: existing.category,
+                avatarUrl = match?.avatarUrl?.ifBlank { existing.avatarUrl } ?: existing.avatarUrl,
+                sourceId = existing.sourceId.ifBlank { sourceId },
+                sourceBaseUrl = existing.sourceBaseUrl.ifBlank { sourceBaseUrl }
+            )
+            if (merged.isActiveFollow) merged else null
+        }
+
+        val existingKeys = updatedExisting.mapTo(HashSet()) { it.key }
+        val existingModelIds = updatedExisting.mapNotNullTo(HashSet()) { it.modelId.takeIf(String::isNotBlank) }
+        val newlyAdded = webModels.filterNot {
+            it.key in existingKeys || (it.modelId.isNotBlank() && it.modelId in existingModelIds)
+        }.map {
+            it.copy(
+                sourceId = sourceId,
+                sourceBaseUrl = sourceBaseUrl,
+                followedLocal = false,
+                followedWeb = true,
+                followedAtMs = now
+            )
+        }
+
+        val mergedList = (newlyAdded + updatedExisting).take(300)
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodFollowedModels = mergedList) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+    }
+
     fun isParentPinValid(enteredPin: String): Boolean {
         val clean = enteredPin.trim()
         if (clean.length != 4) return false

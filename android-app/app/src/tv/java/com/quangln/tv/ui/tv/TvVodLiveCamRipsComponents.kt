@@ -1,0 +1,526 @@
+package com.quangln.tv.ui.tv
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface as M3Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface as TvSurface
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.quangln.tv.core.vod.VodFollowedModel
+import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.ui.theme.LocalQuanglnColors
+
+@Composable
+internal fun TvVodSessionVerifyPanel(
+    targetUrl: String,
+    accent: Color,
+    onOpenWebVerify: () -> Unit,
+    onRetry: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        M3Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.55f)),
+            modifier = Modifier.width(540.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Security,
+                    contentDescription = null,
+                    tint = colors.warning,
+                    modifier = Modifier.size(40.dp)
+                )
+                Text(
+                    text = "Trang nguồn yêu cầu xác nhận phiên",
+                    color = colors.textPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "Máy chủ trả HTTP 403 khi tải danh sách trực tiếp. Hãy mở WebView hiển thị để tự xác nhận phiên, sau đó quay lại app sẽ dùng cookie hợp lệ cho Lưới Poster 10-foot.",
+                    color = colors.textSecondary,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 18.sp
+                )
+                Text(
+                    text = targetUrl,
+                    color = accent,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TvFocusButton(
+                        label = "Mở WebView xác nhận phiên",
+                        selected = true,
+                        onClick = onOpenWebVerify
+                    )
+                    TvFocusButton(
+                        label = "Thử tải lại",
+                        onClick = onRetry
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun TvVodCamPosterCard(
+    item: VodItem,
+    accent: Color,
+    onFocused: () -> Unit = {},
+    onClick: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    val imgReq = remember(item.posterUrl, item.referer, context) {
+        if (item.posterUrl.isNotBlank()) {
+            ImageRequest.Builder(context)
+                .data(item.posterUrl)
+                .apply { if (item.referer.isNotBlank()) addHeader("Referer", item.referer) }
+                .crossfade(true)
+                .build()
+        } else {
+            null
+        }
+    }
+
+    TvSurface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = colors.surface900,
+            focusedContainerColor = colors.surface800
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), shape = RoundedCornerShape(12.dp)),
+            focusedBorder = Border(BorderStroke(2.dp, accent), shape = RoundedCornerShape(12.dp))
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { if (it.isFocused) onFocused() }
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .background(Color(0xFF0F172A))
+            ) {
+                if (imgReq != null) {
+                    AsyncImage(
+                        model = imgReq,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                if (item.siteName.isNotBlank() || item.area.isNotBlank()) {
+                    M3Surface(
+                        color = Color(0xCC020617),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                    ) {
+                        Text(
+                            text = item.siteName.ifBlank { item.area },
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                M3Surface(
+                    color = Color(0xFFE11D48),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                ) {
+                    Text(
+                        text = "18+",
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+                if (item.remarks.isNotBlank()) {
+                    M3Surface(
+                        color = Color(0xD8020617),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                    ) {
+                        Text(
+                            text = item.remarks,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = item.modelSlug.ifBlank { item.title },
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOf(item.categoryName, item.year).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Live" },
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TvVodFollowingPanel(
+    followedModels: List<VodFollowedModel>,
+    discoverModels: List<VodFollowedModel>,
+    feedItems: List<VodItem>,
+    selectedModelKey: String?,
+    webLoggedIn: Boolean,
+    webSyncing: Boolean,
+    webStatusNote: String?,
+    feedLoading: Boolean,
+    feedError: String?,
+    accent: Color,
+    onSelectModelKey: (String?) -> Unit,
+    onOpenWebLogin: () -> Unit,
+    onResyncWeb: () -> Unit,
+    onToggleFollowModel: (VodFollowedModel) -> Unit,
+    onOpenModelProfile: (VodFollowedModel) -> Unit,
+    onOpenVideoDetail: (VodItem) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Left Model Rail
+        M3Surface(
+            color = colors.surface900.copy(alpha = 0.85f),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+            modifier = Modifier.width(220.dp).fillMaxHeight()
+        ) {
+            LazyColumn(
+                contentPadding = PaddingValues(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                item(key = "tv_fol_hdr") {
+                    Text(
+                        text = "MODEL THEO DÕI (${followedModels.size})",
+                        color = colors.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+                item(key = "tv_fol_all") {
+                    TvFocusButton(
+                        label = "Tất cả feed mới",
+                        selected = selectedModelKey == null,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onSelectModelKey(null) }
+                    )
+                }
+                items(followedModels, key = { "tv_fm_${it.key}" }) { m ->
+                    val tag = when {
+                        m.followedWeb && m.followedLocal -> " [W+M]"
+                        m.followedWeb -> " [Web]"
+                        else -> " [Máy]"
+                    }
+                    TvFocusButton(
+                        label = "${m.displayName}$tag",
+                        selected = selectedModelKey == m.key,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onSelectModelKey(m.key) }
+                    )
+                }
+                item(key = "tv_fol_web_login") {
+                    TvFocusButton(
+                        label = if (webLoggedIn) "Mở trang Web" else "Đăng nhập Web",
+                        selected = false,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        onClick = onOpenWebLogin
+                    )
+                }
+                item(key = "tv_fol_resync") {
+                    TvFocusButton(
+                        label = if (webSyncing) "Đang đồng bộ..." else "Đồng bộ Web",
+                        selected = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onResyncWeb
+                    )
+                }
+            }
+        }
+
+        // Right Feed + Discover
+        Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (webLoggedIn) "Đã theo dõi • Đã đồng bộ Web" else "Đã theo dõi • Cục bộ & QR LAN",
+                        color = colors.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = webStatusNote ?: "Chọn model bên trái để lọc feed hoặc thêm từ mục Khám phá bên dưới.",
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (webSyncing || feedLoading) {
+                    CircularProgressIndicator(color = accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+            }
+
+            when {
+                feedError != null -> {
+                    Text(feedError, color = colors.warning, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                feedItems.isEmpty() && !feedLoading -> {
+                    M3Surface(
+                        color = colors.surface900,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (followedModels.isEmpty()) {
+                                "Chưa theo dõi model nào. Thêm ở hàng Khám phá bên dưới hoặc bấm Đăng nhập Web."
+                            } else {
+                                "Chưa tải được video mới cho model đang chọn."
+                            },
+                            color = colors.textSecondary,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) {
+                        items(feedItems.take(12), key = { "tv_ff_${it.id}" }) { vid ->
+                            TvVodCamPosterCard(
+                                item = vid,
+                                accent = accent,
+                                onClick = { onOpenVideoDetail(vid) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (discoverModels.isNotEmpty()) {
+                Text(
+                    text = "Khám phá thêm (/models)",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(discoverModels.take(8), key = { "tv_dm_${it.key}" }) { dm ->
+                        val isFol = followedModels.any { it.key == dm.key || (dm.modelId.isNotBlank() && it.modelId == dm.modelId) }
+                        M3Surface(
+                            color = colors.surface900,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Person, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                                Text(dm.displayName, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                TvFocusButton(
+                                    label = "Xem",
+                                    onClick = { onOpenModelProfile(dm) }
+                                )
+                                TvFocusButton(
+                                    label = if (isFol) "✓ Đã theo" else "+ Theo dõi",
+                                    selected = isFol,
+                                    onClick = { onToggleFollowModel(dm) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TvVodDiscoverModelsPanel(
+    models: List<VodFollowedModel>,
+    followedModels: List<VodFollowedModel>,
+    loading: Boolean,
+    accent: Color,
+    onOpenModelProfile: (VodFollowedModel) -> Unit,
+    onToggleFollowModel: (VodFollowedModel) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    if (loading && models.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = accent)
+        }
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(4.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        items(models, key = { "tv_dgrid_${it.key}" }) { dm ->
+            val isFol = followedModels.any { it.key == dm.key || (dm.modelId.isNotBlank() && it.modelId == dm.modelId) }
+            M3Surface(
+                color = colors.surface900,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Person, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(dm.displayName, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(dm.site.ifBlank { "LiveCam Model" }, color = colors.textSecondary, fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TvFocusButton(label = "Trang Model", onClick = { onOpenModelProfile(dm) })
+                        TvFocusButton(
+                            label = if (isFol) "✓ Đang theo dõi" else "+ Theo dõi",
+                            selected = isFol,
+                            onClick = { onToggleFollowModel(dm) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TvVodDetailModelFollowRow(
+    item: VodItem,
+    isModelFollowed: Boolean,
+    onOpenModelProfile: () -> Unit,
+    onToggleFollowModel: () -> Unit,
+    onSelectTag: (String) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    if (item.modelSlug.isBlank() && item.tags.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (item.modelSlug.isNotBlank()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Model: ${item.modelSlug}" + (if (item.siteName.isNotBlank()) " • ${item.siteName}" else ""),
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                TvFocusButton(
+                    label = if (isModelFollowed) "✓ Đang theo dõi" else "+ Theo dõi",
+                    selected = isModelFollowed,
+                    onClick = onToggleFollowModel
+                )
+                TvFocusButton(
+                    label = "Xem trang Model",
+                    onClick = onOpenModelProfile
+                )
+            }
+        }
+        if (item.tags.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(item.tags.take(12), key = { "tv_tag_$it" }) { tag ->
+                    TvFocusButton(
+                        label = "#$tag",
+                        onClick = { onSelectTag(tag) }
+                    )
+                }
+            }
+        }
+    }
+}

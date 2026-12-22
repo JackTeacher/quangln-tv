@@ -2,6 +2,7 @@ package com.quangln.tv.core.data
 
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodFavorite
+import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodRepoSubscription
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -219,6 +220,7 @@ data class UserProfile(
     val pin: String = "",
     val favoriteIds: List<String> = listOf("vtv1", "vtv3", "htv7", "nhk"),
     val vodFavorites: List<VodFavorite> = emptyList(),
+    val vodFollowedModels: List<VodFollowedModel> = emptyList(),
     val recentChannelIds: List<String> = listOf("vtv1", "vtv3", "htv7", "htv9", "thvl1"),
     val lastChannelId: String = "vtv1",
     val mode: String = "",

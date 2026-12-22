@@ -173,7 +173,11 @@ internal fun TvVodCinematicSidebar(
     selectedCategoryId: String,
     favoritesCount: Int,
     favoritesOnly: Boolean,
+    showFollowingTab: Boolean = false,
+    followingCount: Int = 0,
+    followingOnly: Boolean = false,
     onSelectFavoritesOnly: (Boolean) -> Unit,
+    onSelectFollowingOnly: (Boolean) -> Unit = {},
     onSelectCategory: (String) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
@@ -222,10 +226,20 @@ internal fun TvVodCinematicSidebar(
                     onClick = { onSelectFavoritesOnly(true) }
                 )
             }
+            if (showFollowingTab) {
+                item(key = "tv_cat_following") {
+                    TvFocusButton(
+                        label = "★ Đã theo dõi ($followingCount)",
+                        selected = followingOnly,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onSelectFollowingOnly(true) }
+                    )
+                }
+            }
             items(primaryCats, key = { "pri_${it.id}" }) { cat ->
                 TvFocusButton(
                     label = cat.name,
-                    selected = !favoritesOnly && cat.id == selectedCategoryId,
+                    selected = !favoritesOnly && !followingOnly && cat.id == selectedCategoryId,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onSelectCategory(cat.id) }
                 )
@@ -244,7 +258,7 @@ internal fun TvVodCinematicSidebar(
                 items(genreCats, key = { "gen_${it.id}" }) { cat ->
                     TvFocusButton(
                         label = cat.name,
-                        selected = !favoritesOnly && cat.id == selectedCategoryId,
+                        selected = !favoritesOnly && !followingOnly && cat.id == selectedCategoryId,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onSelectCategory(cat.id) }
                     )
