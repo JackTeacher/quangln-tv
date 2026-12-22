@@ -527,6 +527,9 @@ internal fun MobileVodFollowingPanel(
     feedLoading: Boolean,
     feedError: String?,
     feedPage: Int = 1,
+    feedTotalPages: Int = 1,
+    feedTotalItems: Int = 0,
+    selectedModelName: String? = null,
     feedHasMore: Boolean = false,
     feedLoadingMore: Boolean = false,
     scanningBatch: Boolean = false,
@@ -543,6 +546,7 @@ internal fun MobileVodFollowingPanel(
     onResyncWeb: () -> Unit,
     onScanMoreModels: () -> Unit = {},
     onLoadMoreFeed: () -> Unit = {},
+    onSelectFeedPage: (Int) -> Unit = {},
     onRefreshFeed: () -> Unit,
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onOpenModelProfile: (VodFollowedModel) -> Unit,
@@ -772,20 +776,21 @@ internal fun MobileVodFollowingPanel(
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                         )
                     }
-                    if (!webStatusNote.isNullOrBlank()) {
-                        Text(
-                            text = webStatusNote,
-                            color = colors.textSecondary,
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                }
+                if (!webStatusNote.isNullOrBlank()) {
+                    Text(
+                        text = webStatusNote,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
 
-        // Followed Avatar Strip
+        // Followed Avatar Strip (pixel-balanced "Tất cả" + model cards)
         if (filteredModels.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "follow_all") {
@@ -794,20 +799,40 @@ internal fun MobileVodFollowingPanel(
                         onClick = { onSelectModelId(null) },
                         color = if (active) accent.copy(alpha = 0.2f) else colors.surface900,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+                        border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle),
+                        modifier = Modifier.width(82.dp).height(94.dp)
                     ) {
                         Column(
-                            modifier = Modifier.width(68.dp).padding(8.dp),
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
                         ) {
                             Box(
-                                modifier = Modifier.size(34.dp).clip(CircleShape).background(accent),
+                                modifier = Modifier.size(38.dp).clip(CircleShape).background(accent),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("${filteredModels.size}", color = colors.onAccent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    text = "${filteredModels.size}",
+                                    color = colors.onAccent,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
                             }
-                            Text("Tất cả", color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(
+                                text = "Tất cả",
+                                color = colors.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "Feed",
+                                color = accent,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -817,12 +842,13 @@ internal fun MobileVodFollowingPanel(
                         onClick = { onSelectModelId(model.key) },
                         color = if (active) accent.copy(alpha = 0.2f) else colors.surface900,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+                        border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle),
+                        modifier = Modifier.width(82.dp).height(94.dp)
                     ) {
                         Column(
-                            modifier = Modifier.width(82.dp).padding(8.dp),
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
                         ) {
                             MobileVodModelAvatar(model = model, accent = accent, sizeDp = 38)
                             Text(
@@ -841,7 +867,8 @@ internal fun MobileVodFollowingPanel(
                                 },
                                 color = if (model.followedWeb) Color(0xFF34D399) else colors.textSecondary,
                                 fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     }
@@ -855,12 +882,45 @@ internal fun MobileVodFollowingPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Video mới từ model đang theo dõi",
-                color = colors.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (!selectedModelName.isNullOrBlank()) {
+                        "Video của $selectedModelName ($feedTotalItems)"
+                    } else {
+                        "Video mới từ model đang theo dõi"
+                    },
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (feedLoadingMore && !selectedModelName.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        CircularProgressIndicator(color = accent, modifier = Modifier.size(11.dp), strokeWidth = 1.6.dp)
+                        Text(
+                            text = "Đang gom thêm video các trang cũ...",
+                            color = colors.textSecondary,
+                            fontSize = 10.5.sp,
+                            maxLines = 1
+                        )
+                    }
+                } else if (feedPage > 1 || feedTotalPages > 1) {
+                    Text(
+                        text = if (!selectedModelName.isNullOrBlank()) {
+                            "Trang $feedPage / $feedTotalPages • ${feedItems.size} video/trang"
+                        } else {
+                            "Trang $feedPage • ${feedItems.size} video/trang"
+                        },
+                        color = colors.textSecondary,
+                        fontSize = 10.5.sp,
+                        maxLines = 1
+                    )
+                }
+            }
             Surface(onClick = onRefreshFeed, color = colors.surface900, shape = RoundedCornerShape(8.dp)) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -916,26 +976,16 @@ internal fun MobileVodFollowingPanel(
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-                if (feedHasMore) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        OutlinedButton(
-                            onClick = onLoadMoreFeed,
-                            enabled = !feedLoadingMore,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (feedLoadingMore) {
-                                CircularProgressIndicator(color = accent, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Đang tải trang ${feedPage + 1}...", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            } else {
-                                Text("Tải thêm trang ${feedPage + 1}", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
+                if (feedTotalPages > 1 || feedHasMore || feedPage > 1) {
+                    MobileVodFollowingPaginationBar(
+                        currentPage = feedPage.coerceAtLeast(1),
+                        totalPages = feedTotalPages.coerceAtLeast(1),
+                        hasMore = feedHasMore,
+                        loading = feedLoadingMore && selectedModelName.isNullOrBlank(),
+                        itemCount = feedItems.size,
+                        accent = accent,
+                        onSelectPage = onSelectFeedPage
+                    )
                 }
             }
         }
@@ -959,6 +1009,100 @@ internal fun MobileVodFollowingPanel(
                     onToggleFollow = { onToggleFollowModel(dm) }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun MobileVodFollowingPaginationBar(
+    currentPage: Int,
+    totalPages: Int,
+    hasMore: Boolean,
+    loading: Boolean,
+    itemCount: Int,
+    accent: Color,
+    onSelectPage: (Int) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val maxPage = maxOf(totalPages, if (hasMore) currentPage + 1 else currentPage).coerceAtLeast(1)
+    val startPage = (currentPage - 2).coerceAtLeast(1)
+    val endPage = (startPage + 4).coerceAtMost(maxPage)
+    val adjustedStart = (endPage - 4).coerceAtLeast(1)
+    val pages = (adjustedStart..endPage).toList()
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val canPrev = currentPage > 1 && !loading
+            Surface(
+                onClick = { if (canPrev) onSelectPage(currentPage - 1) },
+                enabled = canPrev,
+                color = colors.surface900,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (canPrev) colors.borderSubtle else colors.borderSubtle.copy(alpha = 0.4f))
+            ) {
+                Text(
+                    text = "‹",
+                    color = if (canPrev) colors.textPrimary else colors.textSecondary.copy(alpha = 0.45f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+            pages.forEach { p ->
+                val active = p == currentPage
+                Surface(
+                    onClick = { if (!loading && !active) onSelectPage(p) },
+                    enabled = !loading,
+                    color = if (active) accent else colors.surface900,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+                ) {
+                    Text(
+                        text = "$p",
+                        color = if (active) colors.onAccent else colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                    )
+                }
+            }
+            val canNext = (currentPage < totalPages || hasMore) && !loading
+            Surface(
+                onClick = { if (canNext) onSelectPage(currentPage + 1) },
+                enabled = canNext,
+                color = colors.surface900,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (canNext) colors.borderSubtle else colors.borderSubtle.copy(alpha = 0.4f))
+            ) {
+                Text(
+                    text = "›",
+                    color = if (canNext) colors.textPrimary else colors.textSecondary.copy(alpha = 0.45f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (loading) {
+                CircularProgressIndicator(color = accent, modifier = Modifier.size(12.dp), strokeWidth = 1.6.dp)
+            }
+            Text(
+                text = "Trang $currentPage / $maxPage${if (hasMore && currentPage >= totalPages) "+" else ""} • $itemCount video/trang",
+                color = colors.textSecondary,
+                fontSize = 11.sp
+            )
         }
     }
 }

@@ -10,8 +10,13 @@
 - **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
 - **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
 - **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
-- **Phiên bản đã phát hành trên GitHub**: **`v4.2.19`** (`versionCode = 25`).
-- **Thay đổi trong `v4.2.19` (mới nhất)**:
+- **Phiên bản đã phát hành trên GitHub**: **`v4.2.20`** (`versionCode = 26`).
+- **Thay đổi trong `v4.2.20` (mới nhất)**:
+  1. **Tải hết video khi bấm 1 model đang theo dõi**: thêm `ModelVideosPage`, `fetchModelVideosPage(...)`, `fetchLiveCamRipsModelVideosPage(...)`; `loadFollowingFeed()` hiện trang 1 ngay rồi gom nền tối đa 25 trang (chống trùng `id`/lặp `htmlHash`).
+  2. **Phân trang lưới theo trang (`16 video/trang`)**: thêm `FOLLOWING_GRID_PAGE_SIZE = 16`, `followingWebPageCache`, `selectFollowingFeedPage(...)`, thanh phân trang `MobileVodFollowingPaginationBar` (`‹ 1 2 3 4 5 ›`) và nút D-Pad TV tương ứng.
+  3. **Sửa lỗi `✓ Đang theo dõi` giả trong `/models`**: thêm `isFollowingPageUrl()`, `getHtmlWithUrl()` kiểm tra URL sau redirect, `sliceFigureCardBlock()`, `figureCardsOnly = true` khi quét/đồng bộ trang theo dõi, gỡ `/models/following` khỏi danh sách dò và chuyển `Đồng bộ lại` / `✓ Đồng bộ` sang `additive = false` (giữ nguyên model Trên máy).
+  4. **Cân đối thẻ `Tất cả` Mobile**: kích thước `82.dp × 94.dp`, vòng số `38.dp`, 3 dòng căn giữa và đưa `webStatusNote` xuống dưới hàng nút.
+- **Thay đổi trong `v4.2.19` (trước đó)**:
   1. **Đồng bộ nâng cấp LiveCamRips (`VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`)**: chuyển tìm kiếm sang `GET /search/<kw>`, sửa payload `POST /interactions` (`type=follow`, `action`, `modelid`), sửa `buildCanonicalThumbUrl` (`idNumber / 10000L`), multi-host embed + trích xuất title/topic, `htmlHash` chống lặp trang, `HREF_BEFORE_REL_NEXT_REGEX` trong `crawlModelsAcrossPages`, kiểm tra `capturedPageUrl` khi sync DOM WebView, tách `generalSearchMatchedModels` khỏi `modelSearchResults` & thêm stale-response guards.
   2. **Hoàn thiện phân trang `/models` & nhánh tìm kiếm HTML Native**: thêm `DiscoverModelsPage`, `fetchDiscoverModelsPage`, `loadMoreDiscoverModels`, nút `Tải thêm trang N` trên Mobile (kèm empty/retry) & Android TV; thêm nhánh `isHtmlNativeSource` riêng trong `executeSingleSourceSearch()` (bắt đúng HTTP 403, giữ phân trang thật) và bỏ dịch tự động ở `loadMore()`.
   3. **Avatar model & điều hướng D-Pad TV**: hiển thị `MobileVodModelAvatar`/`TvVodModelAvatar` trên danh sách, trang chi tiết Mobile/TV và banner model TV; đưa hộp model khớp ra ngoài `when` trên Mobile; đồng bộ xử lý `Back`/`Escape`, restore focus (`showModelSearchKeyboard`), `onClearModelProfile` và `onClearTagFilter` trên TV.
@@ -35,10 +40,10 @@
   5. **Tích hợp nguồn WebView / SPA trên 1 lõi duy nhất (không tạo hệ thống WebView thứ 2)**: thêm `CustomVodProtocol.WEB_SPA`, helper thuần Kotlin `VodWebPageResolver.kt` (`player.php`, `vscloud.club`, `data-video` Base64 → `emb.cd-vs.com`, `iframejav`/`xhamster`, `.vl` HLS, guard trang cha `ditnhau`), ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt`, nâng cấp `VodEmbedPlayerOverlay.kt` (2 chế độ `PLAYER`/`BROWSE_SPA`, third-party cookie, lifecycle `ON_PAUSE/ON_RESUME`, 28+ ad-hosts, `JS_SPA_CLEANER`/`JS_PLAYER_BOOSTER`, Sniffer bắt `.vl`), và mở rộng `fetchVodRepoPreview()` hỗ trợ thêm schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `18+` + chặn search/failover vào `WEB_SPA`).
   6. **Hotfix `v4.2.15`**: chặn script/banner tự host & sửa deadlock popup `C168` / `#age-gate` (`inert`) trên `vnphich.com`; gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn `BrowseSpaTopBar` phía trên WebView; thêm `.clipToBounds()` + nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ; khử trùng `[WebView]` badge & tự co `effectiveEpCols` cho phim 1–2 tập; sửa báo giả chặn quảng cáo trên NguonC (`streamc.xyz`) bằng cách gỡ selector mồi `.ad`/`.adsbox`, thêm `isAntiAdblockEmbedPage()` tách `GOOGLE_BAIT_DOMAINS` + `JS_SOFT_AUTOPLAY` và trả `application/javascript` cho `.js` bị chặn; thêm `probeHttpRaw()` nhận diện trang HTML (`200`/`403`/`503`) là `WEB_SPA` (hết lỗi `<!DOCTYPE`), lưu `protocolHint` + công tắc `Chế độ duyệt Web (WebView)` trên Mobile & TV, và nhận diện iframe `uqload` trong `VodWebPageResolver.kt`.
 - **Kết quả kiểm chứng cục bộ gần nhất**:
-  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (4m 52s).
+  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (1m 50s).
   - `dexdump.exe` (`C:\Android\build-tools\37.0.0\dexdump.exe`):
-    - `app-mobile-debug.apk`: `13,478` methods, max `232` regs, **`>= 240: 0`**
-    - `app-tv-debug.apk`: `10,927` methods, max `234` regs, **`>= 240: 0`**
+    - `app-mobile-debug.apk`: `13,573` methods, max `232` regs, **`>= 240: 0`**
+    - `app-tv-debug.apk`: `11,015` methods, max `234` regs, **`>= 240: 0`**
 
 ---
 

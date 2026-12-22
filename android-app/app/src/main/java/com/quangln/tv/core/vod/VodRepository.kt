@@ -59,6 +59,24 @@ class VodRepository {
         runCatching { liveCamRipsAdapter.fetchFollowingFeed(normalizeBaseUrl(baseUrl), models, filterModelId) }
     }
 
+    suspend fun fetchLiveCamRipsModelVideosPage(
+        baseUrl: String,
+        model: VodFollowedModel,
+        page: Int = 1,
+        nextPageUrl: String? = null,
+        previousHtmlHash: Int? = null
+    ): Result<ModelVideosPage> = withContext(Dispatchers.IO) {
+        runCatching {
+            liveCamRipsAdapter.fetchModelVideosPage(
+                baseUrl = normalizeBaseUrl(baseUrl),
+                model = model,
+                page = page,
+                nextPageUrl = nextPageUrl,
+                previousHtmlHash = previousHtmlHash
+            )
+        }
+    }
+
     suspend fun fetchLiveCamRipsWebFollowingPage(
         baseUrl: String,
         followingUrl: String,

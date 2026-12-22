@@ -98,6 +98,7 @@ import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.core.vod.VodLiveCamRipsAdapter
 import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
@@ -193,12 +194,9 @@ fun MobileVodScreen(
 
     LaunchedEffect(followingOnly, followingSelectedModelKey, followingOriginFilter, state.activeSourceId, activeProfile.vodWebFollowingUrl) {
         if (followingOnly && state.isHtmlNativeSource) {
-            val targetId = followingSelectedModelKey?.let { key ->
-                visibleFollowedModels.firstOrNull { it.key == key }?.modelId?.ifBlank { key }
-            }
             vodViewModel.loadFollowingFeed(
                 models = visibleFollowedModels,
-                filterModelId = targetId,
+                filterModelId = followingSelectedModelKey,
                 savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
                 originFilter = followingOriginFilter,
                 onModelsDiscovered = { sId, sUrl, models ->
@@ -631,6 +629,9 @@ fun MobileVodScreen(
                                 feedLoading = state.followingFeedLoading,
                                 feedError = state.followingFeedError,
                                 feedPage = state.followingFeedPage,
+                                feedTotalPages = state.followingFeedTotalPages,
+                                feedTotalItems = state.followingFeedTotalItems,
+                                selectedModelName = state.followingSelectedModelName,
                                 feedHasMore = state.followingFeedHasMore,
                                 feedLoadingMore = state.followingFeedLoadingMore,
                                 scanningBatch = state.followingScanningBatch,
@@ -645,16 +646,16 @@ fun MobileVodScreen(
                                 onSelectOriginFilter = { followingOriginFilter = it },
                                 onOpenWebLogin = {
                                     webSessionModalMode = "login_sync"
-                                    webSessionModalUrl = state.discoveredFollowingUrl
-                                        ?: activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() }
+                                    webSessionModalUrl = state.discoveredFollowingUrl?.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                                        ?: activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
                                         ?: activeSource?.baseUrl?.trimEnd('/')?.plus("/followed")
                                 },
                                 onResyncWeb = {
                                     vodViewModel.syncWebFollowedModels(
-                                        customFollowingUrl = activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() },
+                                        customFollowingUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) },
                                         onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
                                         onMerged = { sId, sUrl, models ->
-                                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
                                         }
                                     )
                                 },
@@ -673,13 +674,18 @@ fun MobileVodScreen(
                                         viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
                                     }
                                 },
-                                onRefreshFeed = {
-                                    val targetId = followingSelectedModelKey?.let { key ->
-                                        visibleFollowedModels.firstOrNull { it.key == key }?.modelId?.ifBlank { key }
+                                onSelectFeedPage = { targetPage ->
+                                    vodViewModel.selectFollowingFeedPage(
+                                        page = targetPage,
+                                        savedWebFollowingUrl = activeProfile.vodWebFollowingUrl
+                                    ) { sId, sUrl, models ->
+                                        viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
                                     }
+                                },
+                                onRefreshFeed = {
                                     vodViewModel.loadFollowingFeed(
                                         models = visibleFollowedModels,
-                                        filterModelId = targetId,
+                                        filterModelId = followingSelectedModelKey,
                                         savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
                                         originFilter = followingOriginFilter,
                                         onModelsDiscovered = { sId, sUrl, models ->
@@ -1176,21 +1182,15 @@ fun MobileVodScreen(
             onDone = { currentUrl, pageHtml ->
                 webSessionModalUrl = null
                 if (isLoginSync) {
-                    val cleanPath = runCatching { java.net.URI(currentUrl).path.orEmpty().trim('/').lowercase() }.getOrDefault("")
-                    val customUrl = currentUrl.takeIf {
-                        it.startsWith("http", ignoreCase = true) &&
-                            cleanPath.isNotBlank() &&
-                            cleanPath != "login" &&
-                            cleanPath != "register" &&
-                            cleanPath != "logout"
-                    }
+                    val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                    val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
                     vodViewModel.syncWebFollowedModels(
-                        customFollowingUrl = customUrl ?: activeProfile.vodWebFollowingUrl.takeIf { it.isNotBlank() },
+                        customFollowingUrl = customUrl ?: validSavedUrl,
                         capturedHtml = pageHtml,
                         capturedPageUrl = currentUrl,
                         onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
                         onMerged = { sId, sUrl, models ->
-                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
                         }
                     )
                 } else {

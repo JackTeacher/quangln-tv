@@ -299,6 +299,9 @@ internal fun TvVodFollowingPanel(
     feedLoading: Boolean,
     feedError: String?,
     feedPage: Int = 1,
+    feedTotalPages: Int = 1,
+    feedTotalItems: Int = 0,
+    selectedModelName: String? = null,
     feedHasMore: Boolean = false,
     feedLoadingMore: Boolean = false,
     scanningBatch: Boolean = false,
@@ -314,6 +317,7 @@ internal fun TvVodFollowingPanel(
     onResyncWeb: () -> Unit,
     onScanMoreModels: () -> Unit = {},
     onLoadMoreFeed: () -> Unit = {},
+    onSelectFeedPage: (Int) -> Unit = {},
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onOpenModelProfile: (VodFollowedModel) -> Unit,
     onOpenVideoDetail: (VodItem) -> Unit
@@ -407,14 +411,31 @@ internal fun TvVodFollowingPanel(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (webLoggedIn) "Đã theo dõi (${followedModels.size})" else "Đã theo dõi • Cục bộ & QR LAN",
+                        text = when {
+                            !selectedModelName.isNullOrBlank() -> "Video của $selectedModelName ($feedTotalItems)"
+                            webLoggedIn -> "Đã theo dõi (${followedModels.size})"
+                            else -> "Đã theo dõi • Cục bộ & QR LAN"
+                        },
                         color = colors.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    if (!webLoggedIn || webStatusNote != null) {
+                    if (feedLoadingMore && !selectedModelName.isNullOrBlank()) {
                         Text(
-                            text = webStatusNote ?: "Chọn model bên trái để lọc feed hoặc thêm từ mục Khám phá bên dưới.",
+                            text = "Đang gom thêm video các trang cũ...",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            maxLines = 1
+                        )
+                    } else if (!webLoggedIn || webStatusNote != null || feedPage > 1 || feedTotalPages > 1) {
+                        Text(
+                            text = when {
+                                !selectedModelName.isNullOrBlank() && (feedPage > 1 || feedTotalPages > 1) ->
+                                    "Trang $feedPage / $feedTotalPages • ${feedItems.size} video/trang"
+                                webStatusNote != null -> webStatusNote
+                                feedPage > 1 || feedTotalPages > 1 -> "Trang $feedPage • ${feedItems.size} video/trang"
+                                else -> "Chọn model bên trái để lọc feed hoặc thêm từ mục Khám phá bên dưới."
+                            },
                             color = colors.textSecondary,
                             fontSize = 11.5.sp,
                             maxLines = 1,
@@ -422,7 +443,7 @@ internal fun TvVodFollowingPanel(
                         )
                     }
                 }
-                if (webSyncing || feedLoading) {
+                if (webSyncing || feedLoading || feedLoadingMore) {
                     CircularProgressIndicator(color = accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 }
             }
@@ -478,17 +499,38 @@ internal fun TvVodFollowingPanel(
                                 onClick = { onOpenVideoDetail(vid) }
                             )
                         }
-                        if (feedHasMore) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "tv_ff_more") {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
+                        if (feedTotalPages > 1 || feedHasMore || feedPage > 1) {
+                            item(span = { GridItemSpan(maxLineSpan) }, key = "tv_ff_pager") {
+                                val safeCur = feedPage.coerceAtLeast(1)
+                                val maxPage = maxOf(feedTotalPages, if (feedHasMore) safeCur + 1 else safeCur).coerceAtLeast(1)
+                                val startPage = (safeCur - 2).coerceAtLeast(1)
+                                val endPage = (startPage + 4).coerceAtMost(maxPage)
+                                val adjustedStart = (endPage - 4).coerceAtLeast(1)
+                                val pages = (adjustedStart..endPage).toList()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    TvFocusButton(
-                                        label = if (feedLoadingMore) "Đang tải trang ${feedPage + 1}..." else "Tải thêm trang ${feedPage + 1}",
-                                        selected = false,
-                                        onClick = onLoadMoreFeed
-                                    )
+                                    if (safeCur > 1) {
+                                        TvFocusButton(
+                                            label = "‹ Trước",
+                                            onClick = { onSelectFeedPage(safeCur - 1) }
+                                        )
+                                    }
+                                    pages.forEach { p ->
+                                        TvFocusButton(
+                                            label = "$p",
+                                            selected = p == safeCur,
+                                            onClick = { if (p != safeCur) onSelectFeedPage(p) }
+                                        )
+                                    }
+                                    if (safeCur < feedTotalPages || feedHasMore) {
+                                        TvFocusButton(
+                                            label = "Sau ›",
+                                            onClick = { onSelectFeedPage(safeCur + 1) }
+                                        )
+                                    }
                                 }
                             }
                         }

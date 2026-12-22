@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.19`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.20`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.19`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.20`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.19`** *(Hiện tại)* | `25` | **Nâng cấp LiveCamRips toàn diện** (`GET /search/<kw>`, multi-host embed, thumbnail canonical `id/10000`, `POST /interactions` chuẩn, `capturedPageUrl` sync), **phân trang `/models/featured/{page}`** (`Tải thêm trang N`), **tách `generalSearchMatchedModels`**, **avatar model thật trên Mobile & TV** và **sửa điều hướng Back/focus D-Pad TV**. |
+| **`v4.2.20`** *(Hiện tại)* | `26` | **Tải toàn bộ video của model đang theo dõi** (tối đa 25 trang, gom nền), **phân trang lưới `16 video/trang`** (`‹ 1 2 3 4 5 ›` có cache trên Mobile & TV), **sửa model chưa theo dõi trong `/models` bị hiện nhầm `✓ Đang theo dõi`** (`isFollowingPageUrl`, `figureCardsOnly`, `additive = false` khi đồng bộ lại) và **căn chỉnh cân đối thẻ `Tất cả`**. |
+| **`v4.2.19`** | `25` | **Nâng cấp LiveCamRips toàn diện** (`GET /search/<kw>`, multi-host embed, thumbnail canonical `id/10000`, `POST /interactions` chuẩn, `capturedPageUrl` sync), **phân trang `/models/featured/{page}`** (`Tải thêm trang N`), **tách `generalSearchMatchedModels`**, **avatar model thật trên Mobile & TV** và **sửa điều hướng Back/focus D-Pad TV**. |
 | **`v4.2.18`** | `24` | **Sửa quét `livecamrips.to/followed`** (đọc DOM trực tiếp từ WebView khi bấm `✓ Đồng bộ`, sửa `rel="next"` Laravel, fallback `/{page}` & `/model/<slug>`) và **bổ sung Tìm theo Model** trên cả Mobile & Android TV. |
 | **`v4.2.17`** | `23` | **Feed Following trực tiếp (`loadMore` vô hạn)**, **tích lũy cộng dồn avatar model (500 model)** + nút **`+5 trang`**, **lưu bền vững URL following (`vodWebFollowingUrl`)** & **thu gọn thẻ đồng bộ lớn** trên Mobile & TV. |
 | **`v4.2.16`** | `22` | **Lưới Poster Native `livecamrips.to` (Hướng 3)**, **Đã theo dõi 2 chế độ** (cục bộ `/models` + `/model/{id}/{slug}` qua QR LAN & đồng bộ tài khoản Web qua phiên WebView `CookieManager`), **xác minh HTTP 403 trung thực** & sửa chặn nhầm host QC. |
@@ -35,6 +36,20 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.20` (`versionCode = 26`) — Lấy toàn bộ video model theo dõi, phân trang `16/trang`, sửa `Đang theo dõi` giả & cân đối thẻ `Tất cả`
+- **Bấm vào 1 model đang theo dõi → lấy toàn bộ video của model đó**:
+  - Thêm `ModelVideosPage` & `fetchModelVideosPage(...)` trong `VodLiveCamRipsAdapter.kt` và `fetchLiveCamRipsModelVideosPage(...)` trong `VodRepository.kt`.
+  - Cập nhật `loadFollowingFeed()` trong `VodViewModel.kt`: hiển thị ngay trang 1 và tự gom nền tối đa `25` trang cũ (chống trùng `id`, lặp `htmlHash`, hủy job khi đổi model/nguồn).
+- **Phân trang lưới theo trang (`16 video / trang`) thay cho nút `Tải thêm trang 2`**:
+  - Thêm `FOLLOWING_GRID_PAGE_SIZE = 16`, cache trang web `followingWebPageCache`, `followingFeedTotalPages`/`followingFeedTotalItems`/`followingSelectedModelName` và `selectFollowingFeedPage(...)`.
+  - Mobile: thêm `MobileVodFollowingPaginationBar` (`‹ 1 2 3 4 5 ›` + `Trang X / Y • N video/trang`).
+  - Android TV: thêm hàng nút D-Pad `‹ Trước`, `[1] [2] [3]...`, `Sau ›`.
+- **Sửa model chưa theo dõi trong `Khám phá thêm (/models)` bị hiện nhầm `✓ Đang theo dõi`**:
+  - Thêm `isFollowingPageUrl()` + `getHtmlWithUrl()` kiểm tra URL thật sau redirect (`resp.request.url`), `sliceFigureCardBlock()` cắt gọn block trước `<footer>`/`tm-paging`/`<section>`/`<aside>`, `figureCardsOnly = true` khi trích model từ trang theo dõi và gỡ `/models/following`/`/following/models` khỏi danh sách dò.
+  - Chuyển **`Đồng bộ lại`** và **`✓ Đồng bộ`** sang `additive = false` (quét tối đa 5 trang `/followed`) để dọn sạch model `Web` bị lẫn cũ (giữ nguyên model **Trên máy**).
+- **Căn chỉnh cân đối thẻ `Tất cả` (Mobile)**:
+  - Đồng bộ kích thước `Tất cả` bằng đúng thẻ model kế bên (`82.dp × 94.dp`, vòng số `38.dp`, 3 dòng: vòng số → `Tất cả` → `Feed`) và đưa `webStatusNote` xuống dưới hàng nút để không bị cắt chữ.
 
 ### `v4.2.19` (`versionCode = 25`) — Nâng cấp route LiveCamRips, phân trang `/models`, multi-host embed, avatar model & điều hướng TV
 - **Đồng bộ nâng cấp cốt lõi LiveCamRips (`VodLiveCamRipsAdapter.kt`, `VodRepository.kt`, `VodViewModel.kt`)**:
