@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.22`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.23`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.22`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.23`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.22`** *(Hiện tại)* | `28` | **Bổ sung bộ lọc theo nền tảng website (`/website/{Site}/{page}`)** cho nguồn HTML Native trên cả Mobile và Android TV (có phân trang `loadMore`, tự gom thêm nền tảng mới khi duyệt và hỗ trợ `Back`/`Escape` bỏ lọc trên TV). |
+| **`v4.2.23`** *(Hiện tại)* | `29` | **Bổ sung xem trước video 2 tầng dạng lưới `2×3` (storyboard)** trên màn hình chi tiết Mobile & Android TV: Tầng 1 trích ảnh storyboard/poster từ HTML & script nhúng; Tầng 2 tự trích 6 khung hình nổi bật từ HLS/MP4 ngay trên thiết bị (cache LRU 40 video) kèm chạm/D-Pad để tua đúng mốc. |
+| **`v4.2.22`** | `28` | **Bổ sung bộ lọc theo nền tảng website (`/website/{Site}/{page}`)** cho nguồn HTML Native trên cả Mobile và Android TV (có phân trang `loadMore`, tự gom thêm nền tảng mới khi duyệt và hỗ trợ `Back`/`Escape` bỏ lọc trên TV). |
 | **`v4.2.21`** | `27` | **Sửa lỗi không tải được video khi bấm vào mục chưa theo dõi** từ danh sách kênh/người mẫu (bỏ chặn nhánh danh sách trước bộ lọc cá nhân, bổ sung stale-response guard, fallback đường dẫn & bảo vệ slug số). |
 | **`v4.2.20`** | `26` | **Tải toàn bộ video của mục đang theo dõi** (tối đa 25 trang, gom nền), **phân trang lưới `16 video/trang`** (`‹ 1 2 3 4 5 ›` có cache trên Mobile & TV), **sửa mục chưa theo dõi bị hiện nhầm `✓ Đang theo dõi`** (`isFollowingPageUrl`, `figureCardsOnly`, `additive = false` khi đồng bộ lại) và **căn chỉnh cân đối thẻ `Tất cả`**. |
 | **`v4.2.19`** | `25` | **Nâng cấp nguồn HTML Native toàn diện** (tìm kiếm `GET /search/<kw>`, multi-host embed, thumbnail canonical, đồng bộ tương tác & kiểm tra URL phiên WebView), **phân trang danh sách `/models`** (`Tải thêm trang N`), **tách kết quả tìm chung**, **avatar thật trên Mobile & TV** và **sửa điều hướng Back/focus D-Pad TV**. |
@@ -38,6 +39,17 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.23` (`versionCode = 29`) — Xem trước video 2 tầng dạng lưới `2×3` (Storyboard & Highlight Grid)
+- **Động cơ xem trước 2 tầng (`VodVideoPreviewEngine.kt`, `VodModels.kt`, adapter HTML Native)**:
+  - **Tầng 1 (Ảnh storyboard / poster từ nguồn nhúng)**: thêm `previewStoryboardUrl` vào `VodItem`; trích URL ảnh storyboard/poster có sẵn từ HTML và tự giải mã script đóng gói (`p,a,c,k,e,d`) thuần Kotlin để lấy ảnh xem trước tức thì khi nguồn hỗ trợ.
+  - **Tầng 2 (Tự tạo lưới `2×3` trên thiết bị)**: với luồng HLS không mã hóa (tự chọn biến thể băng thông thấp nhất, tải 6 phân đoạn ngắn theo 2 lô × 3, giới hạn 2 MB/đoạn) hoặc MP4/fallback qua `MediaMetadataRetriever` HTTP range, lấy 6 mốc thời gian (`10%, 26%, 42%, 58%, 74%, 90%`), tự thử lại khi khung tối (`luma < 18`), thu nhỏ tối đa `320×180` JPEG chất lượng 78, giải phóng bộ nhớ an toàn và cache đĩa tại `cacheDir/vod_preview_grids` (tự dọn LRU giữ tối đa 40 video).
+- **Điều phối state & tua đúng mốc (`TvPlayerController.kt`, `VodViewModel.kt`)**:
+  - Thêm `seekToPositionMs(positionMs)` trong `TvPlayerController.kt`.
+  - Thêm `detailPreview`, `detailPreviewLoading`, `loadDetailPreview(...)` kèm hủy job và reset khi chuyển nguồn/mở hoặc đóng trang chi tiết trong `VodViewModel.kt`.
+- **Giao diện Mobile & Android TV**:
+  - Mobile (`MobileVodDetailScreen.kt`, `MobileVodScreen.kt`): hiển thị lưới `2×3` tương tác có nhãn thời gian (chạm để phát và tua thẳng đến mốc qua `pendingSeekMs`), hoặc ảnh storyboard toàn khung (`ContentScale.Fit`) kèm nút Phát ở giữa và huy hiệu đang tạo xem trước.
+  - Android TV (`TvVodDetailOverlay.kt`, `TvVodOverlay.kt`): thêm `TvVodDetailPreviewSection` hiển thị ảnh storyboard Tầng 1 rộng `200.dp` và lưới `2×3` focusable bằng D-Pad (`TvSurface` kèm nhãn thời gian rõ nét).
 
 ### `v4.2.22` (`versionCode = 28`) — Bổ sung bộ lọc theo nền tảng website cho nguồn HTML Native (Mobile & Android TV)
 - **Hằng số & Route `/website/{Site}/{page}` (`VodModels.kt`, adapter HTML Native)**:

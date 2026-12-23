@@ -56,6 +56,8 @@ data class VodUiState(
     val resolvedEpisodeStreams: List<VodEpisode> = emptyList(),
     val resolvedEpisodeError: String? = null,
     val stremioSubtitles: List<VodSubtitleTrackOption> = emptyList(),
+    val detailPreview: VodVideoPreviewResult? = null,
+    val detailPreviewLoading: Boolean = false,
     val isWebSpaMode: Boolean = false,
     val resolvingWebSpa: Boolean = false,
     val isHtmlNativeSource: Boolean = false,
@@ -135,6 +137,8 @@ class VodViewModel(
     private var altSearchJob: Job? = null
     private var episodeResolveJob: Job? = null
     private var stremioSubJob: Job? = null
+    private var previewJob: Job? = null
+    private var lastPreviewKey: String = ""
     private var initialized = false
     private var detailRequestSeq = 0L
 
@@ -194,6 +198,8 @@ class VodViewModel(
         altSearchJob?.cancel()
         episodeResolveJob?.cancel()
         stremioSubJob?.cancel()
+        previewJob?.cancel()
+        lastPreviewKey = ""
         followingFeedRequestSeq++
 
         val defaultCategories = listOf(VodCategory("all", "Tất cả", ""))
@@ -222,6 +228,8 @@ class VodViewModel(
                 detail = null,
                 detailLoading = false,
                 detailError = null,
+                detailPreview = null,
+                detailPreviewLoading = false,
                 isMultiSourceResult = false,
                 detailAlternatives = emptyList(),
                 searchingAlternatives = false,
@@ -284,6 +292,8 @@ class VodViewModel(
             detail = null,
             detailLoading = false,
             detailError = null,
+            detailPreview = null,
+            detailPreviewLoading = false,
             isMultiSourceResult = false,
             detailAlternatives = emptyList(),
             searchingAlternatives = false,
@@ -1608,6 +1618,8 @@ class VodViewModel(
         altSearchJob?.cancel()
         episodeResolveJob?.cancel()
         stremioSubJob?.cancel()
+        previewJob?.cancel()
+        lastPreviewKey = ""
         val s = _state.value
         val reqId = ++detailRequestSeq
         val effectiveSourceId = item.sourceId.ifBlank { s.activeSourceId }
@@ -1629,7 +1641,9 @@ class VodViewModel(
                 resolvingEpisodeLabel = "",
                 resolvedEpisodeStreams = emptyList(),
                 resolvedEpisodeError = null,
-                stremioSubtitles = emptyList()
+                stremioSubtitles = emptyList(),
+                detailPreview = null,
+                detailPreviewLoading = false
             )
             return
         }
@@ -1647,7 +1661,9 @@ class VodViewModel(
             resolvingEpisodeLabel = "",
             resolvedEpisodeStreams = emptyList(),
             resolvedEpisodeError = null,
-            stremioSubtitles = emptyList()
+            stremioSubtitles = emptyList(),
+            detailPreview = null,
+            detailPreviewLoading = false
         )
 
         if (seededAlts.isEmpty() && !s.kidsOnly && !s.isHtmlNativeSource) {
@@ -1837,6 +1853,8 @@ class VodViewModel(
         altSearchJob?.cancel()
         episodeResolveJob?.cancel()
         stremioSubJob?.cancel()
+        previewJob?.cancel()
+        lastPreviewKey = ""
         _state.update {
             it.copy(
                 detail = item,
@@ -1849,7 +1867,9 @@ class VodViewModel(
                 resolvingEpisodeLabel = "",
                 resolvedEpisodeStreams = emptyList(),
                 resolvedEpisodeError = null,
-                stremioSubtitles = emptyList()
+                stremioSubtitles = emptyList(),
+                detailPreview = null,
+                detailPreviewLoading = false
             )
         }
     }
@@ -1861,6 +1881,8 @@ class VodViewModel(
         altSearchJob?.cancel()
         episodeResolveJob?.cancel()
         stremioSubJob?.cancel()
+        previewJob?.cancel()
+        lastPreviewKey = ""
         _state.value = _state.value.copy(
             detail = null,
             detailLoading = false,
@@ -1871,8 +1893,37 @@ class VodViewModel(
             resolvingEpisodeLabel = "",
             resolvedEpisodeStreams = emptyList(),
             resolvedEpisodeError = null,
-            stremioSubtitles = emptyList()
+            stremioSubtitles = emptyList(),
+            detailPreview = null,
+            detailPreviewLoading = false
         )
+    }
+
+    fun loadDetailPreview(
+        context: android.content.Context,
+        item: VodItem,
+        episode: VodEpisode
+    ) {
+        if (episode.url.isBlank() || episode.isLazyStremio) return
+        val key = "${item.id}|${episode.url}"
+        if (key == lastPreviewKey) return
+        lastPreviewKey = key
+        previewJob?.cancel()
+        val reqId = detailRequestSeq
+        _state.update { it.copy(detailPreview = null, detailPreviewLoading = true) }
+        val appContext = context.applicationContext
+        previewJob = viewModelScope.launch {
+            val res = runCatching {
+                VodVideoPreviewEngine(appContext).resolvePreview(item, episode)
+            }.getOrNull()
+            if (detailRequestSeq != reqId || _state.value.detail?.id != item.id) return@launch
+            _state.update {
+                it.copy(
+                    detailPreview = res?.takeIf { r -> r.hasPreview },
+                    detailPreviewLoading = false
+                )
+            }
+        }
     }
 
     private fun launchBackgroundAlternativeSearch(

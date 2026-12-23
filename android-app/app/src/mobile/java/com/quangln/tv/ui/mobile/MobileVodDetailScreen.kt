@@ -75,6 +75,8 @@ import com.quangln.tv.core.vod.VodDetailAlternative
 import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.core.vod.VodVideoPreviewResult
+import com.quangln.tv.core.vod.formatVodPreviewTimestamp
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.theme.LocalQuanglnColors
@@ -134,11 +136,14 @@ fun MobileVodDetailScreen(
     resolvedEpisodeError: String? = null,
     failedStreamUrls: Set<String> = emptySet(),
     autoFailoverNotice: String? = null,
+    detailPreview: VodVideoPreviewResult? = null,
+    detailPreviewLoading: Boolean = false,
     onSelectResolvedStream: (VodEpisode) -> Unit = {},
     onSwitchAlternative: (VodDetailAlternative) -> Unit = {},
     onSetVodFullscreen: (fullscreen: Boolean, preferPortrait: Boolean) -> Unit,
     onRotateVodOrientation: () -> Unit,
     onPlayEpisode: (VodEpisode) -> Unit,
+    onPlayEpisodeAt: (VodEpisode, Long) -> Unit = { ep, _ -> onPlayEpisode(ep) },
     onStopPlayback: () -> Unit,
     onSwitchEmbedToExoPlayer: (Channel) -> Unit,
     onSelectRelated: (VodItem) -> Unit,
@@ -268,7 +273,10 @@ fun MobileVodDetailScreen(
                 activeSourceLabel = activeSourceLabel,
                 accent = accent,
                 canPlay = firstPlayable != null,
+                detailPreview = detailPreview,
+                detailPreviewLoading = detailPreviewLoading,
                 onPlayMain = { firstPlayable?.let(onPlayEpisode) },
+                onPlayAtTimestamp = { tsMs -> firstPlayable?.let { onPlayEpisodeAt(it, tsMs) } },
                 onBack = onBack
             )
         }
@@ -747,49 +755,26 @@ private fun MobileVodDetailBackdrop(
     activeSourceLabel: String,
     accent: Color,
     canPlay: Boolean,
+    detailPreview: VodVideoPreviewResult? = null,
+    detailPreviewLoading: Boolean = false,
     onPlayMain: () -> Unit,
+    onPlayAtTimestamp: (Long) -> Unit = { onPlayMain() },
     onBack: () -> Unit
 ) {
-    val colors = LocalQuanglnColors.current
-    val context = LocalContext.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
-            .background(colors.surface900)
+            .background(Color.Black)
     ) {
-        if (item.posterUrl.isNotBlank()) {
-            val req = remember(item.posterUrl, item.referer, context) {
-                ImageRequest.Builder(context)
-                    .data(item.posterUrl)
-                    .apply { if (item.referer.isNotBlank()) addHeader("Referer", item.referer) }
-                    .crossfade(true)
-                    .build()
-            }
-            AsyncImage(
-                model = req,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(48.dp))
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0x99020617),
-                            Color(0x26020617),
-                            colors.background950
-                        )
-                    )
-                )
+        MobileVodPreviewBackdropContent(
+            item = item,
+            accent = accent,
+            canPlay = canPlay,
+            detailPreview = detailPreview,
+            detailPreviewLoading = detailPreviewLoading,
+            onPlayMain = onPlayMain,
+            onPlayAtTimestamp = onPlayAtTimestamp
         )
 
         Row(
@@ -827,17 +812,179 @@ private fun MobileVodDetailBackdrop(
                 )
             }
         }
+    }
+}
 
-        if (canPlay) {
+@Composable
+private fun MobileVodPreviewBackdropContent(
+    item: VodItem,
+    accent: Color,
+    canPlay: Boolean,
+    detailPreview: VodVideoPreviewResult?,
+    detailPreviewLoading: Boolean,
+    onPlayMain: () -> Unit,
+    onPlayAtTimestamp: (Long) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    val frames = detailPreview?.frames.orEmpty()
+    val storyboardUrl = detailPreview?.storyboardImageUrl.orEmpty()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        when {
+            frames.isNotEmpty() -> {
+                val rows = frames.take(6).chunked(3)
+                Column(
+                    modifier = Modifier.fillMaxSize().background(Color.Black),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    rows.forEach { rowFrames ->
+                        Row(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            rowFrames.forEach { frame ->
+                                val fReq = remember(frame.filePath, context) {
+                                    ImageRequest.Builder(context)
+                                        .data(java.io.File(frame.filePath))
+                                        .crossfade(true)
+                                        .build()
+                                }
+                                Surface(
+                                    onClick = { if (canPlay) onPlayAtTimestamp(frame.timestampMs) },
+                                    color = Color(0xFF0B1120),
+                                    modifier = Modifier.weight(1f).fillMaxSize()
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        AsyncImage(
+                                            model = fReq,
+                                            contentDescription = formatVodPreviewTimestamp(frame.timestampMs),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Surface(
+                                            color = Color(0xC8020617),
+                                            shape = RoundedCornerShape(4.dp),
+                                            modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                        ) {
+                                            Text(
+                                                text = formatVodPreviewTimestamp(frame.timestampMs),
+                                                color = Color.White,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            repeat((3 - rowFrames.size).coerceAtLeast(0)) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    color = Color(0xCC020617),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 8.dp)
+                ) {
+                    Text(
+                        text = "Xem trước 2×3 • Chạm ô để tua",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            storyboardUrl.isNotBlank() -> {
+                val sReq = remember(storyboardUrl, detailPreview?.storyboardReferer, context) {
+                    ImageRequest.Builder(context)
+                        .data(storyboardUrl)
+                        .apply {
+                            val ref = detailPreview?.storyboardReferer.orEmpty()
+                            if (ref.isNotBlank()) addHeader("Referer", ref)
+                        }
+                        .crossfade(true)
+                        .build()
+                }
+                AsyncImage(
+                    model = sReq,
+                    contentDescription = "Xem trước ${item.title}",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().background(Color.Black)
+                )
+                Surface(
+                    color = Color(0xCC020617),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 8.dp)
+                ) {
+                    Text(
+                        text = detailPreview?.sourceLabel?.ifBlank { "Xem trước" } ?: "Xem trước",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            else -> {
+                if (item.posterUrl.isNotBlank()) {
+                    val req = remember(item.posterUrl, item.referer, context) {
+                        ImageRequest.Builder(context)
+                            .data(item.posterUrl)
+                            .apply { if (item.referer.isNotBlank()) addHeader("Referer", item.referer) }
+                            .crossfade(true)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = req,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Movie, contentDescription = null, tint = accent, modifier = Modifier.size(48.dp))
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0x99020617), Color(0x26020617), colors.background950)
+                            )
+                        )
+                )
+                if (detailPreviewLoading) {
+                    Surface(
+                        color = Color(0xCC020617),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            CircularProgressIndicator(color = accent, modifier = Modifier.size(11.dp), strokeWidth = 1.6.dp)
+                            Text("Đang tạo xem trước...", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (canPlay && frames.isEmpty()) {
             Surface(
                 onClick = onPlayMain,
                 color = accent,
                 shape = CircleShape,
                 shadowElevation = 8.dp,
                 border = BorderStroke(2.dp, Color.White.copy(alpha = 0.85f)),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(56.dp)
+                modifier = Modifier.align(Alignment.Center).size(56.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = "Phát phim", tint = colors.onAccent, modifier = Modifier.size(32.dp))

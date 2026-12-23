@@ -361,7 +361,8 @@ data class VodItem(
     val modelSlug: String = "",
     val siteName: String = "",
     val tags: List<String> = emptyList(),
-    val detailRelatedItems: List<VodItem> = emptyList()
+    val detailRelatedItems: List<VodItem> = emptyList(),
+    val previewStoryboardUrl: String = ""
 ) {
     val displayMeta: String
         get() = listOf(year, area, categoryName, remarks)

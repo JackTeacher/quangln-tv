@@ -1067,6 +1067,21 @@ fun MobileVodScreen(
 
     val picked = state.detail
     if (picked != null) {
+        val previewContext = LocalContext.current
+        var pendingSeekMs by remember(picked.id, activeEpisode?.url) { mutableStateOf<Long?>(null) }
+        val firstPreviewEp = picked.episodes.firstOrNull { !it.isLazyStremio && it.url.isNotBlank() }
+        LaunchedEffect(picked.id, firstPreviewEp?.url, activeEpisode?.url) {
+            if (activeEpisode == null && firstPreviewEp != null) {
+                vodViewModel.loadDetailPreview(previewContext, picked, firstPreviewEp)
+            }
+        }
+        LaunchedEffect(pendingSeekMs, slot0?.isReady, slot0?.durationMs, activeEpisodeIsExo) {
+            val targetMs = pendingSeekMs ?: return@LaunchedEffect
+            if (activeEpisodeIsExo && slot0?.isReady == true && slot0.durationMs > 0L) {
+                viewModel.coordinator.controllers.firstOrNull()?.seekToPositionMs(targetMs)
+                pendingSeekMs = null
+            }
+        }
         val pickedModel = picked.toFollowedModel()
         val pickedModelFollowed = pickedModel != null && visibleFollowedModels.any {
             it.key == pickedModel.key || (pickedModel.modelId.isNotBlank() && it.modelId == pickedModel.modelId)
@@ -1112,6 +1127,8 @@ fun MobileVodScreen(
             resolvedEpisodeError = state.resolvedEpisodeError,
             failedStreamUrls = failedStreamUrls,
             autoFailoverNotice = autoFailoverNotice,
+            detailPreview = state.detailPreview,
+            detailPreviewLoading = state.detailPreviewLoading,
             onSelectResolvedStream = { ep ->
                 failedStreamUrls = failedStreamUrls - ep.url
                 autoFailoverNotice = null
@@ -1141,6 +1158,23 @@ fun MobileVodScreen(
                 autoFailoverNotice = null
                 vodViewModel.resolveStremioEpisode(ep) { resolved, _ ->
                     if (resolved.isEmbed) {
+                        viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                        activeEpisode = resolved
+                        activeEpisodeIsExo = false
+                    } else {
+                        activeEpisode = resolved
+                        activeEpisodeIsExo = true
+                        viewModel.selectChannel(picked.toPlaybackChannel(resolved), 0)
+                    }
+                }
+            },
+            onPlayEpisodeAt = { ep, seekMs ->
+                pendingSeekMs = seekMs.takeIf { it > 0L }
+                failedStreamUrls = emptySet()
+                autoFailoverNotice = null
+                vodViewModel.resolveStremioEpisode(ep) { resolved, _ ->
+                    if (resolved.isEmbed) {
+                        pendingSeekMs = null
                         viewModel.coordinator.controllers.forEach { it.setPaused(true) }
                         activeEpisode = resolved
                         activeEpisodeIsExo = false

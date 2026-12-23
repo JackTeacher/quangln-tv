@@ -237,6 +237,7 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             .distinct()
             .joinToString("\n")
 
+        val storyboardHint = UQLOAD_POSTER_REGEX.find(html)?.groupValues?.getOrNull(0).orEmpty()
         return item.copy(
             title = cleanTitle,
             posterUrl = item.posterUrl.ifBlank { posterFallback },
@@ -247,7 +248,8 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             modelSlug = modelSlug,
             siteName = siteLabel,
             tags = tags,
-            detailRelatedItems = related
+            detailRelatedItems = related,
+            previewStoryboardUrl = storyboardHint
         )
     }
 

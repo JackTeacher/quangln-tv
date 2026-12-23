@@ -1147,6 +1147,16 @@ class TvPlayerController(
         _state.update { it.copy(positionMs = clamped) }
     }
 
+    fun seekToPositionMs(positionMs: Long) {
+        if (_state.value.isYouTubeMode) return
+        val exo = _player ?: return
+        val duration = exo.duration
+        val safe = positionMs.coerceAtLeast(0L)
+        val clamped = if (duration != C.TIME_UNSET && duration > 0L) safe.coerceAtMost(duration) else safe
+        exo.seekTo(clamped)
+        _state.update { it.copy(positionMs = clamped) }
+    }
+
     fun seekToLiveEdge() {
         if (_state.value.isYouTubeMode) return
         _player?.seekToDefaultPosition()

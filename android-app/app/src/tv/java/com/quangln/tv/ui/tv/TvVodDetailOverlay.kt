@@ -65,6 +65,8 @@ import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodDetailAlternative
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.core.vod.VodVideoPreviewResult
+import com.quangln.tv.core.vod.formatVodPreviewTimestamp
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 
@@ -259,6 +261,8 @@ fun TvVodDetailOverlay(
     resolvingEpisodeLabel: String = "",
     resolvedEpisodeStreams: List<VodEpisode> = emptyList(),
     resolvedEpisodeError: String? = null,
+    detailPreview: VodVideoPreviewResult? = null,
+    detailPreviewLoading: Boolean = false,
     onSelectResolvedStream: (VodEpisode) -> Unit = {},
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
@@ -352,6 +356,27 @@ fun TvVodDetailOverlay(
                     onReloadDetail = onReloadDetail,
                     onClose = onClose
                 )
+            }
+
+            if (detailPreview?.hasPreview == true || detailPreviewLoading) {
+                item(key = "tv_detail_preview") {
+                    TvVodDetailPreviewSection(
+                        itemTitle = item.title,
+                        preview = detailPreview,
+                        loading = detailPreviewLoading,
+                        accent = accent,
+                        onPlayFirst = {
+                            if (firstEpDisp != null && activeServer != null) {
+                                onPlayEpisode(
+                                    item,
+                                    activeServer.serverName,
+                                    displayedEpisodes.map { it.episode },
+                                    0
+                                )
+                            }
+                        }
+                    )
+                }
             }
 
             if (item.modelSlug.isNotBlank() || item.tags.isNotEmpty()) {
@@ -721,6 +746,149 @@ private fun TvVodDetailHeaderSection(
                         label = "Tải lại",
                         onClick = onReloadDetail
                     )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvVodDetailPreviewSection(
+    itemTitle: String,
+    preview: VodVideoPreviewResult?,
+    loading: Boolean,
+    accent: Color,
+    onPlayFirst: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val context = LocalContext.current
+    val frames = preview?.frames.orEmpty()
+    val storyboardUrl = preview?.storyboardImageUrl.orEmpty()
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (frames.isNotEmpty()) "Xem trước khung hình (2×3)" else "Xem trước khung hình",
+                color = colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            if (loading) {
+                CircularProgressIndicator(color = accent, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                Text("Đang tạo xem trước...", color = colors.textSecondary, fontSize = 11.5.sp)
+            }
+        }
+        when {
+            frames.isNotEmpty() -> {
+                val rows = frames.take(6).chunked(3)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowFrames ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowFrames.forEach { frame ->
+                                val req = remember(frame.filePath, context) {
+                                    ImageRequest.Builder(context)
+                                        .data(java.io.File(frame.filePath))
+                                        .crossfade(true)
+                                        .build()
+                                }
+                                TvSurface(
+                                    onClick = onPlayFirst,
+                                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+                                    colors = ClickableSurfaceDefaults.colors(
+                                        containerColor = colors.surface900,
+                                        focusedContainerColor = colors.surface800
+                                    ),
+                                    border = ClickableSurfaceDefaults.border(
+                                        border = Border(BorderStroke(1.dp, colors.borderSubtle), shape = RoundedCornerShape(10.dp)),
+                                        focusedBorder = Border(BorderStroke(2.dp, accent), shape = RoundedCornerShape(10.dp))
+                                    ),
+                                    modifier = Modifier.weight(1f).aspectRatio(16f / 9f)
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        AsyncImage(
+                                            model = req,
+                                            contentDescription = formatVodPreviewTimestamp(frame.timestampMs),
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        M3Surface(
+                                            color = Color(0xCC020617),
+                                            shape = RoundedCornerShape(5.dp),
+                                            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                                        ) {
+                                            Text(
+                                                text = formatVodPreviewTimestamp(frame.timestampMs),
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            repeat((3 - rowFrames.size).coerceAtLeast(0)) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+            storyboardUrl.isNotBlank() -> {
+                val req = remember(storyboardUrl, preview?.storyboardReferer, context) {
+                    ImageRequest.Builder(context)
+                        .data(storyboardUrl)
+                        .apply {
+                            val ref = preview?.storyboardReferer.orEmpty()
+                            if (ref.isNotBlank()) addHeader("Referer", ref)
+                        }
+                        .crossfade(true)
+                        .build()
+                }
+                TvSurface(
+                    onClick = onPlayFirst,
+                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Black,
+                        focusedContainerColor = Color(0xFF0B1120)
+                    ),
+                    border = ClickableSurfaceDefaults.border(
+                        border = Border(BorderStroke(1.dp, colors.borderSubtle), shape = RoundedCornerShape(12.dp)),
+                        focusedBorder = Border(BorderStroke(2.dp, accent), shape = RoundedCornerShape(12.dp))
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(200.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AsyncImage(
+                            model = req,
+                            contentDescription = "Xem trước $itemTitle",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        M3Surface(
+                            color = Color(0xCC020617),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                        ) {
+                            Text(
+                                text = preview?.sourceLabel?.ifBlank { "Xem trước" } ?: "Xem trước",
+                                color = Color.White,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

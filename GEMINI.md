@@ -10,8 +10,11 @@
 - **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
 - **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
 - **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
-- **Phiên bản đã phát hành trên GitHub**: **`v4.2.22`** (`versionCode = 28`).
-- **Thay đổi trong `v4.2.22` (mới nhất)**:
+- **Phiên bản đã phát hành trên GitHub**: **`v4.2.23`** (`versionCode = 29`).
+- **Thay đổi trong `v4.2.23` (mới nhất)**:
+  1. **Xem trước video 2 tầng dạng lưới `2×3` (`VodVideoPreviewEngine.kt`, `VodModels.kt`, adapter HTML Native)**: thêm `previewStoryboardUrl`; **Tầng 1** trích URL storyboard/poster từ HTML & script đóng gói (`p,a,c,k,e,d`); **Tầng 2** tự lấy 6 khung hình (`10%, 26%, 42%, 58%, 74%, 90%`) từ HLS (biến thể thấp nhất, 2 lô × 3 segment ≤ 2 MB) hoặc MP4 (`MediaMetadataRetriever`), lọc khung tối (`luma < 18`), scale ≤ `320×180` JPEG 78, cache đĩa `vod_preview_grids` (LRU 40 video).
+  2. **Điều phối tua mốc & UI Mobile / Android TV**: thêm `seekToPositionMs()` trong `TvPlayerController.kt`, `detailPreview`/`detailPreviewLoading`/`loadDetailPreview()` trong `VodViewModel.kt`, hiển thị lưới `2×3` chạm tua mốc (`pendingSeekMs`) / Fit storyboard trên Mobile (`MobileVodDetailScreen.kt`, `MobileVodScreen.kt`) và `TvVodDetailPreviewSection` D-Pad trên TV (`TvVodDetailOverlay.kt`, `TvVodOverlay.kt`).
+- **Thay đổi trong `v4.2.22` (trước đó)**:
   1. **Bộ lọc theo nền tảng website (`/website/{Site}/{page}`) cho nguồn HTML Native**: thêm `VOD_LCR_WEBSITE_PREFIX` + danh sách nền tảng mặc định trong `VodModels.kt`, nhánh lọc & phân trang `loadMore` trong adapter HTML Native, `activeWebsiteFilter`/`availableWebsites`/`selectWebsiteFilter()`/`clearWebsiteFilter()` trong `VodViewModel.kt` (tự gom thêm nền tảng mới phát hiện từ `siteName`).
   2. **Giao diện Mobile & Android TV**: thêm dải chip cuộn ngang lọc nền tảng website trên Mobile (cập nhật tiêu đề lưới, mở khóa nhánh `/models` khi lọc) và hàng nút D-Pad trên Android TV kèm phím `Back`/`Escape` bỏ lọc.
 - **Thay đổi trong `v4.2.21` (trước đó)**:
@@ -46,10 +49,10 @@
   5. **Tích hợp nguồn WebView / SPA trên 1 lõi duy nhất (không tạo hệ thống WebView thứ 2)**: thêm `CustomVodProtocol.WEB_SPA`, helper thuần Kotlin `VodWebPageResolver.kt` (giải mã player nhúng đa dạng, `.vl` HLS, guard tránh bắt nhầm trang cha), ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt`, nâng cấp `VodEmbedPlayerOverlay.kt` (2 chế độ `PLAYER`/`BROWSE_SPA`, third-party cookie, lifecycle `ON_PAUSE/ON_RESUME`, 28+ ad-hosts, `JS_SPA_CLEANER`/`JS_PLAYER_BOOSTER`, Sniffer bắt `.vl`), và mở rộng `fetchVodRepoPreview()` hỗ trợ thêm schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `18+` + chặn search/failover vào `WEB_SPA`).
   6. **Hotfix `v4.2.15`**: chặn script/banner tự host & sửa deadlock cổng xác nhận độ tuổi / popup quảng cáo; gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn `BrowseSpaTopBar` phía trên WebView; thêm `.clipToBounds()` + nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ; khử trùng `[WebView]` badge & tự co `effectiveEpCols` cho phim 1–2 tập; sửa báo giả chặn quảng cáo trên NguonC bằng cách gỡ selector mồi `.ad`/`.adsbox`, thêm `isAntiAdblockEmbedPage()` tách `GOOGLE_BAIT_DOMAINS` + `JS_SOFT_AUTOPLAY` và trả `application/javascript` cho `.js` bị chặn; thêm `probeHttpRaw()` nhận diện trang HTML (`200`/`403`/`503`) là `WEB_SPA` (hết lỗi `<!DOCTYPE`), lưu `protocolHint` + công tắc `Chế độ duyệt Web (WebView)` trên Mobile & TV, và bổ sung nhận diện iframe nhúng trong `VodWebPageResolver.kt`.
 - **Kết quả kiểm chứng cục bộ gần nhất**:
-  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (3m 53s).
+  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (5m 41s).
   - `dexdump.exe` (`C:\Android\build-tools\37.0.0\dexdump.exe`):
-    - `app-mobile-debug.apk`: `13,632` methods, max `232` regs, **`>= 240: 0`**
-    - `app-tv-debug.apk`: `11,069` methods, max `234` regs, **`>= 240: 0`**
+    - `app-mobile-debug.apk`: `13,819` methods, max `232` regs, **`>= 240: 0`**
+    - `app-tv-debug.apk`: `11,226` methods, max `234` regs, **`>= 240: 0`**
 
 ---
 

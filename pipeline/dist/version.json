@@ -1,10 +1,15 @@
 {
-  "versionCode": 28,
-  "versionName": "4.2.22",
-  "releaseNotes": "• v4.2.22: Bổ sung bộ lọc theo nền tảng website (/website/{Site}/{page}) cho nguồn HTML Native trên cả Mobile và Android TV (có phân trang loadMore, tự động gom thêm nền tảng phát hiện mới khi duyệt danh sách, chạm lại chip đang chọn để về Tất cả và hỗ trợ phím Back/Escape trên TV).\n• v4.2.21: Sửa lỗi không tải được video khi bấm vào mục chưa theo dõi từ danh sách kênh/người mẫu (bỏ chặn nhánh /models trước bộ lọc cá nhân, bổ sung stale-response guard, fallback đường dẫn GET /search/<slug> & bảo vệ slug kết thúc bằng số).",
+  "versionCode": 29,
+  "versionName": "4.2.23",
+  "releaseNotes": "• v4.2.23: Bổ sung xem trước video 2 tầng dạng lưới 2×3 (storyboard) trên màn hình chi tiết Mobile & Android TV: Tầng 1 trích xuất ảnh storyboard/poster có sẵn từ HTML & script nhúng (hỗ trợ giải mã script đóng gói p,a,c,k,e,d); Tầng 2 tự trích 6 khung hình nổi bật từ luồng HLS/MP4 trực tiếp trên máy (tránh khung tối, cache đĩa LRU 40 video) kèm chạm/D-Pad để tua đúng mốc thời gian.\n• v4.2.22: Bổ sung bộ lọc theo nền tảng website (/website/{Site}/{page}) cho nguồn HTML Native trên cả Mobile và Android TV (có phân trang loadMore, tự động gom thêm nền tảng phát hiện mới khi duyệt danh sách, chạm lại chip đang chọn để về Tất cả và hỗ trợ phím Back/Escape trên TV).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 29,
+      "versionName": "4.2.23",
+      "notes": "Bổ sung tính năng xem trước video 2 tầng dạng lưới 2×3 (storyboard) cho Kho Phim VOD trên Mobile và Android TV: thêm VodVideoPreviewEngine.kt (Tầng 1 trích xuất URL storyboard/poster từ HTML và script đóng gói p,a,c,k,e,d; Tầng 2 tự trích 6 khung hình nổi bật tại 10%/26%/42%/58%/74%/90% từ luồng HLS không mã hóa hoặc MP4 qua MediaMetadataRetriever, bỏ qua khung tối luma < 18, thu nhỏ tối đa 320×180, JPEG 78 và cache cục bộ LRU tối đa 40 video); thêm trường previewStoryboardUrl trong VodModels.kt và seekToPositionMs() trong TvPlayerController.kt; tích hợp detailPreview/detailPreviewLoading & loadDetailPreview() trong VodViewModel.kt; hiển thị lưới 2×3 chạm để tua đúng mốc trên Mobile (MobileVodDetailScreen.kt, MobileVodScreen.kt) và TvVodDetailPreviewSection điều khiển bằng D-Pad trên Android TV (TvVodDetailOverlay.kt, TvVodOverlay.kt)."
+    },
     {
       "versionCode": 28,
       "versionName": "4.2.22",

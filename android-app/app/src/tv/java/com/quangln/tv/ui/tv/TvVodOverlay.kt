@@ -543,6 +543,13 @@ fun TvVodOverlay(
         // 10-FOOT FULLSCREEN DETAIL OVERLAY
         val picked = state.detail
         if (picked != null) {
+            val previewContext = LocalContext.current
+            val firstPreviewEp = picked.episodes.firstOrNull { !it.isLazyStremio && it.url.isNotBlank() }
+            LaunchedEffect(picked.id, firstPreviewEp?.url) {
+                if (firstPreviewEp != null) {
+                    vodViewModel.loadDetailPreview(previewContext, picked, firstPreviewEp)
+                }
+            }
             val pickedModel = picked.toFollowedModel()
             val pickedModelFollowed = pickedModel != null && visibleFollowedModels.any {
                 it.key == pickedModel.key || (pickedModel.modelId.isNotBlank() && it.modelId == pickedModel.modelId)
@@ -560,6 +567,8 @@ fun TvVodOverlay(
                 resolvingEpisodeLabel = state.resolvingEpisodeLabel,
                 resolvedEpisodeStreams = state.resolvedEpisodeStreams,
                 resolvedEpisodeError = state.resolvedEpisodeError,
+                detailPreview = state.detailPreview,
+                detailPreviewLoading = state.detailPreviewLoading,
                 onSelectResolvedStream = { ep ->
                     val allStreams = state.resolvedEpisodeStreams.ifEmpty { listOf(ep) }
                     val idx = allStreams.indexOfFirst { it.url == ep.url }.coerceAtLeast(0)
