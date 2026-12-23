@@ -357,12 +357,18 @@ fun MobileVodScreen(
         state.selectedYear,
         state.countries,
         state.keyword,
+        state.activeModelFilter,
+        state.activeTagFilter,
+        state.activeWebsiteFilter,
         favoritesOnly,
         visibleFavorites.size
     ) {
         when {
             favoritesOnly -> "Phim yêu thích (${visibleFavorites.size})"
             state.keyword.isNotBlank() -> "Kết quả tìm \"${state.keyword}\""
+            state.activeModelFilter != null -> "Model: ${state.activeModelFilter?.displayName}"
+            !state.activeTagFilter.isNullOrBlank() -> "Tag #${state.activeTagFilter}"
+            !state.activeWebsiteFilter.isNullOrBlank() -> "Nền tảng: ${state.activeWebsiteFilter}"
             else -> {
                 val baseCat = state.categories.firstOrNull { it.id == state.selectedCategoryId }?.name ?: "Danh sách phim"
                 val countryPart = if (state.selectedCountrySlug != "all") state.selectedCountryLabel else ""
@@ -552,7 +558,17 @@ fun MobileVodScreen(
                     }
                 }
 
-                if (!isKids && !favoritesOnly && !followingOnly && state.isHtmlNativeSource) {
+                if (!isKids && !favoritesOnly && !followingOnly && state.isHtmlNativeSource && activeSource != null) {
+                    if (state.activeModelFilter == null && state.activeTagFilter == null && state.keyword.isBlank()) {
+                        item(key = "lcr_websites") {
+                            MobileVodWebsiteFilterStrip(
+                                websites = state.availableWebsites,
+                                selectedWebsite = state.activeWebsiteFilter,
+                                accent = vodAccent,
+                                onSelectWebsite = { site -> vodViewModel.selectWebsiteFilter(site) }
+                            )
+                        }
+                    }
                     state.activeModelFilter?.let { mf ->
                         val isFol = visibleFollowedModels.any { it.key == mf.key || (mf.modelId.isNotBlank() && it.modelId == mf.modelId) }
                         item(key = "lcr_model_banner") {
@@ -718,7 +734,7 @@ fun MobileVodScreen(
                             )
                         }
                     }
-                    state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null && state.keyword.isBlank() -> {
+                    state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null && state.activeWebsiteFilter.isNullOrBlank() && state.keyword.isBlank() -> {
                         item(key = "lcr_models_search_bar") {
                             var dmQuery by remember(state.modelSearchQuery) { mutableStateOf(state.modelSearchQuery) }
                             Column(

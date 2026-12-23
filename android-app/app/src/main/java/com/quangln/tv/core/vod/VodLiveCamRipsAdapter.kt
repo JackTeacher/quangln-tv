@@ -88,6 +88,11 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
                 val url = buildPagedUrl("$origin/tag/$slug", safePage)
                 getHtml(url, "$origin/")
             }
+            cat.startsWith(VOD_LCR_WEBSITE_PREFIX) -> {
+                val site = cat.removePrefix(VOD_LCR_WEBSITE_PREFIX).trim().trim('/')
+                val url = buildPagedUrl("$origin/website/${encodePathSegment(site)}", safePage)
+                getHtml(url, "$origin/")
+            }
             cat.startsWith(VOD_LCR_MODEL_PREFIX) -> {
                 val rest = cat.removePrefix(VOD_LCR_MODEL_PREFIX).trim().trim('/')
                 val url = buildPagedUrl("$origin/model/$rest", safePage)
@@ -141,6 +146,14 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
                 it.copy(
                     modelId = it.modelId.ifBlank { fallbackId },
                     modelSlug = it.modelSlug.ifBlank { fallbackSlug }
+                )
+            }
+        } else if (cat.startsWith(VOD_LCR_WEBSITE_PREFIX)) {
+            val site = cat.removePrefix(VOD_LCR_WEBSITE_PREFIX).trim().trim('/')
+            parsedItems.map {
+                it.copy(
+                    siteName = it.siteName.ifBlank { site },
+                    area = it.area.ifBlank { site }
                 )
             }
         } else {

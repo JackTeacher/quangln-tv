@@ -169,6 +169,14 @@ const val VOD_SCANNED_QUAY_LEN_CATEGORY_ID = "scan:quay-len"
 const val VOD_LCR_MODELS_CATEGORY_ID = "lcr:models"
 const val VOD_LCR_TAG_PREFIX = "lcr:tag:"
 const val VOD_LCR_MODEL_PREFIX = "lcr:model:"
+const val VOD_LCR_WEBSITE_PREFIX = "lcr:website:"
+val DEFAULT_LCR_WEBSITES: List<String> = listOf(
+    "BongaCams",
+    "Cam4",
+    "Camsoda",
+    "Chaturbate",
+    "Stripchat"
+)
 
 @Serializable
 data class VodFollowedModel(

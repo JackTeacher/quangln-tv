@@ -328,6 +328,71 @@ internal fun MobileVodCamPosterCard(
 }
 
 @Composable
+internal fun MobileVodWebsiteFilterStrip(
+    websites: List<String>,
+    selectedWebsite: String?,
+    accent: Color,
+    onSelectWebsite: (String?) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        item(key = "lcr_site_label") {
+            Text(
+                text = "Nền tảng:",
+                color = colors.textSecondary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        item(key = "lcr_site_all") {
+            val active = selectedWebsite.isNullOrBlank()
+            Surface(
+                onClick = { if (!active) onSelectWebsite(null) },
+                color = if (active) colors.selectedChipBg else colors.surface900,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, if (active) colors.selectedChipBg else colors.borderSubtle)
+            ) {
+                Text(
+                    text = "Tất cả",
+                    color = if (active) colors.selectedChipText else colors.textPrimary,
+                    fontSize = 11.5.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                )
+            }
+        }
+        items(websites, key = { "lcr_site_${it.lowercase()}" }) { site ->
+            val active = selectedWebsite.equals(site, ignoreCase = true)
+            Surface(
+                onClick = { onSelectWebsite(if (active) null else site) },
+                color = if (active) accent.copy(alpha = 0.22f) else colors.surface900,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+            ) {
+                Text(
+                    text = site,
+                    color = if (active) accent else colors.textPrimary,
+                    fontSize = 11.5.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun MobileVodTagFilterBanner(
     tag: String,
     accent: Color,

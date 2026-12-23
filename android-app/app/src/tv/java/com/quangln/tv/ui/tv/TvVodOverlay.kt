@@ -273,6 +273,10 @@ fun TvVodOverlay(
                     vodViewModel.clearTagFilter()
                     true
                 }
+                state.activeWebsiteFilter != null -> {
+                    vodViewModel.clearWebsiteFilter()
+                    true
+                }
                 favoritesOnly -> {
                     favoritesOnly = false
                     true
@@ -374,6 +378,7 @@ fun TvVodOverlay(
                         state.detail != null -> { vodViewModel.closeDetail(); true }
                         state.activeModelFilter != null -> { vodViewModel.clearModelProfile(); true }
                         state.activeTagFilter != null -> { vodViewModel.clearTagFilter(); true }
+                        state.activeWebsiteFilter != null -> { vodViewModel.clearWebsiteFilter(); true }
                         favoritesOnly -> { favoritesOnly = false; true }
                         followingOnly -> { followingOnly = false; true }
                         else -> { onClose(); true }
@@ -500,6 +505,7 @@ fun TvVodOverlay(
                     onLoadMoreDiscoverModels = { vodViewModel.loadMoreDiscoverModels() },
                     onClearModelProfile = { vodViewModel.clearModelProfile() },
                     onClearTagFilter = { vodViewModel.clearTagFilter() },
+                    onSelectWebsite = { vodViewModel.selectWebsiteFilter(it) },
                     savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
                     onToggleFollowModel = { dm ->
                         val nowLocal = viewModel.toggleVodFollowedModel(dm)
@@ -933,6 +939,7 @@ private fun TvVodBrowseSplitContent(
     onLoadMoreDiscoverModels: () -> Unit = {},
     onClearModelProfile: () -> Unit = {},
     onClearTagFilter: () -> Unit = {},
+    onSelectWebsite: (String?) -> Unit = {},
     savedWebFollowingUrl: String = "",
     onToggleFollowModel: (VodFollowedModel) -> Unit,
     onOpenModelProfile: (VodFollowedModel) -> Unit,
@@ -1020,7 +1027,7 @@ private fun TvVodBrowseSplitContent(
                         onRetry = onRetrySessionVerify
                     )
                 }
-                state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null && state.keyword.isBlank() -> {
+                state.isHtmlNativeSource && state.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID && !favoritesOnly && state.activeModelFilter == null && state.activeTagFilter == null && state.activeWebsiteFilter.isNullOrBlank() && state.keyword.isBlank() -> {
                     TvVodDiscoverModelsPanel(
                         models = state.discoverModels,
                         followedModels = visibleFollowedModels,
@@ -1114,6 +1121,12 @@ private fun TvVodBrowseSplitContent(
                                     TvFocusButton(label = "× Bỏ lọc", onClick = onClearTagFilter)
                                 }
                             }
+                        } else if (state.keyword.isBlank()) {
+                            TvVodWebsiteFilterRibbon(
+                                websites = state.availableWebsites,
+                                selectedWebsite = state.activeWebsiteFilter,
+                                onSelectWebsite = onSelectWebsite
+                            )
                         }
                         if (state.isHtmlNativeSource && state.keyword.isNotBlank() &&
                             state.generalSearchMatchedModels.isNotEmpty() && !favoritesOnly && !followingOnly

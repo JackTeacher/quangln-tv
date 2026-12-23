@@ -693,6 +693,45 @@ internal fun TvVodDiscoverModelsPanel(
 }
 
 @Composable
+internal fun TvVodWebsiteFilterRibbon(
+    websites: List<String>,
+    selectedWebsite: String?,
+    onSelectWebsite: (String?) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        item(key = "tv_lcr_site_label") {
+            Text(
+                text = "Websites:",
+                color = colors.textSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+        item(key = "tv_lcr_site_all") {
+            TvFocusButton(
+                label = "Tất cả",
+                selected = selectedWebsite.isNullOrBlank(),
+                onClick = { onSelectWebsite(null) }
+            )
+        }
+        items(websites, key = { "tv_lcr_site_${it.lowercase()}" }) { site ->
+            val active = selectedWebsite.equals(site, ignoreCase = true)
+            TvFocusButton(
+                label = site,
+                selected = active,
+                onClick = { onSelectWebsite(if (active) null else site) }
+            )
+        }
+    }
+}
+
+@Composable
 internal fun TvVodModelSearchResultsStrip(
     query: String,
     results: List<VodFollowedModel>,

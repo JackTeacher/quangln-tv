@@ -62,6 +62,8 @@ data class VodUiState(
     val sessionVerificationUrl: String? = null,
     val activeTagFilter: String? = null,
     val activeModelFilter: VodFollowedModel? = null,
+    val activeWebsiteFilter: String? = null,
+    val availableWebsites: List<String> = DEFAULT_LCR_WEBSITES,
     val discoverModels: List<VodFollowedModel> = emptyList(),
     val discoverModelsLoading: Boolean = false,
     val discoverModelsPage: Int = 0,
@@ -223,6 +225,8 @@ class VodViewModel(
                 isMultiSourceResult = false,
                 detailAlternatives = emptyList(),
                 searchingAlternatives = false,
+                activeWebsiteFilter = null,
+                availableWebsites = DEFAULT_LCR_WEBSITES,
                 discoverModels = emptyList(),
                 discoverModelsLoading = false,
                 discoverModelsPage = 0,
@@ -289,6 +293,8 @@ class VodViewModel(
             sessionVerificationUrl = null,
             activeTagFilter = null,
             activeModelFilter = null,
+            activeWebsiteFilter = null,
+            availableWebsites = DEFAULT_LCR_WEBSITES,
             discoverModels = emptyList(),
             discoverModelsLoading = false,
             discoverModelsPage = 0,
@@ -484,7 +490,7 @@ class VodViewModel(
         }
 
         if (s.isHtmlNativeSource && s.selectedCategoryId == VOD_LCR_MODELS_CATEGORY_ID &&
-            s.activeModelFilter == null && s.activeTagFilter.isNullOrBlank()
+            s.activeModelFilter == null && s.activeTagFilter.isNullOrBlank() && s.activeWebsiteFilter.isNullOrBlank()
         ) {
             _state.update { it.copy(loading = false, error = null) }
             loadDiscoverModels(page = 1)
@@ -498,6 +504,7 @@ class VodViewModel(
                 "$VOD_LCR_MODEL_PREFIX$path"
             }
             !s.activeTagFilter.isNullOrBlank() -> "$VOD_LCR_TAG_PREFIX${s.activeTagFilter}"
+            !s.activeWebsiteFilter.isNullOrBlank() -> "$VOD_LCR_WEBSITE_PREFIX${s.activeWebsiteFilter}"
             else -> s.selectedCategoryId
         }
 
@@ -520,7 +527,8 @@ class VodViewModel(
                     _state.value.selectedYear != s.selectedYear ||
                     _state.value.keyword != s.keyword ||
                     _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
-                    _state.value.activeTagFilter != s.activeTagFilter
+                    _state.value.activeTagFilter != s.activeTagFilter ||
+                    _state.value.activeWebsiteFilter != s.activeWebsiteFilter
                 ) return@onSuccess
                 val rawInstantItems = page.items.map { raw ->
                     translator.localizeItemInstant(raw).copy(
@@ -547,6 +555,14 @@ class VodViewModel(
                     categoryCount = updatedCats.size,
                     checkedAtMs = System.currentTimeMillis()
                 )
+                val mergedWebsites = if (s.isHtmlNativeSource) {
+                    val existingLower = _state.value.availableWebsites.mapTo(HashSet()) { it.lowercase() }
+                    val extras = instantItems.mapNotNull { it.siteName.trim().takeIf(String::isNotBlank) }
+                        .filter { existingLower.add(it.lowercase()) }
+                    if (extras.isEmpty()) _state.value.availableWebsites else _state.value.availableWebsites + extras
+                } else {
+                    _state.value.availableWebsites
+                }
                 _state.value = _state.value.copy(
                     categories = updatedCats,
                     items = instantItems,
@@ -556,6 +572,7 @@ class VodViewModel(
                     loading = false,
                     error = null,
                     sessionVerificationUrl = null,
+                    availableWebsites = mergedWebsites,
                     healthMap = _state.value.healthMap + (s.activeSourceId to updatedHealth)
                 )
                 if (!s.isHtmlNativeSource) {
@@ -660,6 +677,7 @@ class VodViewModel(
                 "$VOD_LCR_MODEL_PREFIX$path"
             }
             !s.activeTagFilter.isNullOrBlank() -> "$VOD_LCR_TAG_PREFIX${s.activeTagFilter}"
+            !s.activeWebsiteFilter.isNullOrBlank() -> "$VOD_LCR_WEBSITE_PREFIX${s.activeWebsiteFilter}"
             else -> s.selectedCategoryId
         }
         _state.value = s.copy(loadingMore = true)
@@ -678,7 +696,8 @@ class VodViewModel(
                     _state.value.selectedYear != s.selectedYear ||
                     _state.value.keyword != s.keyword ||
                     _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
-                    _state.value.activeTagFilter != s.activeTagFilter
+                    _state.value.activeTagFilter != s.activeTagFilter ||
+                    _state.value.activeWebsiteFilter != s.activeWebsiteFilter
                 ) return@onSuccess
                 val instantPageItems = filterItemsByCountryAndYear(
                     filterAdultItems(
@@ -720,12 +739,14 @@ class VodViewModel(
         if (_state.value.selectedCategoryId == categoryId &&
             _state.value.activeTagFilter == null &&
             _state.value.activeModelFilter == null &&
+            _state.value.activeWebsiteFilter == null &&
             _state.value.keyword.isBlank()
         ) return
         _state.value = _state.value.copy(
             selectedCategoryId = categoryId,
             activeTagFilter = null,
             activeModelFilter = null,
+            activeWebsiteFilter = null,
             keyword = "",
             items = emptyList(),
             page = 0
@@ -745,6 +766,7 @@ class VodViewModel(
             it.copy(
                 activeTagFilter = clean,
                 activeModelFilter = null,
+                activeWebsiteFilter = null,
                 keyword = "",
                 detail = null,
                 items = emptyList(),
@@ -761,11 +783,50 @@ class VodViewModel(
         refresh()
     }
 
+    fun selectWebsiteFilter(website: String?) {
+        val clean = website?.trim()?.takeIf { it.isNotBlank() && !it.equals("all", ignoreCase = true) }
+        val cur = _state.value.activeWebsiteFilter
+        if (clean == null || clean.equals(cur, ignoreCase = true)) {
+            if (cur == null) return
+            _state.update {
+                it.copy(
+                    activeWebsiteFilter = null,
+                    items = emptyList(),
+                    page = 0,
+                    error = null
+                )
+            }
+            refresh()
+            return
+        }
+        _state.update {
+            it.copy(
+                activeWebsiteFilter = clean,
+                activeTagFilter = null,
+                activeModelFilter = null,
+                keyword = "",
+                generalSearchMatchedModels = emptyList(),
+                detail = null,
+                items = emptyList(),
+                page = 0,
+                error = null
+            )
+        }
+        refresh()
+    }
+
+    fun clearWebsiteFilter() {
+        if (_state.value.activeWebsiteFilter == null) return
+        _state.update { it.copy(activeWebsiteFilter = null, items = emptyList(), page = 0, error = null) }
+        refresh()
+    }
+
     fun openModelProfile(model: VodFollowedModel) {
         _state.update {
             it.copy(
                 activeModelFilter = model,
                 activeTagFilter = null,
+                activeWebsiteFilter = null,
                 keyword = "",
                 generalSearchMatchedModels = emptyList(),
                 detail = null,
@@ -1531,7 +1592,7 @@ class VodViewModel(
 
     fun submitSearch(query: String) {
         val q = query.trim()
-        _state.value = _state.value.copy(keyword = q, items = emptyList(), page = 0)
+        _state.value = _state.value.copy(keyword = q, activeWebsiteFilter = null, items = emptyList(), page = 0)
         refresh()
     }
 

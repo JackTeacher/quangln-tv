@@ -1,10 +1,15 @@
 {
-  "versionCode": 27,
-  "versionName": "4.2.21",
-  "releaseNotes": "• v4.2.21: Sửa lỗi không tải được video khi bấm vào mục chưa theo dõi từ danh sách kênh/người mẫu (bỏ chặn nhánh /models trước bộ lọc cá nhân, bổ sung stale-response guard, fallback đường dẫn GET /search/<slug> & bảo vệ slug kết thúc bằng số).\n• v4.2.20: Bấm vào mục đang theo dõi tự lấy toàn bộ video (tối đa 25 trang, hiển thị ngay trang 1 rồi gom nền); chuyển sang phân trang theo trang (16 video/trang, có cache & thanh số trang ‹ 1 2 3 4 5 › trên Mobile và TV); sửa mục chưa theo dõi bị hiện nhầm ✓ Đang theo dõi (kiểm tra URL thật sau redirect, chỉ trích thẻ video, Đồng bộ lại chạy additive = false); căn chỉnh cân đối thẻ Tất cả.",
+  "versionCode": 28,
+  "versionName": "4.2.22",
+  "releaseNotes": "• v4.2.22: Bổ sung bộ lọc theo nền tảng website (/website/{Site}/{page}) cho nguồn HTML Native trên cả Mobile và Android TV (có phân trang loadMore, tự động gom thêm nền tảng phát hiện mới khi duyệt danh sách, chạm lại chip đang chọn để về Tất cả và hỗ trợ phím Back/Escape trên TV).\n• v4.2.21: Sửa lỗi không tải được video khi bấm vào mục chưa theo dõi từ danh sách kênh/người mẫu (bỏ chặn nhánh /models trước bộ lọc cá nhân, bổ sung stale-response guard, fallback đường dẫn GET /search/<slug> & bảo vệ slug kết thúc bằng số).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 28,
+      "versionName": "4.2.22",
+      "notes": "Bổ sung bộ lọc theo nền tảng website (/website/{Site}/{page}) cho nguồn HTML Native trên cả Mobile và Android TV: thêm VOD_LCR_WEBSITE_PREFIX và danh sách nền tảng mặc định trong VodModels.kt; nối nhánh lọc theo website kèm phân trang trong adapter HTML Native (tự điền nhãn nền tảng nếu thẻ thiếu); thêm activeWebsiteFilter, availableWebsites (tự gom thêm nền tảng phát hiện mới từ siteName), selectWebsiteFilter() và clearWebsiteFilter() trong VodViewModel.kt (có stale-response guard và tự xóa khi đổi danh mục/tag/mục/tìm kiếm); thêm dải chip cuộn ngang trên Mobile (cập nhật tiêu đề lưới) và hàng nút D-Pad trên Android TV (hỗ trợ Back/Escape để bỏ lọc)."
+    },
     {
       "versionCode": 27,
       "versionName": "4.2.21",
