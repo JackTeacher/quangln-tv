@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.25.1`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.25.2`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.25.1`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.25.2`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.25.1`** *(Hotfix — Hiện tại)* | `31` | **Hotfix sửa lỗi văng app khi khởi động trên `v4.2.24`** (`NullPointerException` trong `VietsubModelManager.computeSnapshot` do đọc `_state.value` trước khi khởi tạo xong `MutableStateFlow`), bỏ `mkdirs()` trên luồng `main`, bọc đọc tệp trong `runCatching` và bổ sung unit test hồi quy. |
+| **`v4.2.25.2`** *(Fix — Hiện tại)* | `32` | **Tối ưu giảm ~68% dung lượng gói APK** (giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc `abiFilters` (`arm64-v8a`, `armeabi-v7a`) và bật nén thư viện `.so` (`useLegacyPackaging = true`). |
+| **`v4.2.25.1`** *(Hotfix)* | `31` | **Hotfix sửa lỗi văng app khi khởi động trên `v4.2.24`** (`NullPointerException` trong `VietsubModelManager.computeSnapshot` do đọc `_state.value` trước khi khởi tạo xong `MutableStateFlow`), bỏ `mkdirs()` trên luồng `main`, bọc đọc tệp trong `runCatching` và bổ sung unit test hồi quy. |
 | **`v4.2.24`** | `30` | **Hệ thống Vietsub AI 5 trụ cột không cần API key** (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng `8791`), **sửa lỗi phát WebView/nhúng & tự quay về WebView khi ExoPlayer lỗi HTTP**, và **mở rộng kho kênh IPTV từ `565` lên `1,155` kênh (`1,465` luồng)**. |
 | **`v4.2.23`** | `29` | **Bổ sung xem trước video 2 tầng dạng lưới `2×3` (storyboard)** trên màn hình chi tiết Mobile & Android TV: Tầng 1 trích ảnh storyboard/poster từ HTML & script nhúng; Tầng 2 tự trích 6 khung hình nổi bật từ HLS/MP4 ngay trên thiết bị (cache LRU 40 video) kèm chạm/D-Pad để tua đúng mốc. |
 | **`v4.2.22`** | `28` | **Bổ sung bộ lọc theo nền tảng website (`/website/{Site}/{page}`)** cho nguồn HTML Native trên cả Mobile và Android TV (có phân trang `loadMore`, tự gom thêm nền tảng mới khi duyệt và hỗ trợ `Back`/`Escape` bỏ lọc trên TV). |
@@ -41,6 +42,15 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.25.2` (`versionCode = 32`) — Tối ưu giảm ~68% dung lượng APK
+- **Lọc kiến trúc CPU thực tế & bật nén thư viện native (`android-app/app/build.gradle.kts`)**:
+  - Thêm `defaultConfig.ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")` để loại bỏ `x86` và `x86_64` (chỉ dùng cho giả lập PC, chiếm `95.52 MB`).
+  - Thêm `packaging.jniLibs.useLegacyPackaging = true` để nén toàn bộ tệp `.so` trong APK (giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả điện thoại 64-bit lẫn TV Box 32-bit/64-bit).
+- **Số đo thực tế (Debug APK)**:
+  - `app-mobile-debug.apk`: `200.88 MB` → **`65.08 MB`** (`-135.80 MB`, `-67.6%`; `lib/`: `169.39 MB` → `33.85 MB`).
+  - `app-tv-debug.apk`: `199.51 MB` → **`63.89 MB`** (`-135.62 MB`, `-68.0%`; `lib/`: `169.25 MB` → `33.82 MB`).
+  - Bản Release (R8) trên GitHub Actions dự kiến chỉ còn khoảng **~`40–45 MB`**.
 
 ### `v4.2.25.1` (`versionCode = 31`) — Hotfix sửa lỗi văng app khi khởi động trên `v4.2.24`
 - **Sửa lỗi khởi tạo `VietsubModelManager.kt`**:

@@ -15,10 +15,13 @@ android {
         applicationId = "com.quangln.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "4.2.25.1"
+        versionCode = 32
+        versionName = "4.2.25.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -93,6 +96,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

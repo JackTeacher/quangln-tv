@@ -1,4 +1,4 @@
-# QUANGLN TV (`v4.2.25.1`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
+# QUANGLN TV (`v4.2.25.2`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
 
 [![Release APK](https://img.shields.io/github/v/release/JackTeacher/quangln-tv?label=Release&color=06B6D4)](https://github.com/JackTeacher/quangln-tv/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](https://github.com/JackTeacher/quangln-tv/releases/latest)
@@ -8,7 +8,7 @@
 **QUANGLN TV** (`com.quangln.tv`, tác giả **Lương Ngọc Quảng**) là ứng dụng xem truyền hình trực tuyến IPTV, trung tâm bóng đá, và kho phim VOD dành riêng cho **Android Mobile / Tablet** (`mobile`) và **Android TV / TV Box** (`tv`).
 
 - **Tải bản cài đặt APK mới nhất (TV & Mobile)**: [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest)
-- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.25.1`)**: [CHANGELOG.md](CHANGELOG.md)
+- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.25.2`)**: [CHANGELOG.md](CHANGELOG.md)
 - **Kiểm tra phiên bản OTA (`version.json`)**: https://jackteacher.github.io/quangln-tv/version.json
 - **Kho nguồn mẫu VOD (`vod_repo_sample.json`)**: https://jackteacher.github.io/quangln-tv/vod_repo_sample.json
 - **Danh sách kênh đồng bộ (`channels.json`)**: https://jackteacher.github.io/quangln-tv/channels.json

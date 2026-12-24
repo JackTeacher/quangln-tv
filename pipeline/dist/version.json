@@ -1,10 +1,15 @@
 {
-  "versionCode": 31,
-  "versionName": "4.2.25.1",
-  "releaseNotes": "• v4.2.25.1: Hotfix sửa lỗi văng ứng dụng ngay khi khởi động trên v4.2.24 (NullPointerException trong VietsubModelManager.computeSnapshot do đọc _state.value trước khi khởi tạo xong MutableStateFlow), bỏ tạo thư mục trên luồng main và bổ sung unit test hồi quy khởi tạo.\n• v4.2.24: Ra mắt hệ thống Vietsub AI 5 trụ cột không cần API key (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh cục bộ LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng 8791 giúp TV Box mượn máy điện thoại); sửa lỗi phát WebView/nhúng và tự quay về WebView khi ExoPlayer lỗi HTTP; mở rộng kho kênh IPTV từ 565 lên 1.155 kênh (1.465 luồng, +590 kênh mới, +20 luồng dự phòng).",
+  "versionCode": 32,
+  "versionName": "4.2.25.2",
+  "releaseNotes": "• v4.2.25.2: Tối ưu giảm mạnh dung lượng gói APK (~68%, giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc ABI thực tế (arm64-v8a, armeabi-v7a) và bật nén thư viện native (.so) khi đóng gói (useLegacyPackaging = true).\n• v4.2.25.1: Hotfix sửa lỗi văng ứng dụng ngay khi khởi động trên v4.2.24 (NullPointerException trong VietsubModelManager.computeSnapshot do đọc _state.value trước khi khởi tạo xong MutableStateFlow), bỏ tạo thư mục trên luồng main và bổ sung unit test hồi quy khởi tạo.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 32,
+      "versionName": "4.2.25.2",
+      "notes": "Tối ưu dung lượng gói cài đặt APK trong android-app/app/build.gradle.kts: lọc ndk.abiFilters chỉ giữ arm64-v8a và armeabi-v7a (bỏ x86/x86_64 giả lập PC) và bật packaging.jniLibs.useLegacyPackaging = true để nén toàn bộ thư viện .so bên trong APK — giảm ~135 MB (~68%) trên bản Debug (200.88 MB → 65.08 MB Mobile, 199.51 MB → 63.89 MB TV; dự kiến ~40–45 MB bản Release R8) mà vẫn giữ nguyên 100% tính năng Vietsub AI."
+    },
     {
       "versionCode": 31,
       "versionName": "4.2.25.1",
