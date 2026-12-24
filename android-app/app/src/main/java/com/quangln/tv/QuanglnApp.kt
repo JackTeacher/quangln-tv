@@ -37,10 +37,26 @@ class QuanglnApp : Application(), ImageLoaderFactory {
                 val req = chain.request().newBuilder()
                     .header(
                         "User-Agent",
-                        "QUANGLN-TV/4.0 (https://github.com/quangln; AndroidTV) OkHttp/4.12"
+                        "QUANGLN-TV/4.2 (https://github.com/JackTeacher/quangln-tv; AndroidTV) OkHttp/4.12"
                     )
                     .build()
-                chain.proceed(req)
+                val isWikimedia = req.url.host.endsWith("wikimedia.org", ignoreCase = true)
+                if (isWikimedia) {
+                    paceWikimediaRequest()
+                }
+                val resp = chain.proceed(req)
+                if (isWikimedia && resp.code == 429) {
+                    val retryAfterMs = resp.header("Retry-After")
+                        ?.toLongOrNull()
+                        ?.times(1_000L)
+                        ?.coerceIn(400L, 1_500L)
+                        ?: 600L
+                    resp.close()
+                    runCatching { Thread.sleep(retryAfterMs) }
+                    paceWikimediaRequest()
+                    return@addInterceptor chain.proceed(req)
+                }
+                resp
             }
             .build()
 
@@ -67,6 +83,21 @@ class QuanglnApp : Application(), ImageLoaderFactory {
 
     companion object {
         private const val CRASH_FILE_NAME = "last_crash.txt"
+        private const val WIKIMEDIA_MIN_INTERVAL_MS = 150L
+        private val wikimediaPaceLock = Any()
+        @Volatile
+        private var lastWikimediaRequestMs = 0L
+
+        private fun paceWikimediaRequest() {
+            synchronized(wikimediaPaceLock) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val waitMs = (lastWikimediaRequestMs + WIKIMEDIA_MIN_INTERVAL_MS) - now
+                if (waitMs > 0L) {
+                    runCatching { Thread.sleep(waitMs) }
+                }
+                lastWikimediaRequestMs = android.os.SystemClock.elapsedRealtime()
+            }
+        }
 
         fun readLastCrash(context: Context): String? {
             val file = File(context.filesDir, CRASH_FILE_NAME)

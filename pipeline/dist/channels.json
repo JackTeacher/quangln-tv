@@ -4492,7 +4492,7 @@
       "quality": "720p",
       "epg_id": "CRTV.cl@SD",
       "color": "#0284C7",
-      "logo": "",
+      "logo": "https://i.imgur.com/mh07Om9.png",
       "streams": [
         {
           "type": "hls",
@@ -10142,7 +10142,7 @@
       "quality": "720p",
       "epg_id": "EBCLifelongLearning.kh@SD",
       "color": "#0284C7",
-      "logo": "https://elearning.ebc.edu.kh/pluginfile.php/1/theme_remui/logo/1770608989/ebc-logo.png",
+      "logo": "",
       "streams": [
         {
           "type": "hls",
@@ -11154,7 +11154,7 @@
       "quality": "720p",
       "epg_id": "LoveNature.ca@4KCzechia",
       "color": "#0284C7",
-      "logo": "https://tv.lovenature.com/wp-content/uploads/2024/10/LoveNature2024_Logo_full_colour-copy.png",
+      "logo": "https://i.imgur.com/7uNdcWB.png",
       "streams": [
         {
           "type": "hls",
@@ -11177,7 +11177,7 @@
       "quality": "720p",
       "epg_id": "LoveNature.ca@Czechia",
       "color": "#DC2626",
-      "logo": "https://tv.lovenature.com/wp-content/uploads/2024/10/LoveNature2024_Logo_full_colour-copy.png",
+      "logo": "https://i.imgur.com/7uNdcWB.png",
       "streams": [
         {
           "type": "hls",
@@ -11200,7 +11200,7 @@
       "quality": "1080p",
       "epg_id": "LoveNature.ca@HD",
       "color": "#DC2626",
-      "logo": "https://tv.lovenature.com/wp-content/uploads/2024/10/LoveNature2024_Logo_full_colour-copy.png",
+      "logo": "https://i.imgur.com/7uNdcWB.png",
       "streams": [
         {
           "type": "hls",
@@ -13167,7 +13167,7 @@
       "quality": "1080p",
       "epg_id": "FIFAPlus.int",
       "color": "#1D4ED8",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png",
       "streams": [
         {
           "type": "hls",
@@ -13188,7 +13188,7 @@
       "quality": "720p",
       "epg_id": "CBSSportsGolazoNetwork.us",
       "color": "#0284C7",
-      "logo": "",
+      "logo": "https://i.imgur.com/eMjutHS.png",
       "streams": [
         {
           "type": "hls",
@@ -13209,7 +13209,7 @@
       "quality": "720p",
       "epg_id": "CBSSportsHQ.us",
       "color": "#0369A1",
-      "logo": "",
+      "logo": "https://i.imgur.com/q8BENJg.png",
       "streams": [
         {
           "type": "hls",
@@ -13909,7 +13909,7 @@
       "quality": "1080p",
       "epg_id": "Cinemax.cz",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/cZWoJWD.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -13937,7 +13937,7 @@
       "quality": "1080p",
       "epg_id": "Cinemax2.cz",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Cinemax_2_%282016%29.png/960px-Cinemax_2_%282016%29.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -13965,7 +13965,7 @@
       "quality": "720p",
       "epg_id": "CinemaxAsia.sg",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://freem3u.xyz/static/images/global/cinemax.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -13986,7 +13986,7 @@
       "quality": "720p",
       "epg_id": "CinemaxLatinAmerica.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/cZWoJWD.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14007,7 +14007,7 @@
       "quality": "1080p",
       "epg_id": "HBO.cz",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://static.wikia.nocookie.net/logopedia/images/a/a9/HBO_Silver_glossy_logo.svg/revision/latest?cb=20260529155924",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14028,7 +14028,7 @@
       "quality": "720p",
       "epg_id": "HBO.ro",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://static.wikia.nocookie.net/logopedia/images/a/a9/HBO_Silver_glossy_logo.svg/revision/latest?cb=20260529155924",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14049,7 +14049,7 @@
       "quality": "1080p",
       "epg_id": "HBO2.cz",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/OjisgE1.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14070,7 +14070,7 @@
       "quality": "720p",
       "epg_id": "HBO2.ro",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/53mBgZI.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14091,7 +14091,7 @@
       "quality": "720p",
       "epg_id": "HBO2LatinAmerica.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6c/HBO2_logo.svg/960px-HBO2_logo.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14112,7 +14112,7 @@
       "quality": "1080p",
       "epg_id": "HBO3.cz",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/3QIHh2V.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14133,7 +14133,7 @@
       "quality": "720p",
       "epg_id": "HBO3.ro",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/3QIHh2V.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14154,7 +14154,7 @@
       "quality": "720p",
       "epg_id": "HBOAsia.sg",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/HBO_Asia.png/960px-HBO_Asia.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14175,7 +14175,7 @@
       "quality": "720p",
       "epg_id": "HBOComedy.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/3QIHh2V.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14196,7 +14196,7 @@
       "quality": "720p",
       "epg_id": "HBOFamilyLatinAmerica.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/HBO_Family.svg/960px-HBO_Family.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14217,7 +14217,7 @@
       "quality": "720p",
       "epg_id": "HBOLatinAmerica.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/HBO_logo.svg/960px-HBO_logo.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14240,7 +14240,7 @@
       "quality": "720p",
       "epg_id": "KhushbooBangla.in",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143265_ld_h9_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14270,7 +14270,7 @@
       "quality": "720p",
       "epg_id": "OSNFamily.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/UHKrdBL.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14291,7 +14291,7 @@
       "quality": "720p",
       "epg_id": "OSNMezze.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/BGypWYj.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14312,7 +14312,7 @@
       "quality": "720p",
       "epg_id": "OSNMoviesAction.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/uOzyKup.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14333,7 +14333,7 @@
       "quality": "720p",
       "epg_id": "OSNMoviesHollywood.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/ygywH3O.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14354,7 +14354,7 @@
       "quality": "720p",
       "epg_id": "OSNSeriesPrime.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/5UO3QHi.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14375,7 +14375,7 @@
       "quality": "720p",
       "epg_id": "OSNShowcase.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/o43yDem.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14396,7 +14396,7 @@
       "quality": "720p",
       "epg_id": "OSNShowcaseClassics.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://www.ooredoo.qa/web/wp-content/uploads/2025/01/OSNtv-Showcase-classic-494-wob.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14417,7 +14417,7 @@
       "quality": "720p",
       "epg_id": "OSNYahala.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/FHyYEDC.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14438,7 +14438,7 @@
       "quality": "720p",
       "epg_id": "OSNYahalaBilArabi.ae",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/963jtZb.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14459,7 +14459,7 @@
       "quality": "720p",
       "epg_id": "ParamountPlusPicks.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5ff8c708653d080007361b14/featuredImage.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14480,7 +14480,7 @@
       "quality": "720p",
       "epg_id": "Showtime2.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/66/Showtime_2.svg/960px-Showtime_2.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14501,7 +14501,7 @@
       "quality": "720p",
       "epg_id": "ShowtimeShowcase.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Showtime_Showcase.svg/960px-Showtime_Showcase.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14522,7 +14522,7 @@
       "quality": "720p",
       "epg_id": "SkyShowtime1.ro",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/Dw9Yv9P.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14543,7 +14543,7 @@
       "quality": "720p",
       "epg_id": "SkyShowtime2.ro",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/mgiHnYW.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14564,7 +14564,7 @@
       "quality": "720p",
       "epg_id": "Starz.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/N7oSm4d.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14585,7 +14585,7 @@
       "quality": "720p",
       "epg_id": "StarzComedy.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/JpKvjZe.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14606,7 +14606,7 @@
       "quality": "720p",
       "epg_id": "StarzEdge.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/MvH3Cz2.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14627,7 +14627,7 @@
       "quality": "720p",
       "epg_id": "StarzEncore.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/5ieoKO1.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14648,7 +14648,7 @@
       "quality": "720p",
       "epg_id": "TNT.ru",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/T4A6rEI.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14688,7 +14688,7 @@
       "quality": "720p",
       "epg_id": "TNT.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/T4A6rEI.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14709,7 +14709,7 @@
       "quality": "720p",
       "epg_id": "TNTLatinAmerica.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/24/TNT_Logo_2016.svg/960px-TNT_Logo_2016.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14744,7 +14744,7 @@
       "quality": "720p",
       "epg_id": "TNTNovelas.us",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/TNT_Novelas_2025.svg/1920px-TNT_Novelas_2025.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14779,7 +14779,7 @@
       "quality": "720p",
       "epg_id": "TNTSportsPremium.cl",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/TNT_Sports_Premium_%28Argentina%29.png/960px-TNT_Sports_Premium_%28Argentina%29.png?utm_source=es.wikipedia.org&utm_campaign=index&utm_content=thumbnail",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14800,7 +14800,7 @@
       "quality": "720p",
       "epg_id": "TNT4.ru",
       "color": "#DC2626",
-      "logo": "",
+      "logo": "https://i.imgur.com/gBokU5i.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14823,7 +14823,7 @@
       "quality": "720p",
       "epg_id": "AMCLatinAmerica.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/34/AMC_logo_2019.svg/960px-AMC_logo_2019.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14844,7 +14844,7 @@
       "quality": "1080p",
       "epg_id": "AXN.es",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/AXN_logo_%282015%29.svg/960px-AXN_logo_%282015%29.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14865,7 +14865,7 @@
       "quality": "720p",
       "epg_id": "AXNBlack.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/Peo1QiZ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14888,7 +14888,7 @@
       "quality": "720p",
       "epg_id": "AXNCEE.es",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/AXN_logo_%282015%29.svg/960px-AXN_logo_%282015%29.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14930,7 +14930,7 @@
       "quality": "720p",
       "epg_id": "AXNMovies.pt",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tJQckal.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14953,7 +14953,7 @@
       "quality": "720p",
       "epg_id": "B4UKadak.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s142695_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -14990,7 +14990,7 @@
       "quality": "720p",
       "epg_id": "B4UMovies.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s140063_ld_h9_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15027,7 +15027,7 @@
       "quality": "1080p",
       "epg_id": "beINMovies1Premiere.qa",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/SmAq8yM.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15048,7 +15048,7 @@
       "quality": "1080p",
       "epg_id": "beINMovies2Action.qa",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/jMGd93V.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15069,7 +15069,7 @@
       "quality": "1080p",
       "epg_id": "beINMovies3Drama.qa",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/STmIWSa.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15090,7 +15090,7 @@
       "quality": "1080p",
       "epg_id": "beINMovies4Family.qa",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/CjFA3mj.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15111,7 +15111,7 @@
       "quality": "720p",
       "epg_id": "BETVisionaries.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/663946c1b18d700008d9c168/colorLogoPNG_1759338795452.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15132,7 +15132,7 @@
       "quality": "720p",
       "epg_id": "BhojpuriCinema.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s142713_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15169,7 +15169,7 @@
       "quality": "720p",
       "epg_id": "Bollygold.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://tvpnlogopus.samsungcloud.tv/platform/image/sourcelogo/vc/00/02/34/IN4000600Q_20260805T003941SQUARE.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15190,7 +15190,7 @@
       "quality": "720p",
       "epg_id": "Bollywood.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/YLQRnXt.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15211,7 +15211,7 @@
       "quality": "720p",
       "epg_id": "BollywoodClassic.ro",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/ugPo6ca.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15242,7 +15242,7 @@
       "quality": "1080p",
       "epg_id": "BollywoodHD.ro",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/scDKOLS.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15263,7 +15263,7 @@
       "quality": "720p",
       "epg_id": "BomCine.es",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/65OX8Gj.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15284,7 +15284,7 @@
       "quality": "720p",
       "epg_id": "Boreal.do",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/KSquHTG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15305,7 +15305,7 @@
       "quality": "720p",
       "epg_id": "bTVAction.bg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/hGUXHuT.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15328,7 +15328,7 @@
       "quality": "720p",
       "epg_id": "bTVCinema.bg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/uV81rS4.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15351,7 +15351,7 @@
       "quality": "720p",
       "epg_id": "bTVLady.bg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/rXBPJ1e.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15374,7 +15374,7 @@
       "quality": "1080p",
       "epg_id": "CanalHollywood.es",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/HWD_logo.svg/960px-HWD_logo.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15395,7 +15395,7 @@
       "quality": "720p",
       "epg_id": "CanalPlusBoxOffice.fr",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/RPZFpcH.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15416,7 +15416,7 @@
       "quality": "720p",
       "epg_id": "Cine666byPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6823648580b2665220d9e69a/colorLogoPNG-1757404141.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15437,7 +15437,7 @@
       "quality": "720p",
       "epg_id": "CineActionbyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5f8ed1ff5c39700007e2204a/colorLogoPNG_1752228138963.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15458,7 +15458,7 @@
       "quality": "720p",
       "epg_id": "CineAdrenalina.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/njCKaMv.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15479,7 +15479,7 @@
       "quality": "720p",
       "epg_id": "CineAmor.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/eAS86qH.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15500,7 +15500,7 @@
       "quality": "720p",
       "epg_id": "CinebyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5f8ed0f17564a300082b676a/colorLogoPNG_1775048900088.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15521,7 +15521,7 @@
       "quality": "720p",
       "epg_id": "CineCatastrophebyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65a69ef53af63d000825e0ee/colorLogoPNG_1751272916058.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15542,7 +15542,7 @@
       "quality": "720p",
       "epg_id": "CinedAsiebyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62f3e2d000418d00070f7dbc/colorLogoPNG_1751272759694.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15563,7 +15563,7 @@
       "quality": "720p",
       "epg_id": "CineHorreurbyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66e1978babec540008ce41ac/colorLogoPNG_1751272165674.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15584,7 +15584,7 @@
       "quality": "720p",
       "epg_id": "CinePremiere.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/PdhWTO6.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15605,7 +15605,7 @@
       "quality": "720p",
       "epg_id": "CineRetrobyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5f8ed168f72fcd0007e56269/colorLogoPNG_1751272859383.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15626,7 +15626,7 @@
       "quality": "720p",
       "epg_id": "CineRomancebyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/60812fc8539963000707d1e1/colorLogoPNG_1775048649580.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15647,7 +15647,7 @@
       "quality": "720p",
       "epg_id": "CineSciFibyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/60c34592c911890007f29a73/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15668,7 +15668,7 @@
       "quality": "720p",
       "epg_id": "CineWesternbyPlutoTV.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65cca3e2ec452d0008af3a65/colorLogoPNG_1751272826143.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15689,7 +15689,7 @@
       "quality": "1080p",
       "epg_id": "CinePlusEmotion.fr",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/upYjPvc.jpeg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15710,7 +15710,7 @@
       "quality": "1080p",
       "epg_id": "CinePlusFrisson.fr",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/dZnTBk8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15731,7 +15731,7 @@
       "quality": "720p",
       "epg_id": "Cinecanal.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/CinecanalLA.png/960px-CinecanalLA.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15766,7 +15766,7 @@
       "quality": "720p",
       "epg_id": "CineLatino.mx",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/2V0R0xT.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15794,7 +15794,7 @@
       "quality": "720p",
       "epg_id": "Cinema.mn",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/yib6dM2.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15817,7 +15817,7 @@
       "quality": "720p",
       "epg_id": "Cinema1.ae",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/twNYF1W.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15838,7 +15838,7 @@
       "quality": "720p",
       "epg_id": "Cinema2.ae",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/rOvgTZf.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15859,7 +15859,7 @@
       "quality": "720p",
       "epg_id": "CinemaOneGlobal.ph",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/zN8mfDR.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15880,7 +15880,7 @@
       "quality": "720p",
       "epg_id": "CinemaratonPlus.ro",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/BY8UZa0.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15901,7 +15901,7 @@
       "quality": "720p",
       "epg_id": "CineStar1Bulgaria.bg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/t9vVTLH.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15922,7 +15922,7 @@
       "quality": "720p",
       "epg_id": "CineStarActionBulgaria.bg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/bTf7A9J.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15943,7 +15943,7 @@
       "quality": "720p",
       "epg_id": "ClaroCinema.mx",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/SOLGQxQ.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15964,7 +15964,7 @@
       "quality": "720p",
       "epg_id": "ClassicMoviesChannel.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/pQJxov2.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -15985,7 +15985,7 @@
       "quality": "1080p",
       "epg_id": "DePeliculaLatinAmerica.mx",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/aksM8pa.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16006,7 +16006,7 @@
       "quality": "720p",
       "epg_id": "DePeliculaPlus.mx",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/MMhSmDK.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16027,7 +16027,7 @@
       "quality": "720p",
       "epg_id": "DePeliculaUS.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/DPel%C3%ADcula_2021.svg/960px-DPel%C3%ADcula_2021.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16048,7 +16048,7 @@
       "quality": "720p",
       "epg_id": "Diema.bg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://static.wikia.nocookie.net/logopedia/images/b/b2/Diema.png/revision/latest?cb=20170315162656",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16071,7 +16071,7 @@
       "quality": "720p",
       "epg_id": "Domkino.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/%D0%9B%D0%BE%D0%B3%D0%BE%D1%82%D0%B8%D0%BF_%D0%BA%D0%B0%D0%BD%D0%B0%D0%BB%D0%B0_%D0%94%D0%BE%D0%BC_%D0%9A%D0%B8%D0%BD%D0%BE.png/960px-%D0%9B%D0%BE%D0%B3%D0%BE%D1%82%D0%B8%D0%BF_%D0%BA%D0%B0%D0%BD%D0%B0%D0%BB%D0%B0_%D0%94%D0%BE%D0%BC_%D0%9A%D0%B8%D0%BD%D0%BE.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16099,7 +16099,7 @@
       "quality": "720p",
       "epg_id": "EpicBhojpuri.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/GNLZZGG0032BVJ8.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16122,7 +16122,7 @@
       "quality": "720p",
       "epg_id": "FilmArts.ar",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/ukdmEKD.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16143,7 +16143,7 @@
       "quality": "720p",
       "epg_id": "FilmCafe.hu",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/jaKRnzU.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16173,7 +16173,7 @@
       "quality": "720p",
       "epg_id": "FilmNow.ro",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/sSoRvGz.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16194,7 +16194,7 @@
       "quality": "720p",
       "epg_id": "FilmPlus.cz",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/OBYuY3S.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16217,7 +16217,7 @@
       "quality": "720p",
       "epg_id": "FilmPlus.hu",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/OWqzJyy.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16240,7 +16240,7 @@
       "quality": "720p",
       "epg_id": "Film4.hu",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/MTSgoGI.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16263,7 +16263,7 @@
       "quality": "720p",
       "epg_id": "FILMBOXPlusComedy.pl",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/VyaslIY.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16302,7 +16302,7 @@
       "quality": "1080p",
       "epg_id": "FILMBOXPlusEmotion.pl",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/VyaslIY.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16343,7 +16343,7 @@
       "quality": "720p",
       "epg_id": "FILMBOXPlusFestival.pl",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/VyaslIY.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16380,7 +16380,7 @@
       "quality": "1080p",
       "epg_id": "FILMBOXPlusHits.pl",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/VyaslIY.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16419,7 +16419,7 @@
       "quality": "1080p",
       "epg_id": "FILMBOXPlusOne.pl",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/VyaslIY.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16458,7 +16458,7 @@
       "quality": "720p",
       "epg_id": "FilmesSuspense.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/45V9MKk.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16479,7 +16479,7 @@
       "quality": "720p",
       "epg_id": "FilmRiseWestern.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://provider-static.plex.tv/epg/cms/production/924cac96-f0da-4eea-aab9-87c708a87f99/FilmRise_Western_1500x1000_Light_Logo.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16500,7 +16500,7 @@
       "quality": "720p",
       "epg_id": "FlicksofFury.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/rtL5L81.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16521,7 +16521,7 @@
       "quality": "720p",
       "epg_id": "FMHMovies.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://img-evg3.tv360.bitel.com.pe/peru-image/2024/12/24/23/1735058961578/eaf883fb926d_480_270.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16542,7 +16542,7 @@
       "quality": "720p",
       "epg_id": "GirlfriendsFilms.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/hCcdrOv.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16563,7 +16563,7 @@
       "quality": "720p",
       "epg_id": "Goldmines.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143087_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16598,7 +16598,7 @@
       "quality": "720p",
       "epg_id": "Goldmines2.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143087_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16619,7 +16619,7 @@
       "quality": "720p",
       "epg_id": "GoldminesAction.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://yt3.googleusercontent.com/_X6U6bMLF-pTu5wBMFwsSI6aubGrXk2B0kUKdGiLIMqFLyDIne4Ot4ro76BS1S8fX3pWcCwS=s900-c-k-c0x00ffffff-no-rj",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16649,7 +16649,7 @@
       "quality": "720p",
       "epg_id": "GoldminesBollywood.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/6mNQ9mM.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16677,7 +16677,7 @@
       "quality": "720p",
       "epg_id": "GoldminesMovies.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s142881_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16712,7 +16712,7 @@
       "quality": "720p",
       "epg_id": "HallmarkMoviesMore.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://provider-static.plex.tv/epg/cms/production/29af70d1-d3ba-4a16-bc4d-bd99e7e7def4/hallmark-movies-and-more_color.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16733,7 +16733,7 @@
       "quality": "720p",
       "epg_id": "IndiyskoyeKino.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/LL8GyCh.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16754,7 +16754,7 @@
       "quality": "720p",
       "epg_id": "ItageTV.ng",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/FP1aUPw.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16775,7 +16775,7 @@
       "quality": "720p",
       "epg_id": "KairaliWe.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143248_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16803,7 +16803,7 @@
       "quality": "720p",
       "epg_id": "Kineko.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/Otfvlmf.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16824,7 +16824,7 @@
       "quality": "720p",
       "epg_id": "KinoBarrandov.cz",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/Kino_Barrandov_logo.png/960px-Kino_Barrandov_logo.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16847,7 +16847,7 @@
       "quality": "720p",
       "epg_id": "KinoNova.bg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/hMqEY0J.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16870,7 +16870,7 @@
       "quality": "720p",
       "epg_id": "KinoTV.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/sMpamNO.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16898,7 +16898,7 @@
       "quality": "720p",
       "epg_id": "Kinoman.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/38yMv7L.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16919,7 +16919,7 @@
       "quality": "720p",
       "epg_id": "Kinomix.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/D4q2XUT.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16940,7 +16940,7 @@
       "quality": "720p",
       "epg_id": "Kinopremyera.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/s0UYT8T.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16961,7 +16961,7 @@
       "quality": "720p",
       "epg_id": "Kinosemja.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/4BF5VeK.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -16982,7 +16982,7 @@
       "quality": "720p",
       "epg_id": "Kinoteatr.uz",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/emH1BgC.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17003,7 +17003,7 @@
       "quality": "720p",
       "epg_id": "Kinouzhas.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/mAcAAQF.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17024,7 +17024,7 @@
       "quality": "720p",
       "epg_id": "KuriakosCine.pt",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/CZViCwB.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17045,7 +17045,7 @@
       "quality": "720p",
       "epg_id": "LifetimeMovies.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/BWmqYTO.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17066,7 +17066,7 @@
       "quality": "1080p",
       "epg_id": "LollywoodHDTV.cd",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/fQhrsdr.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17087,7 +17087,7 @@
       "quality": "720p",
       "epg_id": "MaahTV.my",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/FkyueH6.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17108,7 +17108,7 @@
       "quality": "720p",
       "epg_id": "MadeInHollywood.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/p16HNIM.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17129,7 +17129,7 @@
       "quality": "720p",
       "epg_id": "MagnificentMoviesNetwork.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/CXjo8kn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17150,7 +17150,7 @@
       "quality": "720p",
       "epg_id": "MagyarMoziTV.hu",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/cXajs8V.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17173,7 +17173,7 @@
       "quality": "720p",
       "epg_id": "MahaMovie.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/hpShFDL.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17203,7 +17203,7 @@
       "quality": "720p",
       "epg_id": "MahuaPlay.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://jiotvimages.cdn.jio.com/dare_images/images/Mahua_Play.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17224,7 +17224,7 @@
       "quality": "720p",
       "epg_id": "ManoranjanGrand.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143302_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17261,7 +17261,7 @@
       "quality": "720p",
       "epg_id": "ManoranjanMovies.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143303_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17291,7 +17291,7 @@
       "quality": "720p",
       "epg_id": "MaverickBlackCinema.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.fubo.tv/station_logos/maverick_black_cinema_c.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17326,7 +17326,7 @@
       "quality": "720p",
       "epg_id": "MerryChristmasfromViafree.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63048147b09fd60007847a08/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17361,7 +17361,7 @@
       "quality": "720p",
       "epg_id": "MHOneMovies.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://jiotvimages.cdn.jio.com/dare_images/images/mh1_Music.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17391,7 +17391,7 @@
       "quality": "720p",
       "epg_id": "MNPlus.mn",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143548_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17414,7 +17414,7 @@
       "quality": "720p",
       "epg_id": "MosfilmGoldCollection.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/95Y8jb6.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17435,7 +17435,7 @@
       "quality": "720p",
       "epg_id": "MoviePunjab.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://papaji.freetvindia.com/media/900_FreeTV_Movie_punjab.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17456,7 +17456,7 @@
       "quality": "720p",
       "epg_id": "MovieBox.mn",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/xeO1Zb4.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17479,7 +17479,7 @@
       "quality": "720p",
       "epg_id": "Moviedome.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/8c54ycg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17500,7 +17500,7 @@
       "quality": "720p",
       "epg_id": "MoviesAction.sa",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/NIVhISa.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17521,7 +17521,7 @@
       "quality": "720p",
       "epg_id": "MoziPlus.hu",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/LtCnPFJ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17544,7 +17544,7 @@
       "quality": "720p",
       "epg_id": "Moziverzum.hu",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/NMifecQ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17567,7 +17567,7 @@
       "quality": "720p",
       "epg_id": "Muzhskoekino.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/8RN3tQC.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17588,7 +17588,7 @@
       "quality": "720p",
       "epg_id": "NasheNovoeKino.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/IOxIsPj.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17609,7 +17609,7 @@
       "quality": "720p",
       "epg_id": "NileDrama.eg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/FasJFMM.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17633,7 +17633,7 @@
       "quality": "720p",
       "epg_id": "NonStopKungFu.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6728d2be529ac9000830dc15/colorLogoPNG_1732110461260.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17689,7 +17689,7 @@
       "quality": "720p",
       "epg_id": "OscarMoviesBhojpuri.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143638_ld_h9_ab.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17726,7 +17726,7 @@
       "quality": "720p",
       "epg_id": "ParamountMovieChannel.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/sj5h9bl.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17747,7 +17747,7 @@
       "quality": "720p",
       "epg_id": "Pitaara.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143650_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17784,7 +17784,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVALaMexicana.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5dfcde52d28b09000a42d7a2/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17805,7 +17805,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVAction.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tDapGal.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17826,7 +17826,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVAlbertoSordi.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/661f8f01801af800083d9d81/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17847,7 +17847,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVBangBang.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/663b9dc7cb3ea10008f1a0ce/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17868,7 +17868,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVBudTerence.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/64be7398e4391c0008cdedfe/colorLogoPNG_1776936976930.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17889,7 +17889,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVBudTerence.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/64be7398e4391c0008cdedfe/colorLogoPNG_1776936976930.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17924,7 +17924,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCatastrofes.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/645a309c5a0cd5000873f609/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17945,7 +17945,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVChristmastuttolanno.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/612e05b885183d0007958101/colorLogoPNG_1770018716998.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17966,7 +17966,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineAccion.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/PXhCzXn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -17987,7 +17987,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineClasico.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/hCA5BRr.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18008,7 +18008,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineClassicos.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/N3UYHFS.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18029,7 +18029,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineComedia.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5f1ac8099c49f600076579b2/colorLogoPNG_1769092378955.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18050,7 +18050,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineComedia.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/1H1MHb2.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18085,7 +18085,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineComediaRomantica.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62545ed3dab4380007582f7c/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18106,7 +18106,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCinedeautor.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/60cc807324d60a0007708dc8/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18127,7 +18127,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineDrama.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/AQBtheU.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18155,7 +18155,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineEstelar.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/v3BO4nW.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18176,7 +18176,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineFamilia.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/r9UhBfV.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18204,7 +18204,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineInspiracao.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5fa991b1f09e020007e78626/colorLogoPNG_1748874366972.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18225,7 +18225,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineInspirador.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6806d519fea7414f33f57016/colorLogoPNG_1746817663597.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18246,7 +18246,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineRomance.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/WXMD53u.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18274,7 +18274,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineRomantico.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/jh9Ycq3.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18295,7 +18295,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineSucessos.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/Tq0SMcl.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18316,7 +18316,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineSuspenso.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/GnUmEZn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18337,7 +18337,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCinemaItaliano.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/w3lUi4t.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18358,7 +18358,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCinemaOrientale.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6786235bd648bf0008c2780a/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18379,7 +18379,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVComediesCultes.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/67b4b2d976a934282e92d71c/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18400,7 +18400,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVComedyMovies.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62ea3d24b8e02600071fa296/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18421,7 +18421,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCultFilms.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5c5c31f2f21b553c1f673fb0/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18442,7 +18442,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCultFilms.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/xoaIAus.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18463,7 +18463,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVDanskeklassikere.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/67d2b814fe36d6e7b1d2318a/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18484,7 +18484,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVDrama.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/PvhbHTZ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18505,7 +18505,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVDramaMovies.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62bdb0bcd707b9000739d2e5/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18526,7 +18526,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVEstrellasdeAccion.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/GVOYX4L.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18547,7 +18547,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFamilyMovieClub.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5dc3fc6b9133f500099c7d98/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18568,7 +18568,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFiccaoCientifica.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/JVEfXbi.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18589,7 +18589,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilm.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/aZverZQ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18610,7 +18610,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilm.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61c09515fbb4b50007d221f5/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18645,7 +18645,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmAzione.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/aQ18r9x.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18666,7 +18666,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmCommedia.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/ADNrqKM.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18687,7 +18687,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmRomantici.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/LAvRDve.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18708,7 +18708,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmStorici.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/68750875759366af05a151ce/colorLogoPNG_1756144116606.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18729,7 +18729,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmesAcao.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/HkCV9cQ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18750,7 +18750,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmesAventura.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66c79a4262e5510008ff68a5/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18771,7 +18771,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmesdeLuta.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6806d62369aec5b19cd628c0/colorLogoPNG_1746817781806.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18792,7 +18792,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmesNacionais.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/9QTzDJG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18813,7 +18813,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFranchiseFavorites.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/68fbf8101d26140175db8b58/colorLogoPNG_1762383685562.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18834,7 +18834,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVHarlequin.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/68c01afa3efb41cd9759dafb/colorLogoPNG_1770018342774.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18869,7 +18869,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVIcons.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/64b585f84ea480000838e446/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18890,7 +18890,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVInvasionAlien.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/654a35ce346f420008d5c36e/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18911,7 +18911,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVJohnWayne.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/655ca7aa635c3c000855d655/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18946,7 +18946,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVKomedi.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61c0b36d18447e000717d686/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18967,7 +18967,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVKomedie.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61c1e3a679a4390007c78136/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -18988,7 +18988,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVKultComedies.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66337de656fc840008ff7a65/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19009,7 +19009,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVKultfilm.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63dbe7ed51f5d000083e9499/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19030,7 +19030,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVKultfilme.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/RJhxl8t.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19051,7 +19051,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVKultfilmer.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63dbe80f60bc8f0008aa7c78/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19079,7 +19079,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVLegamiLetali.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/64808a8c536e0c0008a276d1/colorLogoPNG_1747395859514.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19100,7 +19100,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVMovies.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/XzAbXAn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19128,7 +19128,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVNetmovies.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/663b9de4f999220008230fa8/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19149,7 +19149,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVNottidiPassione.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6911c9704316999535eb21cf/colorLogoPNG_1766041294522.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19170,7 +19170,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVNuestroCine.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5defde6d6c07b50009cf0757/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19191,7 +19191,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVPsycho.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65ce480a78df2200131c597b/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19212,7 +19212,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVReaction.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/H9k3OXN.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19233,7 +19233,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVRomantik.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63a1c954d3897300079fcb12/colorLogoPNG_1767773445743.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19261,7 +19261,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVRomantikk.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63a19bb5e6914b000721b5c0/colorLogoPNG_1767773376618.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19282,7 +19282,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSerieSciFi.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/67ed14aaf7c5d70b9089c3bf/colorLogoPNG_1750259768860.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19303,7 +19303,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSpotlight.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/UmuJkVB.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19324,7 +19324,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVStaffPicks.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/JzwO8IO.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19345,7 +19345,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVTerrorTrash.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66aa67493a4ad2000806d91b/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19366,7 +19366,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVToto.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65253f9881f942000833ccd5/colorLogoPNG_1774617972809.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19387,7 +19387,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVTrendingNow.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/673247127d5da5000817b4d6/colorLogoPNG_1732662634386.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19408,7 +19408,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVWestern.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/630dd3b2605f140007e002f5/colorLogoPNG_1732030684562.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19443,7 +19443,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVWesterns.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/biepi4A.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19471,7 +19471,7 @@
       "quality": "720p",
       "epg_id": "ProCinema.ro",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://static.wikia.nocookie.net/logopedia/images/a/a6/Pro_Cinema_logo_2022.svg/revision/latest/scale-to-width-down/1000?cb=20220419100521",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19492,7 +19492,7 @@
       "quality": "720p",
       "epg_id": "PublicMovies.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s143686_ld_h9_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19522,7 +19522,7 @@
       "quality": "720p",
       "epg_id": "RaiMovie.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/0FjxXU9.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19543,7 +19543,7 @@
       "quality": "720p",
       "epg_id": "Runtime.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/2USCMvP.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19578,7 +19578,7 @@
       "quality": "720p",
       "epg_id": "Russkiyroman.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/cQN0P2B.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19620,7 +19620,7 @@
       "quality": "720p",
       "epg_id": "SensaCineTVxPluto.de",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/676e7b4a4bd636000819c6a7/colorLogoPNG_1748957675934.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19641,7 +19641,7 @@
       "quality": "720p",
       "epg_id": "ShemarooJosh.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/GNLZZGG00297P3E.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19678,7 +19678,7 @@
       "quality": "720p",
       "epg_id": "ShubhCinemaTV.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/RQhorAG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19708,7 +19708,7 @@
       "quality": "720p",
       "epg_id": "SkyCinemaComedy.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/Gd9DuRH.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19729,7 +19729,7 @@
       "quality": "720p",
       "epg_id": "SkyCinemaDrama.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/bCVpVKE.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19750,7 +19750,7 @@
       "quality": "720p",
       "epg_id": "SkyPrimafila1.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tSH7Jo8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19771,7 +19771,7 @@
       "quality": "720p",
       "epg_id": "SkyPrimafila10.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tSH7Jo8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19792,7 +19792,7 @@
       "quality": "720p",
       "epg_id": "SkyPrimafila16.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tSH7Jo8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19813,7 +19813,7 @@
       "quality": "720p",
       "epg_id": "SkyPrimafila18.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tSH7Jo8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19834,7 +19834,7 @@
       "quality": "720p",
       "epg_id": "SkyPrimafila2.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tSH7Jo8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19855,7 +19855,7 @@
       "quality": "720p",
       "epg_id": "SkyPrimafila4.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tSH7Jo8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19876,7 +19876,7 @@
       "quality": "720p",
       "epg_id": "SkyPrimafila5.it",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/tSH7Jo8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19897,7 +19897,7 @@
       "quality": "720p",
       "epg_id": "SonarBangla.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://papaji.freetvindia.com/media/1518_FreeTV_Sonar_Bangla.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19918,7 +19918,7 @@
       "quality": "720p",
       "epg_id": "SoneriCinema.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://papaji.freetvindia.com/media/1056_FreeTV_Soneri_Cinema.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19939,7 +19939,7 @@
       "quality": "1080p",
       "epg_id": "StarAction.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/XD1Tpet.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19960,7 +19960,7 @@
       "quality": "720p",
       "epg_id": "StarChannel.bg",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/6NUpxhr.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -19983,7 +19983,7 @@
       "quality": "720p",
       "epg_id": "StarCinema.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/5sis895.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20004,7 +20004,7 @@
       "quality": "720p",
       "epg_id": "StarFamily.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/eGuGHnZ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20025,7 +20025,7 @@
       "quality": "1080p",
       "epg_id": "StarMoviesMiddleEast.ae",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/JhT3k6R.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20046,7 +20046,7 @@
       "quality": "720p",
       "epg_id": "StarTrekMovies.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6400c281dff38e00083f59da/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20081,7 +20081,7 @@
       "quality": "720p",
       "epg_id": "StudioOnePlus.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/yOPB7JB.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20118,7 +20118,7 @@
       "quality": "1080p",
       "epg_id": "SundanceTV.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/01/SundanceTV_2014.svg/960px-SundanceTV_2014.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20139,7 +20139,7 @@
       "quality": "720p",
       "epg_id": "Tamasha.ir",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/fa/thumb/f/f2/IRIB_tamashaTV.svg/960px-IRIB_tamashaTV.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20160,7 +20160,7 @@
       "quality": "720p",
       "epg_id": "TCM.es",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/juCNJxd.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20181,7 +20181,7 @@
       "quality": "720p",
       "epg_id": "TCM.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/juCNJxd.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20202,7 +20202,7 @@
       "quality": "720p",
       "epg_id": "TCMCinema.fr",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/fT4XxM6.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20223,7 +20223,7 @@
       "quality": "1080p",
       "epg_id": "TCMMiddleEast.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://static.wikia.nocookie.net/logopedia/images/0/09/TCM_2019.svg/revision/latest?cb=20191224233600",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20251,7 +20251,7 @@
       "quality": "720p",
       "epg_id": "TF1SeriesFilms.fr",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/4CJIDKQ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20272,7 +20272,7 @@
       "quality": "720p",
       "epg_id": "ThalaaTV.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://d229kpbsb5jevy.cloudfront.net/yuppfast/content/common/channel/logos/thalaa-tv.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20300,7 +20300,7 @@
       "quality": "720p",
       "epg_id": "TheMovieChannel.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/kvypSE7.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20321,7 +20321,7 @@
       "quality": "720p",
       "epg_id": "TheMovieClub.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://tvpnlogopus.samsungcloud.tv/platform/image/sourcelogo/vc/00/02/34/IN40000100Y_20260204T004058SQUARE.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20356,7 +20356,7 @@
       "quality": "720p",
       "epg_id": "TollyTV.in",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://d229kpbsb5jevy.cloudfront.net/yuppfast/content/common/channel/logos/aumnrs.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20384,7 +20384,7 @@
       "quality": "720p",
       "epg_id": "TVLandDrama.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/y1rXIAS.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20405,7 +20405,7 @@
       "quality": "720p",
       "epg_id": "TV1000RussianKinoGlobal.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/09/TV1000_%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%BE%D0%B5_%D0%BA%D0%B8%D0%BD%D0%BE_2014.png/1280px-TV1000_%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%BE%D0%B5_%D0%BA%D0%B8%D0%BD%D0%BE_2014.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20426,7 +20426,7 @@
       "quality": "720p",
       "epg_id": "TV4Film.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/a/ac/TV4_Film_Logo_2023.svg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20447,7 +20447,7 @@
       "quality": "720p",
       "epg_id": "UniversalCinema.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/XxfET68.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20468,7 +20468,7 @@
       "quality": "720p",
       "epg_id": "VFilmHits.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/ga6EOsb.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20489,7 +20489,7 @@
       "quality": "720p",
       "epg_id": "VFilmPremiere.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/QdFKe21.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20510,7 +20510,7 @@
       "quality": "720p",
       "epg_id": "ViafreeMovies.se",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62bebc3459624e00078209c3/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20545,7 +20545,7 @@
       "quality": "720p",
       "epg_id": "ViasatKino.ro",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/io0WAkA.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20566,7 +20566,7 @@
       "quality": "720p",
       "epg_id": "vijuTV1000.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/ZMsyjSr.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20587,7 +20587,7 @@
       "quality": "1080p",
       "epg_id": "vijuTV1000action.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/TMmyuzh.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20608,7 +20608,7 @@
       "quality": "720p",
       "epg_id": "vijuTV1000russkoe.ru",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/Meak2y4.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20629,7 +20629,7 @@
       "quality": "720p",
       "epg_id": "WarnerChannel.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b0/Warner_Channel_2026.svg/960px-Warner_Channel_2026.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20650,7 +20650,7 @@
       "quality": "720p",
       "epg_id": "WarnerTV.cz",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/QtGQR0c.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20671,7 +20671,7 @@
       "quality": "720p",
       "epg_id": "WarnerTV.fr",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://i.imgur.com/QtGQR0c.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20692,7 +20692,7 @@
       "quality": "720p",
       "epg_id": "WarnerTVAsia.us",
       "color": "#7C3AED",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c9/WarnerTV_2021.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20715,7 +20715,7 @@
       "quality": "720p",
       "epg_id": "2900Happiness.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6720bc6cdaad7f000872a6e2/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20736,7 +20736,7 @@
       "quality": "720p",
       "epg_id": "5minuttishiny.ru",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://cdn2-static.ntv.ru/home/promo/24740/5minut_live.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20757,7 +20757,7 @@
       "quality": "720p",
       "epg_id": "7thHeaven.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6728c9c85534bb0008b320a4/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20792,7 +20792,7 @@
       "quality": "720p",
       "epg_id": "90210.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/xqo5PxO.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20813,7 +20813,7 @@
       "quality": "720p",
       "epg_id": "AcapulcoShore.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/D2jgGOi.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20841,7 +20841,7 @@
       "quality": "720p",
       "epg_id": "AlerteaMalibu.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/hBiB6uk.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20862,7 +20862,7 @@
       "quality": "720p",
       "epg_id": "AllRealitybyWEtv.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/HZTz5HJ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20883,7 +20883,7 @@
       "quality": "720p",
       "epg_id": "AMCSeriesLatinAmerica.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://amc-series.s3.amazonaws.com/menu/hbfen1Gom0_k1cyqi7rw4-amc-series-train-w.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20911,7 +20911,7 @@
       "quality": "720p",
       "epg_id": "Anaylos7.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/X5g6gXS.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20932,7 +20932,7 @@
       "quality": "720p",
       "epg_id": "AngerManagementChannel.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/VXZgrNy.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20967,7 +20967,7 @@
       "quality": "720p",
       "epg_id": "AnthonyBourdainPartsUnknown.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/dAO9llk.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -20988,7 +20988,7 @@
       "quality": "720p",
       "epg_id": "AntiquesRoadshowUK.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/rKWLv48.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21009,7 +21009,7 @@
       "quality": "720p",
       "epg_id": "AreWeThereYet.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/3BJQiHP.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21030,7 +21030,7 @@
       "quality": "720p",
       "epg_id": "AtreseriesInternacional.es",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/16/Atreseries_2020_logo.svg/960px-Atreseries_2020_logo.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21058,7 +21058,7 @@
       "quality": "720p",
       "epg_id": "AuctionHunters.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/4SPOVN7.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21093,7 +21093,7 @@
       "quality": "720p",
       "epg_id": "Awkward.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62bc1784120ba80007935aaa/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21114,7 +21114,7 @@
       "quality": "720p",
       "epg_id": "AzCorazon.mx",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/KIpSdQC.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21135,7 +21135,7 @@
       "quality": "720p",
       "epg_id": "BabAlHara.sa",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/QtlnZbq.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21156,7 +21156,7 @@
       "quality": "720p",
       "epg_id": "Balabol.ru",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://cdn2-static.ntv.ru/home/promo/24740/balabol_vse.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21177,7 +21177,7 @@
       "quality": "720p",
       "epg_id": "BarRescue.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/WFgWGPb.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21205,7 +21205,7 @@
       "quality": "720p",
       "epg_id": "Baywatch.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/c2esKHg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21226,7 +21226,7 @@
       "quality": "720p",
       "epg_id": "BBCDrama.uk",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/HctHhLL.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21254,7 +21254,7 @@
       "quality": "720p",
       "epg_id": "Becker.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/672e157d7d5da5000812872d/colorLogoPNG-1731073515797.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21289,7 +21289,7 @@
       "quality": "1080p",
       "epg_id": "beINDrama1.qa",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/d6AGFro.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21310,7 +21310,7 @@
       "quality": "1080p",
       "epg_id": "beINSeries1.qa",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/nCkbPOD.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21331,7 +21331,7 @@
       "quality": "1080p",
       "epg_id": "beINSeries2.qa",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/c0B8bmf.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21352,7 +21352,7 @@
       "quality": "720p",
       "epg_id": "BET.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61c1939b8929e40007ff6382/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21387,7 +21387,7 @@
       "quality": "720p",
       "epg_id": "BeverlyHills90210.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/td3d1F8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21408,7 +21408,7 @@
       "quality": "720p",
       "epg_id": "BlackInkCrew.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/QnuIVB6.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21429,7 +21429,7 @@
       "quality": "720p",
       "epg_id": "BlueBloods.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61b3b8c645b45d0007a9bb8d/colorLogoSVG.svg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21450,7 +21450,7 @@
       "quality": "720p",
       "epg_id": "Bonanza.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/696e647b07ea70192d49f6a5/colorLogoPNG_1768842647658.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21478,7 +21478,7 @@
       "quality": "720p",
       "epg_id": "BritainsNextTopModel.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/67a09ddc21af380008088dc3/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21513,7 +21513,7 @@
       "quality": "720p",
       "epg_id": "Bull.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6964b982ca459f9b939da8e6/colorLogoPNG_1770900947317.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21548,7 +21548,7 @@
       "quality": "720p",
       "epg_id": "CBCDrama.eg",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/I8YdakH.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21569,7 +21569,7 @@
       "quality": "720p",
       "epg_id": "ChaosCity.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/1UZNdRH.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21590,7 +21590,7 @@
       "quality": "720p",
       "epg_id": "Cheers.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/xIlF92v.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21611,7 +21611,7 @@
       "quality": "720p",
       "epg_id": "CinCin.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65cb78b83a116800079e2e35/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21632,7 +21632,7 @@
       "quality": "720p",
       "epg_id": "ClassicMovieWesterns.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61f33318210549000806a530/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21653,7 +21653,7 @@
       "quality": "720p",
       "epg_id": "Cops.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/J3XO6V2.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21688,7 +21688,7 @@
       "quality": "720p",
       "epg_id": "CSI.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/xLLNEfA.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21709,7 +21709,7 @@
       "quality": "720p",
       "epg_id": "CSIMiami.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63eb9c5351f5d000085e8d7e/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21744,7 +21744,7 @@
       "quality": "720p",
       "epg_id": "CSINY.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62f54c6439183b000769fb8f/colorLogoPNG_1731837277521.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21765,7 +21765,7 @@
       "quality": "720p",
       "epg_id": "CurroJimenez.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/e3biTY5.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21786,7 +21786,7 @@
       "quality": "720p",
       "epg_id": "DallasCowboysCheerleaders.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/73HlRCg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21821,7 +21821,7 @@
       "quality": "720p",
       "epg_id": "DatingNakedUK.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/692edc78d52ea9e4858cf78f/colorLogoPNG_1768226003744.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21856,7 +21856,7 @@
       "quality": "720p",
       "epg_id": "DealorNoDeal.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/lZvNXA1.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21884,7 +21884,7 @@
       "quality": "720p",
       "epg_id": "Degrassi.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/vhSzfDC.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21919,7 +21919,7 @@
       "quality": "720p",
       "epg_id": "DiffrentStrokesArnold.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/jkmouY3.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21940,7 +21940,7 @@
       "quality": "720p",
       "epg_id": "DMCDrama.eg",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/OOXylJI.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21961,7 +21961,7 @@
       "quality": "720p",
       "epg_id": "DocMartin.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62e922f6675f71000736db3b/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -21982,7 +21982,7 @@
       "quality": "720p",
       "epg_id": "DoctorWhoClassic.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/JIqJQQM.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22010,7 +22010,7 @@
       "quality": "720p",
       "epg_id": "DogtheBountyHunter.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/lMICupK.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22045,7 +22045,7 @@
       "quality": "720p",
       "epg_id": "DuckDynasty.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/vMcSlwm.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22080,7 +22080,7 @@
       "quality": "720p",
       "epg_id": "Dynasty.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62e919ca865c590007ecd0bd/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22101,7 +22101,7 @@
       "quality": "720p",
       "epg_id": "ElComisario.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/XYt8utn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22122,7 +22122,7 @@
       "quality": "720p",
       "epg_id": "Elencantadordeperros.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/hYqjQ1n.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22143,7 +22143,7 @@
       "quality": "720p",
       "epg_id": "Empenosalobestia.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/EOttSdW.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22164,7 +22164,7 @@
       "quality": "720p",
       "epg_id": "EuropaEuropa.ar",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/w5SOfyJ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22185,7 +22185,7 @@
       "quality": "720p",
       "epg_id": "FamilyTies.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/WJEkKCb.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22206,7 +22206,7 @@
       "quality": "720p",
       "epg_id": "Farscape.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/2WH4lSc.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22241,7 +22241,7 @@
       "quality": "720p",
       "epg_id": "FBoyIsland.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6790d6c7bc03978b9bfbfd44/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22262,7 +22262,7 @@
       "quality": "720p",
       "epg_id": "FearFactor.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/CIYnLWz.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22297,7 +22297,7 @@
       "quality": "720p",
       "epg_id": "FeelGoodDrama.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65775af3b3801200084a3aa4/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22318,7 +22318,7 @@
       "quality": "720p",
       "epg_id": "FilmUADrama.ua",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/Hnwsh5d.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22339,7 +22339,7 @@
       "quality": "720p",
       "epg_id": "Frasier.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62f4f90e39183b000769f12b/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22360,7 +22360,7 @@
       "quality": "720p",
       "epg_id": "GhostDimension.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/a0jOxez.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22395,7 +22395,7 @@
       "quality": "720p",
       "epg_id": "GhostHunters.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/KdBr6rG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22430,7 +22430,7 @@
       "quality": "720p",
       "epg_id": "Gunsmoke.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/OxUS1Hq.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22451,7 +22451,7 @@
       "quality": "720p",
       "epg_id": "HappyDays.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/LPjoORg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22479,7 +22479,7 @@
       "quality": "720p",
       "epg_id": "HauntTV.ca",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://haunt-tv.com/wp-content/uploads/2022/09/haunt-tv-logo.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22507,7 +22507,7 @@
       "quality": "720p",
       "epg_id": "Heleneetlesgarcons.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/EjjzjF9.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22528,7 +22528,7 @@
       "quality": "720p",
       "epg_id": "HellsKitchen.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/P9eT0O9.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22563,7 +22563,7 @@
       "quality": "720p",
       "epg_id": "HighwaytoHeaven.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/e6pvibn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22598,7 +22598,7 @@
       "quality": "720p",
       "epg_id": "HomeMadeNation.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/IdGNIoB.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22619,7 +22619,7 @@
       "quality": "720p",
       "epg_id": "HomesUnderHammer.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/P5Haaln.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22640,7 +22640,7 @@
       "quality": "720p",
       "epg_id": "HouseofLies.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/693ae62a43fe00a023e76e0d/colorLogoPNG_1769415649672.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22675,7 +22675,7 @@
       "quality": "720p",
       "epg_id": "iCarly.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/R6jWcqz.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22710,7 +22710,7 @@
       "quality": "720p",
       "epg_id": "IcePilots.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/F8GBYq3.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22745,7 +22745,7 @@
       "quality": "720p",
       "epg_id": "InstantSaga.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/PMpwaQN.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22766,7 +22766,7 @@
       "quality": "720p",
       "epg_id": "Investiga.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/Sb5adD7.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22794,7 +22794,7 @@
       "quality": "720p",
       "epg_id": "InvestigationbyPlutoTV.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6683cd2fca74680008772545/colorLogoPNG_1747399523793.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22815,7 +22815,7 @@
       "quality": "720p",
       "epg_id": "IronChef.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/rk7fMNe.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22850,7 +22850,7 @@
       "quality": "720p",
       "epg_id": "JAG.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66a105f4a79dea0008aa5e0f/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22871,7 +22871,7 @@
       "quality": "720p",
       "epg_id": "JerseyShore.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/SssCaj1.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22892,7 +22892,7 @@
       "quality": "720p",
       "epg_id": "JornadanasEstrelasANovaGeracao.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/69162ad79505d0f3b1ebf07d/colorLogoPNG_1766066212478.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22913,7 +22913,7 @@
       "quality": "720p",
       "epg_id": "JornadanasEstrelasDeepSpaceNine.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/69162af591700f4c4c135c95/colorLogoPNG_1766066526851.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22934,7 +22934,7 @@
       "quality": "720p",
       "epg_id": "JornadanasEstrelasVoyager.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/69162b1ef189e235142b17ab/colorLogoPNG_1766150123044.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22955,7 +22955,7 @@
       "quality": "720p",
       "epg_id": "JudgeJudy.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6380c36389eccc000858c50f/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -22990,7 +22990,7 @@
       "quality": "720p",
       "epg_id": "JudgeNosey.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/S4r98AB.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23011,7 +23011,7 @@
       "quality": "720p",
       "epg_id": "KenanKel.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/9PAY5Xz.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23039,7 +23039,7 @@
       "quality": "720p",
       "epg_id": "Lemiracledelamour.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/3Xz4hjD.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23060,7 +23060,7 @@
       "quality": "720p",
       "epg_id": "LesorelleMcLeod.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/OkGiH9a.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23081,7 +23081,7 @@
       "quality": "720p",
       "epg_id": "LesAnneesfac.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/M1OjaB0.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23102,7 +23102,7 @@
       "quality": "720p",
       "epg_id": "Lesfillesdacote.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/dxipSaQ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23123,7 +23123,7 @@
       "quality": "720p",
       "epg_id": "LesNouveauxDetectives.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/ego8ozn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23144,7 +23144,7 @@
       "quality": "720p",
       "epg_id": "LosarchivosdelFBI.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/eDCdJO2.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23165,7 +23165,7 @@
       "quality": "720p",
       "epg_id": "LosAsesinatosdeMidsomer.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/JIbupT1.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23186,7 +23186,7 @@
       "quality": "720p",
       "epg_id": "LouisLaBrocante.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/I1w7rFb.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23207,7 +23207,7 @@
       "quality": "720p",
       "epg_id": "LoveHipHop.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/rhGyebf.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23228,7 +23228,7 @@
       "quality": "720p",
       "epg_id": "LuksusfellenSverige.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61c1e0f1d6d97900076ea16f/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23249,7 +23249,7 @@
       "quality": "720p",
       "epg_id": "Maraya.sa",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://shahid.mbc.net/mediaObject/d089a559-4f41-4def-a786-f98fcfbf0464?height=auto&width=288&croppingPoint=&version=1&type=png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23270,7 +23270,7 @@
       "quality": "720p",
       "epg_id": "MarriedwithChildren.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/L9Epmtf.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23291,7 +23291,7 @@
       "quality": "720p",
       "epg_id": "MasterChef.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/lOuySbz.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23319,7 +23319,7 @@
       "quality": "720p",
       "epg_id": "Matlock.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/BGFUQsu.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23347,7 +23347,7 @@
       "quality": "720p",
       "epg_id": "McLeodsTochter.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66c6fcfc6838ee00085beb1a/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23368,7 +23368,7 @@
       "quality": "720p",
       "epg_id": "Medium.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6578808014fbe400086e21bc/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23389,7 +23389,7 @@
       "quality": "720p",
       "epg_id": "Medium.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/68f0f54ca362b63a8df4d5a9/colorLogoPNG_1760622009795.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23424,7 +23424,7 @@
       "quality": "720p",
       "epg_id": "MidsomerMurders.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/VFqfyfY.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23452,7 +23452,7 @@
       "quality": "720p",
       "epg_id": "MissionImpossible.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/QS5lg0t.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23480,7 +23480,7 @@
       "quality": "720p",
       "epg_id": "Misteriossinresolver.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/8mnvubb.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23508,7 +23508,7 @@
       "quality": "720p",
       "epg_id": "MostHaunted.uk",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/hTDvXxZ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23536,7 +23536,7 @@
       "quality": "720p",
       "epg_id": "MST3K.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/2LSdcga.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23557,7 +23557,7 @@
       "quality": "720p",
       "epg_id": "MTVAreyoutheOne.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/kMB42wV.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23578,7 +23578,7 @@
       "quality": "720p",
       "epg_id": "MTVComoEx.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/sWqnNPm.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23599,7 +23599,7 @@
       "quality": "720p",
       "epg_id": "MTVDating.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/dD7WbQC.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23634,7 +23634,7 @@
       "quality": "720p",
       "epg_id": "MTVTeenMom.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/6EzdThG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23655,7 +23655,7 @@
       "quality": "720p",
       "epg_id": "Mythbusters.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/wzzjvcH.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23683,7 +23683,7 @@
       "quality": "720p",
       "epg_id": "NashBridges.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/666021cccb3ea10008406866/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23711,7 +23711,7 @@
       "quality": "720p",
       "epg_id": "Nashville.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65cf8d7428730900087c5907/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23732,7 +23732,7 @@
       "quality": "720p",
       "epg_id": "NCIS.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63eb9fdda995710008991c54/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23767,7 +23767,7 @@
       "quality": "720p",
       "epg_id": "NCISDetbedstemedGibbs.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6901d952ec12c3c759fdc7cd/colorLogoPNG_1763121346503.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23788,7 +23788,7 @@
       "quality": "720p",
       "epg_id": "NCISDetbedstemedTonyZiva.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/68921b2f4fa995eff24df6c8/colorLogoPNG_1756105299557.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23809,7 +23809,7 @@
       "quality": "720p",
       "epg_id": "NCISLosAngeles.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66a106c8a79dea0008aa5ef3/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23830,7 +23830,7 @@
       "quality": "720p",
       "epg_id": "Nevskiy.ru",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://cdn2-static.ntv.ru/home/promo/24740/nevski_llive.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23851,7 +23851,7 @@
       "quality": "720p",
       "epg_id": "NordiskkrimfraViaplay.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/64eca23c9c1e390008524ae6/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23872,7 +23872,7 @@
       "quality": "720p",
       "epg_id": "Nosey.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQsv_KrZtWIiODx5w-aXTru0YMO446I8ukXc5P0rPKrQg&s",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23907,7 +23907,7 @@
       "quality": "1080p",
       "epg_id": "NovelasTV.fr",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/HZw19jM.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23928,7 +23928,7 @@
       "quality": "720p",
       "epg_id": "Numbers.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/67f960c5441853fe50e7afc1/colorLogoPNG_1747430170532.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23949,7 +23949,7 @@
       "quality": "720p",
       "epg_id": "Numeros.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/67f960680072d6b187a0682e/colorLogoPNG_1747415112008.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23970,7 +23970,7 @@
       "quality": "720p",
       "epg_id": "OuterSphere.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://provider-static.plex.tv/epg/cms/production/f162df8b-6532-43fe-9202-83a658090651/OuterSphere_1500x1000_Logo_Dark_-_Chris_Connors__1_.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -23991,7 +23991,7 @@
       "quality": "1080p",
       "epg_id": "ParamountNetwork.pl",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/BqmDlC2.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24012,7 +24012,7 @@
       "quality": "720p",
       "epg_id": "PBSAntiquesRoadshow.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/U9CYaok.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24033,7 +24033,7 @@
       "quality": "720p",
       "epg_id": "PBSNature.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/Brry7cZ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24054,7 +24054,7 @@
       "quality": "720p",
       "epg_id": "PerryMason.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/rHUUAwW.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24082,7 +24082,7 @@
       "quality": "720p",
       "epg_id": "Perviyotdel.ru",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://cdn2-static.ntv.ru/home/promo/24740/perv_otdel_llive.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24103,7 +24103,7 @@
       "quality": "720p",
       "epg_id": "Pes.ru",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://cdn2-static.ntv.ru/home/promo/24740/pes_llive.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24124,7 +24124,7 @@
       "quality": "720p",
       "epg_id": "PlutoClassicMovieWesterns.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66dad50215d2c60008d7afbd/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24145,7 +24145,7 @@
       "quality": "720p",
       "epg_id": "PlutoTV90sClassics.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/66b4990746762a00084c2f78/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24166,7 +24166,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVAliens.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6806d65e84f24b70109485fa/colorLogoPNG_1746817107468.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24187,7 +24187,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVAventura.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/ae5cMo9.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24208,7 +24208,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVBrigadeCriminelle.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/684bf01df7d8b74b625b7dd1/colorLogoPNG_1753890939606.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24229,7 +24229,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVBritischeSerien.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/677e5a3d7bffa6000808dbf2/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24250,7 +24250,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVDating.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/2O79iHr.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24271,7 +24271,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVDogelcazarrecompensas.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/h3kSZLc.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24292,7 +24292,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVDramasCoreanos.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6185a9a88b2ce30007de5128/colorLogoPNG_1765467371603.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24313,7 +24313,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVDramasCoreanosTeen.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6661d5424b10960008599fa3/colorLogoPNG_1765467438253.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24334,7 +24334,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFantastic.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/MCu7YTA.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24355,7 +24355,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFBI.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/693adae77f21340ef9746f56/colorLogoPNG_1767879898099.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24376,7 +24376,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVHaialarm.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/69b015c5d29cc97de7da4af8/colorLogoPNG_1779802132594.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24397,7 +24397,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVHometownDrama.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/69d6c7befde57cd5ba0160c3/colorLogoPNG_1777488284970.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24418,7 +24418,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVInvestigation.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/8LdACfR.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24439,7 +24439,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVKDrama.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6475bfec536e0c0008858e9f/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24460,7 +24460,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVLives.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/laupYwG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24481,7 +24481,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVMilitary.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/O8VXZB4.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24502,7 +24502,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVMinutoParaGanar.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/go5o1gB.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24523,7 +24523,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVMisteriosMedicos.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/1WDFKF0.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24544,7 +24544,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVNovelas.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/R44LypS.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24579,7 +24579,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVNovelasdeMexico.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6474a7958e3c0a0008b97cae/colorLogoPNG_1765475296297.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24600,7 +24600,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVNovelasdeOtrosContinentes.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/686eed4c677f2f98b4a1ccd4/colorLogoPNG_1765466599084.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24621,7 +24621,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVNovelasdeVenezuela.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6474a86917f5e100089a0c1c/colorLogoPNG_1765471713312.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24642,7 +24642,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVOvernaturlig.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61c1e74354d923000731bf7c/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24663,7 +24663,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVPolar.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/yApGRsb.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24684,7 +24684,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVPolizeiserien.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/64be64445dc166000899ce75/colorLogoPNG_1753350668041.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24705,7 +24705,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVRomance.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/GJBxfyf.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24726,7 +24726,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSanctuary.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/Fu2jn2t.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24747,7 +24747,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSciFi.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/vSzd5m7.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24782,7 +24782,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVScifiSeries.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/Ubj8sEU.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24803,7 +24803,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSerie.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/u3c80e8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24831,7 +24831,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeries.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/7ouD3E6.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24852,7 +24852,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesAcao.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6474ab1da51cb80008bfb5f4/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24873,7 +24873,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesComedia.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/INcTSkj.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24894,7 +24894,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesCriminais.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6474ab5cdc7a760008745008/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24915,7 +24915,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriescriminales.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65cf6ab58145cb0008129ca8/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24936,7 +24936,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesdeAccion.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6479ff1c17f5e10008ad2797/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24957,7 +24957,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesdeComedia.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/655f626d57fe4a00085c7c3e/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24978,7 +24978,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesdeDrama.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/655f636d954b020008c93299/colorLogoPNG_1765466171343.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -24999,7 +24999,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesdeOtrosContinentes.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6806d570c178637410ae4962/colorLogoPNG_1765466496602.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25020,7 +25020,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesdeSciFi.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65662f8a2c46f300088a84cc/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25041,7 +25041,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesDrama.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65f060d84e01740008d7421f/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25062,7 +25062,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesFantastiques.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/625ec7a1c853fd00073b38fd/colorLogoPNG_1775048560569.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25083,7 +25083,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesLatinas.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/hxl6Ctq.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25104,7 +25104,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesNovelescas.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/691627e4a29a6123e400b3e0/colorLogoPNG_1764878235665.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25125,7 +25125,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesSciFi.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63d2ba2f60bc8f0008981a0e/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25146,7 +25146,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSitcoms.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/YzrUL8P.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25174,7 +25174,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVStarTrek.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6152ee71bf99590007893a11/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25195,7 +25195,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVStarTrek.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61c1979dfa307000070bbe4d/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25216,7 +25216,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVStorageWars.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/mnHRLlg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25237,7 +25237,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVTelenovelasClasicas.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/662a69daa0a74e00087a1c72/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25258,7 +25258,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVTheTwilightZone.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/FiIRQAR.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25279,7 +25279,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVToughJobs.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/600acaff5f2d6e000745effb/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25300,7 +25300,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVWesternSerien.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/682453215c646751955e1204/colorLogoPNG_1758265241676.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25321,7 +25321,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVWildWest.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/68c01732b3900870ec74766f/colorLogoPNG_1761917904777.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25356,7 +25356,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVWipeout.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/KVTNBFr.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25384,7 +25384,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVZombies.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65786888b228b7000843ad9a/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25405,7 +25405,7 @@
       "quality": "720p",
       "epg_id": "Primired.ar",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://primired.vercel.app/imgs/primired-logo.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25426,7 +25426,7 @@
       "quality": "720p",
       "epg_id": "Rawhide.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65660223635c3c00086c2578/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25454,7 +25454,7 @@
       "quality": "720p",
       "epg_id": "SciFi.rs",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/FPumwfg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25477,7 +25477,7 @@
       "quality": "720p",
       "epg_id": "Scorpion.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/63a1caefc8d285000799e8af/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25512,7 +25512,7 @@
       "quality": "720p",
       "epg_id": "SeriesbyPlutoTV.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5f8ed2d1c34c2300073bf02c/colorLogoPNG_1775048963457.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25533,7 +25533,7 @@
       "quality": "720p",
       "epg_id": "Shef.ru",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://cdn2-static.ntv.ru/home/promo/24740/shef_llive.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25554,7 +25554,7 @@
       "quality": "720p",
       "epg_id": "SkjonnhetsfellenDanmark.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/643810f2e8a4aa0008ccf575/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25575,7 +25575,7 @@
       "quality": "720p",
       "epg_id": "Skorayapomoshch.ru",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://cdn2-static.ntv.ru/home/promo/24740/skoraya_pom_llive.jpg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25596,7 +25596,7 @@
       "quality": "720p",
       "epg_id": "SkySerie.it",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/ofaaIKf.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25617,7 +25617,7 @@
       "quality": "720p",
       "epg_id": "Squirrel.es",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/9y8VcBr.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25638,7 +25638,7 @@
       "quality": "720p",
       "epg_id": "Squirrel2.es",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/BDv4ubA.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25659,7 +25659,7 @@
       "quality": "720p",
       "epg_id": "StarChannel.cl",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/6NUpxhr.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25680,7 +25680,7 @@
       "quality": "720p",
       "epg_id": "StarChannelLatinAmerica.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Star_Channel_2020.svg/960px-Star_Channel_2020.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25708,7 +25708,7 @@
       "quality": "720p",
       "epg_id": "StarLife.bg",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/Star_Life_%28India%29.svg/1920px-Star_Life_%28India%29.svg.png?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25731,7 +25731,7 @@
       "quality": "720p",
       "epg_id": "StarTrek.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/8cvXYiT.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25766,7 +25766,7 @@
       "quality": "720p",
       "epg_id": "StarTrekDeepSpaceNine.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/65c69bbfd77d450008c7ffee/colorLogoPNG_1758310416057.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25787,7 +25787,7 @@
       "quality": "720p",
       "epg_id": "StarTrekTheNextGeneration.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/695c32e61ca20bb8ca802eb9/colorLogoPNG_1768440087394.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25808,7 +25808,7 @@
       "quality": "720p",
       "epg_id": "StarTrekTheOriginalSeries.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/693add137e308621c051e733/colorLogoPNG_1765465486347.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25843,7 +25843,7 @@
       "quality": "720p",
       "epg_id": "StarTrekVoyager.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/634dacf51d90320007fcd5fa/colorLogoPNG_1758310287876.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25864,7 +25864,7 @@
       "quality": "720p",
       "epg_id": "SupernaturalDrama.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5f24662bebe0f0000767de32/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25885,7 +25885,7 @@
       "quality": "720p",
       "epg_id": "Survivor.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/Zz9SgY8.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25913,7 +25913,7 @@
       "quality": "720p",
       "epg_id": "SYFY.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/4fMWhUE.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25934,7 +25934,7 @@
       "quality": "720p",
       "epg_id": "TelemundoTelenovelasClasicas.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/9bPcYIN.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25955,7 +25955,7 @@
       "quality": "720p",
       "epg_id": "TheAddamsFamily.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/Bl8X7EW.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25976,7 +25976,7 @@
       "quality": "720p",
       "epg_id": "TheAmazingRace.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/5yzPhRo.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -25997,7 +25997,7 @@
       "quality": "720p",
       "epg_id": "TheAsylum.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/dx9tt1B.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26032,7 +26032,7 @@
       "quality": "720p",
       "epg_id": "TheBobRossChannel.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/2gj2KhC.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26060,7 +26060,7 @@
       "quality": "720p",
       "epg_id": "TheChallenge.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/MIXPSvC.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26088,7 +26088,7 @@
       "quality": "720p",
       "epg_id": "TheChatShowChannel.uk",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://yt3.googleusercontent.com/aQ_vvywmcBt4X1SmeEMgT3uf7bb1Z__I9XVwabeg7RrSSEuIhswMlvwhyi0Wl4PlLHwXufLgOg=s900-c-k-c0x00ffffff-no-rj",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26109,7 +26109,7 @@
       "quality": "720p",
       "epg_id": "TheConners.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://provider-static.plex.tv/epg/cms/production/3acd803e-a5e3-430c-a34e-508123d2bd95/TheConners_1500x1000_Logo_Dark.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26130,7 +26130,7 @@
       "quality": "720p",
       "epg_id": "TheJudgeJudyChannel.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/RhD7gIW.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26158,7 +26158,7 @@
       "quality": "720p",
       "epg_id": "TheLWord.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/693ae48864476d678e9b6235/colorLogoPNG_1768226798170.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26193,7 +26193,7 @@
       "quality": "720p",
       "epg_id": "TheLWordWennFrauenlieben.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/68d2759a59fd82da3226492d/colorLogoPNG_1769617985920.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26214,7 +26214,7 @@
       "quality": "720p",
       "epg_id": "TheNewDetectives.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/GLXg9ge.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26249,7 +26249,7 @@
       "quality": "720p",
       "epg_id": "TheRifleman.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/60YejJs.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26270,7 +26270,7 @@
       "quality": "720p",
       "epg_id": "TheTwilightZone.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6512ec9f3a0d700008db4f0c/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26305,7 +26305,7 @@
       "quality": "720p",
       "epg_id": "TheWalkingDeadUniverse.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/IwJ5Pnc.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26340,7 +26340,7 @@
       "quality": "720p",
       "epg_id": "TheWildWildWest.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/664e640a0120f40008be4582/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26361,7 +26361,7 @@
       "quality": "720p",
       "epg_id": "ThisOldHouse.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/nrVLyE6.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26389,7 +26389,7 @@
       "quality": "720p",
       "epg_id": "ThreesCompany.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/5bTwwpD.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26417,7 +26417,7 @@
       "quality": "720p",
       "epg_id": "TinyHouseNation.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/ai1P06C.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26452,7 +26452,7 @@
       "quality": "720p",
       "epg_id": "TLPlus.sv",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://tlmas.elektamedia.com/assets/imgs/logo.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26473,7 +26473,7 @@
       "quality": "720p",
       "epg_id": "TLPlusSantaAna.sv",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://www.image2url.com/r2/default/images/1795924796022-1a18d099-da37-471c-b2ab-0f6da5e1a222.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26501,7 +26501,7 @@
       "quality": "720p",
       "epg_id": "TlnovelasLatinAmerica.mx",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/Rvm38Mu.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26536,7 +26536,7 @@
       "quality": "720p",
       "epg_id": "Tosh0.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/sXkluxg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26557,7 +26557,7 @@
       "quality": "720p",
       "epg_id": "ToutlemondedetesteChris.de",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/67b4b4a21a5ca760802d25fd/colorLogoPNG_1747394750060.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26578,7 +26578,7 @@
       "quality": "720p",
       "epg_id": "UngaMammor.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/61c1e1c445b45d0007aad03e/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26606,7 +26606,7 @@
       "quality": "720p",
       "epg_id": "UnivisionTlnovelas.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/Univision_tlnovelas_%282019%29.svg/960px-Univision_tlnovelas_%282019%29.svg.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26627,7 +26627,7 @@
       "quality": "720p",
       "epg_id": "UnsolvedMysteries.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/De3khrX.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26662,7 +26662,7 @@
       "quality": "720p",
       "epg_id": "VSeries.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/IXWuXB0.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26683,7 +26683,7 @@
       "quality": "720p",
       "epg_id": "ViasatEpicDrama.uk",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Viasat_Epic_Drama_2026.svg",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26713,7 +26713,7 @@
       "quality": "720p",
       "epg_id": "WalkerTexasRanger.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/0N7EhuD.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26748,7 +26748,7 @@
       "quality": "720p",
       "epg_id": "WeedsNurseJackie.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/688a44cf5d73ec0a3f49718b/colorLogoPNG_1756145413989.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26790,7 +26790,7 @@
       "quality": "720p",
       "epg_id": "WildatHeart.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://i.imgur.com/kyVB8Ik.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26811,7 +26811,7 @@
       "quality": "720p",
       "epg_id": "Wildfire.se",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/62b9b63d3bbe9000073c0a2d/colorLogoPNG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26846,7 +26846,7 @@
       "quality": "720p",
       "epg_id": "ZNation.us",
       "color": "#0891B2",
-      "logo": "",
+      "logo": "https://provider-static.plex.tv/epg/cms/production/63687b98-1b80-4b25-80b4-4de7fd243311/ZNation_Channel_Logo_White.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26881,7 +26881,7 @@
       "quality": "720p",
       "epg_id": "MBC1.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/CiA3plN.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26902,7 +26902,7 @@
       "quality": "720p",
       "epg_id": "MBC1Egypt.eg",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/CiA3plN.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26923,7 +26923,7 @@
       "quality": "720p",
       "epg_id": "MBC1USA.us",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/CiA3plN.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26944,7 +26944,7 @@
       "quality": "720p",
       "epg_id": "MBC2.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/n9mSHuP.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26965,7 +26965,7 @@
       "quality": "720p",
       "epg_id": "MBC4.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/BcXASJp.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -26986,7 +26986,7 @@
       "quality": "720p",
       "epg_id": "MBC5.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/fRWaDyF.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27007,7 +27007,7 @@
       "quality": "720p",
       "epg_id": "MBCAction.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/OWZAghw.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27035,7 +27035,7 @@
       "quality": "720p",
       "epg_id": "MBCBollywood.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/TTAGFHG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27056,7 +27056,7 @@
       "quality": "720p",
       "epg_id": "MBCDrama.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/g5PWnqp.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27077,7 +27077,7 @@
       "quality": "720p",
       "epg_id": "MBCDramaUSA.us",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/g5PWnqp.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27098,7 +27098,7 @@
       "quality": "720p",
       "epg_id": "MBCFM.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/lF8UxvR.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27119,7 +27119,7 @@
       "quality": "720p",
       "epg_id": "MBCIraq.iq",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/D0LxiPE.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27140,7 +27140,7 @@
       "quality": "720p",
       "epg_id": "MBCMasr.eg",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/o2elx0u.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27161,7 +27161,7 @@
       "quality": "720p",
       "epg_id": "MBCMasr2.eg",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/KHo7Gtn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27182,7 +27182,7 @@
       "quality": "720p",
       "epg_id": "MBCMasrDrama.sa",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://media0070.elcinema.com/tvguide/1399_1.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27203,7 +27203,7 @@
       "quality": "720p",
       "epg_id": "MBCMasrUSA.us",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/o2elx0u.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27224,7 +27224,7 @@
       "quality": "720p",
       "epg_id": "MBCMax.sa",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/A02CptP.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27245,7 +27245,7 @@
       "quality": "720p",
       "epg_id": "MBCMood.sa",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://shahid.mbc.net/mediaObject/c2b6a882-458b-446e-b0fe-f97f7992149a?height=auto&width=144&croppingPoint=&version=1&type=png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27266,7 +27266,7 @@
       "quality": "720p",
       "epg_id": "MBCPersia.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/4FXiyjn.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27287,7 +27287,7 @@
       "quality": "720p",
       "epg_id": "MBCTV.in",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://dtil.tmsimg.com/assets/s135691_ld_h15_aa.png?lock=720x540",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27324,7 +27324,7 @@
       "quality": "720p",
       "epg_id": "MBCPlusDrama.sa",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/lxWdjXG.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27352,7 +27352,7 @@
       "quality": "720p",
       "epg_id": "MBCPlusEtisalat.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://static.wikia.nocookie.net/logopedia/images/6/62/Mbcpetis.png/revision/latest/scale-to-width-down/250?cb=20261111200648",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27373,7 +27373,7 @@
       "quality": "720p",
       "epg_id": "MBCPlusPower.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/SWa6PX4.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27394,7 +27394,7 @@
       "quality": "720p",
       "epg_id": "MBCPlusVariety.ae",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/SfA0YaR.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27415,7 +27415,7 @@
       "quality": "720p",
       "epg_id": "SwarajExpressSMBC.in",
       "color": "#D97706",
-      "logo": "",
+      "logo": "https://i.imgur.com/vuF6PCJ.png",
       "locked": false,
       "catchup": false,
       "streams": [
@@ -27443,7 +27443,7 @@
       "quality": "720p",
       "epg_id": "AXNCrime.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://static.wikia.nocookie.net/logopedia/images/8/8c/AXN_Crime_%282026%29.svg/revision/latest?cb=20261217110017",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27467,7 +27467,7 @@
       "quality": "720p",
       "epg_id": "CineThrillersbyPlutoTV.de",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/60c3472a51a2050008dad272/colorLogoPNG_1751272093012.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27489,7 +27489,7 @@
       "quality": "720p",
       "epg_id": "FILMBOXPlusLoveCrime.pl",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/VyaslIY.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27531,7 +27531,7 @@
       "quality": "720p",
       "epg_id": "InsideCrime.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/wvQYWsj.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27553,7 +27553,7 @@
       "quality": "720p",
       "epg_id": "MoreTrueCrime.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6532e6a9bdf3cf000887ab29/colorLogoPNG.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27575,7 +27575,7 @@
       "quality": "720p",
       "epg_id": "MoreTVCrime.de",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/639b558c73423d00071ce624/colorLogoPNG.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27597,7 +27597,7 @@
       "quality": "720p",
       "epg_id": "MoviesThriller.sa",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/JWihdcl.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27619,7 +27619,7 @@
       "quality": "720p",
       "epg_id": "PlanetePlusCrime.fr",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/xGGBbun.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27641,7 +27641,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVAmericanTrueCrime.de",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/692ebafce72f03e07e7df985/colorLogoPNG_1768902223754.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27663,7 +27663,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineCrime.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/6479ff764f5ba5000878dfe2/colorLogoPNG.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27685,7 +27685,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCineCrimen.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/624af40c004f8000079b784d/colorLogoPNG.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27707,7 +27707,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVCrime.de",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/QwEpDY9.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27736,7 +27736,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVFilmThriller.de",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/3SWPIek.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27758,7 +27758,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVHorrorSerien.de",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/67ff7d9c7fc25e0e72451bc9/colorLogoPNG_1749796239058.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27780,7 +27780,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVRetroCrimeAction.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/69aee8a1acb7eb0bb68df641/colorLogoPNG_1774899454178.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27802,7 +27802,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSerieCrime.de",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/608aa777b907770007e5d05d/colorLogoPNG_1750402183051.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27824,7 +27824,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVSeriesdeCrimen.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/655f62ff954b020008c91ec6/colorLogoPNG.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27846,7 +27846,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVThrillers.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/ULKvDN7.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27868,7 +27868,7 @@
       "quality": "720p",
       "epg_id": "PlutoTVTrueCrime.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/lNfaxiv.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27897,7 +27897,7 @@
       "quality": "720p",
       "epg_id": "SkyCrime.it",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/GtzBChY.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27919,7 +27919,7 @@
       "quality": "720p",
       "epg_id": "StarCrime.bg",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Star_Crime_2023.svg/960px-Star_Crime_2023.svg.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27943,7 +27943,7 @@
       "quality": "720p",
       "epg_id": "TrueCrime.uk",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/LK2NFst.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27965,7 +27965,7 @@
       "quality": "720p",
       "epg_id": "TrueCrimebyPlutoTV.de",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/5f914f4b36d67d0007a91a04/colorLogoPNG.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -27987,7 +27987,7 @@
       "quality": "720p",
       "epg_id": "TruecrimefranViaplay.se",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://images.pluto.tv/channels/645cb7857cb4b1000859c57c/colorLogoPNG.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -28009,7 +28009,7 @@
       "quality": "720p",
       "epg_id": "UniversalCrime.us",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/OwSlGMu.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -28031,7 +28031,7 @@
       "quality": "720p",
       "epg_id": "OSNMoviesPremiere.ae",
       "color": "#BE123C",
-      "logo": "",
+      "logo": "https://i.imgur.com/2MomHqn.png",
       "age_rating": "16+",
       "locked": false,
       "catchup": false,
@@ -28045,5 +28045,7 @@
         }
       ]
     }
-  ]
+  ],
+  "updatedAt": "2026-12-24T10:50:49Z",
+  "channelCount": 1155
 }

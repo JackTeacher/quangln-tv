@@ -10,8 +10,11 @@
 - **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
 - **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
 - **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
-- **Phiên bản đã phát hành trên GitHub**: **`v4.2.25.2`** (`versionCode = 32`).
-- **Thay đổi trong `v4.2.25.2` (Fix mới nhất)**:
+- **Phiên bản đã phát hành trên GitHub**: **`v4.2.25.3`** (`versionCode = 33`).
+- **Thay đổi trong `v4.2.25.3` (Fix mới nhất)**:
+  1. **Bổ sung `99,6%` logo kênh IPTV (`channels_seed.json`, `pipeline/dist/channels.json`)**: nâng độ phủ logo từ `560/1,155` (`48,5%`) lên **`1,150/1,155`** (`99,6%`) qua đối chiếu `iptv-org` + kiểm tra sống HTTP 200 (ưu tiên CDN ngoài Wikimedia, thay `3` URL `Love Nature` lỗi lặp 301, fallback Imgur cho `FilmBox+`/`CineMaraton Plus`, gỡ `1` URL chết, nâng `updatedAt` tự làm mới cache).
+  2. **Chống `HTTP 429` Wikimedia & kiểm thử hồi quy (`QuanglnApp.kt`, `ChannelsSeedIntegrityTest.kt`)**: giãn nhịp `150ms` giữa request tới `*.wikimedia.org`, tự `Retry-After` (`400–1500ms`) thử lại 1 lần khi gặp `429`, thêm assertion `>= 1,145` kênh có logo & `0` URL `tv.lovenature.com`.
+- **Thay đổi trong `v4.2.25.2` (trước đó)**:
   1. **Tối ưu giảm ~68% dung lượng APK (`android-app/app/build.gradle.kts`)**: lọc `ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")` (bỏ `x86`/`x86_64`) và bật `packaging.jniLibs.useLegacyPackaging = true` để nén `.so` — Debug Mobile `200.88 MB` → `65.08 MB`, Debug TV `199.51 MB` → `63.89 MB` (`lib/` nén `33.85 MB` / `33.82 MB`), giữ nguyên 100% tính năng Vietsub AI.
 - **Thay đổi trong `v4.2.25.1` (trước đó)**:
   1. **Sửa lỗi văng app khi khởi động trên `v4.2.24` (`VietsubModelManager.kt`)**: bỏ đọc `_state.value` trong `computeSnapshot(keepDownloadMeta, previous)` (trước đó gây `NullPointerException` khi `MutableStateFlow(computeSnapshot())` chạy trên luồng `main`), bọc đọc tệp trong `runCatching`, chuyển `mkdirs()` sang chỉ chạy lúc tải (`downloadSingleArtifact`), tách `internal constructor(rootDirProvider, totalRamMbProvider)` để unit test và thêm bài test hồi quy `vietsubModelManager initializes without NPE and refreshes state safely` trong `ZeroApiVietsubMathTest.kt`.
@@ -57,12 +60,12 @@
   5. **Tích hợp nguồn WebView / SPA trên 1 lõi duy nhất (không tạo hệ thống WebView thứ 2)**: thêm `CustomVodProtocol.WEB_SPA`, helper thuần Kotlin `VodWebPageResolver.kt` (giải mã player nhúng đa dạng, `.vl` HLS, guard tránh bắt nhầm trang cha), ép `MimeTypes.APPLICATION_M3U8` trong `TvPlayerController.kt`, nâng cấp `VodEmbedPlayerOverlay.kt` (2 chế độ `PLAYER`/`BROWSE_SPA`, third-party cookie, lifecycle `ON_PAUSE/ON_RESUME`, 28+ ad-hosts, `JS_SPA_CLEANER`/`JS_PLAYER_BOOSTER`, Sniffer bắt `.vl`), và mở rộng `fetchVodRepoPreview()` hỗ trợ thêm schema `B_lay_duoc_stream_truc_tiep` / `A_phai_dung_webview` (tự gắn `18+` + chặn search/failover vào `WEB_SPA`).
   6. **Hotfix `v4.2.15`**: chặn script/banner tự host & sửa deadlock cổng xác nhận độ tuổi / popup quảng cáo; gom 3 header `WEB_SPA` Mobile thành 1 hàng gọn `BrowseSpaTopBar` phía trên WebView; thêm `.clipToBounds()` + nâng cấp `JS_ISOLATE_PLAYER` chờ player JS dựng trễ; khử trùng `[WebView]` badge & tự co `effectiveEpCols` cho phim 1–2 tập; sửa báo giả chặn quảng cáo trên NguonC bằng cách gỡ selector mồi `.ad`/`.adsbox`, thêm `isAntiAdblockEmbedPage()` tách `GOOGLE_BAIT_DOMAINS` + `JS_SOFT_AUTOPLAY` và trả `application/javascript` cho `.js` bị chặn; thêm `probeHttpRaw()` nhận diện trang HTML (`200`/`403`/`503`) là `WEB_SPA` (hết lỗi `<!DOCTYPE`), lưu `protocolHint` + công tắc `Chế độ duyệt Web (WebView)` trên Mobile & TV, và bổ sung nhận diện iframe nhúng trong `VodWebPageResolver.kt`.
 - **Kết quả kiểm chứng cục bộ gần nhất**:
-  - `assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (`1m 54s`; Mobile `65.08 MB`, `lib/` `33.85 MB`; TV `63.89 MB`, `lib/` `33.82 MB`; chỉ còn `arm64-v8a`/`armeabi-v7a`, 100% `.so` đã nén).
-  - Unit tests (`v4.2.25.1`, không đổi code Kotlin): `ZeroApiVietsubMathTest` `6/6` passed; `ChannelsSeedIntegrityTest` `1/1` passed.
-  - `channels_seed.json` & `pipeline/dist/channels.json`: **`1,155` kênh / `1,465` luồng** (đồng nhất, `0` `.mpd`, `0` URL rỗng, `0` ID trùng).
+  - `testMobileDebugUnitTest assembleMobileDebug assembleTvDebug` → **`BUILD SUCCESSFUL`** (`2m 38s`; `ChannelsSeedIntegrityTest`: `1/1` passed; `ZeroApiVietsubMathTest`: `6/6` passed).
+  - `channels_seed.json` & `pipeline/dist/channels.json`: **`1,155` kênh / `1,465` luồng**, **`1,150/1,155` kênh có logo sống (`99,6%`)** (đồng nhất, `0` `.mpd`, `0` URL rỗng, `0` ID trùng, `0` `tv.lovenature.com`).
+  - Dung lượng Debug APK: Mobile `65.08 MB` (`lib/` `33.85 MB`), TV `63.89 MB` (`lib/` `33.82 MB`; chỉ còn `arm64-v8a`/`armeabi-v7a`, 100% `.so` đã nén).
   - `scan_both_dex.py`:
-    - `app-mobile-debug.apk`: `14,593` methods, max `232` regs, **`>= 240: 0`**
-    - `app-tv-debug.apk`: `11,980` methods, max `234` regs, **`>= 240: 0`**
+    - `app-mobile-debug.apk`: `14,598` methods, max `232` regs, **`>= 240: 0`**
+    - `app-tv-debug.apk`: `11,985` methods, max `234` regs, **`>= 240: 0`**
 
 ---
 

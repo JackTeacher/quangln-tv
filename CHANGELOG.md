@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.25.2`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.25.3`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.25.2`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.25.3`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.25.2`** *(Fix — Hiện tại)* | `32` | **Tối ưu giảm ~68% dung lượng gói APK** (giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc `abiFilters` (`arm64-v8a`, `armeabi-v7a`) và bật nén thư viện `.so` (`useLegacyPackaging = true`). |
+| **`v4.2.25.3`** *(Fix — Hiện tại)* | `33` | **Bổ sung & kiểm tra sống logo cho `1,150 / 1,155` kênh IPTV (`99,6%`)** (từ `560/1,155`, thay 3 logo Love Nature lỗi, gỡ 1 URL chết, tự làm mới cache) và **chống lỗi `HTTP 429` Wikimedia** trong `QuanglnApp.kt` (giãn nhịp `150ms` + tự thử lại). |
+| **`v4.2.25.2`** *(Fix)* | `32` | **Tối ưu giảm ~68% dung lượng gói APK** (giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc `abiFilters` (`arm64-v8a`, `armeabi-v7a`) và bật nén thư viện `.so` (`useLegacyPackaging = true`). |
 | **`v4.2.25.1`** *(Hotfix)* | `31` | **Hotfix sửa lỗi văng app khi khởi động trên `v4.2.24`** (`NullPointerException` trong `VietsubModelManager.computeSnapshot` do đọc `_state.value` trước khi khởi tạo xong `MutableStateFlow`), bỏ `mkdirs()` trên luồng `main`, bọc đọc tệp trong `runCatching` và bổ sung unit test hồi quy. |
 | **`v4.2.24`** | `30` | **Hệ thống Vietsub AI 5 trụ cột không cần API key** (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng `8791`), **sửa lỗi phát WebView/nhúng & tự quay về WebView khi ExoPlayer lỗi HTTP**, và **mở rộng kho kênh IPTV từ `565` lên `1,155` kênh (`1,465` luồng)**. |
 | **`v4.2.23`** | `29` | **Bổ sung xem trước video 2 tầng dạng lưới `2×3` (storyboard)** trên màn hình chi tiết Mobile & Android TV: Tầng 1 trích ảnh storyboard/poster từ HTML & script nhúng; Tầng 2 tự trích 6 khung hình nổi bật từ HLS/MP4 ngay trên thiết bị (cache LRU 40 video) kèm chạm/D-Pad để tua đúng mốc. |
@@ -42,6 +43,16 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.25.3` (`versionCode = 33`) — Bổ sung 99,6% logo kênh IPTV & chống lỗi HTTP 429 Wikimedia
+- **Bổ sung & kiểm tra sống HTTP 200 logo kênh (`channels_seed.json`, `pipeline/dist/channels.json`)**:
+  - Đối chiếu cơ sở dữ liệu `iptv-org` và ưu tiên CDN ổn định (`i.imgur.com`, `images.pluto.tv`, `dtil.tmsimg.com`...) trước `upload.wikimedia.org`.
+  - Độ phủ logo tăng từ **`560 / 1,155` (`48,5%`)** → **`1,150 / 1,155` (`99,6%`)** (thay `3` URL `Love Nature` lỗi lặp redirect 301, gắn fallback Imgur cho `FilmBox+` & `CineMaraton Plus`, gỡ `1` URL chết `elearning.ebc.edu.kh`; `5` kênh còn lại dùng huy hiệu chữ cái gọn gàng).
+  - Cập nhật `updatedAt` (`2026-12-24T10:50:49Z`) để các thiết bị đã cài tự làm mới `channels_cache.json`.
+- **Chống `HTTP 429` burst throttling (`QuanglnApp.kt`)**:
+  - Cập nhật `User-Agent`, thêm giãn nhịp tối thiểu `150ms` giữa các request tới `*.wikimedia.org` và tự chờ `Retry-After` (`400–1500ms`) thử lại 1 lần khi gặp `429`.
+- **Kiểm thử hồi quy (`ChannelsSeedIntegrityTest.kt`)**:
+  - Bổ sung assertion kiểm tra tối thiểu `1,145` kênh có URL logo hợp lệ (`http://`/`https://`) và `0` kênh trỏ tới `tv.lovenature.com`.
 
 ### `v4.2.25.2` (`versionCode = 32`) — Tối ưu giảm ~68% dung lượng APK
 - **Lọc kiến trúc CPU thực tế & bật nén thư viện native (`android-app/app/build.gradle.kts`)**:

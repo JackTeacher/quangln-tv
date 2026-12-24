@@ -38,5 +38,14 @@ class ChannelsSeedIntegrityTest {
         }
         val matureCount = payload.channels.count { it.isMature16Plus }
         assertTrue("Expected 16+ channels >= 50, got $matureCount", matureCount >= 50)
+
+        val withLogo = payload.channels.count {
+            it.logo.startsWith("http://") || it.logo.startsWith("https://")
+        }
+        assertTrue("Expected >= 1145 channels with logo, got $withLogo", withLogo >= 1145)
+        val brokenLoveNature = payload.channels.count {
+            it.logo.contains("tv.lovenature.com", ignoreCase = true)
+        }
+        assertEquals("Expected 0 broken tv.lovenature.com logos", 0, brokenLoveNature)
     }
 }

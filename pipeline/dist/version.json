@@ -1,10 +1,15 @@
 {
-  "versionCode": 32,
-  "versionName": "4.2.25.2",
-  "releaseNotes": "• v4.2.25.2: Tối ưu giảm mạnh dung lượng gói APK (~68%, giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc ABI thực tế (arm64-v8a, armeabi-v7a) và bật nén thư viện native (.so) khi đóng gói (useLegacyPackaging = true).\n• v4.2.25.1: Hotfix sửa lỗi văng ứng dụng ngay khi khởi động trên v4.2.24 (NullPointerException trong VietsubModelManager.computeSnapshot do đọc _state.value trước khi khởi tạo xong MutableStateFlow), bỏ tạo thư mục trên luồng main và bổ sung unit test hồi quy khởi tạo.",
+  "versionCode": 33,
+  "versionName": "4.2.25.3",
+  "releaseNotes": "• v4.2.25.3: Bổ sung & kiểm tra sống HTTP 200 logo cho gần như toàn bộ kho kênh IPTV (560/1.155 → 1.150/1.155 kênh, đạt 99,6%; thay 3 logo Love Nature lỗi và gỡ 1 URL chết, tự làm mới cache trên máy đã cài), đồng thời thêm giãn nhịp 150ms & tự thử lại HTTP 429 cho Wikimedia trong QuanglnApp.\n• v4.2.25.2: Tối ưu giảm mạnh dung lượng gói APK (~68%, giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc ABI thực tế (arm64-v8a, armeabi-v7a) và bật nén thư viện native (.so) khi đóng gói (useLegacyPackaging = true).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 33,
+      "versionName": "4.2.25.3",
+      "notes": "Sửa lỗi hàng loạt kênh IPTV bị trống hoặc lỗi logo: đối chiếu cơ sở dữ liệu iptv-org và kiểm tra sống HTTP 200 để nâng độ phủ logo từ 560/1.155 (48,5%) lên 1.150/1.155 kênh (99,6%) đồng bộ trên channels_seed.json và pipeline/dist/channels.json (thay 3 URL Love Nature lỗi vòng lặp 301, gắn fallback Imgur cho FilmBox+/CineMaraton Plus, gỡ 1 URL chết, nâng updatedAt để tự làm mới channels_cache.json); bổ sung giãn nhịp 150ms và tự thử lại 1 lần khi gặp HTTP 429 từ *.wikimedia.org trong QuanglnApp.kt; thêm kiểm thử hồi quy độ phủ logo trong ChannelsSeedIntegrityTest."
+    },
     {
       "versionCode": 32,
       "versionName": "4.2.25.2",
