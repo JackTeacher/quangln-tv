@@ -26,6 +26,11 @@ enum class LiveVietsubMode(val id: String, val label: String, val subtitle: Stri
 }
 
 enum class LiveAsrEngine(val id: String, val label: String, val subtitle: String) {
+    ON_DEVICE_AI(
+        "on_device_ai",
+        "AI Offline trên máy (0 Key)",
+        "Silero VAD + SenseVoice Int8 • Trung/Nhật/Hàn/Anh + Cảm xúc"
+    ),
     GEMINI_AUDIO(
         "gemini",
         "Gemini Flash Audio",
@@ -78,7 +83,9 @@ data class LiveTvVietsubConfig(
     val geminiApiKey: String = "",
     val groqApiKey: String = "",
     val customWhisperUrl: String = "",
-    val customWhisperModel: String = "whisper-1"
+    val customWhisperModel: String = "whisper-1",
+    val vocalBoostEnabled: Boolean = true,
+    val offlineTranslateFallback: Boolean = true
 ) {
     val resolvedMode: LiveVietsubMode
         get() = LiveVietsubMode.fromId(modeId)
@@ -91,6 +98,7 @@ data class LiveTvVietsubConfig(
 
     val hasActiveTier2Credentials: Boolean
         get() = when (resolvedEngine) {
+            LiveAsrEngine.ON_DEVICE_AI -> true
             LiveAsrEngine.GEMINI_AUDIO -> geminiApiKey.trim().isNotEmpty()
             LiveAsrEngine.GROQ_WHISPER -> groqApiKey.trim().isNotEmpty()
             LiveAsrEngine.CUSTOM_LAN_WHISPER -> {

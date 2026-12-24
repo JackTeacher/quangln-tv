@@ -39,3 +39,10 @@
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -keep class com.google.zxing.** { *; }
+
+# ONNX Runtime & ML Kit (Zero-API-Key On-Device Vietsub AI)
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.quangln.tv.core.vietsub.** { *; }

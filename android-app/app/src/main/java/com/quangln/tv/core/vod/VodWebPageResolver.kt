@@ -232,7 +232,7 @@ internal class VodWebPageResolver(private val client: OkHttpClient) {
     companion object {
         const val MOBILE_CHROME_UA =
             "Mozilla/5.0 (Linux; Android 13; SM-A536B) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
         private val PLAYER_PHP_IFRAME_REGEX = Regex(
             "<iframe[^>]+src=[\"'](https?://[^\"']*player\\.php\\?[^\"']+)[\"']",

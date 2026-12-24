@@ -51,12 +51,14 @@ fun TvVodSubtitleOverlay(
     val colors = LocalQuanglnColors.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
+    val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
     val cfg = settings.vodDubbingConfig
     val liveCfg = settings.liveTvVietsubConfig
     val firstFocus = remember { FocusRequester() }
     val isAiSubSource = subState.sourceType == VodSubtitleSourceType.AUDIO_AI_CACHE ||
         subState.sourceType == VodSubtitleSourceType.AUDIO_AI_LOOKAHEAD ||
-        subState.sourceType == VodSubtitleSourceType.AUDIO_AI_REALTIME
+        subState.sourceType == VodSubtitleSourceType.AUDIO_AI_REALTIME ||
+        subState.sourceType == VodSubtitleSourceType.HARDSUB_OCR
 
     BackHandler(onBack = onDismiss)
 
@@ -139,6 +141,29 @@ fun TvVodSubtitleOverlay(
                                 onClick = { viewModel.updateVodDubbingConfig { it.copy(autoTranslateForeignSub = !it.autoTranslateForeignSub) } }
                             )
                         }
+                        item(key = "tv_sub_context_mt") {
+                            TvFocusButton(
+                                label = if (cfg.vodContextTranslateEnabled) "✓ Dịch ngữ cảnh + Hán-Việt + Offline: BẬT" else "Dịch ngữ cảnh + Hán-Việt: TẮT",
+                                selected = cfg.vodContextTranslateEnabled,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    viewModel.updateVodDubbingConfig {
+                                        it.copy(
+                                            vodContextTranslateEnabled = !it.vodContextTranslateEnabled,
+                                            vodOfflineTranslateFallback = !it.vodContextTranslateEnabled
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                        item(key = "tv_sub_hardsub_ocr") {
+                            TvFocusButton(
+                                label = if (cfg.vodHardsubOcrEnabled) "✓ Đọc phụ đề cứng (Hardsub OCR): BẬT" else "Đọc phụ đề cứng (Hardsub OCR): TẮT",
+                                selected = cfg.vodHardsubOcrEnabled,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { viewModel.updateVodDubbingConfig { it.copy(vodHardsubOcrEnabled = !it.vodHardsubOcrEnabled) } }
+                            )
+                        }
                         item(key = "tv_sub_audio_ai") {
                             TvFocusButton(
                                 label = if (cfg.vodAudioAiEnabled) "✓ Vietsub Âm thanh AI: ĐANG BẬT" else "Vietsub Âm thanh AI: TẮT",
@@ -166,6 +191,17 @@ fun TvVodSubtitleOverlay(
                                         viewModel.updateLiveTvVietsubConfig { it.copy(asrEngineId = next.id) }
                                     }
                                 )
+                            }
+                            if (liveCfg.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI) {
+                                item(key = "tv_sub_ondevice_models") {
+                                    TvOnDeviceAiModelPanel(
+                                        modelsState = modelsState,
+                                        accent = accent,
+                                        onDownload = { viewModel.downloadOnDeviceVietsubModels() },
+                                        onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
+                                        onDelete = { viewModel.deleteOnDeviceVietsubModels() }
+                                    )
+                                }
                             }
                         }
                         item(key = "tv_dub_enable") {
@@ -257,10 +293,20 @@ fun TvVodSubtitleOverlay(
                                     onClick = { viewModel.searchVodSubtitles(movieTitle, "", episodeLabel) }
                                 )
                                 TvFocusButton(
-                                    label = "▶ Nghe thử giọng",
+                                    label = "⚡ Căn FFT",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.autoSyncCurrentVodSubtitles() }
+                                )
+                                TvFocusButton(
+                                    label = "▶ Nghe thử",
                                     modifier = Modifier.weight(1f),
                                     onClick = { viewModel.previewVodDubbingVoice() }
                                 )
+                            }
+                        }
+                        if (subState.autoSyncSummary.isNotBlank()) {
+                            item(key = "tv_sub_autosync_info") {
+                                Text(subState.autoSyncSummary, color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

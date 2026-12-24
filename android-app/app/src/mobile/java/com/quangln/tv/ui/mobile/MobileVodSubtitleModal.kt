@@ -180,6 +180,22 @@ fun MobileVodSubtitleModal(
                                 accent = accent,
                                 onCheckedChange = { on -> viewModel.updateVodDubbingConfig { it.copy(autoTranslateForeignSub = on) } }
                             )
+                            VodSubSwitchRow(
+                                label = "Dịch ngữ cảnh + Hán-Việt + ML Kit Offline",
+                                checked = cfg.vodContextTranslateEnabled,
+                                accent = accent,
+                                onCheckedChange = { on ->
+                                    viewModel.updateVodDubbingConfig {
+                                        it.copy(vodContextTranslateEnabled = on, vodOfflineTranslateFallback = on)
+                                    }
+                                }
+                            )
+                            VodSubSwitchRow(
+                                label = "Đọc phụ đề cứng trong video (Hardsub OCR)",
+                                checked = cfg.vodHardsubOcrEnabled,
+                                accent = accent,
+                                onCheckedChange = { on -> viewModel.updateVodDubbingConfig { it.copy(vodHardsubOcrEnabled = on) } }
+                            )
                             if (subState.statusText.isNotBlank()) {
                                 Text(subState.statusText, color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -341,6 +357,12 @@ fun MobileVodSubtitleModal(
                                 VodSubChip("+0.5s", false, accent, Modifier.weight(1f)) {
                                     viewModel.updateVodDubbingConfig { it.copy(subtitleOffsetMs = (it.subtitleOffsetMs + 500L).coerceIn(-15_000L, 15_000L)) }
                                 }
+                                VodSubChip("⚡ FFT", false, accent, Modifier.weight(1f)) {
+                                    viewModel.autoSyncCurrentVodSubtitles()
+                                }
+                            }
+                            if (subState.autoSyncSummary.isNotBlank()) {
+                                Text(subState.autoSyncSummary, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -558,12 +580,16 @@ private fun MobileVodAudioAiCard(
     accent: Color
 ) {
     val colors = LocalQuanglnColors.current
+    val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
+    val lanAsrStatus by viewModel.mobileLanAsrStatus.collectAsStateWithLifecycle()
+    val lastTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
     var geminiKey by remember(liveCfg.geminiApiKey) { mutableStateOf(liveCfg.geminiApiKey) }
     var groqKey by remember(liveCfg.groqApiKey) { mutableStateOf(liveCfg.groqApiKey) }
     var lanUrl by remember(liveCfg.customWhisperUrl) { mutableStateOf(liveCfg.customWhisperUrl) }
     val isAiSource = subState.sourceType == VodSubtitleSourceType.AUDIO_AI_CACHE ||
         subState.sourceType == VodSubtitleSourceType.AUDIO_AI_LOOKAHEAD ||
-        subState.sourceType == VodSubtitleSourceType.AUDIO_AI_REALTIME
+        subState.sourceType == VodSubtitleSourceType.AUDIO_AI_REALTIME ||
+        subState.sourceType == VodSubtitleSourceType.HARDSUB_OCR
 
     Surface(
         color = colors.surface900,
@@ -645,6 +671,23 @@ private fun MobileVodAudioAiCard(
                     }
                 }
                 when (liveCfg.resolvedEngine) {
+                    LiveAsrEngine.ON_DEVICE_AI -> {
+                        MobileOnDeviceAiModelCard(
+                            modelsState = modelsState,
+                            accent = accent,
+                            onDownload = { viewModel.downloadOnDeviceVietsubModels() },
+                            onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
+                            onDelete = { viewModel.deleteOnDeviceVietsubModels() }
+                        )
+                        MobileLanAsrBridgeCard(
+                            lanStatus = lanAsrStatus,
+                            modelsReady = modelsState.fullOfflineAsrReady,
+                            lastTvUrl = lastTvUrl,
+                            accent = accent,
+                            onToggleServer = { viewModel.toggleMobileLanAsrServer() },
+                            onPushToTv = { viewModel.pushMobileLanAsrToTv(lastTvUrl) }
+                        )
+                    }
                     LiveAsrEngine.GEMINI_AUDIO -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(

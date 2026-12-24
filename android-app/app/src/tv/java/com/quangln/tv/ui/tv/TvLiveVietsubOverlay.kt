@@ -50,6 +50,7 @@ fun TvLiveVietsubOverlay(
     val colors = LocalQuanglnColors.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val uiState by viewModel.liveTvVietsubState.collectAsStateWithLifecycle()
+    val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
     val cfg = settings.liveTvVietsubConfig
     val firstFocus = remember { FocusRequester() }
     var editingUrlKeyboard by remember { mutableStateOf(false) }
@@ -142,6 +143,17 @@ fun TvLiveVietsubOverlay(
                                 onClick = { viewModel.updateLiveTvVietsubConfig { it.copy(liveDubbingEnabled = !it.liveDubbingEnabled) } }
                             )
                         }
+                        item {
+                            TvFocusButton(
+                                label = "Lọc nhạc DSP: ${if (cfg.vocalBoostEnabled) "BẬT" else "TẮT"}",
+                                selected = cfg.vocalBoostEnabled,
+                                onClick = {
+                                    viewModel.updateLiveTvVietsubConfig {
+                                        it.copy(vocalBoostEnabled = !it.vocalBoostEnabled, offlineTranslateFallback = !it.vocalBoostEnabled)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -173,17 +185,28 @@ fun TvLiveVietsubOverlay(
                             }
                         }
                         val credInfo = when (cfg.resolvedEngine) {
+                            LiveAsrEngine.ON_DEVICE_AI ->
+                                if (modelsState.fullOfflineAsrReady) "✓ Sẵn sàng chạy AI Offline trên TV (0 API Key)" else "⚠ Chưa tải gói AI Offline (~230 MB)"
                             LiveAsrEngine.GEMINI_AUDIO ->
                                 if (cfg.geminiApiKey.isNotBlank()) "✓ Đã có Gemini API Key (đã đồng bộ)" else "⚠ Chưa có Gemini Key — hãy nhập trên app Mobile rồi bấm Gửi sang TV"
                             LiveAsrEngine.GROQ_WHISPER ->
                                 if (cfg.groqApiKey.isNotBlank()) "✓ Đã có Groq API Key (đã đồng bộ)" else "⚠ Chưa có Groq Key — hãy nhập trên app Mobile rồi bấm Gửi sang TV"
                             LiveAsrEngine.CUSTOM_LAN_WHISPER ->
-                                if (cfg.customWhisperUrl.isNotBlank()) "✓ Server LAN: ${cfg.customWhisperUrl}" else "Chưa nhập URL Server PC / NAS LAN"
+                                if (cfg.customWhisperUrl.isNotBlank()) "✓ Server LAN: ${cfg.customWhisperUrl}" else "Chưa nhập URL Server PC / NAS / Trạm AI Mobile"
                         }
                         Text(credInfo, color = colors.textSecondary, fontSize = 11.5.sp)
+                        if (cfg.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI) {
+                            TvOnDeviceAiModelPanel(
+                                modelsState = modelsState,
+                                accent = accent,
+                                onDownload = { viewModel.downloadOnDeviceVietsubModels() },
+                                onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
+                                onDelete = { viewModel.deleteOnDeviceVietsubModels() }
+                            )
+                        }
                         if (cfg.resolvedEngine == LiveAsrEngine.CUSTOM_LAN_WHISPER) {
                             TvFocusButton(
-                                label = "Nhập URL Server PC/NAS Whisper...",
+                                label = "Nhập URL Server Whisper / Trạm AI Mobile...",
                                 onClick = { editingUrlKeyboard = true }
                             )
                         }

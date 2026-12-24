@@ -5,6 +5,8 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Build
+import com.quangln.tv.core.vietsub.AudioVocalFrontend
+import com.quangln.tv.core.vietsub.PcmWavCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -143,12 +145,13 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
         parseMediaSegments(mediaUrl, mediaBody).ifEmpty { null }
     }
 
-    suspend fun extractWindowWav16kMono(
+    suspend fun downloadWindowTempFile(
         segments: List<HlsSegmentInfo>,
         windowStartMs: Long,
         windowTargetMs: Long,
-        headers: Map<String, String>
-    ): Pair<ByteArray, Long>? = withContext(Dispatchers.IO) {
+        headers: Map<String, String>,
+        maxSegments: Int = 18
+    ): Pair<File, Long>? = withContext(Dispatchers.IO) {
         if (segments.isEmpty()) return@withContext null
         val startIdx = segments.indexOfFirst { it.startMs + it.durationMs > windowStartMs }
             .takeIf { it >= 0 } ?: return@withContext null
@@ -156,7 +159,7 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
         val selected = mutableListOf<HlsSegmentInfo>()
         var accumulatedMs = 0L
         var idx = startIdx
-        while (idx < segments.size && accumulatedMs < windowTargetMs && selected.size < 18) {
+        while (idx < segments.size && accumulatedMs < windowTargetMs && selected.size < maxSegments) {
             val seg = segments[idx]
             selected.add(seg)
             accumulatedMs += seg.durationMs
@@ -164,26 +167,78 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
         }
         if (selected.isEmpty()) return@withContext null
 
-        val tempFile = File.createTempFile("vod_hls_audio_", ".ts", context.cacheDir)
+        val tempFile = File.createTempFile("vod_hls_win_", ".ts", context.cacheDir)
         try {
             FileOutputStream(tempFile).use { fos ->
                 for (seg in selected) {
-                    val bytes = fetchBytes(seg.url, headers) ?: return@withContext null
+                    val bytes = fetchBytes(seg.url, headers) ?: run {
+                        runCatching { tempFile.delete() }
+                        return@withContext null
+                    }
                     fos.write(bytes)
                 }
             }
-            if (tempFile.length() < 1024L) return@withContext null
-            val pcmMono16k = decodeAudioTo16kMonoPcm(tempFile) ?: return@withContext null
-            if (pcmMono16k.size < 3_200) return@withContext null
-            val wav = wrapPcmAsWav16kMono(pcmMono16k)
-            val actualDurationMs = ((pcmMono16k.size / 2.0) / 16_000.0 * 1000.0).toLong()
+            if (tempFile.length() < 1024L) {
+                runCatching { tempFile.delete() }
+                return@withContext null
+            }
+            tempFile to accumulatedMs.coerceAtLeast(1_000L)
+        } catch (_: Throwable) {
+            runCatching { tempFile.delete() }
+            null
+        }
+    }
+
+    suspend fun extractWindowPcm16kMono(
+        segments: List<HlsSegmentInfo>,
+        windowStartMs: Long,
+        windowTargetMs: Long,
+        headers: Map<String, String>,
+        vocalBoost: Boolean = true,
+        maxDurationSec: Int = 52
+    ): Pair<ShortArray, Long>? = withContext(Dispatchers.IO) {
+        val maxSegs = if (maxDurationSec > 60) 36 else 18
+        val (tempFile, accumulatedMs) = downloadWindowTempFile(
+            segments = segments,
+            windowStartMs = windowStartMs,
+            windowTargetMs = windowTargetMs,
+            headers = headers,
+            maxSegments = maxSegs
+        ) ?: return@withContext null
+        try {
+            val pcmBytes = decodeAudioTo16kMonoPcm(tempFile, vocalBoost, maxDurationSec) ?: return@withContext null
+            if (pcmBytes.size < 3_200) return@withContext null
+            val sampleCount = pcmBytes.size / 2
+            val shorts = ShortArray(sampleCount)
+            val bb = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until sampleCount) {
+                shorts[i] = bb.getShort(i * 2)
+            }
+            val actualDurationMs = (sampleCount.toDouble() / 16_000.0 * 1000.0).toLong()
                 .coerceAtLeast(accumulatedMs.coerceAtLeast(1_000L))
-            wav to actualDurationMs
+            shorts to actualDurationMs
         } catch (_: Throwable) {
             null
         } finally {
             runCatching { tempFile.delete() }
         }
+    }
+
+    suspend fun extractWindowWav16kMono(
+        segments: List<HlsSegmentInfo>,
+        windowStartMs: Long,
+        windowTargetMs: Long,
+        headers: Map<String, String>,
+        vocalBoost: Boolean = true
+    ): Pair<ByteArray, Long>? = withContext(Dispatchers.IO) {
+        val (pcm, durMs) = extractWindowPcm16kMono(
+            segments = segments,
+            windowStartMs = windowStartMs,
+            windowTargetMs = windowTargetMs,
+            headers = headers,
+            vocalBoost = vocalBoost
+        ) ?: return@withContext null
+        PcmWavCodec.encodeShortArrayToWav16kMono(pcm) to durMs
     }
 
     private fun pickLowestBandwidthVariant(baseUrl: String, masterBody: String): String? {
@@ -233,9 +288,14 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
         return out
     }
 
-    private fun decodeAudioTo16kMonoPcm(file: File): ByteArray? {
+    private fun decodeAudioTo16kMonoPcm(
+        file: File,
+        vocalBoost: Boolean = true,
+        maxDurationSec: Int = 52
+    ): ByteArray? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
+        val vocalFrontend = if (vocalBoost) AudioVocalFrontend(16_000f) else null
         try {
             extractor.setDataSource(file.absolutePath)
             var audioTrackIdx = -1
@@ -269,7 +329,7 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
             var inputDone = false
             var outputDone = false
             var phase = 0.0
-            val maxSamplesOut = 16_000 * 52 // Hard cap ~52s
+            val maxSamplesOut = 16_000 * maxDurationSec.coerceIn(10, 150)
 
             while (!outputDone && outPcm.size() < maxSamplesOut * 2) {
                 if (!inputDone) {
@@ -308,7 +368,7 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
                         if (outBuf != null && info.size > 0) {
                             outBuf.position(info.offset)
                             outBuf.limit(info.offset + info.size)
-                            val chunkMono = resampleChunkTo16kMono(outBuf, sampleRate, channelCount, isFloatPcm, phase)
+                            val chunkMono = resampleChunkTo16kMono(outBuf, sampleRate, channelCount, isFloatPcm, phase, vocalFrontend)
                             phase = chunkMono.second
                             outPcm.write(chunkMono.first)
                         }
@@ -334,7 +394,8 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
         inSampleRate: Int,
         channels: Int,
         isFloat: Boolean,
-        startPhase: Double
+        startPhase: Double,
+        vocalFrontend: AudioVocalFrontend? = null
     ): Pair<ByteArray, Double> {
         val dup = buf.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         val bytesPerSample = if (isFloat) 4 else 2
@@ -343,12 +404,21 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
 
         val monoSamples = FloatArray(totalFrames)
         for (f in 0 until totalFrames) {
-            var sum = 0f
-            for (c in 0 until channels) {
-                val s = if (isFloat) dup.float else (dup.short / 32768f)
-                sum += s
+            if (vocalFrontend != null && channels >= 2) {
+                val l = (if (isFloat) dup.float else (dup.short / 32768f)).coerceIn(-1f, 1f) * 32767f
+                val r = (if (isFloat) dup.float else (dup.short / 32768f)).coerceIn(-1f, 1f) * 32767f
+                for (c in 2 until channels) {
+                    if (isFloat) dup.float else dup.short
+                }
+                monoSamples[f] = (vocalFrontend.mixStereoFrameToVocalMono(l, r) / 32768f).coerceIn(-1f, 1f)
+            } else {
+                var sum = 0f
+                for (c in 0 until channels) {
+                    val s = if (isFloat) dup.float else (dup.short / 32768f)
+                    sum += s
+                }
+                monoSamples[f] = (sum / channels).coerceIn(-1f, 1f)
             }
-            monoSamples[f] = (sum / channels).coerceIn(-1f, 1f)
         }
 
         val ratio = inSampleRate.toDouble() / 16_000.0
@@ -358,8 +428,13 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
         while (phase < totalFrames - 1 && out.remaining() >= 2) {
             val idx0 = phase.toInt()
             val frac = (phase - idx0).toFloat()
-            val s = monoSamples[idx0] + (monoSamples[idx0 + 1] - monoSamples[idx0]) * frac
-            val pcm16 = (s * 32767f).roundToInt().coerceIn(-32768, 32767).toShort()
+            val rawS = monoSamples[idx0] + (monoSamples[idx0 + 1] - monoSamples[idx0]) * frac
+            val filtered = if (vocalFrontend != null) {
+                vocalFrontend.filterSpeechSample(rawS * 32767f)
+            } else {
+                rawS * 32767f
+            }
+            val pcm16 = filtered.roundToInt().coerceIn(-32768, 32767).toShort()
             out.putShort(pcm16)
             phase += ratio
         }

@@ -93,7 +93,9 @@ import com.quangln.tv.ui.shared.LivePulseDot
 import com.quangln.tv.ui.shared.LiveTvVietsubCaptionOverlay
 import com.quangln.tv.ui.shared.LunarCalendarUtil
 import com.quangln.tv.ui.shared.QuanglnViewModel
+import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.ui.shared.VideoSlotSurface
+import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.shared.VodSubtitleCaptionBar
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
@@ -183,6 +185,9 @@ fun TvRootScreen(
     var vodActionHint by remember { mutableStateOf<String?>(null) }
     var vodHudInteractionTick by remember { mutableIntStateOf(0) }
     var activeVodSession by remember { mutableStateOf<TvVodPlaybackSession?>(null) }
+    var lastSwitchedEmbedRequest by remember { mutableStateOf<VodEmbedRequest?>(null) }
+    var lastSwitchedDirectUrl by remember { mutableStateOf<String?>(null) }
+    var tvFallbackEmbedRequest by remember { mutableStateOf<VodEmbedRequest?>(null) }
     var failedVodStreamUrls by remember(activeVodSession?.item?.id, activeVodSession?.serverName, activeVodSession?.isMultiStreamMirror) {
         mutableStateOf<Set<String>>(emptySet())
     }
@@ -237,6 +242,21 @@ fun TvRootScreen(
         if (vodActionHint != null) {
             delay(2000)
             vodActionHint = null
+        }
+    }
+
+    LaunchedEffect(activeSlotState.streamErrorCount, activeSlotState.lastFailedStreamUrl, lastSwitchedDirectUrl, tvFallbackEmbedRequest) {
+        val directUrl = lastSwitchedDirectUrl ?: return@LaunchedEffect
+        if (tvFallbackEmbedRequest != null) return@LaunchedEffect
+        val failedUrl = activeSlotState.lastFailedStreamUrl
+        if (failedUrl.isNotBlank() && failedUrl == directUrl) {
+            val savedReq = lastSwitchedEmbedRequest
+            lastSwitchedDirectUrl = null
+            if (savedReq != null) {
+                activeController.setPaused(true)
+                tvFallbackEmbedRequest = savedReq
+                viewModel.showToast("Luồng trực tiếp lỗi HTTP → tự quay lại WebView")
+            }
         }
     }
 
@@ -898,6 +918,17 @@ fun TvRootScreen(
                     playVodSessionAt(session, session.currentIndex)
                 },
                 onPlayChannel = { ch ->
+                    lastSwitchedEmbedRequest = null
+                    lastSwitchedDirectUrl = null
+                    tvFallbackEmbedRequest = null
+                    viewModel.selectChannel(ch)
+                    overlayMode = TvOverlayMode.NONE
+                    showChannelOsd = true
+                },
+                onSwitchEmbedToExoPlayer = { req, ch ->
+                    lastSwitchedEmbedRequest = req
+                    lastSwitchedDirectUrl = ch.streams.firstOrNull()?.url
+                    tvFallbackEmbedRequest = null
                     viewModel.selectChannel(ch)
                     overlayMode = TvOverlayMode.NONE
                     showChannelOsd = true
@@ -910,6 +941,25 @@ fun TvRootScreen(
                     }
                 },
                 onRegisterBackInterceptor = { vodBackInterceptor = it }
+            )
+        }
+
+        tvFallbackEmbedRequest?.let { req ->
+            VodEmbedPlayerOverlay(
+                request = req,
+                isTv = true,
+                onSwitchToExoPlayer = { ch ->
+                    tvFallbackEmbedRequest = null
+                    lastSwitchedEmbedRequest = req
+                    lastSwitchedDirectUrl = ch.streams.firstOrNull()?.url
+                    viewModel.selectChannel(ch)
+                    overlayMode = TvOverlayMode.NONE
+                    showChannelOsd = true
+                },
+                onClose = {
+                    tvFallbackEmbedRequest = null
+                    overlayMode = TvOverlayMode.VOD
+                }
             )
         }
 

@@ -97,6 +97,7 @@ fun TvVodOverlay(
     activeVodEpisodeUrl: String? = null,
     onPlayVodSession: (TvVodPlaybackSession) -> Unit = {},
     onPlayChannel: (Channel) -> Unit,
+    onSwitchEmbedToExoPlayer: ((VodEmbedRequest, Channel) -> Unit)? = null,
     onClose: () -> Unit,
     onRegisterBackInterceptor: ((() -> Boolean)?) -> Unit = {}
 ) {
@@ -546,6 +547,12 @@ fun TvVodOverlay(
             val previewContext = LocalContext.current
             val firstPreviewEp = picked.episodes.firstOrNull { !it.isLazyStremio && it.url.isNotBlank() }
             LaunchedEffect(picked.id, firstPreviewEp?.url) {
+                viewModel.setVodSubtitleMovieContext(
+                    title = picked.title,
+                    category = picked.categoryName,
+                    area = picked.area,
+                    overview = picked.description
+                )
                 if (firstPreviewEp != null) {
                     vodViewModel.loadDetailPreview(previewContext, picked, firstPreviewEp)
                 }
@@ -850,7 +857,8 @@ fun TvVodOverlay(
                 isTv = true,
                 onSwitchToExoPlayer = { ch ->
                     activeEmbedRequest = null
-                    onPlayChannel(ch)
+                    val handler = onSwitchEmbedToExoPlayer
+                    if (handler != null) handler(req, ch) else onPlayChannel(ch)
                 },
                 onClose = { activeEmbedRequest = null }
             )

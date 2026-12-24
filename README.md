@@ -1,4 +1,4 @@
-# QUANGLN TV (`v4.2.23`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
+# QUANGLN TV (`v4.2.24`) — Ứng dụng IPTV, Bóng đá & Kho Phim VOD cho Android TV & Mobile
 
 [![Release APK](https://img.shields.io/github/v/release/JackTeacher/quangln-tv?label=Release&color=06B6D4)](https://github.com/JackTeacher/quangln-tv/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](https://github.com/JackTeacher/quangln-tv/releases/latest)
@@ -8,7 +8,7 @@
 **QUANGLN TV** (`com.quangln.tv`, tác giả **Lương Ngọc Quảng**) là ứng dụng xem truyền hình trực tuyến IPTV, trung tâm bóng đá, và kho phim VOD dành riêng cho **Android Mobile / Tablet** (`mobile`) và **Android TV / TV Box** (`tv`).
 
 - **Tải bản cài đặt APK mới nhất (TV & Mobile)**: [GitHub Releases](https://github.com/JackTeacher/quangln-tv/releases/latest)
-- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.23`)**: [CHANGELOG.md](CHANGELOG.md)
+- **Lịch sử nâng cấp đầy đủ (`v3.0.0` → `v4.2.24`)**: [CHANGELOG.md](CHANGELOG.md)
 - **Kiểm tra phiên bản OTA (`version.json`)**: https://jackteacher.github.io/quangln-tv/version.json
 - **Kho nguồn mẫu VOD (`vod_repo_sample.json`)**: https://jackteacher.github.io/quangln-tv/vod_repo_sample.json
 - **Danh sách kênh đồng bộ (`channels.json`)**: https://jackteacher.github.io/quangln-tv/channels.json
@@ -17,8 +17,8 @@
 
 ## 1. Tính năng nổi bật
 
-### Truyền hình trực tuyến IPTV (565+ kênh)
-- **Kho kênh phong phú**: `565` kênh tích hợp sẵn trong [`channels_seed.json`](android-app/app/src/main/assets/channels_seed.json) gồm đầy đủ `13` kênh **VTV**, `50` kênh **Địa phương** các tỉnh thành, **HTV**, **Thể thao** (bao gồm `2` kênh Pickleball 24/7), **Tin tức**, **Thiếu nhi**, **Khoa học**, **Quốc tế**, cùng nhóm **Giải trí 16+** (`31` kênh có gắn nhãn `16+` và tự động ẩn trong hồ sơ Trẻ em).
+### Truyền hình trực tuyến IPTV (1.155 kênh)
+- **Kho kênh phong phú**: `1,155` kênh (`1,465` luồng) tích hợp sẵn trong [`channels_seed.json`](android-app/app/src/main/assets/channels_seed.json) gồm đầy đủ `13` kênh **VTV**, `50` kênh **Địa phương** các tỉnh thành, **HTV**, **Thể thao** (bao gồm `2` kênh Pickleball 24/7), **Phim truyện**, **Phim bộ**, **Tin tức**, **Thiếu nhi**, **Khoa học**, **Quốc tế**, cùng nhóm **Giải trí 16+** (tự động ẩn trong hồ sơ Trẻ em).
 - **Logo & nhận diện rõ nét**: Hỗ trợ tải và cache SVG/PNG (`Coil`), tự tạo huy hiệu viết tắt theo màu thương hiệu khi thiếu logo.
 - **Mở rộng nguồn linh hoạt**: Hỗ trợ nhập thêm playlist `M3U / M3U8` từ URL, tự thêm kênh cá nhân (tên, nhóm, URL, `Referer`, `User-Agent`, tag ISP), đồng bộ từ CDN / GitHub Pages, quét kiểm tra kênh sống (`Channel Health`) và tự đẩy kênh lỗi xuống cuối danh sách.
 - **Vietsub Live TV Hybrid 2 Tầng cho kênh nước ngoài**: Tự động ưu tiên bắt phụ đề gốc `CEA-608/WebVTT` (`0đ`) qua `Media3 onCues`, và tự chuyển sang trích xuất PCM nội bộ từ `ExoPlayer AudioProcessor` + **Adaptive VAD** gửi tới **Gemini Flash Audio**, **Groq Whisper Turbo** hoặc **Server PC/NAS LAN Whisper** (`pipeline/live_whisper_server.py`) khi kênh chỉ có tiếng; hỗ trợ song ngữ, tự bật trên kênh Quốc tế, Thuyết minh trực tiếp và đồng bộ API Key Mobile → Android TV.

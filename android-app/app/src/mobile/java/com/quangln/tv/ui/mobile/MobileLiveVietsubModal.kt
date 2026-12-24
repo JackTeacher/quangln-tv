@@ -67,6 +67,8 @@ fun MobileLiveVietsubModal(
 ) {
     val colors = LocalQuanglnColors.current
     val lastTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
+    val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
+    val lanAsrStatus by viewModel.mobileLanAsrStatus.collectAsStateWithLifecycle()
     val tfColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = accent,
         unfocusedBorderColor = colors.borderSubtle,
@@ -76,6 +78,7 @@ fun MobileLiveVietsubModal(
     var keyDraft by remember(config.asrEngineId) {
         mutableStateOf(
             when (config.resolvedEngine) {
+                LiveAsrEngine.ON_DEVICE_AI -> ""
                 LiveAsrEngine.GEMINI_AUDIO -> config.geminiApiKey
                 LiveAsrEngine.GROQ_WHISPER -> config.groqApiKey
                 LiveAsrEngine.CUSTOM_LAN_WHISPER -> config.customWhisperUrl
@@ -162,6 +165,15 @@ fun MobileLiveVietsubModal(
                 accent = accent,
                 onCheckedChange = { v -> viewModel.updateLiveTvVietsubConfig { it.copy(liveDubbingEnabled = v) } }
             )
+            LiveVietsubToggleTile(
+                title = "Lọc nhạc nền & tăng lời thoại (Mid-Side DSP)",
+                subtitle = "Giảm nhạc/SFX stereo và tự dự phòng dịch Offline ML Kit khi rớt mạng",
+                checked = config.vocalBoostEnabled,
+                accent = accent,
+                onCheckedChange = { v ->
+                    viewModel.updateLiveTvVietsubConfig { it.copy(vocalBoostEnabled = v, offlineTranslateFallback = v) }
+                }
+            )
 
             Text("CHẾ ĐỘ HYBRID 2 TẦNG", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -193,6 +205,7 @@ fun MobileLiveVietsubModal(
                         onClick = {
                             viewModel.updateLiveTvVietsubConfig { it.copy(asrEngineId = eng.id) }
                             keyDraft = when (eng) {
+                                LiveAsrEngine.ON_DEVICE_AI -> ""
                                 LiveAsrEngine.GEMINI_AUDIO -> config.geminiApiKey
                                 LiveAsrEngine.GROQ_WHISPER -> config.groqApiKey
                                 LiveAsrEngine.CUSTOM_LAN_WHISPER -> config.customWhisperUrl
@@ -214,36 +227,57 @@ fun MobileLiveVietsubModal(
             }
             Text(config.resolvedEngine.subtitle, color = colors.textSecondary, fontSize = 11.sp)
 
-            val fieldLabel = when (config.resolvedEngine) {
-                LiveAsrEngine.GEMINI_AUDIO -> "Gemini API Key (AI Studio miễn phí)"
-                LiveAsrEngine.GROQ_WHISPER -> "Groq API Key (gsk_... miễn phí)"
-                LiveAsrEngine.CUSTOM_LAN_WHISPER -> "URL Server LAN Whisper (VD: http://192.168.1.10:8790)"
-            }
-            OutlinedTextField(
-                value = keyDraft,
-                onValueChange = { keyDraft = it },
-                label = { Text(fieldLabel, fontSize = 12.sp) },
-                singleLine = true,
-                colors = tfColors,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(
-                onClick = {
-                    val trimmed = keyDraft.trim()
-                    viewModel.updateLiveTvVietsubConfig { cur ->
-                        when (cur.resolvedEngine) {
-                            LiveAsrEngine.GEMINI_AUDIO -> cur.copy(geminiApiKey = trimmed, enabled = true)
-                            LiveAsrEngine.GROQ_WHISPER -> cur.copy(groqApiKey = trimmed, enabled = true)
-                            LiveAsrEngine.CUSTOM_LAN_WHISPER -> cur.copy(customWhisperUrl = trimmed, enabled = true)
+            if (config.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI) {
+                MobileOnDeviceAiModelCard(
+                    modelsState = modelsState,
+                    accent = accent,
+                    onDownload = { viewModel.downloadOnDeviceVietsubModels() },
+                    onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
+                    onDelete = { viewModel.deleteOnDeviceVietsubModels() }
+                )
+            } else {
+                val fieldLabel = when (config.resolvedEngine) {
+                    LiveAsrEngine.ON_DEVICE_AI -> ""
+                    LiveAsrEngine.GEMINI_AUDIO -> "Gemini API Key (AI Studio miễn phí)"
+                    LiveAsrEngine.GROQ_WHISPER -> "Groq API Key (gsk_... miễn phí)"
+                    LiveAsrEngine.CUSTOM_LAN_WHISPER -> "URL Server LAN Whisper (VD: http://192.168.1.10:8790)"
+                }
+                OutlinedTextField(
+                    value = keyDraft,
+                    onValueChange = { keyDraft = it },
+                    label = { Text(fieldLabel, fontSize = 12.sp) },
+                    singleLine = true,
+                    colors = tfColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        val trimmed = keyDraft.trim()
+                        viewModel.updateLiveTvVietsubConfig { cur ->
+                            when (cur.resolvedEngine) {
+                                LiveAsrEngine.ON_DEVICE_AI -> cur.copy(enabled = true)
+                                LiveAsrEngine.GEMINI_AUDIO -> cur.copy(geminiApiKey = trimmed, enabled = true)
+                                LiveAsrEngine.GROQ_WHISPER -> cur.copy(groqApiKey = trimmed, enabled = true)
+                                LiveAsrEngine.CUSTOM_LAN_WHISPER -> cur.copy(customWhisperUrl = trimmed, enabled = true)
+                            }
                         }
-                    }
-                    viewModel.showToast("Đã lưu cấu hình ${config.resolvedEngine.label}")
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Lưu khóa / URL & Kích hoạt ngay", fontWeight = FontWeight.Bold)
+                        viewModel.showToast("Đã lưu cấu hình ${config.resolvedEngine.label}")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Lưu khóa / URL & Kích hoạt ngay", fontWeight = FontWeight.Bold)
+                }
             }
+
+            MobileLanAsrBridgeCard(
+                lanStatus = lanAsrStatus,
+                modelsReady = modelsState.fullOfflineAsrReady,
+                lastTvUrl = lastTvUrl,
+                accent = accent,
+                onToggleServer = { viewModel.toggleMobileLanAsrServer() },
+                onPushToTv = { viewModel.pushMobileLanAsrToTv(lastTvUrl) }
+            )
 
             Text("NGÔN NGỮ NGUỒN & HIỂN THỊ", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

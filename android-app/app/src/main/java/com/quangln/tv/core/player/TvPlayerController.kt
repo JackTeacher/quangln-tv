@@ -778,11 +778,21 @@ class TvPlayerController(
         }
 
         // Standard HLS via Media3 DefaultHttpDataSource
-        val headers = LinkedHashMap<String, String>()
-        stream.headers.forEach { (k, v) ->
-            if (k.isNotBlank() && v.isNotBlank()) headers[k] = v
+        val normalizedHeaders = LinkedHashMap<String, String>()
+        var explicitUserAgent: String? = null
+        stream.headers.forEach { (rawKey, rawVal) ->
+            val k = rawKey.trim()
+            val v = rawVal.trim()
+            if (k.isBlank() || v.isBlank()) return@forEach
+            if (k.equals("User-Agent", ignoreCase = true)) {
+                explicitUserAgent = v
+            } else {
+                val existing = normalizedHeaders.keys.firstOrNull { it.equals(k, ignoreCase = true) }
+                if (existing != null) normalizedHeaders.remove(existing)
+                normalizedHeaders[k] = v
+            }
         }
-        val userAgent = headers["User-Agent"] ?: DEFAULT_USER_AGENT
+        val userAgent = explicitUserAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT
         val timeoutMs = (failFastSeconds * 1000).coerceIn(2000, 10_000)
 
         val dataSourceFactory = DefaultHttpDataSource.Factory()
@@ -791,8 +801,8 @@ class TvPlayerController(
             .setReadTimeoutMs(timeoutMs)
             .setAllowCrossProtocolRedirects(true)
 
-        if (headers.isNotEmpty()) {
-            dataSourceFactory.setDefaultRequestProperties(headers)
+        if (normalizedHeaders.isNotEmpty()) {
+            dataSourceFactory.setDefaultRequestProperties(normalizedHeaders)
         }
 
         val mediaItem = MediaItem.fromUri(Uri.parse(stream.url))
@@ -1202,9 +1212,18 @@ class TvPlayerController(
         enabled: Boolean,
         maxChunkMs: Long,
         onSpeechLevel: (Float) -> Unit,
-        onWavChunkReady: (ByteArray, Long) -> Unit
+        onWavChunkReady: (ByteArray, Long) -> Unit,
+        vocalBoostEnabled: Boolean = true,
+        vadScorer: ((ShortArray) -> Float)? = null
     ) {
-        audioTapProcessor?.configureCapture(enabled, maxChunkMs, onSpeechLevel, onWavChunkReady)
+        audioTapProcessor?.configureCapture(
+            enabled = enabled,
+            maxChunkMs = maxChunkMs,
+            onSpeechLevel = onSpeechLevel,
+            onWavChunkReady = onWavChunkReady,
+            vocalBoostEnabled = vocalBoostEnabled,
+            vadScorer = vadScorer
+        )
     }
 
     fun updateRecordingStatus(recording: Boolean, seconds: Int) {

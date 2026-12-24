@@ -7,7 +7,9 @@ data class VodSubtitleCue(
     val startMs: Long,
     val endMs: Long,
     val rawText: String,
-    val translatedText: String? = null
+    val translatedText: String? = null,
+    val emotionTag: String = "",
+    val inferredMale: Boolean? = null
 ) {
     val displayText: String
         get() = (translatedText ?: rawText).trim()
@@ -30,7 +32,8 @@ enum class VodSubtitleSourceType {
     CUSTOM_URL_OR_LOCAL,
     AUDIO_AI_CACHE,
     AUDIO_AI_LOOKAHEAD,
-    AUDIO_AI_REALTIME
+    AUDIO_AI_REALTIME,
+    HARDSUB_OCR
 }
 
 enum class VodVoiceEngine(val id: String, val label: String, val subtitle: String) {
@@ -72,7 +75,11 @@ data class VodDubbingConfig(
     val elevenLabsVoiceId: String = "",
     val customTtsUrl: String = "",
     val vodAudioAiEnabled: Boolean = false,
-    val vodAudioAiLookAheadEnabled: Boolean = true
+    val vodAudioAiLookAheadEnabled: Boolean = true,
+    val vodHardsubOcrEnabled: Boolean = false,
+    val vodContextTranslateEnabled: Boolean = true,
+    val vodOfflineTranslateFallback: Boolean = true,
+    val vodAutoSyncSubEnabled: Boolean = true
 ) {
     val resolvedVoiceEngine: VodVoiceEngine
         get() = VodVoiceEngine.fromId(voiceEngineId)
@@ -98,5 +105,7 @@ data class VodSubtitleUiState(
     val audioAiTierLabel: String = "",
     val audioAiSpeechLevel: Float = 0f,
     val audioAiBufferedUntilMs: Long = 0L,
-    val audioAiError: String? = null
+    val audioAiError: String? = null,
+    val autoSyncSummary: String = "",
+    val hardsubOcrActive: Boolean = false
 )

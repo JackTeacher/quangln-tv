@@ -173,6 +173,7 @@ fun MobileVodScreen(
     var showSecurityDialog by remember { mutableStateOf(false) }
     var activeEpisode by remember(state.detail?.id) { mutableStateOf<VodEpisode?>(null) }
     var activeEpisodeIsExo by remember(state.detail?.id) { mutableStateOf(false) }
+    var exoSwitchedFromEmbedUrl by remember(state.detail?.id) { mutableStateOf<String?>(null) }
     var failedStreamUrls by remember(state.detail?.id, state.resolvedEpisodeStreams) { mutableStateOf<Set<String>>(emptySet()) }
     var autoFailoverNotice by remember(state.detail?.id) { mutableStateOf<String?>(null) }
     val playerUiState by viewModel.playerUiState.collectAsStateWithLifecycle()
@@ -256,16 +257,27 @@ fun MobileVodScreen(
         )
     }
 
-    LaunchedEffect(slot0?.streamErrorCount, slot0?.lastFailedStreamUrl, slot0?.isReady, activeEpisode?.url, activeEpisodeIsExo) {
+    LaunchedEffect(slot0?.streamErrorCount, slot0?.lastFailedStreamUrl, slot0?.isReady, activeEpisode?.url, activeEpisodeIsExo, exoSwitchedFromEmbedUrl) {
         val ep = activeEpisode ?: return@LaunchedEffect
         val s0 = slot0 ?: return@LaunchedEffect
         if (!activeEpisodeIsExo) return@LaunchedEffect
-        if (s0.isReady && s0.lastFailedStreamUrl != ep.url && autoFailoverNotice != null) {
+        val switchedDirectUrl = exoSwitchedFromEmbedUrl
+        if (s0.isReady && s0.lastFailedStreamUrl != ep.url && s0.lastFailedStreamUrl != switchedDirectUrl && autoFailoverNotice != null) {
             kotlinx.coroutines.delay(3500L)
             autoFailoverNotice = null
             return@LaunchedEffect
         }
         val failedUrl = s0.lastFailedStreamUrl
+        if (ep.isEmbed && switchedDirectUrl != null &&
+            ((failedUrl.isNotBlank() && failedUrl == switchedDirectUrl) ||
+                (s0.streamErrorCount > 0 && !s0.isReady && !s0.failoverMessage.isNullOrBlank()))
+        ) {
+            viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+            exoSwitchedFromEmbedUrl = null
+            activeEpisodeIsExo = false
+            autoFailoverNotice = "⚡ Luồng ExoPlayer bị chặn HTTP → đã tự chuyển về WebView"
+            return@LaunchedEffect
+        }
         if (failedUrl.isBlank() || failedUrl != ep.url) return@LaunchedEffect
         if (s0.channel?.id?.startsWith("vod_") != true) return@LaunchedEffect
         if (ep.url in failedStreamUrls) return@LaunchedEffect
@@ -1071,6 +1083,12 @@ fun MobileVodScreen(
         var pendingSeekMs by remember(picked.id, activeEpisode?.url) { mutableStateOf<Long?>(null) }
         val firstPreviewEp = picked.episodes.firstOrNull { !it.isLazyStremio && it.url.isNotBlank() }
         LaunchedEffect(picked.id, firstPreviewEp?.url, activeEpisode?.url) {
+            viewModel.setVodSubtitleMovieContext(
+                title = picked.title,
+                category = picked.categoryName,
+                area = picked.area,
+                overview = picked.description
+            )
             if (activeEpisode == null && firstPreviewEp != null) {
                 vodViewModel.loadDetailPreview(previewContext, picked, firstPreviewEp)
             }
@@ -1130,6 +1148,7 @@ fun MobileVodScreen(
             detailPreview = state.detailPreview,
             detailPreviewLoading = state.detailPreviewLoading,
             onSelectResolvedStream = { ep ->
+                exoSwitchedFromEmbedUrl = null
                 failedStreamUrls = failedStreamUrls - ep.url
                 autoFailoverNotice = null
                 if (ep.isEmbed) {
@@ -1144,6 +1163,7 @@ fun MobileVodScreen(
             },
             onSwitchAlternative = { alt ->
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                exoSwitchedFromEmbedUrl = null
                 activeEpisode = null
                 activeEpisodeIsExo = false
                 failedStreamUrls = emptySet()
@@ -1154,6 +1174,7 @@ fun MobileVodScreen(
             onSetVodFullscreen = onSetVodFullscreen,
             onRotateVodOrientation = onRotateVodOrientation,
             onPlayEpisode = { ep ->
+                exoSwitchedFromEmbedUrl = null
                 failedStreamUrls = emptySet()
                 autoFailoverNotice = null
                 vodViewModel.resolveStremioEpisode(ep) { resolved, _ ->
@@ -1170,6 +1191,7 @@ fun MobileVodScreen(
             },
             onPlayEpisodeAt = { ep, seekMs ->
                 pendingSeekMs = seekMs.takeIf { it > 0L }
+                exoSwitchedFromEmbedUrl = null
                 failedStreamUrls = emptySet()
                 autoFailoverNotice = null
                 vodViewModel.resolveStremioEpisode(ep) { resolved, _ ->
@@ -1187,6 +1209,7 @@ fun MobileVodScreen(
             },
             onStopPlayback = {
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                exoSwitchedFromEmbedUrl = null
                 activeEpisode = null
                 activeEpisodeIsExo = false
                 failedStreamUrls = emptySet()
@@ -1194,11 +1217,13 @@ fun MobileVodScreen(
                 onSetVodFullscreen(false, true)
             },
             onSwitchEmbedToExoPlayer = { ch ->
+                exoSwitchedFromEmbedUrl = ch.streams.firstOrNull()?.url
                 activeEpisodeIsExo = true
                 viewModel.selectChannel(ch, 0)
             },
             onSelectRelated = { rel ->
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                exoSwitchedFromEmbedUrl = null
                 activeEpisode = null
                 activeEpisodeIsExo = false
                 failedStreamUrls = emptySet()
@@ -1213,6 +1238,7 @@ fun MobileVodScreen(
             },
             onBack = {
                 if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                exoSwitchedFromEmbedUrl = null
                 activeEpisode = null
                 activeEpisodeIsExo = false
                 failedStreamUrls = emptySet()

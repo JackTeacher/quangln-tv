@@ -53,6 +53,9 @@ import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodRepoPreview
 import com.quangln.tv.core.vod.VodRepoSourceEntry
 import com.quangln.tv.core.vod.VodRepoSubscription
+import com.quangln.tv.core.vietsub.MobileLanAsrStatus
+import com.quangln.tv.core.vietsub.VietsubModelsUiState
+import com.quangln.tv.core.vietsub.ZeroApiVietsubRuntime
 import com.quangln.tv.core.vod.VodRepository
 import com.quangln.tv.core.vod.VodSourceGroup
 import com.quangln.tv.core.vod.VodSubtitleController
@@ -107,8 +110,12 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     val deviceUpscaleProfile: StateFlow<DeviceUpscaleProfile> = upscaleProfiler.profile
     val preferences = AppPreferences(application)
     val coordinator = MultiWindowPlayerCoordinator(application)
+    val vietsubRuntime = ZeroApiVietsubRuntime(application)
+    val vietsubModelsState: StateFlow<VietsubModelsUiState> = vietsubRuntime.modelsState
+    val mobileLanAsrStatus: StateFlow<MobileLanAsrStatus> = vietsubRuntime.lanAsrStatus
     private val vodSubtitleController = VodSubtitleController(
         context = application,
+        localRuntime = vietsubRuntime,
         onDuckingChanged = { ducked, factor ->
             coordinator.controllers.firstOrNull()?.setDubDucking(ducked, factor)
         }
@@ -116,6 +123,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     val vodSubtitleState: StateFlow<VodSubtitleUiState> = vodSubtitleController.state
     private val liveTvVietsubController = LiveTvVietsubController(
         context = application,
+        localRuntime = vietsubRuntime,
         onDuckingChanged = { ducked, factor ->
             coordinator.controllers.firstOrNull()?.setDubDucking(ducked, factor)
         }
@@ -2498,6 +2506,62 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         vodSubtitleController.clearAudioAiCacheForCurrentVideo()
     }
 
+    fun setVodSubtitleMovieContext(title: String, category: String = "", area: String = "", overview: String = "") {
+        vodSubtitleController.setMovieContext(title, category, area, overview)
+    }
+
+    fun autoSyncCurrentVodSubtitles() {
+        vodSubtitleController.triggerAutoSync(coordinator.uiState.value.slotStates.firstOrNull(), silent = false)
+    }
+
+    fun downloadOnDeviceVietsubModels() {
+        vietsubRuntime.downloadModels()
+    }
+
+    fun cancelOnDeviceVietsubDownload() {
+        vietsubRuntime.cancelDownload()
+    }
+
+    fun deleteOnDeviceVietsubModels() {
+        vietsubRuntime.deleteModels()
+        showToast("Đã xóa gói model AI Offline")
+    }
+
+    fun toggleMobileLanAsrServer() {
+        val started = vietsubRuntime.toggleLanAsrServer()
+        if (started) {
+            val url = vietsubRuntime.lanAsrStatus.value.url
+            showToast("Trạm AI Wi-Fi đang chạy tại $url")
+        } else {
+            showToast("Đã tắt Trạm AI Wi-Fi")
+        }
+    }
+
+    fun pushMobileLanAsrToTv(baseUrl: String) {
+        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
+        if (safeUrl.isBlank()) {
+            showToast("Chưa chọn hoặc nhập IP của Android TV")
+            return
+        }
+        val lanUrl = vietsubRuntime.lanAsrStatus.value.url.ifBlank {
+            vietsubRuntime.lanAsrServer.start()
+        }
+        val updated = settings.value.liveTvVietsubConfig.copy(
+            enabled = true,
+            asrEngineId = com.quangln.tv.core.player.LiveAsrEngine.CUSTOM_LAN_WHISPER.id,
+            customWhisperUrl = lanUrl
+        )
+        val payload = CompanionSyncPayload(liveTvVietsubConfig = updated)
+        viewModelScope.launch {
+            MobileCompanionClient.pushSyncPayload(safeUrl, payload)
+                .onSuccess {
+                    _lastConnectedTvUrl.value = safeUrl
+                    showToast("Đã nối TV với Trạm AI Wi-Fi ($lanUrl)")
+                }
+                .onFailure { err -> showToast("Lỗi gửi sang TV: ${err.message}") }
+        }
+    }
+
     fun previewVodDubbingVoice() {
         vodSubtitleController.previewVoice(settings.value.vodDubbingConfig)
     }
@@ -2678,6 +2742,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         upscaleProfiler.release()
         vodSubtitleController.release()
         liveTvVietsubController.release()
+        vietsubRuntime.release()
         coordinator.release()
     }
 }

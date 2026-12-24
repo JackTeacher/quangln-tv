@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -128,6 +129,8 @@ fun VodEmbedPlayerOverlay(
     var detectedStreamType by remember(request.episode.url) { mutableStateOf("hls") }
     var detectedStreamHeaders by remember(request.episode.url) { mutableStateOf<Map<String, String>>(emptyMap()) }
     var actionHint by remember { mutableStateOf<String?>(null) }
+    var pageErrorBanner by remember(request.episode.url) { mutableStateOf<String?>(null) }
+    val retriedWithoutReferer = remember(request.episode.url) { booleanArrayOf(false) }
     var canGoBackWeb by remember { mutableStateOf(false) }
 
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
@@ -289,11 +292,21 @@ fun VodEmbedPlayerOverlay(
                     }
                 },
                 onSwitchToExoPlayer = { directUrl ->
-                    val effectiveHdrs = detectedStreamHeaders.ifEmpty { buildEmbedRequestHeaders(request.item, request.episode) }
+                    val currentPageUrl = webViewHolder[0]?.url.orEmpty().ifBlank { loadedUrlHolder[0].orEmpty() }.ifBlank { request.episode.url }
+                    val wvUa = webViewHolder[0]?.settings?.userAgentString.orEmpty().ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
+                    val effectiveHdrs = detectedStreamHeaders.ifEmpty {
+                        mergeSniffedHeaders(
+                            baseHeaders = emptyMap(),
+                            reqHeaders = emptyMap(),
+                            currentPageUrl = currentPageUrl,
+                            webViewUserAgent = wvUa,
+                            reqUrl = directUrl
+                        )
+                    }
                     val explicitRef = effectiveHdrs.entries
                         .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
                         ?.value
-                        ?: request.episode.url
+                        ?: extractOriginUrl(currentPageUrl).ifBlank { currentPageUrl }
                     val directChannel = request.item.toPlaybackChannel(
                         episode = request.episode.copy(
                             url = directUrl,
@@ -449,6 +462,51 @@ fun VodEmbedPlayerOverlay(
                         }
                     }
                     webViewClient = object : WebViewClient() {
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                            val safeUrl = url.orEmpty()
+                            if (safeUrl.startsWith("http", ignoreCase = true) && !isBlockedAdHost(safeUrl)) {
+                                loadedUrlHolder[0] = safeUrl
+                                val newRoot = extractRootDomain(safeUrl)
+                                if (newRoot.isNotBlank()) initialRootDomainHolder[0] = newRoot
+                            }
+                            pageErrorBanner = null
+                            isPageLoading = true
+                        }
+
+                        override fun onReceivedHttpError(
+                            view: WebView?,
+                            req: WebResourceRequest?,
+                            errorResponse: WebResourceResponse?
+                        ) {
+                            if (req?.isForMainFrame != true) return
+                            val statusCode = errorResponse?.statusCode ?: return
+                            if (statusCode < 400) return
+                            val reqUrl = req.url?.toString().orEmpty()
+                            val hasReferer = initialHeaders.keys.any { it.equals("Referer", ignoreCase = true) }
+                            if (statusCode == 403 && hasReferer && !retriedWithoutReferer[0] && reqUrl.startsWith("http", true)) {
+                                retriedWithoutReferer[0] = true
+                                pageErrorBanner = null
+                                mainHandler.post {
+                                    view?.loadUrl(reqUrl, emptyMap())
+                                }
+                                return
+                            }
+                            isPageLoading = false
+                            val reason = errorResponse.reasonPhrase?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                            pageErrorBanner = "Trang phát trả lỗi HTTP $statusCode$reason"
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView?,
+                            req: WebResourceRequest?,
+                            error: WebResourceError?
+                        ) {
+                            if (req?.isForMainFrame != true) return
+                            isPageLoading = false
+                            val desc = error?.description?.toString().orEmpty().ifBlank { "Không thể tải trang phát" }
+                            pageErrorBanner = "Lỗi tải WebView: $desc"
+                        }
+
                         override fun onPageFinished(view: WebView?, url: String?) {
                             isPageLoading = false
                             canGoBackWeb = view?.canGoBack() == true
@@ -473,7 +531,43 @@ fun VodEmbedPlayerOverlay(
                                         view?.evaluateJavascript(JS_ISOLATE_PLAYER, null)
                                     }
                                 }
+                                // Probe direct <video src="..."> players (e.g. MixDrop/Uqload MP4) for ExoPlayer handoff.
+                                val ua = view?.settings?.userAgentString.orEmpty().ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
+                                scheduleDirectVideoSrcProbe(view, currentUrl, ua, 1_500L)
+                                scheduleDirectVideoSrcProbe(view, currentUrl, ua, 3_500L)
                             }
+                        }
+
+                        private fun scheduleDirectVideoSrcProbe(
+                            wv: WebView?,
+                            pageUrl: String,
+                            wvUa: String,
+                            delayMs: Long
+                        ) {
+                            if (wv == null) return
+                            mainHandler.postDelayed({
+                                if (webViewHolder[0] !== wv || detectedM3u8Url != null) return@postDelayed
+                                wv.evaluateJavascript(JS_PROBE_VIDEO_SRC) { raw ->
+                                    val decoded = runCatching {
+                                        if (raw.isNullOrBlank() || raw == "null") ""
+                                        else (org.json.JSONTokener(raw).nextValue() as? String).orEmpty()
+                                    }.getOrDefault("").trim()
+                                    val sniffed = detectSniffedStreamType(decoded) ?: return@evaluateJavascript
+                                    if (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffed == "hls")) {
+                                        val livePageUrl = wv.url.orEmpty().ifBlank { pageUrl }
+                                        val hdrs = mergeSniffedHeaders(
+                                            baseHeaders = emptyMap(),
+                                            reqHeaders = emptyMap(),
+                                            currentPageUrl = livePageUrl,
+                                            webViewUserAgent = wvUa,
+                                            reqUrl = decoded
+                                        )
+                                        detectedM3u8Url = decoded
+                                        detectedStreamType = sniffed
+                                        detectedStreamHeaders = hdrs
+                                    }
+                                }
+                            }, delayMs)
                         }
 
                         override fun shouldOverrideUrlLoading(view: WebView?, req: WebResourceRequest?): Boolean {
@@ -489,6 +583,14 @@ fun VodEmbedPlayerOverlay(
                                     targetRoot.isNotBlank() &&
                                     targetRoot != allowedRoot
                                 ) {
+                                    // Allow legitimate mirror redirects in PLAYER mode (e.g. MixDrop/AbStream domain hops).
+                                    val allowMirrorHop = currentMode == VodWebMode.PLAYER &&
+                                        (req.isRedirect || isLikelyEmbedPlayerUrl(targetStr))
+                                    if (allowMirrorHop) {
+                                        initialRootDomainHolder[0] = targetRoot
+                                        loadedUrlHolder[0] = targetStr
+                                        return false
+                                    }
                                     return true
                                 }
                                 if (currentMode == VodWebMode.BROWSE_SPA && onVerifyDone == null && onVerifyDoneWithHtml == null) {
@@ -507,8 +609,7 @@ fun VodEmbedPlayerOverlay(
                             req: WebResourceRequest?
                         ): WebResourceResponse? {
                             val reqUrl = req?.url?.toString().orEmpty()
-                            val pageUrl = loadedUrlHolder[0].orEmpty()
-                            val allowGoogleBait = currentMode == VodWebMode.PLAYER && isAntiAdblockEmbedPage(pageUrl)
+                            val allowGoogleBait = currentMode == VodWebMode.PLAYER
                             if (reqUrl.startsWith("http", ignoreCase = true) &&
                                 isBlockedAdRequest(reqUrl, allowGoogleBait = allowGoogleBait)
                             ) {
@@ -525,10 +626,14 @@ fun VodEmbedPlayerOverlay(
                             }
                             val sniffedType = detectSniffedStreamType(reqUrl)
                             if (sniffedType != null && (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffedType == "hls"))) {
+                                val pageUrl = loadedUrlHolder[0].orEmpty().ifBlank { request.episode.url }
+                                val wvUa = customUserAgent.ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
                                 val mergedHdrs = mergeSniffedHeaders(
                                     baseHeaders = initialHeaders,
                                     reqHeaders = req?.requestHeaders.orEmpty(),
-                                    pageFallbackReferer = request.episode.url
+                                    currentPageUrl = pageUrl,
+                                    webViewUserAgent = wvUa,
+                                    reqUrl = reqUrl
                                 )
                                 mainHandler.post {
                                     if (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffedType == "hls")) {
@@ -583,6 +688,19 @@ fun VodEmbedPlayerOverlay(
             )
         }
 
+        pageErrorBanner?.let { msg ->
+            EmbedPageErrorOverlay(
+                message = msg,
+                accent = vodAccent,
+                onReload = {
+                    pageErrorBanner = null
+                    isPageLoading = true
+                    webViewHolder[0]?.reload()
+                },
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+
         if (actionHint != null) {
             Surface(
                 color = Color(0xCC020617),
@@ -613,11 +731,21 @@ fun VodEmbedPlayerOverlay(
                 hasRotateToggle = onToggleFullscreen != null,
                 onRotate = { handleRotateAction() },
                 onSwitchToExoPlayer = { directUrl ->
-                    val effectiveHdrs = detectedStreamHeaders.ifEmpty { buildEmbedRequestHeaders(request.item, request.episode) }
+                    val currentPageUrl = webViewHolder[0]?.url.orEmpty().ifBlank { loadedUrlHolder[0].orEmpty() }.ifBlank { request.episode.url }
+                    val wvUa = webViewHolder[0]?.settings?.userAgentString.orEmpty().ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
+                    val effectiveHdrs = detectedStreamHeaders.ifEmpty {
+                        mergeSniffedHeaders(
+                            baseHeaders = emptyMap(),
+                            reqHeaders = emptyMap(),
+                            currentPageUrl = currentPageUrl,
+                            webViewUserAgent = wvUa,
+                            reqUrl = directUrl
+                        )
+                    }
                     val explicitRef = effectiveHdrs.entries
                         .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
                         ?.value
-                        ?: request.episode.url
+                        ?: extractOriginUrl(currentPageUrl).ifBlank { currentPageUrl }
                     val directChannel = request.item.toPlaybackChannel(
                         episode = request.episode.copy(
                             url = directUrl,
@@ -735,39 +863,114 @@ private fun detectSniffedStreamType(rawUrl: String): String? {
     if (!rawUrl.startsWith("http", ignoreCase = true)) return null
     val lower = rawUrl.lowercase(Locale.US)
     val pathOnly = lower.substringBefore('?')
+    if ("/ads/" in lower || "vast" in lower || "preroll" in lower || "doubleclick" in lower) return null
     return when {
         ".m3u8" in lower || ("/manifest-s1/" in lower && pathOnly.endsWith(".vl")) || pathOnly.endsWith(".vl") -> "hls"
         "googlevideo.com/videoplayback" in lower -> "mp4"
         pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm") -> {
-            if ("thumb" in lower || "preview" in lower || "ad_" in lower || "/ads/" in lower) null else "mp4"
+            if ("thumb" in lower || "preview" in lower || "ad_" in lower) null else "mp4"
         }
         else -> null
     }
 }
 
+private fun isLikelyEmbedPlayerUrl(rawUrl: String): Boolean {
+    val path = runCatching { Uri.parse(rawUrl).path?.lowercase(Locale.US).orEmpty() }.getOrDefault("")
+    if (path.isBlank()) return false
+    return "/e/" in path ||
+        "/embed" in path ||
+        "/v/" in path ||
+        "/f/" in path ||
+        "/d/" in path ||
+        "/player" in path ||
+        path.endsWith(".html")
+}
+
+private fun extractOriginUrl(rawUrl: String): String {
+    return runCatching {
+        val u = Uri.parse(rawUrl)
+        val scheme = u.scheme?.takeIf { it.isNotBlank() } ?: return ""
+        val host = u.host?.takeIf { it.isNotBlank() } ?: return ""
+        val port = if (u.port > 0) ":${u.port}" else ""
+        "$scheme://$host$port"
+    }.getOrDefault("")
+}
+
+private fun collectCookiesForStream(reqUrl: String, currentPageUrl: String): String {
+    val cm = runCatching { CookieManager.getInstance() }.getOrNull() ?: return ""
+    val parts = LinkedHashMap<String, String>()
+    fun addCookiesFrom(url: String) {
+        if (!url.startsWith("http", ignoreCase = true)) return
+        val raw = runCatching { cm.getCookie(url).orEmpty() }.getOrDefault("")
+        raw.split(';').forEach { pair ->
+            val trimmed = pair.trim()
+            val eq = trimmed.indexOf('=')
+            if (eq > 0) {
+                val k = trimmed.substring(0, eq).trim()
+                if (k.isNotBlank()) parts[k] = trimmed.substring(eq + 1).trim()
+            }
+        }
+    }
+    if (extractRootDomain(reqUrl) == extractRootDomain(currentPageUrl)) {
+        addCookiesFrom(currentPageUrl)
+    }
+    addCookiesFrom(reqUrl)
+    return parts.entries.joinToString("; ") { "${it.key}=${it.value}" }
+}
+
 private fun mergeSniffedHeaders(
     baseHeaders: Map<String, String>,
     reqHeaders: Map<String, String>,
-    pageFallbackReferer: String
+    currentPageUrl: String,
+    webViewUserAgent: String,
+    reqUrl: String
 ): Map<String, String> {
     val out = LinkedHashMap<String, String>()
-    baseHeaders.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) out[k] = v }
-    val preserveKeys = setOf("referer", "origin", "user-agent", "cookie")
-    reqHeaders.forEach { (k, v) ->
-        if (k.lowercase(Locale.US) in preserveKeys && v.isNotBlank()) {
-            val existing = out.keys.firstOrNull { it.equals(k, ignoreCase = true) }
-            if (existing != null) out.remove(existing)
-            out[k] = v
-        }
+    fun putNormalized(key: String, value: String) {
+        if (value.isBlank()) return
+        val existing = out.keys.firstOrNull { it.equals(key, ignoreCase = true) }
+        if (existing != null) out.remove(existing)
+        out[key] = value.trim()
     }
-    if (out.keys.none { it.equals("Referer", ignoreCase = true) } && pageFallbackReferer.startsWith("http", true)) {
-        out["Referer"] = pageFallbackReferer
+
+    val pageOrigin = extractOriginUrl(currentPageUrl)
+    val pageRoot = extractRootDomain(currentPageUrl)
+    val reqRoot = extractRootDomain(reqUrl)
+    val baseRef = baseHeaders.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value.orEmpty()
+    val reqRef = reqHeaders.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value.orEmpty()
+    val reqOrigin = reqHeaders.entries.firstOrNull { it.key.equals("Origin", ignoreCase = true) }?.value.orEmpty()
+    val reqUa = reqHeaders.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value.orEmpty()
+
+    // NEVER inherit parent-site Referer (e.g. listing site) onto a 3rd-party embed CDN stream!
+    val safeRef = when {
+        reqRef.startsWith("http", true) && (baseRef.isBlank() || extractRootDomain(reqRef) != extractRootDomain(baseRef) || extractRootDomain(reqRef) == pageRoot) -> reqRef
+        pageOrigin.isNotBlank() -> "$pageOrigin/"
+        currentPageUrl.startsWith("http", true) -> currentPageUrl
+        else -> ""
     }
+    if (safeRef.isNotBlank()) putNormalized("Referer", safeRef)
+
+    val safeOrigin = when {
+        reqOrigin.startsWith("http", true) -> reqOrigin
+        pageOrigin.isNotBlank() && reqRoot.isNotBlank() && reqRoot != pageRoot -> pageOrigin
+        else -> ""
+    }
+    if (safeOrigin.isNotBlank()) putNormalized("Origin", safeOrigin)
+
+    putNormalized("User-Agent", reqUa.ifBlank { webViewUserAgent })
+
+    val reqCookie = reqHeaders.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }?.value.orEmpty()
+    val sessionCookie = reqCookie.ifBlank { collectCookiesForStream(reqUrl, currentPageUrl) }
+    if (sessionCookie.isNotBlank()) putNormalized("Cookie", sessionCookie)
+
     return out
 }
 
 private const val JS_BLOCK_POPUPS =
-    "(function(){try{window.open=function(){return null;};window.alert=function(){};window.confirm=function(){return false;};}catch(e){}})();"
+    "(function(){try{window.open=function(){return {closed:false,close:function(){},focus:function(){},blur:function(){},postMessage:function(){}};};window.alert=function(){};window.confirm=function(){return false;};}catch(e){}})();"
+
+private const val JS_PROBE_VIDEO_SRC =
+    "(function(){try{var v=document.querySelector('video');if(!v)return '';var s=v.currentSrc||v.getAttribute('src')||'';if(!s){var srcEl=v.querySelector('source');if(srcEl)s=srcEl.getAttribute('src')||'';}return s;}catch(e){return '';}})();"
 
 private const val JS_SOFT_AUTOPLAY =
     "(function(){try{" +
@@ -1182,6 +1385,41 @@ private fun dispatchCenterTap(webView: WebView) {
     webView.dispatchTouchEvent(up)
     down.recycle()
     up.recycle()
+}
+
+@Composable
+private fun EmbedPageErrorOverlay(
+    message: String,
+    accent: Color,
+    onReload: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = Color(0xE60B1120),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.65f)),
+        modifier = modifier.padding(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = message,
+                color = Color.White,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            EmbedActionPill(
+                icon = Icons.Rounded.Refresh,
+                label = "Tải lại",
+                accent = accent,
+                highlighted = true,
+                onClick = onReload
+            )
+        }
+    }
 }
 
 private fun extractRootDomain(rawUrl: String): String {

@@ -92,7 +92,9 @@ class VodDubbingEngine(
         rawText: String,
         durationMs: Long,
         config: VodDubbingConfig,
-        cueStartMs: Long = -1L
+        cueStartMs: Long = -1L,
+        emotionTag: String = "",
+        acousticMaleHint: Boolean? = null
     ): ProsodyPlan {
         var cleaned = rawText
             .replace(STAGE_BRACKETS_REGEX, " ")
@@ -115,6 +117,8 @@ class VodDubbingEngine(
             VodVoiceGenderMode.DUAL_DIALOGUE -> {
                 val lower = cleaned.lowercase(Locale.ROOT)
                 when {
+                    // Prefer real acoustic YIN F0 pitch detection when available.
+                    acousticMaleHint != null -> acousticMaleHint
                     FEMALE_CUES_REGEX.containsMatchIn(lower) -> false
                     MALE_CUES_REGEX.containsMatchIn(lower) -> true
                     hasDialogueDash || gapMs in 1L..2_400L -> !prevWasMale
@@ -129,8 +133,25 @@ class VodDubbingEngine(
         var rate = config.baseSpeechRate.coerceIn(0.85f, 1.4f)
 
         if (config.prosodyEmotionEnabled) {
+            val em = emotionTag.uppercase(Locale.ROOT)
             val lower = cleaned.lowercase(Locale.ROOT)
             when {
+                "ANGRY" in em -> {
+                    rate *= 1.11f
+                    pitch += 0.06f
+                }
+                "HAPPY" in em -> {
+                    rate *= 1.05f
+                    pitch += 0.05f
+                }
+                "SAD" in em -> {
+                    rate *= 0.90f
+                    pitch -= 0.06f
+                }
+                "SURPRISED" in em -> {
+                    rate *= 1.06f
+                    pitch += 0.07f
+                }
                 cleaned.contains('!') || URGENT_CUES_REGEX.containsMatchIn(lower) -> {
                     rate *= 1.07f
                     pitch += 0.05f
@@ -170,13 +191,22 @@ class VodDubbingEngine(
         rawText: String,
         durationMs: Long,
         cueStartMs: Long,
-        config: VodDubbingConfig
+        config: VodDubbingConfig,
+        emotionTag: String = "",
+        acousticMaleHint: Boolean? = null
     ) {
         if (!config.dubbingEnabled) return
         if (cueKey == activeCueKey) return
         activeCueKey = cueKey
 
-        val plan = analyzeProsody(rawText, durationMs, config, cueStartMs)
+        val plan = analyzeProsody(
+            rawText = rawText,
+            durationMs = durationMs,
+            config = config,
+            cueStartMs = cueStartMs,
+            emotionTag = emotionTag,
+            acousticMaleHint = acousticMaleHint
+        )
         if (plan.cleanedText.isBlank()) return
 
         duckReleaseJob?.cancel()

@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.23`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.24`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.23`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.24`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.23`** *(Hiện tại)* | `29` | **Bổ sung xem trước video 2 tầng dạng lưới `2×3` (storyboard)** trên màn hình chi tiết Mobile & Android TV: Tầng 1 trích ảnh storyboard/poster từ HTML & script nhúng; Tầng 2 tự trích 6 khung hình nổi bật từ HLS/MP4 ngay trên thiết bị (cache LRU 40 video) kèm chạm/D-Pad để tua đúng mốc. |
+| **`v4.2.24`** *(Hiện tại)* | `30` | **Hệ thống Vietsub AI 5 trụ cột không cần API key** (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng `8791`), **sửa lỗi phát WebView/nhúng & tự quay về WebView khi ExoPlayer lỗi HTTP**, và **mở rộng kho kênh IPTV từ `565` lên `1,155` kênh (`1,465` luồng)**. |
+| **`v4.2.23`** | `29` | **Bổ sung xem trước video 2 tầng dạng lưới `2×3` (storyboard)** trên màn hình chi tiết Mobile & Android TV: Tầng 1 trích ảnh storyboard/poster từ HTML & script nhúng; Tầng 2 tự trích 6 khung hình nổi bật từ HLS/MP4 ngay trên thiết bị (cache LRU 40 video) kèm chạm/D-Pad để tua đúng mốc. |
 | **`v4.2.22`** | `28` | **Bổ sung bộ lọc theo nền tảng website (`/website/{Site}/{page}`)** cho nguồn HTML Native trên cả Mobile và Android TV (có phân trang `loadMore`, tự gom thêm nền tảng mới khi duyệt và hỗ trợ `Back`/`Escape` bỏ lọc trên TV). |
 | **`v4.2.21`** | `27` | **Sửa lỗi không tải được video khi bấm vào mục chưa theo dõi** từ danh sách kênh/người mẫu (bỏ chặn nhánh danh sách trước bộ lọc cá nhân, bổ sung stale-response guard, fallback đường dẫn & bảo vệ slug số). |
 | **`v4.2.20`** | `26` | **Tải toàn bộ video của mục đang theo dõi** (tối đa 25 trang, gom nền), **phân trang lưới `16 video/trang`** (`‹ 1 2 3 4 5 ›` có cache trên Mobile & TV), **sửa mục chưa theo dõi bị hiện nhầm `✓ Đang theo dõi`** (`isFollowingPageUrl`, `figureCardsOnly`, `additive = false` khi đồng bộ lại) và **căn chỉnh cân đối thẻ `Tất cả`**. |
@@ -39,6 +40,23 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.24` (`versionCode = 30`) — Vietsub AI không cần API key, sửa lỗi phát nhúng & mở rộng 1.155 kênh IPTV
+- **Hệ thống Vietsub AI 5 trụ cột không cần API key (`core/vietsub/*`)**:
+  - **Tiền xử lý âm thanh & tải mô hình theo yêu cầu**: thêm `AudioVocalFrontend.kt` (Mid-Side center boost, Biquad bandpass `85Hz–7.4kHz`, AGC, nhận diện cao độ YIN nam/nữ) và `VietsubModelManager.kt` (tải `Silero VAD v5` ~2.1 MB & `SenseVoice-Small Int8` ~228 MB + `tokens.txt` vào `filesDir/vietsub_models`, hỗ trợ HTTP Range resume, kiểm tra RAM thấp, hủy/xóa).
+  - **Nhận diện giọng nói & VAD cục bộ (ONNX)**: thêm `SileroVadEngine.kt` (streaming 512-sample cho Live TV, tách đoạn VOD look-ahead, envelope 20ms cho Auto-Sync, fallback năng lượng) và `SenseVoiceOnnxEngine.kt` (Kaldi 80-Mel Hamming Fbank → LFR `window=7, shift=6` → CMVN → ONNX CTC greedy decode, gắn nhãn cảm xúc/sự kiện/ngôn ngữ, lọc ảo giác 4 tầng `AsrHallucinationFilter`, `StreamingTranscriptStabilizer`).
+  - **Server LAN ASR & chia sẻ phần cứng**: thêm `MobileLanAsrServer.kt` (HTTP cổng `8791`, `/health`, `POST /v1/audio/transcriptions` tương thích OpenAI-Whisper) giúp Android TV Box gửi âm thanh sang điện thoại cùng Wi-Fi để xử lý.
+  - **Hardsub OCR offline & Dịch ngữ cảnh**: thêm `HardsubOcrEngine.kt` (cắt vùng phụ đề đáy, lọc viền sáng/tối, `16×4` block diff, ML Kit OCR đa ngôn ngữ offline, gộp trùng Levenshtein) và `SubtitleContextTranslator.kt` (cache đĩa LRU 3.000 câu, dịch theo lô ngữ cảnh cuốn chiếu, khóa thực thể + từ điển Hán-Việt, fallback ML Kit Offline Translate).
+  - **Kỹ thuật phụ đề & đồng bộ chung**: thêm `SubtitleEngineering.kt` (`FftMath`, `SubtitleCinemaFormatter` căn 2 dòng cân đối kiểu rạp phim, `KotlinSubSync` FFT cross-correlation + kiểm tra trôi FPS PAL/NTSC) và `ZeroApiVietsubRuntime.kt` (1 runtime dùng chung tránh mở trùng phiên ONNX).
+  - **Tích hợp Live TV, VOD, Thuyết minh & UI Mobile/TV**: bổ sung `LiveAsrEngine.ON_DEVICE_AI`, cảm xúc/giới tính giọng đọc trong `VodDubbingEngine.kt`, `MobileZeroApiVietsubComponents.kt`, `TvZeroApiVietsubComponents.kt`, ProGuard keep rules (`proguard-rules.pro`) và unit test `ZeroApiVietsubMathTest.kt` (`5/5` đạt).
+- **Sửa lỗi phát WebView/Embed & tự quay về WebView khi ExoPlayer lỗi HTTP**:
+  - `TvPlayerController.kt`: khử trùng HTTP header không phân biệt hoa/thường và chuyển `User-Agent` đúng chuẩn qua `.setUserAgent(...)`.
+  - `VodWebPageResolver.kt`: cập nhật `MOBILE_CHROME_UA` lên `Chrome/131.0.0.0`.
+  - `VodEmbedPlayerOverlay.kt`: cho phép redirect hợp lệ trong chế độ `PLAYER`, tách cờ `allowGoogleBait`, thay `window.open` giả lập an toàn, thêm `onPageStarted`/`onReceivedHttpError` (tự thử lại 1 lần không `Referer` khi HTTP `403`)/`onReceivedError` + `EmbedPageErrorOverlay` (nút **Tải lại**), sửa `mergeSniffedHeaders` không gắn nhầm `Referer` trang cha sang CDN nhúng bên thứ 3 (gắn `Origin`, `User-Agent` & cookie `CookieManager`), bổ sung `JS_PROBE_VIDEO_SRC` bắt trực tiếp `<video src>` MP4 (bỏ qua quảng cáo).
+  - `MobileVodScreen.kt`, `TvVodOverlay.kt`, `TvRootScreen.kt`: tự tạm dừng ExoPlayer và quay lại WebView ngay khi luồng chuyển từ WebView báo lỗi HTTP (`exoSwitchedFromEmbedUrl` trên Mobile; `onSwitchEmbedToExoPlayer` và state fallback lưu trong `TvRootScreen` trên TV).
+- **Mở rộng kho kênh IPTV tích hợp (`565` → `1,155` kênh, `1,465` luồng)**:
+  - Cập nhật đồng bộ `channels_seed.json` và `pipeline/dist/channels.json` (+`590` kênh mới: `335` Phim truyện, `255` Phim bộ, `26` kênh `16+` tự ẩn với hồ sơ Trẻ em; `+20` luồng dự phòng cho kênh trùng; lọc bỏ 2 luồng `.mpd` nhưng vẫn giữ HLS; làm sạch tiền tố `#EXTVLCOPT:http-user-agent=`, sửa lỗi UA typo, gán chuẩn `hls`/`mpegts`/`auto` và phân biệt tên kênh theo quốc gia).
+  - Bổ sung unit test `ChannelsSeedIntegrityTest.kt` xác minh toàn vẹn dữ liệu kênh (`0` `.mpd`, `0` URL rỗng, `0` ID trùng).
 
 ### `v4.2.23` (`versionCode = 29`) — Xem trước video 2 tầng dạng lưới `2×3` (Storyboard & Highlight Grid)
 - **Động cơ xem trước 2 tầng (`VodVideoPreviewEngine.kt`, `VodModels.kt`, adapter HTML Native)**:

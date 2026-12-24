@@ -1,10 +1,15 @@
 package com.quangln.tv.core.vod
 
 import android.content.Context
+import com.quangln.tv.core.player.LiveAsrEngine
 import com.quangln.tv.core.player.LiveAudioAsrClient
 import com.quangln.tv.core.player.LiveTvVietsubConfig
 import com.quangln.tv.core.player.SlotPlaybackState
 import com.quangln.tv.core.player.TvPlayerController
+import com.quangln.tv.core.vietsub.KotlinSubSync
+import com.quangln.tv.core.vietsub.SubtitleCinemaFormatter
+import com.quangln.tv.core.vietsub.SubtitleMovieContext
+import com.quangln.tv.core.vietsub.ZeroApiVietsubRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,7 +27,8 @@ class VodSubtitleController(
     context: Context,
     private val translator: VodVietnameseTranslator = VodVietnameseTranslator(),
     private val repository: VodSubtitleRepository = VodSubtitleRepository(),
-    private val asrClient: LiveAudioAsrClient = LiveAudioAsrClient(),
+    private val localRuntime: ZeroApiVietsubRuntime? = null,
+    private val asrClient: LiveAudioAsrClient = LiveAudioAsrClient(localRuntime),
     private val onDuckingChanged: (ducked: Boolean, duckFactor: Float) -> Unit
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -52,6 +58,8 @@ class VodSubtitleController(
     private var cacheLoadJob: Job? = null
     private var hlsPlaylistJob: Job? = null
     private var hlsLookAheadJob: Job? = null
+    private var hardsubOcrJob: Job? = null
+    private var autoSyncJob: Job? = null
     private var realtimeConsumerJob: Job? = null
 
     private var lastChannelId: String = ""
@@ -61,14 +69,17 @@ class VodSubtitleController(
     private var latestPositionMs: Long = 0L
     private var latestDubbingConfig: VodDubbingConfig = VodDubbingConfig()
     private var latestLiveAsrConfig: LiveTvVietsubConfig = LiveTvVietsubConfig()
+    private var latestMovieContext: SubtitleMovieContext = SubtitleMovieContext()
 
     private var hlsPlaylistChecked: Boolean = false
     private var hlsLookAheadSupported: Boolean = true
     private var hlsExtractFailures: Int = 0
     private var hlsSegments: List<HlsSegmentInfo> = emptyList()
     private val transcribedWindowStarts = HashSet<Long>()
+    private val ocrWindowStarts = HashSet<Long>()
     private var lastAiContextLine: String = ""
     private var lastCacheSavedSize: Int = 0
+    private var autoSyncAttemptedForVideo: Boolean = false
 
     init {
         startRealtimeAudioAiConsumer()
@@ -141,7 +152,9 @@ class VodSubtitleController(
                         rawText = line,
                         durationMs = (activeCue.endMs - activeCue.startMs).coerceAtLeast(900L),
                         cueStartMs = activeCue.startMs,
-                        config = config
+                        config = config,
+                        emotionTag = activeCue.emotionTag,
+                        acousticMaleHint = activeCue.inferredMale
                     )
                     if (activeIdx + 1 < cues.size && lastPrefetchedCueIdx != activeIdx + 1) {
                         lastPrefetchedCueIdx = activeIdx + 1
@@ -157,6 +170,14 @@ class VodSubtitleController(
             val isManualTrack = src == VodSubtitleSourceType.ONLINE_SEARCH || src == VodSubtitleSourceType.CUSTOM_URL_OR_LOCAL
             if (isManualTrack) {
                 stopVodAudioCapture(slot0Controller)
+                if (config.vodAutoSyncSubEnabled && !autoSyncAttemptedForVideo && slotState.isReady) {
+                    autoSyncAttemptedForVideo = true
+                    triggerAutoSync(slotState, silent = true)
+                }
+                return
+            }
+            if (config.vodHardsubOcrEnabled && src == VodSubtitleSourceType.HARDSUB_OCR) {
+                tickHardsubOcrLookAhead(slotState, config, liveAsrConfig)
                 return
             }
             // Allow Layer 2 Look-Ahead to continue prefetching upcoming windows even while cues already exist!
@@ -194,7 +215,14 @@ class VodSubtitleController(
             return
         }
 
-        // Layers 2 & 3: Hybrid Audio AI (HLS Look-Ahead -> Real-Time Audio-Tap Fallback)
+        // Layer 2A: Burned-in Hardsub OCR (zero API key, ideal for CJK/Anime with loud BGM)
+        if (config.subtitlesEnabled && config.vodHardsubOcrEnabled && slotState.isReady && !slotState.isPaused) {
+            stopVodAudioCapture(slot0Controller)
+            tickHardsubOcrLookAhead(slotState, config, liveAsrConfig)
+            return
+        }
+
+        // Layers 2B & 3: Hybrid Audio AI (HLS Look-Ahead -> Real-Time Audio-Tap Fallback)
         tickVodAudioAi(slotState, config, liveAsrConfig, slot0Controller, isLookAheadContinue = false)
     }
 
@@ -218,6 +246,74 @@ class VodSubtitleController(
                 cueStartMs = slotState.positionMs,
                 config = config
             )
+        }
+    }
+
+    fun setMovieContext(title: String, category: String = "", area: String = "", overview: String = "") {
+        latestMovieContext = SubtitleMovieContext(
+            title = title.trim(),
+            category = category.trim(),
+            area = area.trim(),
+            overview = overview.trim()
+        )
+    }
+
+    fun triggerAutoSync(slotState: SlotPlaybackState?, silent: Boolean = false) {
+        val currentCues = _state.value.cues
+        if (currentCues.isEmpty()) {
+            if (!silent) _state.update { it.copy(autoSyncSummary = "Chưa có phụ đề để tự căn nhịp") }
+            return
+        }
+        val streamUrl = slotState?.activeStream?.url.orEmpty().ifBlank { lastStreamUrl }
+        val headers = slotState?.activeStream?.headers.orEmpty()
+        if (streamUrl.isBlank()) {
+            if (!silent) _state.update { it.copy(autoSyncSummary = "Chưa có luồng phát để phân tích âm thanh") }
+            return
+        }
+        autoSyncJob?.cancel()
+        if (!silent) _state.update { it.copy(autoSyncSummary = "Đang tự căn nhịp FFT theo giọng nói...") }
+        autoSyncJob = scope.launch {
+            val segments = hlsSegments.ifEmpty {
+                hlsExtractor.loadPlaylist(streamUrl, headers).orEmpty().also { loaded ->
+                    if (lastStreamUrl == streamUrl && loaded.isNotEmpty()) {
+                        hlsSegments = loaded
+                        hlsPlaylistChecked = true
+                    }
+                }
+            }
+            if (segments.isEmpty()) {
+                if (!silent) _state.update { it.copy(autoSyncSummary = "Tự căn FFT hiện hỗ trợ luồng HLS không mã hóa") }
+                return@launch
+            }
+            val pcmPair = hlsExtractor.extractWindowPcm16kMono(
+                segments = segments,
+                windowStartMs = 0L,
+                windowTargetMs = 95_000L,
+                headers = headers,
+                vocalBoost = true,
+                maxDurationSec = 100
+            )
+            if (lastStreamUrl != streamUrl || pcmPair == null) {
+                if (!silent) _state.update { it.copy(autoSyncSummary = "Không đọc được âm thanh để tự căn nhịp") }
+                return@launch
+            }
+            val activity = localRuntime?.sileroVad?.extractSpeechActivity20ms(pcmPair.first) ?: return@launch
+            val res = KotlinSubSync.estimateOffset(activity, _state.value.cues)
+            if (res.confident) {
+                val synced = KotlinSubSync.applySyncToCues(_state.value.cues, res)
+                val sign = if (res.offsetMs >= 0L) "+" else ""
+                val fpsNote = if (kotlin.math.abs(res.fpsScale - 1f) > 0.01f) " • khớp FPS" else ""
+                _state.update {
+                    it.copy(
+                        cues = synced,
+                        autoSyncSummary = "Đã tự căn FFT $sign%.1fs (z=%.1f)$fpsNote".format(res.offsetMs / 1000f, res.zScore)
+                    )
+                }
+            } else if (!silent) {
+                _state.update {
+                    it.copy(autoSyncSummary = "Chưa đủ lời thoại rõ để căn tự động (z=%.1f)".format(res.zScore))
+                }
+            }
         }
     }
 
@@ -379,6 +475,8 @@ class VodSubtitleController(
         cacheLoadJob?.cancel()
         hlsPlaylistJob?.cancel()
         hlsLookAheadJob?.cancel()
+        hardsubOcrJob?.cancel()
+        autoSyncJob?.cancel()
         realtimeConsumerJob?.cancel()
         dubbingEngine.release()
         scope.cancel()
@@ -406,9 +504,15 @@ class VodSubtitleController(
             return
         }
 
-        if (!liveAsrConfig.hasActiveTier2Credentials) {
+        val onDeviceNotReady = liveAsrConfig.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI &&
+            localRuntime?.senseVoice?.isModelAvailable != true
+        if (!liveAsrConfig.hasActiveTier2Credentials || onDeviceNotReady) {
             stopVodAudioCapture(slot0Controller)
-            val needHint = "Cần nhập Gemini / Groq Key hoặc LAN Whisper"
+            val needHint = if (liveAsrConfig.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI) {
+                "Chưa tải gói AI Offline (~228 MB) — bấm Tải gói AI"
+            } else {
+                "Cần nhập Gemini / Groq Key hoặc LAN Whisper"
+            }
             if (_state.value.audioAiTierLabel != needHint || _state.value.audioAiActive) {
                 _state.update { it.copy(audioAiActive = false, audioAiTierLabel = needHint, audioAiSpeechLevel = 0f) }
             }
@@ -468,10 +572,17 @@ class VodSubtitleController(
         }
 
         // Layer 3: Real-time ExoPlayer Audio-Tap Fallback (MP4, encrypted HLS, Stremio proxy, etc.)
-        val rtBadge = "Lớp 3 • Nghe trực tiếp ExoPlayer"
+        val rtBadge = if (liveAsrConfig.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI) {
+            "Lớp 3 • AI Offline trực tiếp (0 Key)"
+        } else {
+            "Lớp 3 • Nghe trực tiếp ExoPlayer"
+        }
         if (!_state.value.audioAiActive || _state.value.audioAiTierLabel != rtBadge) {
             _state.update { it.copy(audioAiActive = true, audioAiTierLabel = rtBadge, audioAiError = null) }
         }
+        val sileroScorer: ((ShortArray) -> Float)? = if (localRuntime?.sileroVad?.isModelAvailable == true) {
+            { frame512 -> localRuntime.sileroVad.scoreFrame512(frame512) }
+        } else null
         slot0Controller?.configureLiveAudioCapture(
             enabled = true,
             maxChunkMs = 3_600L,
@@ -480,8 +591,89 @@ class VodSubtitleController(
             },
             onWavChunkReady = { wavBytes, durMs ->
                 realtimeQueue.trySend(Triple(wavBytes, durMs, latestPositionMs))
-            }
+            },
+            vocalBoostEnabled = liveAsrConfig.vocalBoostEnabled,
+            vadScorer = sileroScorer
         )
+    }
+
+    private fun tickHardsubOcrLookAhead(
+        slotState: SlotPlaybackState,
+        config: VodDubbingConfig,
+        liveAsrConfig: LiveTvVietsubConfig
+    ) {
+        val rt = localRuntime ?: return
+        val streamUrl = slotState.activeStream?.url.orEmpty()
+        val headers = slotState.activeStream?.headers.orEmpty()
+        if (streamUrl.isBlank()) return
+        val posMs = slotState.positionMs.coerceAtLeast(0L)
+        val bucketStart = (posMs / HARDSUB_WINDOW_MS) * HARDSUB_WINDOW_MS
+        if (!_state.value.hardsubOcrActive || _state.value.audioAiTierLabel != "Lớp 2A • Đọc phụ đề cứng (OCR)") {
+            _state.update {
+                it.copy(
+                    hardsubOcrActive = true,
+                    audioAiActive = true,
+                    audioAiTierLabel = "Lớp 2A • Đọc phụ đề cứng (OCR)",
+                    audioAiError = null
+                )
+            }
+        }
+        if (bucketStart in ocrWindowStarts || hardsubOcrJob?.isActive == true) return
+        ocrWindowStarts.add(bucketStart)
+        hardsubOcrJob = scope.launch {
+            val segments = if (!hlsPlaylistChecked && hlsLookAheadSupported) {
+                hlsPlaylistChecked = true
+                hlsExtractor.loadPlaylist(streamUrl, headers).orEmpty().also { loaded ->
+                    if (lastStreamUrl == streamUrl && loaded.isNotEmpty()) hlsSegments = loaded
+                }
+            } else hlsSegments
+
+            val extracted = if (segments.isNotEmpty()) {
+                val win = hlsExtractor.downloadWindowTempFile(segments, bucketStart, HARDSUB_WINDOW_MS, headers, maxSegments = 10)
+                if (win == null) emptyList() else try {
+                    rt.hardsubOcr.extractCuesFromLocalFile(win.first, bucketStart, win.second, liveAsrConfig.sourceLangCode)
+                } finally {
+                    runCatching { win.first.delete() }
+                }
+            } else {
+                rt.hardsubOcr.extractCuesFromUrl(streamUrl, headers, bucketStart, HARDSUB_WINDOW_MS, liveAsrConfig.sourceLangCode)
+            }
+            if (lastStreamUrl != streamUrl) return@launch
+            if (extracted.isNotEmpty()) {
+                val viMap = if (config.vodContextTranslateEnabled) {
+                    rt.contextTranslator.translateBatchWithContext(
+                        lines = extracted.map { it.rawText },
+                        previousContextLines = listOfNotNull(lastAiContextLine.takeIf { it.isNotBlank() }),
+                        movieContext = latestMovieContext,
+                        allowOfflineFallback = config.vodOfflineTranslateFallback,
+                        sourceLangHint = liveAsrConfig.sourceLangCode
+                    )
+                } else {
+                    translator.translateLinesToVietnamese(extracted.map { it.rawText }, forceLatin = true)
+                }
+                val translated = extracted.map { cue ->
+                    val norm = cue.rawText.replace("\r", " ").replace("\n", " ").trim()
+                    val vi = viMap[norm]?.takeIf { it.isNotBlank() } ?: cue.rawText
+                    cue.copy(translatedText = SubtitleCinemaFormatter.formatCueText(vi))
+                }
+                lastAiContextLine = translated.last().displayText
+                val merged = SubtitleCinemaFormatter.polishTimeline(mergeAndSortCues(_state.value.cues, translated))
+                val bufferedEnd = (bucketStart + HARDSUB_WINDOW_MS).coerceAtLeast(_state.value.audioAiBufferedUntilMs)
+                _state.update {
+                    it.copy(
+                        sourceType = VodSubtitleSourceType.HARDSUB_OCR,
+                        selectedTrackLabel = "Vietsub OCR (Phụ đề cứng)",
+                        cues = merged,
+                        audioAiBufferedUntilMs = bufferedEnd,
+                        statusText = "OCR đã nhận ${merged.size} câu phụ đề"
+                    )
+                }
+                if (merged.size > lastCacheSavedSize) {
+                    lastCacheSavedSize = merged.size
+                    cacheStore.saveCachedCues(streamUrl, merged)
+                }
+            }
+        }
     }
 
     private fun runHlsLookAheadWindow(
@@ -523,7 +715,17 @@ class VodSubtitleController(
                 if (segs.isNotEmpty()) {
                     val needTranslate = segs.filter { it.vietnameseText.isNullOrBlank() }.map { it.originalText }
                     val viMap = if (needTranslate.isNotEmpty()) {
-                        translator.translateLinesToVietnamese(needTranslate, forceLatin = true)
+                        if (latestDubbingConfig.vodContextTranslateEnabled && localRuntime != null) {
+                            localRuntime.contextTranslator.translateBatchWithContext(
+                                lines = needTranslate,
+                                previousContextLines = listOfNotNull(lastAiContextLine.takeIf { it.isNotBlank() }),
+                                movieContext = latestMovieContext,
+                                allowOfflineFallback = latestDubbingConfig.vodOfflineTranslateFallback,
+                                sourceLangHint = segs.firstOrNull()?.detectedLang.orEmpty().ifBlank { liveAsrConfig.sourceLangCode }
+                            )
+                        } else {
+                            translator.translateLinesToVietnamese(needTranslate, forceLatin = true)
+                        }
                     } else {
                         emptyMap()
                     }
@@ -538,12 +740,14 @@ class VodSubtitleController(
                             startMs = seg.startMs,
                             endMs = seg.endMs,
                             rawText = seg.originalText,
-                            translatedText = cleanVi
+                            translatedText = SubtitleCinemaFormatter.formatCueText(cleanVi),
+                            emotionTag = seg.emotionTag,
+                            inferredMale = seg.inferredMale
                         )
                     }
                     if (newCues.isNotEmpty()) {
                         lastAiContextLine = newCues.last().displayText
-                        val merged = mergeAndSortCues(_state.value.cues, newCues)
+                        val merged = SubtitleCinemaFormatter.polishTimeline(mergeAndSortCues(_state.value.cues, newCues))
                         val bufferedEnd = (windowStartMs + actualDurMs).coerceAtLeast(_state.value.audioAiBufferedUntilMs)
                         _state.update {
                             it.copy(
@@ -589,8 +793,19 @@ class VodSubtitleController(
                         rawVi != null -> rawVi
                         asr.originalText.isBlank() -> ""
                         else -> {
-                            val map = translator.translateLinesToVietnamese(listOf(asr.originalText), forceLatin = true)
-                            map[asr.originalText.replace("\r", " ").replace("\n", " ").trim()] ?: asr.originalText
+                            val norm = asr.originalText.replace("\r", " ").replace("\n", " ").trim()
+                            val tr = if (cfg.vodContextTranslateEnabled && localRuntime != null) {
+                                localRuntime.contextTranslator.translateBatchWithContext(
+                                    lines = listOf(norm),
+                                    previousContextLines = listOfNotNull(lastAiContextLine.takeIf { it.isNotBlank() }),
+                                    movieContext = latestMovieContext,
+                                    allowOfflineFallback = cfg.vodOfflineTranslateFallback,
+                                    sourceLangHint = asr.detectedLang.ifBlank { liveCfg.sourceLangCode }
+                                )[norm]
+                            } else {
+                                translator.translateLinesToVietnamese(listOf(norm), forceLatin = true)[norm]
+                            }
+                            SubtitleCinemaFormatter.formatCueText(tr ?: asr.originalText)
                         }
                     }.trim()
                     if (finalVi.isNotBlank()) {
@@ -602,7 +817,9 @@ class VodSubtitleController(
                             startMs = startMs,
                             endMs = endMs,
                             rawText = asr.originalText.ifBlank { finalVi },
-                            translatedText = finalVi
+                            translatedText = finalVi,
+                            emotionTag = asr.emotionTag,
+                            inferredMale = asr.inferredMale
                         )
                         val merged = mergeAndSortCues(_state.value.cues, listOf(cue))
                         _state.update {
@@ -621,7 +838,9 @@ class VodSubtitleController(
                                 rawText = finalVi,
                                 durationMs = 3_200L,
                                 cueStartMs = startMs,
-                                config = cfg
+                                config = cfg,
+                                emotionTag = asr.emotionTag,
+                                acousticMaleHint = asr.inferredMale
                             )
                         }
                         if (merged.size - lastCacheSavedSize >= 4) {
@@ -694,7 +913,34 @@ class VodSubtitleController(
 
         windowTranslateJob = scope.launch {
             _state.update { it.copy(translating = true) }
-            val updated = repository.translateCueWindow(snapshot, startIdx, windowSize = 24, translator = translator)
+            val updated = if (config.vodContextTranslateEnabled && localRuntime != null) {
+                val safeStart = startIdx.coerceIn(0, snapshot.lastIndex)
+                val safeEnd = (safeStart + 20).coerceAtMost(snapshot.size)
+                val prevCtx = ((safeStart - 2).coerceAtLeast(0) until safeStart)
+                    .mapNotNull { snapshot.getOrNull(it)?.displayText }
+                val batchLines = (safeStart until safeEnd)
+                    .map { snapshot[it] }
+                    .filter { it.translatedText == null }
+                    .map { it.rawText }
+                val translatedMap = if (batchLines.isNotEmpty()) {
+                    localRuntime.contextTranslator.translateBatchWithContext(
+                        lines = batchLines,
+                        previousContextLines = prevCtx,
+                        movieContext = latestMovieContext,
+                        allowOfflineFallback = config.vodOfflineTranslateFallback,
+                        sourceLangHint = latestLiveAsrConfig.sourceLangCode
+                    )
+                } else emptyMap()
+                snapshot.mapIndexed { idx, cue ->
+                    if (idx in safeStart until safeEnd && cue.translatedText == null) {
+                        val key = cue.rawText.replace("\r", " ").replace("\n", " ").trim()
+                        val vi = translatedMap[key]
+                        if (!vi.isNullOrBlank()) cue.copy(translatedText = SubtitleCinemaFormatter.formatCueText(vi)) else cue
+                    } else cue
+                }
+            } else {
+                repository.translateCueWindow(snapshot, startIdx, windowSize = 24, translator = translator)
+            }
             val currentIdx = _state.value.activeCueIndex
             val refreshedText = if (config.subtitlesEnabled && currentIdx in updated.indices) {
                 updated[currentIdx].displayText
@@ -744,12 +990,17 @@ class VodSubtitleController(
         hlsExtractFailures = 0
         hlsSegments = emptyList()
         transcribedWindowStarts.clear()
+        ocrWindowStarts.clear()
+        autoSyncAttemptedForVideo = false
         loadJob?.cancel()
         windowTranslateJob?.cancel()
         liveTranslateJob?.cancel()
         cacheLoadJob?.cancel()
         hlsPlaylistJob?.cancel()
         hlsLookAheadJob?.cancel()
+        hardsubOcrJob?.cancel()
+        autoSyncJob?.cancel()
+        localRuntime?.sileroVad?.resetStreamState()
         slot0Controller?.configureLiveAudioCapture(false, 3_600L, {}, { _, _ -> })
         dubbingEngine.stopAndFlush()
         _state.update {
@@ -780,5 +1031,6 @@ class VodSubtitleController(
     companion object {
         private const val LOOKAHEAD_WINDOW_MS = 40_000L
         private const val LOOKAHEAD_PREFETCH_LEAD_MS = 32_000L
+        private const val HARDSUB_WINDOW_MS = 24_000L
     }
 }

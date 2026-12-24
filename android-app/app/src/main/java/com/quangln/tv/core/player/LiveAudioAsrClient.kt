@@ -1,6 +1,10 @@
 package com.quangln.tv.core.player
 
 import android.util.Base64
+import com.quangln.tv.core.vietsub.AudioVocalFrontend
+import com.quangln.tv.core.vietsub.PcmWavCodec
+import com.quangln.tv.core.vietsub.StreamingTranscriptStabilizer
+import com.quangln.tv.core.vietsub.ZeroApiVietsubRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,17 +19,27 @@ import java.util.concurrent.TimeUnit
 
 data class LiveAsrResult(
     val originalText: String,
-    val vietnameseText: String? = null
+    val vietnameseText: String? = null,
+    val detectedLang: String = "",
+    val emotionTag: String = "",
+    val inferredMale: Boolean? = null
 )
 
 data class TimedAsrSegment(
     val startMs: Long,
     val endMs: Long,
     val originalText: String,
-    val vietnameseText: String? = null
+    val vietnameseText: String? = null,
+    val detectedLang: String = "",
+    val emotionTag: String = "",
+    val inferredMale: Boolean? = null
 )
 
-class LiveAudioAsrClient {
+class LiveAudioAsrClient(
+    private val localRuntime: ZeroApiVietsubRuntime? = null
+) {
+    private val streamStabilizer = StreamingTranscriptStabilizer()
+    private val audioEnhancer = AudioVocalFrontend()
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -48,6 +62,11 @@ class LiveAudioAsrClient {
     ): Result<List<TimedAsrSegment>> = withContext(Dispatchers.IO) {
         runCatching {
             when (config.resolvedEngine) {
+                LiveAsrEngine.ON_DEVICE_AI -> transcribeTimedOnDeviceWindow(
+                    wavBytes = wavBytes,
+                    windowStartMs = windowStartMs,
+                    config = config
+                )
                 LiveAsrEngine.GEMINI_AUDIO -> transcribeTimedGeminiWindow(
                     wavBytes, windowStartMs, windowDurationMs, config, previousContext
                 )
@@ -82,6 +101,10 @@ class LiveAudioAsrClient {
     ): Result<LiveAsrResult> = withContext(Dispatchers.IO) {
         runCatching {
             when (config.resolvedEngine) {
+                LiveAsrEngine.ON_DEVICE_AI -> transcribeOnDeviceChunk(
+                    wavBytes = wavBytes,
+                    config = config
+                )
                 LiveAsrEngine.GEMINI_AUDIO -> transcribeWithGemini(wavBytes, config, previousContext)
                 LiveAsrEngine.GROQ_WHISPER -> transcribeWithWhisperEndpoint(
                     url = "https://api.groq.com/openai/v1/audio/transcriptions",
@@ -101,6 +124,65 @@ class LiveAudioAsrClient {
                 )
             }
         }
+    }
+
+    private fun transcribeTimedOnDeviceWindow(
+        wavBytes: ByteArray,
+        windowStartMs: Long,
+        config: LiveTvVietsubConfig
+    ): List<TimedAsrSegment> {
+        val rt = localRuntime ?: error("Runtime AI Offline chưa khởi tạo")
+        if (!rt.senseVoice.isModelAvailable) {
+            error("Chưa tải gói AI Offline (~228 MB)")
+        }
+        val rawPcm = PcmWavCodec.decodeWav16kMonoToShortArray(wavBytes)
+        if (rawPcm.size < 3_200) return emptyList()
+        val enhanced = audioEnhancer.enhanceMonoPcm16(rawPcm)
+        val utterances = rt.sileroVad.segmentUtterances(enhanced)
+        if (utterances.isEmpty()) return emptyList()
+
+        val lang = config.sourceLangCode.ifBlank { "auto" }
+        val out = mutableListOf<TimedAsrSegment>()
+        for (u in utterances) {
+            val tr = rt.senseVoice.transcribePcm16(u.pcm, langHint = lang).getOrNull() ?: continue
+            if (!tr.isValidSpeech || tr.text.isBlank()) continue
+            out.add(
+                TimedAsrSegment(
+                    startMs = windowStartMs + u.startMs,
+                    endMs = windowStartMs + u.endMs,
+                    originalText = tr.text,
+                    vietnameseText = null,
+                    detectedLang = tr.detectedLang,
+                    emotionTag = tr.emotionTag,
+                    inferredMale = tr.acousticHint.inferredMale
+                )
+            )
+        }
+        return out
+    }
+
+    private fun transcribeOnDeviceChunk(
+        wavBytes: ByteArray,
+        config: LiveTvVietsubConfig
+    ): LiveAsrResult {
+        val rt = localRuntime ?: error("Runtime AI Offline chưa khởi tạo")
+        if (!rt.senseVoice.isModelAvailable) {
+            error("Chưa tải gói AI Offline (~228 MB)")
+        }
+        val rawPcm = PcmWavCodec.decodeWav16kMonoToShortArray(wavBytes)
+        if (rawPcm.size < 3_200) return LiveAsrResult("")
+        val enhanced = audioEnhancer.enhanceMonoPcm16(rawPcm)
+        val lang = config.sourceLangCode.ifBlank { "auto" }
+        val tr = rt.senseVoice.transcribePcm16(enhanced, langHint = lang).getOrThrow()
+        if (!tr.isValidSpeech || tr.text.isBlank()) return LiveAsrResult("")
+        val committed = streamStabilizer.deduplicateAndCommit(tr.text)
+        return LiveAsrResult(
+            originalText = committed,
+            vietnameseText = null,
+            detectedLang = tr.detectedLang,
+            emotionTag = tr.emotionTag,
+            inferredMale = tr.acousticHint.inferredMale
+        )
     }
 
     private fun transcribeWithGemini(
