@@ -8,6 +8,7 @@ import com.quangln.tv.core.player.SlotPlaybackState
 import com.quangln.tv.core.player.TvPlayerController
 import com.quangln.tv.core.vietsub.KotlinSubSync
 import com.quangln.tv.core.vietsub.SubtitleCinemaFormatter
+import com.quangln.tv.core.vietsub.SubtitleLlmCredentials
 import com.quangln.tv.core.vietsub.SubtitleMovieContext
 import com.quangln.tv.core.vietsub.ZeroApiVietsubRuntime
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ class VodSubtitleController(
 
     private val dubbingEngine = VodDubbingEngine(
         context = context,
+        localRuntime = localRuntime,
         onDuckingChanged = onDuckingChanged,
         onSpeakingStateChanged = { speaking, speaker ->
             _state.update { it.copy(isSpeakingDub = speaking, activeSpeakerLabel = speaker) }
@@ -78,6 +80,7 @@ class VodSubtitleController(
     private val transcribedWindowStarts = HashSet<Long>()
     private val ocrWindowStarts = HashSet<Long>()
     private var lastAiContextLine: String = ""
+    private val recentAiContextLines = ArrayDeque<String>(4)
     private var lastCacheSavedSize: Int = 0
     private var autoSyncAttemptedForVideo: Boolean = false
 
@@ -147,6 +150,8 @@ class VodSubtitleController(
                 val line = activeCue.displayText
                 val stillForeign = translator.detectForeignScriptLang(line) != null
                 if (line.isNotBlank() && (!config.autoTranslateForeignSub || !stillForeign || activeCue.translatedText != null)) {
+                    val movieGenre = localRuntime?.contextTranslator?.detectGenreProfile(latestMovieContext)
+                        ?: com.quangln.tv.core.vietsub.SubtitleGenreProfile.MODERN_DRAMA
                     dubbingEngine.speakCue(
                         cueKey = "cue_${activeCue.index}_${line.hashCode()}",
                         rawText = line,
@@ -154,13 +159,26 @@ class VodSubtitleController(
                         cueStartMs = activeCue.startMs,
                         config = config,
                         emotionTag = activeCue.emotionTag,
-                        acousticMaleHint = activeCue.inferredMale
+                        acousticMaleHint = activeCue.inferredMale,
+                        genre = movieGenre
                     )
-                    if (activeIdx + 1 < cues.size && lastPrefetchedCueIdx != activeIdx + 1) {
-                        lastPrefetchedCueIdx = activeIdx + 1
-                        val nextCue = cues[activeIdx + 1]
-                        if (nextCue.translatedText != null || !config.autoTranslateForeignSub) {
-                            dubbingEngine.prefetchCue(nextCue.displayText, config)
+                    if (lastPrefetchedCueIdx != activeIdx) {
+                        lastPrefetchedCueIdx = activeIdx
+                        // Prefetch next 2 cues so On-Device ONNX PCM is warm at 0ms playback latency
+                        for (ahead in 1..2) {
+                            val nextIdx = activeIdx + ahead
+                            if (nextIdx >= cues.size) break
+                            val nextCue = cues[nextIdx]
+                            if (nextCue.translatedText != null || !config.autoTranslateForeignSub) {
+                                dubbingEngine.prefetchCue(
+                                    rawText = nextCue.displayText,
+                                    config = config,
+                                    emotionTag = nextCue.emotionTag,
+                                    acousticMaleHint = nextCue.inferredMale,
+                                    durationMs = (nextCue.endMs - nextCue.startMs).coerceAtLeast(900L),
+                                    genre = movieGenre
+                                )
+                            }
                         }
                     }
                 }
@@ -239,12 +257,15 @@ class VodSubtitleController(
             )
         }
         if (config.dubbingEnabled && !slotState.isPaused && displayLine.isNotBlank()) {
+            val movieGenre = localRuntime?.contextTranslator?.detectGenreProfile(latestMovieContext)
+                ?: com.quangln.tv.core.vietsub.SubtitleGenreProfile.MODERN_DRAMA
             dubbingEngine.speakCue(
                 cueKey = "emb_${displayLine.hashCode()}",
                 rawText = displayLine,
                 durationMs = 3_200L,
                 cueStartMs = slotState.positionMs,
-                config = config
+                config = config,
+                genre = movieGenre
             )
         }
     }
@@ -640,14 +661,28 @@ class VodSubtitleController(
             }
             if (lastStreamUrl != streamUrl) return@launch
             if (extracted.isNotEmpty()) {
+                val llmCreds = SubtitleLlmCredentials(
+                    groqApiKey = liveAsrConfig.groqApiKey,
+                    geminiApiKey = liveAsrConfig.geminiApiKey,
+                    enabled = liveAsrConfig.llmEmotionTranslateEnabled
+                )
                 val viMap = if (config.vodContextTranslateEnabled) {
-                    rt.contextTranslator.translateBatchWithContext(
-                        lines = extracted.map { it.rawText },
-                        previousContextLines = listOfNotNull(lastAiContextLine.takeIf { it.isNotBlank() }),
-                        movieContext = latestMovieContext,
-                        allowOfflineFallback = config.vodOfflineTranslateFallback,
-                        sourceLangHint = liveAsrConfig.sourceLangCode
-                    )
+                    val out = LinkedHashMap<String, String>(extracted.size)
+                    extracted.chunked(6).forEach { group ->
+                        val chunkCtx = recentAiContextLines.toList().ifEmpty {
+                            listOfNotNull(lastAiContextLine.takeIf { it.isNotBlank() })
+                        }
+                        val subMap = rt.contextTranslator.translateBatchWithContext(
+                            lines = group.map { it.rawText },
+                            previousContextLines = chunkCtx,
+                            movieContext = latestMovieContext,
+                            allowOfflineFallback = config.vodOfflineTranslateFallback,
+                            sourceLangHint = liveAsrConfig.sourceLangCode,
+                            llmCredentials = llmCreds
+                        )
+                        out.putAll(subMap)
+                    }
+                    out
                 } else {
                     translator.translateLinesToVietnamese(extracted.map { it.rawText }, forceLatin = true)
                 }
@@ -656,7 +691,7 @@ class VodSubtitleController(
                     val vi = viMap[norm]?.takeIf { it.isNotBlank() } ?: cue.rawText
                     cue.copy(translatedText = SubtitleCinemaFormatter.formatCueText(vi))
                 }
-                lastAiContextLine = translated.last().displayText
+                recordRecentAiContext(translated.map { it.displayText })
                 val merged = SubtitleCinemaFormatter.polishTimeline(mergeAndSortCues(_state.value.cues, translated))
                 val bufferedEnd = (bucketStart + HARDSUB_WINDOW_MS).coerceAtLeast(_state.value.audioAiBufferedUntilMs)
                 _state.update {
@@ -713,18 +748,43 @@ class VodSubtitleController(
 
             asrRes.onSuccess { segs ->
                 if (segs.isNotEmpty()) {
-                    val needTranslate = segs.filter { it.vietnameseText.isNullOrBlank() }.map { it.originalText }
-                    val viMap = if (needTranslate.isNotEmpty()) {
+                    val needTranslateSegs = segs.filter { it.vietnameseText.isNullOrBlank() }
+                    val viMap = if (needTranslateSegs.isNotEmpty()) {
                         if (latestDubbingConfig.vodContextTranslateEnabled && localRuntime != null) {
-                            localRuntime.contextTranslator.translateBatchWithContext(
-                                lines = needTranslate,
-                                previousContextLines = listOfNotNull(lastAiContextLine.takeIf { it.isNotBlank() }),
-                                movieContext = latestMovieContext,
-                                allowOfflineFallback = latestDubbingConfig.vodOfflineTranslateFallback,
-                                sourceLangHint = segs.firstOrNull()?.detectedLang.orEmpty().ifBlank { liveAsrConfig.sourceLangCode }
+                            val llmCreds = SubtitleLlmCredentials(
+                                groqApiKey = liveAsrConfig.groqApiKey,
+                                geminiApiKey = liveAsrConfig.geminiApiKey,
+                                enabled = liveAsrConfig.llmEmotionTranslateEnabled
                             )
+                            val out = LinkedHashMap<String, String>(needTranslateSegs.size)
+                            val rollingCtx = ArrayDeque<String>(recentAiContextLines)
+                            if (rollingCtx.isEmpty() && lastAiContextLine.isNotBlank()) {
+                                rollingCtx.addLast(lastAiContextLine)
+                            }
+                            needTranslateSegs.chunked(6).forEach { group ->
+                                val subMap = localRuntime.contextTranslator.translateBatchWithContext(
+                                    lines = group.map { it.originalText },
+                                    previousContextLines = rollingCtx.toList(),
+                                    movieContext = latestMovieContext,
+                                    allowOfflineFallback = latestDubbingConfig.vodOfflineTranslateFallback,
+                                    sourceLangHint = group.firstOrNull()?.detectedLang.orEmpty().ifBlank { liveAsrConfig.sourceLangCode },
+                                    emotionHints = group.map { it.emotionTag },
+                                    speakerGenderHints = group.map { it.inferredMale },
+                                    llmCredentials = llmCreds
+                                )
+                                out.putAll(subMap)
+                                group.forEach { seg ->
+                                    val k = seg.originalText.replace("\r", " ").replace("\n", " ").trim()
+                                    val v = subMap[k]?.replace('\n', ' ')?.trim()
+                                    if (!v.isNullOrBlank()) {
+                                        rollingCtx.addLast(v)
+                                        while (rollingCtx.size > 3) rollingCtx.removeFirst()
+                                    }
+                                }
+                            }
+                            out
                         } else {
-                            translator.translateLinesToVietnamese(needTranslate, forceLatin = true)
+                            translator.translateLinesToVietnamese(needTranslateSegs.map { it.originalText }, forceLatin = true)
                         }
                     } else {
                         emptyMap()
@@ -746,7 +806,7 @@ class VodSubtitleController(
                         )
                     }
                     if (newCues.isNotEmpty()) {
-                        lastAiContextLine = newCues.last().displayText
+                        recordRecentAiContext(newCues.map { it.displayText })
                         val merged = SubtitleCinemaFormatter.polishTimeline(mergeAndSortCues(_state.value.cues, newCues))
                         val bufferedEnd = (windowStartMs + actualDurMs).coerceAtLeast(_state.value.audioAiBufferedUntilMs)
                         _state.update {
@@ -785,7 +845,13 @@ class VodSubtitleController(
                     continue
                 }
                 val streamUrlSnapshot = lastStreamUrl
-                val res = asrClient.processChunk(wavBytes, liveCfg, lastAiContextLine)
+                val res = asrClient.processChunk(
+                    wavBytes = wavBytes,
+                    config = liveCfg,
+                    previousContext = lastAiContextLine,
+                    alreadyVocalEnhanced = liveCfg.vocalBoostEnabled,
+                    needAcousticPitch = cfg.dubbingEnabled
+                )
                 if (streamUrlSnapshot != lastStreamUrl) continue
                 res.onSuccess { asr ->
                     val rawVi = asr.vietnameseText?.takeIf { it.isNotBlank() }
@@ -797,10 +863,19 @@ class VodSubtitleController(
                             val tr = if (cfg.vodContextTranslateEnabled && localRuntime != null) {
                                 localRuntime.contextTranslator.translateBatchWithContext(
                                     lines = listOf(norm),
-                                    previousContextLines = listOfNotNull(lastAiContextLine.takeIf { it.isNotBlank() }),
+                                    previousContextLines = recentAiContextLines.toList().ifEmpty {
+                                        listOfNotNull(lastAiContextLine.takeIf { it.isNotBlank() })
+                                    },
                                     movieContext = latestMovieContext,
                                     allowOfflineFallback = cfg.vodOfflineTranslateFallback,
-                                    sourceLangHint = asr.detectedLang.ifBlank { liveCfg.sourceLangCode }
+                                    sourceLangHint = asr.detectedLang.ifBlank { liveCfg.sourceLangCode },
+                                    emotionHints = listOf(asr.emotionTag),
+                                    speakerGenderHints = listOf(asr.inferredMale),
+                                    llmCredentials = SubtitleLlmCredentials(
+                                        groqApiKey = liveCfg.groqApiKey,
+                                        geminiApiKey = liveCfg.geminiApiKey,
+                                        enabled = liveCfg.llmEmotionTranslateEnabled
+                                    )
                                 )[norm]
                             } else {
                                 translator.translateLinesToVietnamese(listOf(norm), forceLatin = true)[norm]
@@ -809,7 +884,7 @@ class VodSubtitleController(
                         }
                     }.trim()
                     if (finalVi.isNotBlank()) {
-                        lastAiContextLine = finalVi
+                        recordRecentAiContext(listOf(finalVi))
                         val startMs = (posMs - chunkMs).coerceAtLeast(0L)
                         val endMs = posMs + 3_500L
                         val cue = VodSubtitleCue(
@@ -923,13 +998,33 @@ class VodSubtitleController(
                     .filter { it.translatedText == null }
                     .map { it.rawText }
                 val translatedMap = if (batchLines.isNotEmpty()) {
-                    localRuntime.contextTranslator.translateBatchWithContext(
-                        lines = batchLines,
-                        previousContextLines = prevCtx,
-                        movieContext = latestMovieContext,
-                        allowOfflineFallback = config.vodOfflineTranslateFallback,
-                        sourceLangHint = latestLiveAsrConfig.sourceLangCode
+                    val llmCreds = SubtitleLlmCredentials(
+                        groqApiKey = latestLiveAsrConfig.groqApiKey,
+                        geminiApiKey = latestLiveAsrConfig.geminiApiKey,
+                        enabled = latestLiveAsrConfig.llmEmotionTranslateEnabled
                     )
+                    val out = LinkedHashMap<String, String>(batchLines.size)
+                    val rollingCtx = ArrayDeque<String>(prevCtx)
+                    batchLines.chunked(6).forEach { chunk ->
+                        val subMap = localRuntime.contextTranslator.translateBatchWithContext(
+                            lines = chunk,
+                            previousContextLines = rollingCtx.toList(),
+                            movieContext = latestMovieContext,
+                            allowOfflineFallback = config.vodOfflineTranslateFallback,
+                            sourceLangHint = latestLiveAsrConfig.sourceLangCode,
+                            llmCredentials = llmCreds
+                        )
+                        out.putAll(subMap)
+                        chunk.forEach { rawLine ->
+                            val k = rawLine.replace("\r", " ").replace("\n", " ").trim()
+                            val v = subMap[k]?.replace('\n', ' ')?.trim()
+                            if (!v.isNullOrBlank()) {
+                                rollingCtx.addLast(v)
+                                while (rollingCtx.size > 3) rollingCtx.removeFirst()
+                            }
+                        }
+                    }
+                    out
                 } else emptyMap()
                 snapshot.mapIndexed { idx, cue ->
                     if (idx in safeStart until safeEnd && cue.translatedText == null) {
@@ -978,12 +1073,27 @@ class VodSubtitleController(
         return -1
     }
 
+    private fun recordRecentAiContext(lines: List<String>) {
+        for (line in lines) {
+            val clean = line.replace('\n', ' ').trim()
+            if (clean.isEmpty()) continue
+            lastAiContextLine = clean
+            if (recentAiContextLines.lastOrNull() != clean) {
+                recentAiContextLines.addLast(clean)
+                while (recentAiContextLines.size > 3) {
+                    recentAiContextLines.removeFirst()
+                }
+            }
+        }
+    }
+
     private fun resetForNewVideo(channelId: String, streamUrl: String, slot0Controller: TvPlayerController? = null) {
         lastChannelId = channelId
         lastStreamUrl = streamUrl
         lastEmbeddedRaw = ""
         lastPrefetchedCueIdx = -1
         lastAiContextLine = ""
+        recentAiContextLines.clear()
         lastCacheSavedSize = 0
         hlsPlaylistChecked = false
         hlsLookAheadSupported = true

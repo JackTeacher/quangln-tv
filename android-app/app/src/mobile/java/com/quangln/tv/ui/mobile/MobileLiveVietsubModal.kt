@@ -174,6 +174,15 @@ fun MobileLiveVietsubModal(
                     viewModel.updateLiveTvVietsubConfig { it.copy(vocalBoostEnabled = v, offlineTranslateFallback = v) }
                 }
             )
+            LiveVietsubToggleTile(
+                title = "Biên dịch cảm xúc điện ảnh (LLM)",
+                subtitle = "Nghe 0đ trên máy + dịch text siêu tốc (~0.2s) bằng Groq/Gemini; tự lùi về 0-Key nếu chưa nhập khóa",
+                checked = config.llmEmotionTranslateEnabled,
+                accent = accent,
+                onCheckedChange = { v ->
+                    viewModel.updateLiveTvVietsubConfig { it.copy(llmEmotionTranslateEnabled = v) }
+                }
+            )
 
             Text("CHẾ ĐỘ HYBRID 2 TẦNG", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -235,6 +244,23 @@ fun MobileLiveVietsubModal(
                     onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
                     onDelete = { viewModel.deleteOnDeviceVietsubModels() }
                 )
+                if (config.llmEmotionTranslateEnabled) {
+                    OnDeviceLlmKeyCard(
+                        groqApiKey = config.groqApiKey,
+                        geminiApiKey = config.geminiApiKey,
+                        accent = accent,
+                        tfColors = tfColors,
+                        onSaveKeys = { groq, gemini ->
+                            viewModel.updateLiveTvVietsubConfig {
+                                it.copy(groqApiKey = groq.trim(), geminiApiKey = gemini.trim())
+                            }
+                            viewModel.showToast(
+                                if (groq.isNotBlank() || gemini.isNotBlank()) "Đã bật Dịch cảm xúc LLM"
+                                else "Đã chuyển về Dịch ngữ cảnh 0-Key"
+                            )
+                        }
+                    )
+                }
             } else {
                 val fieldLabel = when (config.resolvedEngine) {
                     LiveAsrEngine.ON_DEVICE_AI -> ""
@@ -301,7 +327,7 @@ fun MobileLiveVietsubModal(
             }
 
             Text(
-                text = "Cỡ chữ phụ đề: ${config.subtitleSizeSp.roundToInt()}sp • Cụm nghe tối đa: ${"%.1f".format(config.chunkMaxSeconds)}s",
+                text = "Cỡ chữ: ${config.subtitleSizeSp.roundToInt()}sp • Cụm nghe tối đa: ${"%.1f".format(config.chunkMaxSeconds)}s (nhỏ = ít trễ)",
                 color = colors.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
@@ -315,9 +341,9 @@ fun MobileLiveVietsubModal(
                     modifier = Modifier.weight(1f)
                 )
                 Slider(
-                    value = config.chunkMaxSeconds.coerceIn(2.5f, 5.2f),
+                    value = config.chunkMaxSeconds.coerceIn(1.6f, 4.5f),
                     onValueChange = { sec -> viewModel.updateLiveTvVietsubConfig { it.copy(chunkMaxSeconds = sec) } },
-                    valueRange = 2.5f..5.2f,
+                    valueRange = 1.6f..4.5f,
                     colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent),
                     modifier = Modifier.weight(1f)
                 )
@@ -368,6 +394,68 @@ private fun LiveVietsubToggleTile(
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(checkedTrackColor = accent)
             )
+        }
+    }
+}
+
+@Composable
+private fun OnDeviceLlmKeyCard(
+    groqApiKey: String,
+    geminiApiKey: String,
+    accent: Color,
+    tfColors: androidx.compose.material3.TextFieldColors,
+    onSaveKeys: (groq: String, gemini: String) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    var groqDraft by remember(groqApiKey) { mutableStateOf(groqApiKey) }
+    var geminiDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
+    val activeLabel = when {
+        groqApiKey.isNotBlank() -> "✓ Đang bật Dịch cảm xúc LLM (Groq siêu tốc)"
+        geminiApiKey.isNotBlank() -> "✓ Đang bật Dịch cảm xúc LLM (Gemini Flash Lite)"
+        else -> "Đang dùng Dịch ngữ cảnh 0-Key (nhập Key miễn phí để tăng cảm xúc)"
+    }
+    val activeColor = if (groqApiKey.isNotBlank() || geminiApiKey.isNotBlank()) Color(0xFF22C55E) else colors.textSecondary
+
+    Surface(
+        color = colors.surface800,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                text = "NÂNG CẤP DỊCH CẢM XÚC (TÙY CHỌN)",
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(text = activeLabel, color = activeColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = groqDraft,
+                onValueChange = { groqDraft = it },
+                label = { Text("Groq API Key (gsk_... khuyên dùng ~0.2s)", fontSize = 11.5.sp) },
+                singleLine = true,
+                colors = tfColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = geminiDraft,
+                onValueChange = { geminiDraft = it },
+                label = { Text("Gemini API Key (AI Studio dự phòng)", fontSize = 11.5.sp) },
+                singleLine = true,
+                colors = tfColors,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                onClick = { onSaveKeys(groqDraft, geminiDraft) },
+                border = BorderStroke(1.dp, accent),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Lưu khóa dịch cảm xúc", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
         }
     }
 }

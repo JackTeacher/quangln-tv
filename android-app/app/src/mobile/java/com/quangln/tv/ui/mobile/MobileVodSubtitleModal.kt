@@ -84,6 +84,8 @@ fun MobileVodSubtitleModal(
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
+    val voicesState by viewModel.dubbingVoicesState.collectAsStateWithLifecycle()
+    val lastTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
     val cfg = settings.vodDubbingConfig
 
     var customSubUrl by remember { mutableStateOf("") }
@@ -437,7 +439,25 @@ fun MobileVodSubtitleModal(
                                 }
                             }
 
-                            if (cfg.resolvedVoiceEngine == VodVoiceEngine.ELEVENLABS) {
+                            if (cfg.resolvedVoiceEngine == VodVoiceEngine.ON_DEVICE_ONNX) {
+                                MobileOnDeviceDubbingVoiceSection(
+                                    cfg = cfg,
+                                    voicesState = voicesState,
+                                    accent = accent,
+                                    onToggleAutoDirector = { on ->
+                                        viewModel.updateVodDubbingConfig { it.copy(autoDirectorEnabled = on) }
+                                    },
+                                    onSelectFemaleVoice = { vid ->
+                                        viewModel.updateVodDubbingConfig { it.copy(onnxVoiceId = vid) }
+                                    },
+                                    onSelectMaleVoice = { vid ->
+                                        viewModel.updateVodDubbingConfig { it.copy(onnxMaleVoiceId = vid) }
+                                    },
+                                    onDownloadPack = { pid -> viewModel.downloadDubbingVoicePack(pid) },
+                                    onCancelDownload = { viewModel.cancelDubbingVoiceDownload() },
+                                    onDeletePack = { pid -> viewModel.deleteDubbingVoicePack(pid) }
+                                )
+                            } else if (cfg.resolvedVoiceEngine == VodVoiceEngine.ELEVENLABS) {
                                 OutlinedTextField(
                                     value = elevenKey,
                                     onValueChange = {
@@ -466,11 +486,26 @@ fun MobileVodSubtitleModal(
                                         customTtsEndpoint = it
                                         viewModel.updateVodDubbingConfig { c -> c.copy(customTtsUrl = it.trim()) }
                                     },
-                                    label = { Text("URL Server Giọng mẫu (F5-TTS / LAN)", fontSize = 11.sp) },
-                                    placeholder = { Text("http://192.168.1.x:8800/tts", fontSize = 11.sp) },
+                                    label = { Text("URL Trạm LAN (VieNeu / Piper / F5-TTS)", fontSize = 11.sp) },
+                                    placeholder = { Text("http://192.168.1.x:8800/v1/audio/speech", fontSize = 11.sp) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                if (lastTvUrl.isNotBlank() && voicesState.hasAnyVoiceInstalled) {
+                                    OutlinedButton(
+                                        onClick = { viewModel.pushMobileLanTtsToTv(lastTvUrl) },
+                                        border = BorderStroke(1.dp, accent),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "Phát giọng ONNX từ điện thoại này sang TV",
+                                            color = accent,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
 
                             Text("Giảm âm lượng phim gốc khi đọc (${(cfg.duckingLevel * 100).toInt()}%)", color = colors.textSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)

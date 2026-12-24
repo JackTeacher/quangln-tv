@@ -37,10 +37,11 @@ enum class VodSubtitleSourceType {
 }
 
 enum class VodVoiceEngine(val id: String, val label: String, val subtitle: String) {
-    NEURAL_ONLINE("neural_online", "Google MP3 (Mượt)", "Miễn phí • Tự điều chỉnh nhịp & tông giọng"),
+    ON_DEVICE_ONNX("on_device_onnx", "AI Offline ONNX (0 Key)", "Giọng Việt cảm xúc trên máy • Đa nhân vật, 0đ"),
+    NEURAL_ONLINE("neural_online", "Google MP3 (Dự phòng)", "Miễn phí • Tự điều chỉnh nhịp & tông giọng"),
     ANDROID_TTS("android_tts", "Android TTS (Offline)", "Đọc trực tiếp trên máy • Không cần mạng"),
     ELEVENLABS("elevenlabs", "ElevenLabs (Giọng mẫu AI)", "Dùng API Key & Voice ID giọng mẫu của bạn"),
-    CUSTOM_URL("custom_url", "Server Giọng mẫu (F5-TTS)", "Gọi URL Server LAN / Cloud GPU của bạn");
+    CUSTOM_URL("custom_url", "Trạm LAN (Mobile / VieNeu / F5-TTS)", "Gọi giọng phòng thu hoặc clone từ PC/NAS/điện thoại");
 
     companion object {
         fun fromId(id: String): VodVoiceEngine =
@@ -79,7 +80,10 @@ data class VodDubbingConfig(
     val vodHardsubOcrEnabled: Boolean = false,
     val vodContextTranslateEnabled: Boolean = true,
     val vodOfflineTranslateFallback: Boolean = true,
-    val vodAutoSyncSubEnabled: Boolean = true
+    val vodAutoSyncSubEnabled: Boolean = true,
+    val onnxVoiceId: String = "auto",
+    val onnxMaleVoiceId: String = "auto",
+    val autoDirectorEnabled: Boolean = true
 ) {
     val resolvedVoiceEngine: VodVoiceEngine
         get() = VodVoiceEngine.fromId(voiceEngineId)

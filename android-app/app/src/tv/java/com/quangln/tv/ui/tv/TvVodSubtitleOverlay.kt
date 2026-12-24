@@ -52,6 +52,7 @@ fun TvVodSubtitleOverlay(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
     val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
+    val voicesState by viewModel.dubbingVoicesState.collectAsStateWithLifecycle()
     val cfg = settings.vodDubbingConfig
     val liveCfg = settings.liveTvVietsubConfig
     val firstFocus = remember { FocusRequester() }
@@ -222,6 +223,27 @@ fun TvVodSubtitleOverlay(
                                     viewModel.updateVodDubbingConfig { it.copy(voiceEngineId = next.id) }
                                 }
                             )
+                        }
+                        if (cfg.resolvedVoiceEngine == VodVoiceEngine.ON_DEVICE_ONNX) {
+                            item(key = "tv_dub_onnx_voices") {
+                                TvOnDeviceDubbingVoicePanel(
+                                    cfg = cfg,
+                                    voicesState = voicesState,
+                                    accent = accent,
+                                    onToggleAutoDirector = {
+                                        viewModel.updateVodDubbingConfig { it.copy(autoDirectorEnabled = !it.autoDirectorEnabled) }
+                                    },
+                                    onCycleFemaleVoice = { vid ->
+                                        viewModel.updateVodDubbingConfig { it.copy(onnxVoiceId = vid) }
+                                    },
+                                    onCycleMaleVoice = { vid ->
+                                        viewModel.updateVodDubbingConfig { it.copy(onnxMaleVoiceId = vid) }
+                                    },
+                                    onDownloadPack = { pid -> viewModel.downloadDubbingVoicePack(pid) },
+                                    onCancelDownload = { viewModel.cancelDubbingVoiceDownload() },
+                                    onDeletePack = { pid -> viewModel.deleteDubbingVoicePack(pid) }
+                                )
+                            }
                         }
                         item(key = "tv_dub_gender") {
                             TvFocusButton(

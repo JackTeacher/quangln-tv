@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.25.3`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.26`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.25.3`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.26`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.25.3`** *(Fix — Hiện tại)* | `33` | **Bổ sung & kiểm tra sống logo cho `1,150 / 1,155` kênh IPTV (`99,6%`)** (từ `560/1,155`, thay 3 logo Love Nature lỗi, gỡ 1 URL chết, tự làm mới cache) và **chống lỗi `HTTP 429` Wikimedia** trong `QuanglnApp.kt` (giãn nhịp `150ms` + tự thử lại). |
+| **`v4.2.26`** *(Hiện tại)* | `34` | **Vietsub cảm xúc giảm trễ (Phương án B)** (ẩn pill trạng thái khi không có phụ đề, cắt âm `2.4s`, dịch song song, biên dịch cảm xúc Groq/Gemini tùy chọn + nâng cấp 0-Key Unicode) và **Lồng tiếng AI ONNX 0-API (Phương án 4)** (`vi_espeak_lexicon.tsv` `19,123` mục, `15` gói / `19` giọng sạch, `AudioTrack` PCM, trạm LAN TTS cổng `8791`/`8800` + dự phòng Google/Android TTS). |
+| **`v4.2.25.3`** *(Fix)* | `33` | **Bổ sung & kiểm tra sống logo cho `1,150 / 1,155` kênh IPTV (`99,6%`)** (từ `560/1,155`, thay 3 logo Love Nature lỗi, gỡ 1 URL chết, tự làm mới cache) và **chống lỗi `HTTP 429` Wikimedia** trong `QuanglnApp.kt` (giãn nhịp `150ms` + tự thử lại). |
 | **`v4.2.25.2`** *(Fix)* | `32` | **Tối ưu giảm ~68% dung lượng gói APK** (giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc `abiFilters` (`arm64-v8a`, `armeabi-v7a`) và bật nén thư viện `.so` (`useLegacyPackaging = true`). |
 | **`v4.2.25.1`** *(Hotfix)* | `31` | **Hotfix sửa lỗi văng app khi khởi động trên `v4.2.24`** (`NullPointerException` trong `VietsubModelManager.computeSnapshot` do đọc `_state.value` trước khi khởi tạo xong `MutableStateFlow`), bỏ `mkdirs()` trên luồng `main`, bọc đọc tệp trong `runCatching` và bổ sung unit test hồi quy. |
 | **`v4.2.24`** | `30` | **Hệ thống Vietsub AI 5 trụ cột không cần API key** (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng `8791`), **sửa lỗi phát WebView/nhúng & tự quay về WebView khi ExoPlayer lỗi HTTP**, và **mở rộng kho kênh IPTV từ `565` lên `1,155` kênh (`1,465` luồng)**. |
@@ -43,6 +44,18 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.26` (`versionCode = 34`) — Vietsub cảm xúc giảm trễ (Phương án B) & Lồng tiếng ONNX 0-API 19 giọng (Phương án 4)
+- **Phương án B — Ẩn pill trạng thái khi không có phụ đề, giảm độ trễ & biên dịch cảm xúc điện ảnh**:
+  - **Giao diện sạch khi im lặng (`MobileLiveScreen.kt`, `TvRootScreen.kt`, `LiveTvVietsubCaptionOverlay.kt`)**: gắn `showStatusPill` vào trạng thái hiện HUD/OSD (`showVideoHud` / `showChannelOsd`) để không che hình khi không có phụ đề; cảnh báo tạm thời (`WAITING_CONFIG`/lỗi) tự ẩn sau `4_000L` ms khi HUD/OSD đang ẩn.
+  - **Giảm độ trễ đường ống âm thanh (`LiveTvVietsubModels.kt`, `LiveAudioTapProcessor.kt`, `SenseVoiceOnnxEngine.kt`, `LiveAudioAsrClient.kt`, `LiveTvVietsubController.kt`)**: mặc định `chunkMaxSeconds = 2.4f` (thanh trượt `1.6f..4.5f`), rút ngắn `PRE_ROLL_FRAMES = 10`, `OVERLAP_TAIL_SAMPLES = 1_920`, `MIN_SPEECH_TO_FLUSH_MS = 640L`, `ENDPOINT_SILENCE_MS = 260L`, `MIN_EMIT_WAV_MS = 480L`, thêm `findBestEnergyValleySplit(...)` cắt tại thung lũng năng lượng; tách hàng đợi dịch song song (`translateQueue` + `tier2TranslateJob`); bỏ tăng âm vocal kép (`alreadyVocalEnhanced`) và bỏ tính cao độ YIN F0 khi tắt lồng tiếng (`computeAcousticPitch`/`needAcousticPitch`); rút ngắn thời gian giữ câu cũ khi im lặng từ `7_500L` → `5_500L` ms.
+  - **Biên dịch cảm xúc điện ảnh hybrid (`SubtitleContextTranslator.kt`, `VodSubtitleController.kt`)**: thêm `SubtitleLlmCredentials`, tầng 1A `tryLlmEmotionalBatch` gọi Groq (`llama-3.3-70b-versatile` → `llama-3.1-8b-instant`) hoặc Gemini (`gemini-2.5-flash-lite` → `gemini-2.0-flash`) text-only tùy chọn với timeout nhanh (`4s`/`8s`) và cooldown `30s`; hỗ trợ batch `1` câu khi có `contextLines` cuốn chiếu (`3` câu gần nhất); nâng cấp `polishWithEmotionAndGenre(...)` & `parseNumberedBatchOutput(...)`; sửa toàn bộ regex ranh giới từ tiếng Việt từ `\b` sang Unicode `(?<!\p{L})...(?!\p{L})`.
+  - **Điều khiển Mobile & Android TV (`MobileLiveVietsubModal.kt`, `TvLiveVietsubOverlay.kt`)**: bổ sung công tắc **"Biên dịch cảm xúc điện ảnh (LLM)"**, thẻ nhập khóa Groq/Gemini tùy chọn (`OnDeviceLlmKeyCard`), và nút D-Pad tương ứng trên TV.
+- **Phương án 4 — Lồng tiếng AI ONNX 0-API trên thiết bị (`1 + 2 + 3 + Google/Android TTS`)**:
+  - **Từ điển phát âm & chuẩn hóa tiếng Việt (`assets/vi_espeak_lexicon.tsv`, `VietnameseTextNormalizer.kt`)**: tích hợp `19,123` mục phát âm `espeak-ng: vi` (`308.5 KB` gốc, **`106.1 KB` nén** trong APK), chuẩn hóa số/thập phân/giờ/ngày/%/tiền tệ/viết tắt, tra cứu O(1) kèm fallback G2P và tách mệnh đề tự nhiên.
+  - **Kho 15 gói / 19 giọng sạch & động cơ Piper ONNX (`DubbingVoiceCatalog.kt`, `DubbingVoiceManager.kt`, `VietnamesePiperTtsEngine.kt`)**: tái sử dụng `onnxruntime-android:1.20.0` (+`0 MB` `.so`); gồm gói đa nhân vật 5 giọng (`cake_5voices` 73.5 MB), 3 giọng trầm kể chuyện (`vn_tramvang`, `vn_altotram`, `vn_diemdam`), 6 giọng thuyết minh phim và 5 giọng hài hước sôi nổi (không giả danh người nổi tiếng); tải theo yêu cầu HTTP Range an toàn NPE; đạo diễn cảm xúc & Auto-Fit (`[noise_scale, length_scale, noise_w]`), phân vai thông minh nam/nữ/dẫn chuyện, soft limiter `tanh`, giới hạn phiên LRU (1 RAM thấp / 2 thường), tự giải phóng sau `75s`, cache PCM LRU 12 câu & xuất WAV.
+  - **Phát PCM độ trễ thấp, prefetch & Trạm LAN TTS (`ZeroApiVietsubRuntime.kt`, `VodSubtitleModels.kt`, `VodDubbingEngine.kt`, `VodSubtitleController.kt`, `LiveTvVietsubController.kt`, `MobileLanAsrServer.kt`, `pipeline/lan_dubbing_server.py`)**: thêm `VodVoiceEngine.ON_DEVICE_ONNX` lên đầu; phát trực tiếp PCM 16-bit bằng `AudioTrack`, prefetch trước 2 câu trên VOD, dự phòng mượt Google MP3 → Android TTS; mở rộng `MobileLanAsrServer` thêm `POST /v1/audio/speech` (`audio/wav`) và cờ `"ttsReady"` trên `/health`; bổ sung script PC/NAS `pipeline/lan_dubbing_server.py` (cổng `8800`, ưu tiên VieNeu-TTS có `--ref-audio`, fallback `piper-tts`); sửa regex ranh giới từ tiếng Việt trong `VodDubbingEngine.kt` sang Unicode.
+  - **Giao diện & kiểm thử (`MobileDubbingVoiceComponents.kt`, `TvDubbingVoiceComponents.kt`, `QuanglnViewModel.kt`, `ZeroApiVietsubMathTest.kt`)**: thêm mục quản lý tải/chọn giọng & nút đẩy trạm LAN TTS sang TV trên Mobile, bảng chọn D-Pad trên TV, cùng `6` unit test mới (`ZeroApiVietsubMathTest`: **`12/12` đạt**).
 
 ### `v4.2.25.3` (`versionCode = 33`) — Bổ sung 99,6% logo kênh IPTV & chống lỗi HTTP 429 Wikimedia
 - **Bổ sung & kiểm tra sống HTTP 200 logo kênh (`channels_seed.json`, `pipeline/dist/channels.json`)**:

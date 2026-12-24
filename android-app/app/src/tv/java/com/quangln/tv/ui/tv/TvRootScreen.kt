@@ -733,7 +733,7 @@ fun TvRootScreen(
             LiveTvVietsubCaptionOverlay(
                 uiState = liveSubState,
                 fontSizeSp = settings.liveTvVietsubConfig.subtitleSizeSp,
-                showStatusPill = showChannelOsd || liveSubState.vietnameseLine.isBlank(),
+                showStatusPill = showChannelOsd,
                 accent = colors.accent,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

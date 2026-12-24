@@ -13,13 +13,16 @@ class ZeroApiVietsubRuntime(
     translator: VodVietnameseTranslator = VodVietnameseTranslator()
 ) {
     val modelManager = VietsubModelManager(context.applicationContext)
+    val voiceManager = DubbingVoiceManager(context.applicationContext)
     val sileroVad = SileroVadEngine(modelManager)
     val senseVoice = SenseVoiceOnnxEngine(modelManager)
+    val piperTts = VietnamesePiperTtsEngine(context.applicationContext, voiceManager)
     val hardsubOcr = HardsubOcrEngine()
     val contextTranslator = SubtitleContextTranslator(context.applicationContext, translator)
-    val lanAsrServer = MobileLanAsrServer(sileroVad, senseVoice)
+    val lanAsrServer = MobileLanAsrServer(sileroVad, senseVoice, piperTts)
 
     val modelsState: StateFlow<VietsubModelsUiState> = modelManager.state
+    val voicesState: StateFlow<DubbingVoicesUiState> = voiceManager.state
     val lanAsrStatus: StateFlow<MobileLanAsrStatus> = lanAsrServer.status
 
     fun downloadModels() {
@@ -36,6 +39,19 @@ class ZeroApiVietsubRuntime(
         modelManager.deleteAllModels()
     }
 
+    fun downloadVoicePack(packId: String) {
+        voiceManager.downloadPack(packId)
+    }
+
+    fun cancelVoiceDownload() {
+        voiceManager.cancelDownload()
+    }
+
+    fun deleteVoicePack(packId: String) {
+        piperTts.evictPack(packId)
+        voiceManager.deletePack(packId)
+    }
+
     fun toggleLanAsrServer(): Boolean {
         return if (lanAsrStatus.value.running) {
             lanAsrServer.stop()
@@ -50,6 +66,8 @@ class ZeroApiVietsubRuntime(
         lanAsrServer.release()
         hardsubOcr.release()
         contextTranslator.release()
+        piperTts.release()
+        voiceManager.release()
         senseVoice.release()
         sileroVad.release()
         modelManager.release()

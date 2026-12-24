@@ -18,6 +18,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quangln.tv.core.player.LiveTvVietsubUiState
 import com.quangln.tv.core.player.LiveVietsubActiveTier
+import kotlinx.coroutines.delay
 
 @Composable
 fun LiveTvVietsubCaptionOverlay(
@@ -45,7 +51,20 @@ fun LiveTvVietsubCaptionOverlay(
     val vi = uiState.vietnameseLine.trim()
     val orig = uiState.originalLine.trim()
     val err = uiState.lastError?.trim().orEmpty()
-    val hasBadge = showStatusPill || uiState.activeTier == LiveVietsubActiveTier.WAITING_CONFIG || err.isNotEmpty()
+    val isWarnState = uiState.activeTier == LiveVietsubActiveTier.WAITING_CONFIG || err.isNotEmpty()
+    var transientWarnVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.activeTier, err, uiState.statusBadge) {
+        if (isWarnState) {
+            transientWarnVisible = true
+            delay(4_000L)
+            transientWarnVisible = false
+        } else {
+            transientWarnVisible = false
+        }
+    }
+
+    val hasBadge = showStatusPill || transientWarnVisible
     if (vi.isEmpty() && orig.isEmpty() && !hasBadge && !uiState.isSpeakingDub) return
 
     Column(

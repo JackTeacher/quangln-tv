@@ -79,13 +79,14 @@ data class LiveTvVietsubConfig(
     val showOriginalLine: Boolean = false,
     val liveDubbingEnabled: Boolean = false,
     val subtitleSizeSp: Float = 16.5f,
-    val chunkMaxSeconds: Float = 3.8f,
+    val chunkMaxSeconds: Float = 2.4f,
     val geminiApiKey: String = "",
     val groqApiKey: String = "",
     val customWhisperUrl: String = "",
     val customWhisperModel: String = "whisper-1",
     val vocalBoostEnabled: Boolean = true,
-    val offlineTranslateFallback: Boolean = true
+    val offlineTranslateFallback: Boolean = true,
+    val llmEmotionTranslateEnabled: Boolean = true
 ) {
     val resolvedMode: LiveVietsubMode
         get() = LiveVietsubMode.fromId(modeId)
@@ -95,6 +96,9 @@ data class LiveTvVietsubConfig(
 
     val resolvedLanguage: LiveSourceLanguage
         get() = LiveSourceLanguage.fromCode(sourceLangCode)
+
+    val hasLlmTranslatorKey: Boolean
+        get() = groqApiKey.trim().isNotEmpty() || geminiApiKey.trim().isNotEmpty()
 
     val hasActiveTier2Credentials: Boolean
         get() = when (resolvedEngine) {

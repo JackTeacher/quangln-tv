@@ -10,8 +10,15 @@ import com.quangln.tv.core.vod.VodVietnameseTranslator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 enum class SubtitleGenreProfile {
@@ -29,12 +36,22 @@ data class SubtitleMovieContext(
     val overview: String = ""
 )
 
+data class SubtitleLlmCredentials(
+    val groqApiKey: String = "",
+    val geminiApiKey: String = "",
+    val enabled: Boolean = true
+) {
+    val hasAnyKey: Boolean
+        get() = enabled && (groqApiKey.trim().isNotEmpty() || geminiApiKey.trim().isNotEmpty())
+}
+
 /**
- * Context-aware 3-tier Zero-API-Key subtitle translator:
+ * Context-aware 4-tier hybrid subtitle translator:
  *  - Tier 0: Disk phrase cache (LRU 3,000 entries)
- *  - Tier 1: Rolling context-seeded batch online translation (sentinel-delimited) with Entity Lock & Han-Viet glossary
+ *  - Tier 1A: Fast Emotional Cinema LLM (Groq Llama / Gemini Flash Lite text-only) when user supplies a free key
+ *  - Tier 1B: Rolling context-seeded online translation (sentinel-delimited, now supports 1-line Live TV!)
+ *             with Entity Lock, Han-Viet glossary, spoken idioms & emotion harmonization (0 API Key)
  *  - Tier 2: 100% Offline Google ML Kit On-Device Translation fallback (~30 MB/lang, no API key)
- *  - Post-processing: Genre pronoun tuning (Wuxia/Xianxia, Anime)
  */
 class SubtitleContextTranslator(
     private val context: Context,
@@ -47,6 +64,17 @@ class SubtitleContextTranslator(
     private val mlTranslators = mutableMapOf<String, Translator>()
     private var cacheLoaded = false
     private var cacheDirtyWrites = 0
+
+    @Volatile
+    private var llmCooldownUntilMs: Long = 0L
+
+    private val llmHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
 
     private val cacheFile: File
         get() = File(context.filesDir, "vietsub_phrase_cache.tsv")
@@ -67,48 +95,109 @@ class SubtitleContextTranslator(
         previousContextLines: List<String> = emptyList(),
         movieContext: SubtitleMovieContext = SubtitleMovieContext(),
         allowOfflineFallback: Boolean = true,
-        sourceLangHint: String = "auto"
+        sourceLangHint: String = "auto",
+        emotionHints: List<String> = emptyList(),
+        speakerGenderHints: List<Boolean?> = emptyList(),
+        llmCredentials: SubtitleLlmCredentials = SubtitleLlmCredentials()
     ): Map<String, String> = withContext(Dispatchers.IO) {
         ensureCacheLoaded()
         val genre = detectGenreProfile(movieContext)
-        val cleanInputs = lines.map { normalizeInput(it) }.filter { it.isNotEmpty() }.distinct()
-        if (cleanInputs.isEmpty()) return@withContext emptyMap()
+        val useLlm = llmCredentials.hasAnyKey && System.currentTimeMillis() >= llmCooldownUntilMs
 
-        val result = LinkedHashMap<String, String>(cleanInputs.size)
+        // Keep original index metadata aligned with deduplicated normalized inputs
+        val inputMeta = LinkedHashMap<String, Pair<String, Boolean?>>(lines.size)
+        lines.forEachIndexed { idx, raw ->
+            val norm = normalizeInput(raw)
+            if (norm.isNotEmpty() && !inputMeta.containsKey(norm)) {
+                inputMeta[norm] = (emotionHints.getOrNull(idx).orEmpty()) to speakerGenderHints.getOrNull(idx)
+            }
+        }
+        if (inputMeta.isEmpty()) return@withContext emptyMap()
+
+        val result = LinkedHashMap<String, String>(inputMeta.size)
         val missing = mutableListOf<String>()
+        val missingEmotions = mutableListOf<String>()
+        val missingGenders = mutableListOf<Boolean?>()
 
-        for (line in cleanInputs) {
+        for ((line, meta) in inputMeta) {
+            val (emo, male) = meta
             if (!baseTranslator.needsTranslation(line, translateLatin = true)) {
-                result[line] = polishByGenre(line, genre)
+                result[line] = polishWithEmotionAndGenre(line, genre, emo, male)
                 continue
             }
-            val key = "${genre.name}\t$line"
-            val cached = synchronized(cacheLock) { phraseCache[key] }
+            val llmKey = "LLM\t${genre.name}\t${emo.trim().uppercase(Locale.ROOT)}\t$line"
+            val stdKey = "${genre.name}\t$line"
+            val cached = synchronized(cacheLock) {
+                if (useLlm) phraseCache[llmKey] else (phraseCache[llmKey] ?: phraseCache[stdKey])
+            }
             if (!cached.isNullOrBlank()) {
                 result[line] = cached
             } else {
                 missing.add(line)
+                missingEmotions.add(emo)
+                missingGenders.add(male)
             }
         }
         if (missing.isEmpty()) return@withContext result
 
         // Protect Han-Viet / Anime glossary entities before translation.
         val lockedItems = missing.map { applyEntityLock(it, genre) }
+        val contextSlice = previousContextLines.map { normalizeInput(it) }.filter { it.isNotEmpty() }.takeLast(3)
 
-        // Tier 1: Context-seeded sentinel batch via free Google GTX / MyMemory translator.
-        val batchTranslated = tryContextSeededBatch(lockedItems, previousContextLines.takeLast(2))
-        val stillMissing = mutableListOf<Int>()
+        // Tier 1A: Fast Emotional Cinema LLM (text-only on top of On-Device ASR).
+        val llmTranslated = if (useLlm && missing.size in 1..6) {
+            tryLlmEmotionalBatch(
+                lines = missing,
+                emotions = missingEmotions,
+                genders = missingGenders,
+                contextLines = contextSlice,
+                movieContext = movieContext,
+                genre = genre,
+                credentials = llmCredentials
+            )
+        } else {
+            null
+        }
 
+        val afterLlmMissing = mutableListOf<Int>()
         for (i in missing.indices) {
             val rawLine = missing[i]
-            val locked = lockedItems[i]
-            val candidate = batchTranslated?.getOrNull(i)
+            val candidate = llmTranslated?.getOrNull(i)?.trim()
+            if (!candidate.isNullOrBlank()) {
+                val emo = missingEmotions[i]
+                val polished = cleanCinemaPunctuation(candidate, emo)
+                result[rawLine] = polished
+                putCache("LLM\t${genre.name}\t${emo.trim().uppercase(Locale.ROOT)}\t$rawLine", polished)
+            } else {
+                afterLlmMissing.add(i)
+            }
+        }
+        if (afterLlmMissing.isEmpty()) {
+            persistCacheIfDirty()
+            return@withContext result
+        }
+
+        // Tier 1B: Context-seeded sentinel batch via free Google GTX / MyMemory translator (0 API Key).
+        val subLocked = afterLlmMissing.map { lockedItems[it] }
+        val batchTranslated = tryContextSeededBatch(subLocked, contextSlice.takeLast(2))
+        val stillMissing = mutableListOf<Int>()
+
+        for (pos in afterLlmMissing.indices) {
+            val origIdx = afterLlmMissing[pos]
+            val rawLine = missing[origIdx]
+            val locked = lockedItems[origIdx]
+            val candidate = batchTranslated?.getOrNull(pos)
             if (!candidate.isNullOrBlank() && candidate != locked.maskedText) {
-                val restored = polishByGenre(restoreEntityLock(candidate, locked.tokens), genre)
+                val restored = polishWithEmotionAndGenre(
+                    text = restoreEntityLock(candidate, locked.tokens),
+                    genre = genre,
+                    emotionTag = missingEmotions[origIdx],
+                    inferredMale = missingGenders[origIdx]
+                )
                 result[rawLine] = restored
                 putCache("${genre.name}\t$rawLine", restored)
             } else {
-                stillMissing.add(i)
+                stillMissing.add(origIdx)
             }
         }
 
@@ -123,7 +212,12 @@ class SubtitleContextTranslator(
                 val locked = lockedItems[idx]
                 val tr = fallbackMap[locked.maskedText]
                 if (!tr.isNullOrBlank() && (!tr.equals(locked.maskedText, true) || baseTranslator.hasVietnameseDiacritics(tr))) {
-                    val restored = polishByGenre(restoreEntityLock(tr, locked.tokens), genre)
+                    val restored = polishWithEmotionAndGenre(
+                        text = restoreEntityLock(tr, locked.tokens),
+                        genre = genre,
+                        emotionTag = missingEmotions[idx],
+                        inferredMale = missingGenders[idx]
+                    )
                     result[missing[idx]] = restored
                     putCache("${genre.name}\t${missing[idx]}", restored)
                 } else {
@@ -141,7 +235,12 @@ class SubtitleContextTranslator(
                         translateWithMlKitOffline(locked.maskedText, detected)
                     } else null
                     val finalLine = if (!mlOut.isNullOrBlank()) {
-                        polishByGenre(restoreEntityLock(mlOut, locked.tokens), genre).also {
+                        polishWithEmotionAndGenre(
+                            text = restoreEntityLock(mlOut, locked.tokens),
+                            genre = genre,
+                            emotionTag = missingEmotions[idx],
+                            inferredMale = missingGenders[idx]
+                        ).also {
                             putCache("${genre.name}\t$orig", it)
                         }
                     } else {
@@ -168,11 +267,167 @@ class SubtitleContextTranslator(
         persistCacheIfDirty(force = true)
     }
 
+    private fun tryLlmEmotionalBatch(
+        lines: List<String>,
+        emotions: List<String>,
+        genders: List<Boolean?>,
+        contextLines: List<String>,
+        movieContext: SubtitleMovieContext,
+        genre: SubtitleGenreProfile,
+        credentials: SubtitleLlmCredentials
+    ): List<String>? {
+        val prompt = buildCinemaLlmPrompt(lines, emotions, genders, contextLines, movieContext, genre)
+        val groqKey = credentials.groqApiKey.trim()
+        if (groqKey.isNotEmpty()) {
+            val out = callGroqTextChat(prompt, groqKey, "llama-3.3-70b-versatile")
+                ?: callGroqTextChat(prompt, groqKey, "llama-3.1-8b-instant")
+            val parsed = out?.let { parseNumberedBatchOutput(it, lines.size) }
+            if (parsed != null) return parsed
+        }
+        val geminiKey = credentials.geminiApiKey.trim()
+        if (geminiKey.isNotEmpty()) {
+            val out = callGeminiTextChat(prompt, geminiKey, "gemini-2.5-flash-lite")
+                ?: callGeminiTextChat(prompt, geminiKey, "gemini-2.0-flash")
+            val parsed = out?.let { parseNumberedBatchOutput(it, lines.size) }
+            if (parsed != null) return parsed
+        }
+        return null
+    }
+
+    private fun buildCinemaLlmPrompt(
+        lines: List<String>,
+        emotions: List<String>,
+        genders: List<Boolean?>,
+        contextLines: List<String>,
+        movieContext: SubtitleMovieContext,
+        genre: SubtitleGenreProfile
+    ): String = buildString {
+        val genreDesc = when (genre) {
+            SubtitleGenreProfile.ANCIENT_WUXIA -> "cổ trang/kiếm hiệp (xưng hô ta/ngươi/huynh/đệ/tại hạ/các hạ)"
+            SubtitleGenreProfile.ANIME_SCHOOL -> "anime/hoạt hình (tự nhiên, trẻ trung, tránh cứng nhắc)"
+            SubtitleGenreProfile.ACTION_CRIME -> "hành động/hình sự (dứt khoát, căng thẳng, đúng sắc thái)"
+            SubtitleGenreProfile.DOCUMENTARY -> "tài liệu/tin tức (chuẩn xác, trung lập, rõ nghĩa)"
+            SubtitleGenreProfile.MODERN_DRAMA -> "phim tâm lý/điện ảnh hiện đại (tự nhiên, giàu cảm xúc)"
+        }
+        append("Bạn là biên dịch viên phụ đề điện ảnh chuyên nghiệp (thể loại: ").append(genreDesc).append(").\n")
+        if (movieContext.title.isNotBlank()) {
+            append("Kênh/Phim: ").append(movieContext.title.take(60)).append('\n')
+        }
+        if (contextLines.isNotEmpty()) {
+            append("Mạch thoại trước:\n")
+            contextLines.forEach { append("- ").append(it.take(120)).append('\n') }
+        }
+        append("Hãy dịch sát nghĩa, tự nhiên như phụ đề Netflix/rạp phim, hòa hợp cảm xúc & xưng hô nhất quán, gọn gàng dễ đọc (tối đa ~76 ký tự/câu). ")
+        append("CHỈ trả về đúng định dạng ⟦i⟧ <câu tiếng Việt>, không giải thích thêm:\n")
+        lines.forEachIndexed { idx, text ->
+            val emoLabel = emotionHumanLabel(emotions.getOrNull(idx).orEmpty())
+            val spkLabel = when (genders.getOrNull(idx)) {
+                true -> "Nam"
+                false -> "Nữ"
+                null -> ""
+            }
+            val tags = listOf(emoLabel, spkLabel).filter { it.isNotEmpty() }.joinToString(", ")
+            append("⟦").append(idx).append("⟧ ")
+            if (tags.isNotEmpty()) append("(").append(tags).append(") ")
+            append(text).append('\n')
+        }
+    }
+
+    private fun emotionHumanLabel(rawTag: String): String {
+        val t = rawTag.uppercase(Locale.ROOT)
+        return when {
+            "ANGRY" in t -> "giận dữ"
+            "SAD" in t -> "buồn bã"
+            "HAPPY" in t -> "vui vẻ"
+            "SURPRISED" in t -> "ngạc nhiên"
+            "FEAR" in t -> "lo sợ"
+            else -> ""
+        }
+    }
+
+    private fun callGroqTextChat(prompt: String, apiKey: String, model: String): String? {
+        val body = JSONObject()
+            .put("model", model)
+            .put("temperature", 0.25)
+            .put("max_tokens", 280)
+            .put(
+                "messages",
+                JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
+            )
+            .toString()
+        val req = Request.Builder()
+            .url("https://api.groq.com/openai/v1/chat/completions")
+            .header("Authorization", "Bearer $apiKey")
+            .header("Content-Type", "application/json")
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return runCatching {
+            llmHttp.newCall(req).execute().use { resp ->
+                if (resp.code == 429 || resp.code == 401 || resp.code == 403) {
+                    llmCooldownUntilMs = System.currentTimeMillis() + 30_000L
+                    return@use null
+                }
+                if (!resp.isSuccessful) return@use null
+                val json = JSONObject(resp.body?.string().orEmpty())
+                json.optJSONArray("choices")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("message")
+                    ?.optString("content")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+            }
+        }.getOrNull()
+    }
+
+    private fun callGeminiTextChat(prompt: String, apiKey: String, model: String): String? {
+        val body = JSONObject()
+            .put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(JSONObject().put("text", prompt))
+                    )
+                )
+            )
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.25)
+                    .put("maxOutputTokens", 280)
+            )
+            .toString()
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val req = Request.Builder()
+            .url(url)
+            .header("Content-Type", "application/json")
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        return runCatching {
+            llmHttp.newCall(req).execute().use { resp ->
+                if (resp.code == 429 || resp.code == 401 || resp.code == 403) {
+                    llmCooldownUntilMs = System.currentTimeMillis() + 30_000L
+                    return@use null
+                }
+                if (!resp.isSuccessful) return@use null
+                val json = JSONObject(resp.body?.string().orEmpty())
+                json.optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+            }
+        }.getOrNull()
+    }
+
     private suspend fun tryContextSeededBatch(
         items: List<LockedText>,
         contextLines: List<String>
     ): List<String>? {
-        if (items.size !in 2..6) return null
+        if (items.isEmpty() || items.size > 6 || (items.size == 1 && contextLines.isEmpty())) return null
         val sb = StringBuilder()
         if (contextLines.isNotEmpty()) {
             sb.append("⟦C⟧ ").append(contextLines.joinToString(" ")).append('\n')
@@ -187,21 +442,7 @@ class SubtitleContextTranslator(
         val joinedOut = translatedMap[normalizeInput(prompt)] ?: translatedMap.values.firstOrNull() ?: return null
         if (joinedOut.isBlank()) return null
 
-        val extracted = MutableList(items.size) { "" }
-        for (i in items.indices) {
-            val marker = "⟦$i⟧"
-            val start = joinedOut.indexOf(marker)
-            if (start < 0) return null
-            val contentStart = start + marker.length
-            val nextMarkerPos = if (i < items.lastIndex) {
-                joinedOut.indexOf("⟦${i + 1}⟧", contentStart)
-            } else {
-                joinedOut.length
-            }
-            if (nextMarkerPos < contentStart) return null
-            extracted[i] = joinedOut.substring(contentStart, nextMarkerPos).trim()
-        }
-        return if (extracted.all { it.isNotEmpty() }) extracted else null
+        return parseNumberedBatchOutput(joinedOut, items.size)
     }
 
     private fun resolveMlKitLang(text: String, hint: String): String? {
@@ -280,25 +521,28 @@ class SubtitleContextTranslator(
         return out.replace(MULTI_SPACE_REGEX, " ").trim()
     }
 
-    private fun polishByGenre(text: String, genre: SubtitleGenreProfile): String {
+    private fun polishByGenre(text: String, genre: SubtitleGenreProfile): String =
+        polishWithEmotionAndGenre(text, genre)
+
+    private fun cleanCinemaPunctuation(text: String, emotionTag: String): String {
         var out = text.replace(MULTI_SPACE_REGEX, " ").trim()
-        if (genre == SubtitleGenreProfile.ANCIENT_WUXIA) {
-            out = out
-                .replace(WUXIA_TOI_BAO_BAN, "Ta bảo ngươi")
-                .replace(WUXIA_XIN_HOI_BAN, "Xin hỏi các hạ")
-                .replace(WUXIA_BAN_LA_AI, "Ngươi là ai")
-                .replace(WUXIA_KHONG_CAN_BAN, "Không cần ngươi")
-        } else if (genre == SubtitleGenreProfile.ANIME_SCHOOL) {
-            out = out
-                .replace(ANIME_SENPAI_REGEX, "đàn anh")
-                .replace(ANIME_SENSEI_REGEX, "thầy")
-        }
-        return out
             .replace(" ,", ",")
             .replace(" .", ".")
             .replace(" ?", "?")
             .replace(" !", "!")
+            .replace("?.", "?")
+            .replace("!.", "!")
+            .replace(",,", ",")
             .trim()
+        val emoUpper = emotionTag.uppercase(Locale.ROOT)
+        if (out.isNotEmpty() && out.last() !in charArrayOf('.', '?', '!', '…', '。', '？', '！', '"', '\'')) {
+            if (("ANGRY" in emoUpper || "SURPRISED" in emoUpper) && out.length <= 42) {
+                out += "!"
+            } else if ("SAD" in emoUpper && out.length <= 48) {
+                out += "…"
+            }
+        }
+        return out
     }
 
     private fun normalizeInput(text: String): String =
@@ -423,11 +667,145 @@ class SubtitleContextTranslator(
             "先生" to "tiên sinh"
         )
 
-        private val WUXIA_TOI_BAO_BAN = Regex("(?i)\\btôi bảo bạn\\b")
-        private val WUXIA_XIN_HOI_BAN = Regex("(?i)\\bxin hỏi bạn\\b")
-        private val WUXIA_BAN_LA_AI = Regex("(?i)\\bbạn là ai\\b")
-        private val WUXIA_KHONG_CAN_BAN = Regex("(?i)\\bkhông cần bạn\\b")
-        private val ANIME_SENPAI_REGEX = Regex("(?i)\\bsenpai\\b")
-        private val ANIME_SENSEI_REGEX = Regex("(?i)\\bsensei\\b")
+        private val WUXIA_TOI_BAO_BAN = Regex("(?i)(?<!\\p{L})tôi bảo bạn(?!\\p{L})")
+        private val WUXIA_XIN_HOI_BAN = Regex("(?i)(?<!\\p{L})xin hỏi bạn(?!\\p{L})")
+        private val WUXIA_BAN_LA_AI = Regex("(?i)(?<!\\p{L})bạn là ai(?!\\p{L})")
+        private val WUXIA_KHONG_CAN_BAN = Regex("(?i)(?<!\\p{L})không cần bạn(?!\\p{L})")
+        private val ANIME_SENPAI_REGEX = Regex("(?i)(?<!\\p{L})senpai(?!\\p{L})")
+        private val ANIME_SENSEI_REGEX = Regex("(?i)(?<!\\p{L})sensei(?!\\p{L})")
+
+        private val SPOKEN_IDIOM_REPLACEMENTS: List<Pair<Regex, String>> = listOf(
+            Regex("(?i)(?<!\\p{L})bạn đang đùa tôi à(?!\\p{L})") to "Đùa tôi à",
+            Regex("(?i)(?<!\\p{L})bạn đùa tôi à(?!\\p{L})") to "Đùa tôi à",
+            Regex("(?i)(?<!\\p{L})chuyện gì đang xảy ra vậy(?!\\p{L})") to "Chuyện gì vậy",
+            Regex("(?i)(?<!\\p{L})cái quái gì đang xảy ra(?!\\p{L})") to "Chuyện quái gì vậy",
+            Regex("(?i)(?<!\\p{L})không có vấn đề gì đâu(?!\\p{L})") to "Không sao đâu",
+            Regex("(?i)(?<!\\p{L})không có gì phải lo đâu(?!\\p{L})") to "Đừng lo",
+            Regex("(?i)(?<!\\p{L})tôi không thể tin được điều đó(?!\\p{L})") to "Không thể tin nổi",
+            Regex("(?i)(?<!\\p{L})tôi không thể tin được(?!\\p{L})") to "Không thể tin nổi",
+            Regex("(?i)(?<!\\p{L})hãy cẩn thận đi(?!\\p{L})") to "Cẩn thận đấy",
+            Regex("(?i)(?<!\\p{L})hãy đi thôi nào(?!\\p{L})") to "Đi thôi nào",
+            Regex("(?i)(?<!\\p{L})làm ơn hãy(?!\\p{L})") to "làm ơn",
+            Regex("(?i)(?<!\\p{L})có chuyện gì với bạn vậy(?!\\p{L})") to "Cậu sao thế"
+        )
+
+        /**
+         * Parses `⟦0⟧ ... ⟦1⟧ ...` (or fallback `[0]` / `0.` for single-line responses) from LLM or context batches.
+         */
+        internal fun parseNumberedBatchOutput(raw: String, expectedCount: Int): List<String>? {
+            if (expectedCount <= 0 || raw.isBlank()) return null
+            val text = raw.trim()
+
+            // Primary marker: ⟦i⟧
+            val extracted = MutableList(expectedCount) { "" }
+            var foundAll = true
+            for (i in 0 until expectedCount) {
+                val marker = "⟦$i⟧"
+                val start = text.indexOf(marker)
+                if (start < 0) {
+                    foundAll = false
+                    break
+                }
+                val contentStart = start + marker.length
+                val nextMarkerPos = if (i < expectedCount - 1) {
+                    text.indexOf("⟦${i + 1}⟧", contentStart)
+                } else {
+                    text.length
+                }
+                if (nextMarkerPos < contentStart) {
+                    foundAll = false
+                    break
+                }
+                extracted[i] = text.substring(contentStart, nextMarkerPos).trim()
+            }
+            if (foundAll && extracted.all { it.isNotEmpty() }) {
+                return extracted
+            }
+
+            // Secondary marker: [i]
+            val bracketed = MutableList(expectedCount) { "" }
+            var foundBracket = true
+            for (i in 0 until expectedCount) {
+                val marker = "[$i]"
+                val start = text.indexOf(marker)
+                if (start < 0) {
+                    foundBracket = false
+                    break
+                }
+                val contentStart = start + marker.length
+                val nextMarkerPos = if (i < expectedCount - 1) {
+                    text.indexOf("[${i + 1}]", contentStart)
+                } else {
+                    text.length
+                }
+                if (nextMarkerPos < contentStart) {
+                    foundBracket = false
+                    break
+                }
+                bracketed[i] = text.substring(contentStart, nextMarkerPos).trim()
+            }
+            if (foundBracket && bracketed.all { it.isNotEmpty() }) {
+                return bracketed
+            }
+
+            if (expectedCount == 1) {
+                val stripped = text
+                    .removePrefix("0.")
+                    .removePrefix("0:")
+                    .removePrefix("- ")
+                    .trim()
+                if (stripped.isNotEmpty() && !stripped.startsWith("⟦C⟧")) {
+                    return listOf(stripped)
+                }
+            }
+            return null
+        }
+
+        /**
+         * Applies genre pronouns, spoken cinema idiom naturalization, and subtle emotional punctuation.
+         * Keeps DOCUMENTARY lines neutral without casual slang rewrites.
+         */
+        internal fun polishWithEmotionAndGenre(
+            text: String,
+            genre: SubtitleGenreProfile,
+            emotionTag: String = "",
+            inferredMale: Boolean? = null
+        ): String {
+            var out = text.replace(MULTI_SPACE_REGEX, " ").trim()
+            if (genre == SubtitleGenreProfile.ANCIENT_WUXIA) {
+                out = out
+                    .replace(WUXIA_TOI_BAO_BAN, "Ta bảo ngươi")
+                    .replace(WUXIA_XIN_HOI_BAN, "Xin hỏi các hạ")
+                    .replace(WUXIA_BAN_LA_AI, "Ngươi là ai")
+                    .replace(WUXIA_KHONG_CAN_BAN, "Không cần ngươi")
+            } else if (genre == SubtitleGenreProfile.ANIME_SCHOOL) {
+                out = out
+                    .replace(ANIME_SENPAI_REGEX, "đàn anh")
+                    .replace(ANIME_SENSEI_REGEX, "thầy")
+            }
+            if (genre != SubtitleGenreProfile.DOCUMENTARY && genre != SubtitleGenreProfile.ANCIENT_WUXIA) {
+                for ((regex, rep) in SPOKEN_IDIOM_REPLACEMENTS) {
+                    out = regex.replace(out, rep)
+                }
+            }
+            val emoUpper = emotionTag.uppercase(Locale.ROOT)
+            out = out
+                .replace(" ,", ",")
+                .replace(" .", ".")
+                .replace(" ?", "?")
+                .replace(" !", "!")
+                .replace("?.", "?")
+                .replace("!.", "!")
+                .replace(",,", ",")
+                .trim()
+            if (out.isNotEmpty() && out.last() !in charArrayOf('.', '?', '!', '…', '。', '？', '！', '"', '\'')) {
+                if (("ANGRY" in emoUpper || "SURPRISED" in emoUpper) && out.length <= 42) {
+                    out += "!"
+                } else if ("SAD" in emoUpper && out.length <= 48) {
+                    out += "…"
+                }
+            }
+            return out
+        }
     }
 }

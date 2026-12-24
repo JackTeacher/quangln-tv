@@ -112,6 +112,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     val coordinator = MultiWindowPlayerCoordinator(application)
     val vietsubRuntime = ZeroApiVietsubRuntime(application)
     val vietsubModelsState: StateFlow<VietsubModelsUiState> = vietsubRuntime.modelsState
+    val dubbingVoicesState: StateFlow<com.quangln.tv.core.vietsub.DubbingVoicesUiState> = vietsubRuntime.voicesState
     val mobileLanAsrStatus: StateFlow<MobileLanAsrStatus> = vietsubRuntime.lanAsrStatus
     private val vodSubtitleController = VodSubtitleController(
         context = application,
@@ -2525,6 +2526,44 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     fun deleteOnDeviceVietsubModels() {
         vietsubRuntime.deleteModels()
         showToast("Đã xóa gói model AI Offline")
+    }
+
+    fun downloadDubbingVoicePack(packId: String) {
+        vietsubRuntime.downloadVoicePack(packId)
+    }
+
+    fun cancelDubbingVoiceDownload() {
+        vietsubRuntime.cancelVoiceDownload()
+    }
+
+    fun deleteDubbingVoicePack(packId: String) {
+        vietsubRuntime.deleteVoicePack(packId)
+        showToast("Đã xóa gói giọng lồng tiếng")
+    }
+
+    fun pushMobileLanTtsToTv(baseUrl: String) {
+        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
+        if (safeUrl.isBlank()) {
+            showToast("Chưa chọn hoặc nhập IP của Android TV")
+            return
+        }
+        val lanBase = vietsubRuntime.lanAsrStatus.value.url.ifBlank {
+            vietsubRuntime.lanAsrServer.start()
+        }
+        val ttsUrl = "$lanBase/v1/audio/speech"
+        val updated = settings.value.vodDubbingConfig.copy(
+            dubbingEnabled = true,
+            voiceEngineId = com.quangln.tv.core.vod.VodVoiceEngine.CUSTOM_URL.id,
+            customTtsUrl = ttsUrl
+        )
+        viewModelScope.launch {
+            MobileCompanionClient.pushSyncPayload(safeUrl, CompanionSyncPayload(vodDubbingConfig = updated))
+                .onSuccess {
+                    _lastConnectedTvUrl.value = safeUrl
+                    showToast("Đã nối TV với Trạm lồng tiếng Wi-Fi ($ttsUrl)")
+                }
+                .onFailure { err -> showToast("Lỗi gửi sang TV: ${err.message}") }
+        }
     }
 
     fun toggleMobileLanAsrServer() {

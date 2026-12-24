@@ -2,11 +2,15 @@ package com.quangln.tv.core.vod
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.quangln.tv.core.vietsub.SubtitleGenreProfile
+import com.quangln.tv.core.vietsub.ZeroApiVietsubRuntime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +42,7 @@ data class ProsodyPlan(
 
 class VodDubbingEngine(
     private val context: Context,
+    private val localRuntime: ZeroApiVietsubRuntime? = null,
     private val onDuckingChanged: (ducked: Boolean, duckFactor: Float) -> Unit,
     private val onSpeakingStateChanged: (isSpeaking: Boolean, speakerLabel: String) -> Unit
 ) {
@@ -52,6 +57,8 @@ class VodDubbingEngine(
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var activeMediaPlayer: MediaPlayer? = null
+    @Volatile
+    private var activeAudioTrack: AudioTrack? = null
     private var speakJob: Job? = null
     private var duckReleaseJob: Job? = null
     private var activeCueKey: String = ""
@@ -193,7 +200,8 @@ class VodDubbingEngine(
         cueStartMs: Long,
         config: VodDubbingConfig,
         emotionTag: String = "",
-        acousticMaleHint: Boolean? = null
+        acousticMaleHint: Boolean? = null,
+        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA
     ) {
         if (!config.dubbingEnabled) return
         if (cueKey == activeCueKey) return
@@ -219,27 +227,30 @@ class VodDubbingEngine(
 
             val engine = config.resolvedVoiceEngine
             val playedAudio = when (engine) {
+                VodVoiceEngine.ON_DEVICE_ONNX -> {
+                    playViaOnDeviceOnnx(plan, config, emotionTag, genre, durationMs)
+                }
                 VodVoiceEngine.ELEVENLABS -> {
                     if (config.elevenLabsApiKey.isNotBlank() && config.elevenLabsVoiceId.isNotBlank()) {
-                        playSynthesizedClips(plan, config, VodVoiceEngine.ELEVENLABS)
+                        playSynthesizedClips(plan, config, VodVoiceEngine.ELEVENLABS, emotionTag, genre)
                     } else {
                         false
                     }
                 }
                 VodVoiceEngine.CUSTOM_URL -> {
                     if (config.customTtsUrl.isNotBlank()) {
-                        playSynthesizedClips(plan, config, VodVoiceEngine.CUSTOM_URL)
+                        playSynthesizedClips(plan, config, VodVoiceEngine.CUSTOM_URL, emotionTag, genre)
                     } else {
                         false
                     }
                 }
-                VodVoiceEngine.NEURAL_ONLINE -> playSynthesizedClips(plan, config, VodVoiceEngine.NEURAL_ONLINE)
+                VodVoiceEngine.NEURAL_ONLINE -> playSynthesizedClips(plan, config, VodVoiceEngine.NEURAL_ONLINE, emotionTag, genre)
                 VodVoiceEngine.ANDROID_TTS -> false
             }
 
             if (!playedAudio && engine != VodVoiceEngine.ANDROID_TTS && engine != VodVoiceEngine.NEURAL_ONLINE) {
                 // Fallback to free Google MP3 before falling back to local Android TTS
-                val fallbackMp3 = playSynthesizedClips(plan, config, VodVoiceEngine.NEURAL_ONLINE)
+                val fallbackMp3 = playSynthesizedClips(plan, config, VodVoiceEngine.NEURAL_ONLINE, emotionTag, genre)
                 if (!fallbackMp3) {
                     speakViaAndroidTts(plan)
                 }
@@ -252,10 +263,16 @@ class VodDubbingEngine(
         }
     }
 
-    fun prefetchCue(rawText: String, config: VodDubbingConfig) {
+    fun prefetchCue(
+        rawText: String,
+        config: VodDubbingConfig,
+        emotionTag: String = "",
+        acousticMaleHint: Boolean? = null,
+        durationMs: Long = 0L,
+        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA
+    ) {
         if (!config.dubbingEnabled) return
         val engine = config.resolvedVoiceEngine
-        if (engine != VodVoiceEngine.NEURAL_ONLINE && engine != VodVoiceEngine.CUSTOM_URL) return
         val cleaned = rawText
             .replace(STAGE_BRACKETS_REGEX, " ")
             .replace(MUSIC_NOTE_REGEX, " ")
@@ -264,9 +281,35 @@ class VodDubbingEngine(
             .trim()
         if (cleaned.isBlank()) return
 
+        if (engine == VodVoiceEngine.ON_DEVICE_ONNX) {
+            val piper = localRuntime?.piperTts ?: return
+            if (!piper.hasAnyInstalledVoice) return
+            val wantMale = when (config.resolvedVoiceGender) {
+                VodVoiceGenderMode.MALE -> true
+                VodVoiceGenderMode.FEMALE -> false
+                VodVoiceGenderMode.DUAL_DIALOGUE -> acousticMaleHint ?: prevWasMale
+            }
+            scope.launch(Dispatchers.Default) {
+                piper.prefetchPcm(
+                    rawText = cleaned,
+                    preferredVoiceId = config.onnxVoiceId,
+                    preferredMaleVoiceId = config.onnxMaleVoiceId,
+                    wantMale = wantMale,
+                    genre = genre,
+                    emotionTag = emotionTag,
+                    baseSpeechRate = config.baseSpeechRate,
+                    slotDurationMs = durationMs,
+                    prosodyEnabled = config.prosodyEmotionEnabled,
+                    autoDirectorEnabled = config.autoDirectorEnabled
+                )
+            }
+            return
+        }
+
+        if (engine != VodVoiceEngine.NEURAL_ONLINE && engine != VodVoiceEngine.CUSTOM_URL) return
         scope.launch(Dispatchers.IO) {
             splitTtsChunks(cleaned, 180).take(2).forEach { chunk ->
-                fetchOrLoadCachedAudio(chunk, ProsodyPlan(chunk, 1.0f, 1.0f, false, ""), config, engine)
+                fetchOrLoadCachedAudio(chunk, ProsodyPlan(chunk, 1.0f, 1.0f, false, ""), config, engine, emotionTag, genre)
             }
         }
     }
@@ -316,6 +359,15 @@ class VodDubbingEngine(
         ttsPendingDeferred?.complete(Unit)
         ttsPendingDeferred = null
         runCatching { tts?.stop() }
+        activeAudioTrack?.let { track ->
+            runCatching {
+                track.pause()
+                track.flush()
+                track.stop()
+                track.release()
+            }
+        }
+        activeAudioTrack = null
         activeMediaPlayer?.let { mp ->
             runCatching {
                 if (mp.isPlaying) mp.stop()
@@ -325,16 +377,100 @@ class VodDubbingEngine(
         activeMediaPlayer = null
     }
 
+    private suspend fun playViaOnDeviceOnnx(
+        plan: ProsodyPlan,
+        config: VodDubbingConfig,
+        emotionTag: String,
+        genre: SubtitleGenreProfile,
+        durationMs: Long
+    ): Boolean {
+        val piper = localRuntime?.piperTts ?: return false
+        if (!piper.hasAnyInstalledVoice) return false
+        val audio = withContext(Dispatchers.Default) {
+            piper.synthesizePcm(
+                rawText = plan.cleanedText,
+                preferredVoiceId = config.onnxVoiceId,
+                preferredMaleVoiceId = config.onnxMaleVoiceId,
+                wantMale = plan.isMale,
+                genre = genre,
+                emotionTag = emotionTag,
+                baseSpeechRate = config.baseSpeechRate,
+                slotDurationMs = durationMs,
+                prosodyEnabled = config.prosodyEmotionEnabled,
+                autoDirectorEnabled = config.autoDirectorEnabled
+            )
+        } ?: return false
+        onSpeakingStateChanged(true, audio.speakerName)
+        return playPcm16(audio.pcm16, audio.sampleRate)
+    }
+
+    private suspend fun playPcm16(pcm: ShortArray, sampleRate: Int): Boolean = withContext(Dispatchers.IO) {
+        if (pcm.isEmpty()) return@withContext false
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(4_096)
+        val byteLen = pcm.size * 2
+        val track = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(minBuf.coerceAtMost(byteLen.coerceAtLeast(minBuf)))
+                .build()
+        }.getOrNull() ?: return@withContext false
+
+        activeAudioTrack = track
+        return@withContext try {
+            track.play()
+            var offset = 0
+            while (offset < pcm.size && activeAudioTrack === track) {
+                val chunk = (pcm.size - offset).coerceAtMost(2_048)
+                val written = track.write(pcm, offset, chunk)
+                if (written <= 0) break
+                offset += written
+            }
+            val durMs = ((pcm.size.toLong() * 1_000L) / sampleRate).coerceIn(200L, 14_000L)
+            if (activeAudioTrack === track) {
+                // Brief tail so final syllable finishes cleanly before duck release
+                delay((durMs * 0.08f).toLong().coerceIn(80L, 260L))
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching {
+                if (activeAudioTrack === track) activeAudioTrack = null
+                track.stop()
+                track.release()
+            }
+        }
+    }
+
     private suspend fun playSynthesizedClips(
         plan: ProsodyPlan,
         config: VodDubbingConfig,
-        engine: VodVoiceEngine
+        engine: VodVoiceEngine,
+        emotionTag: String = "",
+        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA
     ): Boolean {
         val chunks = splitTtsChunks(plan.cleanedText, if (engine == VodVoiceEngine.NEURAL_ONLINE) 180 else 420)
         if (chunks.isEmpty()) return false
         for (chunk in chunks) {
             val file = withContext(Dispatchers.IO) {
-                fetchOrLoadCachedAudio(chunk, plan, config, engine)
+                fetchOrLoadCachedAudio(chunk, plan, config, engine, emotionTag, genre)
             } ?: return false
             val played = playAudioFile(file, plan.rate, plan.pitch)
             if (!played) return false
@@ -420,26 +556,36 @@ class VodDubbingEngine(
         chunkText: String,
         plan: ProsodyPlan,
         config: VodDubbingConfig,
-        engine: VodVoiceEngine
+        engine: VodVoiceEngine,
+        emotionTag: String = "",
+        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA
     ): File? {
         val voiceTag = when (engine) {
             VodVoiceEngine.ELEVENLABS -> config.elevenLabsVoiceId.trim()
-            VodVoiceEngine.CUSTOM_URL -> config.customTtsUrl.trim()
+            VodVoiceEngine.CUSTOM_URL -> "${config.customTtsUrl.trim()}|$emotionTag|${genre.name}"
             else -> if (plan.isMale) "vi_male" else "vi_female"
         }
         val cacheKey = sha256("${engine.id}|$voiceTag|$chunkText")
-        val target = File(cacheDir, "$cacheKey.mp3")
-        if (target.exists() && target.length() > 128L) return target
+        val targetMp3 = File(cacheDir, "$cacheKey.mp3")
+        val targetWav = File(cacheDir, "$cacheKey.wav")
+        if (targetWav.exists() && targetWav.length() > 128L) return targetWav
+        if (targetMp3.exists() && targetMp3.length() > 128L) return targetMp3
 
         val bytes = when (engine) {
             VodVoiceEngine.NEURAL_ONLINE -> fetchGoogleTtsMp3(chunkText)
             VodVoiceEngine.ELEVENLABS -> fetchElevenLabsMp3(chunkText, config)
-            VodVoiceEngine.CUSTOM_URL -> fetchCustomTtsAudio(chunkText, plan, config)
-            VodVoiceEngine.ANDROID_TTS -> null
+            VodVoiceEngine.CUSTOM_URL -> fetchCustomTtsAudio(chunkText, plan, config, emotionTag, genre)
+            VodVoiceEngine.ON_DEVICE_ONNX, VodVoiceEngine.ANDROID_TTS -> null
         } ?: return null
 
         if (bytes.size <= 128) return null
         trimCacheIfNeeded()
+        val isRiffWav = bytes.size >= 4 &&
+            bytes[0] == 'R'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte()
+        val target = if (isRiffWav) targetWav else targetMp3
         runCatching { target.writeBytes(bytes) }.getOrNull() ?: return null
         return target
     }
@@ -476,16 +622,27 @@ class VodDubbingEngine(
         }
     }.getOrNull()
 
-    private fun fetchCustomTtsAudio(text: String, plan: ProsodyPlan, config: VodDubbingConfig): ByteArray? {
+    private fun fetchCustomTtsAudio(
+        text: String,
+        plan: ProsodyPlan,
+        config: VodDubbingConfig,
+        emotionTag: String = "",
+        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA
+    ): ByteArray? {
         val baseUrl = config.customTtsUrl.trim()
         if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) return null
         val postBytes = runCatching {
+            val voiceId = if (plan.isMale) config.onnxMaleVoiceId else config.onnxVoiceId
             val payload = JSONObject()
                 .put("text", text)
                 .put("lang", "vi")
                 .put("rate", plan.rate.toDouble())
                 .put("pitch", plan.pitch.toDouble())
                 .put("speaker", if (plan.isMale) "male" else "female")
+                .put("isMale", plan.isMale)
+                .put("voiceId", voiceId)
+                .put("emotionTag", emotionTag)
+                .put("genre", genre.name)
                 .toString()
             val req = Request.Builder()
                 .url(baseUrl)
@@ -542,8 +699,8 @@ class VodDubbingEngine(
         private val STAGE_BRACKETS_REGEX = Regex("\\[[^\\]]*\\]|\\([^\\)]*\\)")
         private val MUSIC_NOTE_REGEX = Regex("[♪♫]+")
         private val MULTI_SPACE_REGEX = Regex("\\s+")
-        private val URGENT_CUES_REGEX = Regex("\\b(cẩn thận|dừng lại|chạy đi|nhanh lên|nguy hiểm|không thể|cứu)\\b")
-        private val FEMALE_CUES_REGEX = Regex("\\b(em|chị|cô ấy|bà|mẹ|nàng)\\b")
-        private val MALE_CUES_REGEX = Regex("\\b(anh|chú|bác|ông|bố|cha|hắn)\\b")
+        private val URGENT_CUES_REGEX = Regex("(?i)(?<!\\p{L})(cẩn thận|dừng lại|chạy đi|chạy mau|nhanh lên|nguy hiểm|không thể|cứu)(?!\\p{L})")
+        private val FEMALE_CUES_REGEX = Regex("(?i)(?<!\\p{L})(em|chị|cô ấy|bà|mẹ|nàng)(?!\\p{L})")
+        private val MALE_CUES_REGEX = Regex("(?i)(?<!\\p{L})(anh|chú|bác|ông|bố|cha|hắn)(?!\\p{L})")
     }
 }

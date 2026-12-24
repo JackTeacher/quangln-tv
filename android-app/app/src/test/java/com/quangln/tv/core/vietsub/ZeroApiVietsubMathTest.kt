@@ -143,4 +143,142 @@ class ZeroApiVietsubMathTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `subtitleContextTranslator parses numbered multi-line and single-line LLM output`() {
+        val multi = "⟦0⟧ Đùa tôi à?\n⟦1⟧ Chuyện quái gì đang xảy ra vậy!"
+        val parsedMulti = SubtitleContextTranslator.parseNumberedBatchOutput(multi, expectedCount = 2)
+        assertNotNull(parsedMulti)
+        assertEquals(listOf("Đùa tôi à?", "Chuyện quái gì đang xảy ra vậy!"), parsedMulti)
+
+        val single = "⟦0⟧ Chúng ta phải rời đi ngay!"
+        val parsedSingle = SubtitleContextTranslator.parseNumberedBatchOutput(single, expectedCount = 1)
+        assertEquals(listOf("Chúng ta phải rời đi ngay!"), parsedSingle)
+
+        val bracketed = "[0] Cẩn thận phía sau!\n[1] Đi thôi!"
+        val parsedBracket = SubtitleContextTranslator.parseNumberedBatchOutput(bracketed, expectedCount = 2)
+        assertEquals(listOf("Cẩn thận phía sau!", "Đi thôi!"), parsedBracket)
+
+        assertNull(SubtitleContextTranslator.parseNumberedBatchOutput("không đúng định dạng", expectedCount = 2))
+    }
+
+    @Test
+    fun `subtitleContextTranslator polishes idioms and emotions while keeping documentary neutral`() {
+        val angryLine = SubtitleContextTranslator.polishWithEmotionAndGenre(
+            text = "Bạn đang đùa tôi à",
+            genre = SubtitleGenreProfile.MODERN_DRAMA,
+            emotionTag = "<|ANGRY|>"
+        )
+        assertEquals("Đùa tôi à!", angryLine)
+
+        val wuxiaLine = SubtitleContextTranslator.polishWithEmotionAndGenre(
+            text = "Xin hỏi bạn là ai",
+            genre = SubtitleGenreProfile.ANCIENT_WUXIA,
+            emotionTag = "<|NEUTRAL|>"
+        )
+        assertTrue("Expected Wuxia phrasing, got '$wuxiaLine'", wuxiaLine.contains("các hạ") || wuxiaLine.contains("ngươi"))
+
+        val docLine = SubtitleContextTranslator.polishWithEmotionAndGenre(
+            text = "Bạn đang đùa tôi à",
+            genre = SubtitleGenreProfile.DOCUMENTARY,
+            emotionTag = "<|NEUTRAL|>"
+        )
+        assertEquals("Bạn đang đùa tôi à", docLine)
+    }
+
+    @Test
+    fun `liveAudioTapProcessor findBestEnergyValleySplit picks quiet dip in tail`() {
+        val total = 16_000 // 1s
+        val samples = ShortArray(total) { 12_000 } // Loud speech throughout
+        // Insert a quiet valley between 12_800 and 13_440 (2 frames of 320 samples)
+        for (i in 12_800 until 13_440) {
+            samples[i] = 10
+        }
+        val split = com.quangln.tv.core.player.LiveAudioTapProcessor.findBestEnergyValleySplit(
+            samples = samples,
+            count = total,
+            searchTailSamples = 5_120,
+            stepSamples = 320
+        )
+        assertTrue("Expected split inside quiet valley [12800..13440], got $split", split in 12_800..13_440)
+    }
+
+    @Test
+    fun `vietnameseEspeakLexicon loads exact tones normalizes numbers and builds piper ids`() {
+        val candidates = listOf(
+            java.io.File("src/main/assets/vi_espeak_lexicon.tsv"),
+            java.io.File("app/src/main/assets/vi_espeak_lexicon.tsv")
+        )
+        val lexFile = candidates.firstOrNull { it.exists() }
+            ?: error("Could not locate vi_espeak_lexicon.tsv")
+        val phonemizer = lexFile.inputStream().use { VietnameseEspeakPhonemizer.fromStream(it) }
+        assertTrue("Expected >= 6000 lexicon entries, got ${phonemizer.size}", phonemizer.size >= 6_000)
+
+        assertEquals("mˈaːɜ", phonemizer.lookupWord("má"))
+        assertEquals("ɗˈy2ŋ", phonemizer.lookupWord("đừng"))
+        assertEquals("wˈaɪfaɪ", phonemizer.lookupWord("wifi"))
+
+        val norm = VietnameseTextNormalizer.normalizeForSpeech("Lúc 14:30, giảm 100% giá 25000 đồng!")
+        assertTrue("Expected time normalized, got '$norm'", norm.contains("mười bốn giờ ba mươi"))
+        assertTrue("Expected percent normalized, got '$norm'", norm.contains("một trăm phần trăm"))
+        assertTrue("Expected currency normalized, got '$norm'", norm.contains("hai mươi lăm nghìn đồng"))
+
+        val idMap = mapOf("_" to 0, "^" to 1, "$" to 2, "m" to 25, "ˈ" to 120, "a" to 14, "ː" to 122, "ɜ" to 62)
+        val ids = phonemizer.toPiperPhonemeIds("mˈaːɜ", idMap)
+        assertEquals(1L, ids.first())
+        assertEquals(2L, ids.last())
+        assertEquals(0L, ids[1])
+        assertTrue("Expected interleaved PAD zeros", ids.size == 13)
+    }
+
+    @Test
+    fun `dubbingVoiceManager initializes safely and catalog has unique ids`() {
+        val packIds = DubbingVoiceCatalog.packs.map { it.packId }
+        assertEquals(packIds.size, packIds.distinct().size)
+        val speakerIds = DubbingVoiceCatalog.allSpeakers().map { it.voiceId }
+        assertEquals(speakerIds.size, speakerIds.distinct().size)
+        assertTrue("Expected >= 15 curated speakers, got ${speakerIds.size}", speakerIds.size >= 15)
+
+        val tempDir = java.nio.file.Files.createTempDirectory("dub_voice_test").toFile()
+        try {
+            val mgr = DubbingVoiceManager(rootDirProvider = { tempDir }, totalRamMbProvider = { 2048L })
+            assertEquals(true, mgr.isLowRamDevice)
+            assertEquals(false, mgr.state.value.hasAnyVoiceInstalled)
+            mgr.refreshState()
+            assertEquals(0, mgr.state.value.installedPackIds.size)
+            mgr.release()
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `piperEmotionDirector differentiates emotions genres and casts installed voices`() {
+        val sad = VietnamesePiperTtsEngine.computeEmotionScales(
+            cleanedText = "Đừng rời đi",
+            emotionTag = "<|SAD|>",
+            genre = SubtitleGenreProfile.MODERN_DRAMA
+        )
+        val angry = VietnamesePiperTtsEngine.computeEmotionScales(
+            cleanedText = "Dừng lại ngay!",
+            emotionTag = "<|ANGRY|>",
+            genre = SubtitleGenreProfile.ACTION_CRIME
+        )
+        val wuxia = VietnamesePiperTtsEngine.computeEmotionScales(
+            cleanedText = "Tại hạ xin hỏi một câu",
+            emotionTag = "<|NEUTRAL|>",
+            genre = SubtitleGenreProfile.ANCIENT_WUXIA
+        )
+        assertTrue("SAD should be slower than ANGRY: ${sad.lengthScale} vs ${angry.lengthScale}", sad.lengthScale > angry.lengthScale)
+        assertTrue("ANGRY should have higher expressiveness noiseScale than SAD", angry.noiseScale > sad.noiseScale)
+        assertTrue("WUXIA should be steadier than ANGRY", wuxia.lengthScale > angry.lengthScale)
+
+        val installed = setOf("cake_5voices", "vn_tramvang", "nghi_minhkhang")
+        val wuxiaMale = VietnamesePiperTtsEngine.resolveSpeaker("auto", "auto", wantMale = true, SubtitleGenreProfile.ANCIENT_WUXIA, true, installed)
+        assertEquals("vn_tramvang", wuxiaMale?.voiceId)
+        val comedyMale = VietnamesePiperTtsEngine.resolveSpeaker("auto", "auto", wantMale = true, SubtitleGenreProfile.ANIME_SCHOOL, true, installed)
+        assertEquals("nghi_minhkhang", comedyMale?.voiceId)
+        val dramaFemale = VietnamesePiperTtsEngine.resolveSpeaker("auto", "auto", wantMale = false, SubtitleGenreProfile.MODERN_DRAMA, true, installed)
+        assertEquals("cake_ngoclan", dramaFemale?.voiceId)
+    }
 }

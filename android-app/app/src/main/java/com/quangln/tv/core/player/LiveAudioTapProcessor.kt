@@ -23,7 +23,7 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
     private var captureEnabled: Boolean = false
 
     @Volatile
-    private var maxChunkMs: Long = 3_800L
+    private var maxChunkMs: Long = 2_400L
 
     @Volatile
     private var vocalBoostEnabled: Boolean = true
@@ -68,7 +68,7 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         vocalBoostEnabled: Boolean = true,
         vadScorer: ((ShortArray) -> Float)? = null
     ) {
-        val clampedMax = maxChunkMs.coerceIn(2_400L, 5_500L)
+        val clampedMax = maxChunkMs.coerceIn(1_600L, 4_500L)
         val wasEnabled = this.captureEnabled
         this.maxChunkMs = clampedMax
         this.vocalBoostEnabled = vocalBoostEnabled
@@ -262,18 +262,23 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         val bufferFull = utteranceCount + FRAME_SAMPLES >= utteranceSamples.size
 
         if (endpointReached || maxWindowReached || bufferFull) {
-            val totalDurationMs = (utteranceCount.toLong() * 1_000L) / TARGET_SAMPLE_RATE
-            val emitCount = utteranceCount
+            val emitCount = if (maxWindowReached && !endpointReached) {
+                findBestEnergyValleySplit(utteranceSamples, utteranceCount)
+            } else {
+                utteranceCount
+            }
+            val totalDurationMs = (emitCount.toLong() * 1_000L) / TARGET_SAMPLE_RATE
             val pcmSnapshot = utteranceSamples.copyOfRange(0, emitCount)
 
             if (maxWindowReached && !endpointReached) {
-                // Keep 260ms overlap tail so continuous fast news speech doesn't cut words at boundaries
-                val tailCount = OVERLAP_TAIL_SAMPLES.coerceAtMost(emitCount)
-                if (tailCount > 0) {
-                    System.arraycopy(utteranceSamples, emitCount - tailCount, utteranceSamples, 0, tailCount)
+                // Keep any unemitted tail after the valley plus 120ms overlap so continuous speech isn't chopped mid-word
+                val overlapStart = (emitCount - OVERLAP_TAIL_SAMPLES).coerceAtLeast(0)
+                val keepCount = (utteranceCount - overlapStart).coerceAtLeast(0)
+                if (keepCount > 0) {
+                    System.arraycopy(utteranceSamples, overlapStart, utteranceSamples, 0, keepCount)
                 }
-                utteranceCount = tailCount
-                speechMs = (tailCount.toLong() * 1_000L) / TARGET_SAMPLE_RATE
+                utteranceCount = keepCount
+                speechMs = (keepCount.toLong() * 1_000L) / TARGET_SAMPLE_RATE
                 silenceMs = 0L
                 inSpeech = true
             } else {
@@ -306,11 +311,42 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         private const val FRAME_DURATION_MS = 20L
         private const val FRAME_SAMPLES = 320 // 20ms @ 16kHz
         private const val SILERO_FRAME_SAMPLES = 512 // 32ms @ 16kHz
-        private const val PRE_ROLL_FRAMES = 14 // ~280ms pre-roll
-        private const val OVERLAP_TAIL_SAMPLES = 4_160 // 260ms
-        private const val MIN_SPEECH_TO_FLUSH_MS = 1_050L
-        private const val ENDPOINT_SILENCE_MS = 420L
-        private const val MIN_EMIT_WAV_MS = 700L
+        private const val PRE_ROLL_FRAMES = 10 // ~200ms pre-roll
+        private const val OVERLAP_TAIL_SAMPLES = 1_920 // 120ms overlap after valley split
+        private const val MIN_SPEECH_TO_FLUSH_MS = 640L
+        private const val ENDPOINT_SILENCE_MS = 260L
+        private const val MIN_EMIT_WAV_MS = 480L
         private const val MAX_BUFFER_SAMPLES = 16_000 * 6
+
+        /**
+         * Finds the quietest frame boundary inside the trailing search window so forced splits
+         * happen at inter-word dips instead of slicing straight through a stressed vowel.
+         */
+        internal fun findBestEnergyValleySplit(
+            samples: ShortArray,
+            count: Int,
+            searchTailSamples: Int = 5_120,
+            stepSamples: Int = 320
+        ): Int {
+            val safeCount = count.coerceIn(0, samples.size)
+            if (safeCount <= stepSamples * 2 || searchTailSamples <= stepSamples) return safeCount
+            val startSearch = (safeCount - searchTailSamples).coerceAtLeast(stepSamples)
+            var bestPos = safeCount
+            var bestEnergy = Double.MAX_VALUE
+            var pos = startSearch
+            while (pos + stepSamples <= safeCount) {
+                var sumSq = 0.0
+                for (i in pos until (pos + stepSamples)) {
+                    val v = samples[i].toDouble()
+                    sumSq += v * v
+                }
+                if (sumSq < bestEnergy) {
+                    bestEnergy = sumSq
+                    bestPos = pos + (stepSamples / 2)
+                }
+                pos += stepSamples
+            }
+            return bestPos.coerceIn(startSearch, safeCount)
+        }
     }
 }

@@ -97,13 +97,17 @@ class LiveAudioAsrClient(
     suspend fun processChunk(
         wavBytes: ByteArray,
         config: LiveTvVietsubConfig,
-        previousContext: String
+        previousContext: String,
+        alreadyVocalEnhanced: Boolean = false,
+        needAcousticPitch: Boolean = false
     ): Result<LiveAsrResult> = withContext(Dispatchers.IO) {
         runCatching {
             when (config.resolvedEngine) {
                 LiveAsrEngine.ON_DEVICE_AI -> transcribeOnDeviceChunk(
                     wavBytes = wavBytes,
-                    config = config
+                    config = config,
+                    alreadyVocalEnhanced = alreadyVocalEnhanced,
+                    needAcousticPitch = needAcousticPitch
                 )
                 LiveAsrEngine.GEMINI_AUDIO -> transcribeWithGemini(wavBytes, config, previousContext)
                 LiveAsrEngine.GROQ_WHISPER -> transcribeWithWhisperEndpoint(
@@ -163,7 +167,9 @@ class LiveAudioAsrClient(
 
     private fun transcribeOnDeviceChunk(
         wavBytes: ByteArray,
-        config: LiveTvVietsubConfig
+        config: LiveTvVietsubConfig,
+        alreadyVocalEnhanced: Boolean = false,
+        needAcousticPitch: Boolean = false
     ): LiveAsrResult {
         val rt = localRuntime ?: error("Runtime AI Offline chưa khởi tạo")
         if (!rt.senseVoice.isModelAvailable) {
@@ -171,9 +177,13 @@ class LiveAudioAsrClient(
         }
         val rawPcm = PcmWavCodec.decodeWav16kMonoToShortArray(wavBytes)
         if (rawPcm.size < 3_200) return LiveAsrResult("")
-        val enhanced = audioEnhancer.enhanceMonoPcm16(rawPcm)
+        val inputPcm = if (alreadyVocalEnhanced) rawPcm else audioEnhancer.enhanceMonoPcm16(rawPcm)
         val lang = config.sourceLangCode.ifBlank { "auto" }
-        val tr = rt.senseVoice.transcribePcm16(enhanced, langHint = lang).getOrThrow()
+        val tr = rt.senseVoice.transcribePcm16(
+            pcm16k = inputPcm,
+            langHint = lang,
+            computeAcousticPitch = needAcousticPitch
+        ).getOrThrow()
         if (!tr.isValidSpeech || tr.text.isBlank()) return LiveAsrResult("")
         val committed = streamStabilizer.deduplicateAndCommit(tr.text)
         return LiveAsrResult(
@@ -209,9 +219,9 @@ class LiveAudioAsrClient(
                 append("\". ")
             }
             if (config.showOriginalLine) {
-                append("Listen to this short TV audio clip. If there is only music, noise, or silence, reply ONLY with NONE. Otherwise reply strictly in 2 lines:\nORIG: <short verbatim transcript>\nVI: <natural concise Vietnamese TV subtitle>")
+                append("Listen to this short TV audio clip. If there is only music, noise, or silence, reply ONLY with NONE. Otherwise reply strictly in 2 lines:\nORIG: <short verbatim transcript>\nVI: <natural, faithful, emotionally harmonious Vietnamese cinema subtitle with appropriate pronouns & idioms>")
             } else {
-                append("Listen to this short TV audio clip and translate speech into a natural, concise Vietnamese TV subtitle (max 2 short lines, no explanations or quotes). If there is only music, noise, or silence, reply ONLY with NONE.")
+                append("Listen to this short TV audio clip and translate speech into a natural, faithful, emotionally harmonious Vietnamese cinema subtitle (natural spoken idioms & pronouns, max 2 short lines, no explanations or quotes). If there is only music, noise, or silence, reply ONLY with NONE.")
             }
         }
 

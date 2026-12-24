@@ -361,7 +361,7 @@ fun MobileLiveScreen(
                 LiveTvVietsubCaptionOverlay(
                     uiState = liveSubState,
                     fontSizeSp = settings.liveTvVietsubConfig.subtitleSizeSp,
-                    showStatusPill = showVideoHud || liveSubState.vietnameseLine.isBlank(),
+                    showStatusPill = showVideoHud,
                     accent = colors.accent,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)

@@ -154,6 +154,17 @@ fun TvLiveVietsubOverlay(
                                 }
                             )
                         }
+                        item {
+                            TvFocusButton(
+                                label = "Dịch cảm xúc LLM: ${if (cfg.llmEmotionTranslateEnabled) "BẬT" else "TẮT"}",
+                                selected = cfg.llmEmotionTranslateEnabled,
+                                onClick = {
+                                    viewModel.updateLiveTvVietsubConfig {
+                                        it.copy(llmEmotionTranslateEnabled = !it.llmEmotionTranslateEnabled)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -185,8 +196,12 @@ fun TvLiveVietsubOverlay(
                             }
                         }
                         val credInfo = when (cfg.resolvedEngine) {
-                            LiveAsrEngine.ON_DEVICE_AI ->
-                                if (modelsState.fullOfflineAsrReady) "✓ Sẵn sàng chạy AI Offline trên TV (0 API Key)" else "⚠ Chưa tải gói AI Offline (~230 MB)"
+                            LiveAsrEngine.ON_DEVICE_AI -> when {
+                                !modelsState.fullOfflineAsrReady -> "⚠ Chưa tải gói AI Offline (~230 MB)"
+                                cfg.llmEmotionTranslateEnabled && cfg.groqApiKey.isNotBlank() -> "✓ AI Offline + Dịch cảm xúc LLM (Groq đã đồng bộ)"
+                                cfg.llmEmotionTranslateEnabled && cfg.geminiApiKey.isNotBlank() -> "✓ AI Offline + Dịch cảm xúc LLM (Gemini đã đồng bộ)"
+                                else -> "✓ Sẵn sàng chạy AI Offline 0-Key trên TV (gửi Groq/Gemini Key từ Mobile để nâng cảm xúc)"
+                            }
                             LiveAsrEngine.GEMINI_AUDIO ->
                                 if (cfg.geminiApiKey.isNotBlank()) "✓ Đã có Gemini API Key (đã đồng bộ)" else "⚠ Chưa có Gemini Key — hãy nhập trên app Mobile rồi bấm Gửi sang TV"
                             LiveAsrEngine.GROQ_WHISPER ->

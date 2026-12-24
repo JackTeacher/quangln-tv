@@ -179,7 +179,8 @@ class SenseVoiceOnnxEngine(private val modelManager: VietsubModelManager) {
     fun transcribePcm16(
         pcm16k: ShortArray,
         langHint: String = "auto",
-        useItn: Boolean = true
+        useItn: Boolean = true,
+        computeAcousticPitch: Boolean = true
     ): Result<SenseVoiceTranscript> = runCatching {
         if (pcm16k.size < SAMPLE_RATE / 5) {
             return@runCatching SenseVoiceTranscript("", "", "", "", false, VoiceAcousticHint())
@@ -189,7 +190,11 @@ class SenseVoiceOnnxEngine(private val modelManager: VietsubModelManager) {
         lastUsedElapsedMs = SystemClock.elapsedRealtime()
 
         val durationMs = (pcm16k.size.toLong() * 1000L) / SAMPLE_RATE
-        val acoustic = YinPitchGenderEstimator.analyzeUtterance(pcm16k)
+        val acoustic = if (computeAcousticPitch) {
+            YinPitchGenderEstimator.analyzeUtterance(pcm16k)
+        } else {
+            VoiceAcousticHint()
+        }
 
         synchronized(inferLock) {
             val fbank = computeKaldiFbank80(pcm16k, normalizeSamples)

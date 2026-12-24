@@ -37,6 +37,7 @@ data class MobileLanAsrStatus(
 class MobileLanAsrServer(
     private val sileroVad: SileroVadEngine,
     private val senseVoice: SenseVoiceOnnxEngine,
+    private val piperTts: VietnamesePiperTtsEngine? = null,
     private val port: Int = DEFAULT_PORT
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -85,26 +86,30 @@ class MobileLanAsrServer(
                 s.soTimeout = 25_000
                 val input = BufferedInputStream(s.getInputStream())
                 val req = readRawHttpRequest(input) ?: return
-                val (code, bodyJson) = when {
-                    req.method == "OPTIONS" -> "204 No Content" to ""
+                val (code, contentType, bytes) = when {
+                    req.method == "OPTIONS" -> Triple("204 No Content", "text/plain", ByteArray(0))
                     req.method == "GET" && req.path.startsWith("/health") -> {
                         val obj = JSONObject()
                             .put("ok", true)
                             .put("engine", "sensevoice-small-int8")
                             .put("ready", senseVoice.isModelAvailable)
                             .put("vadReady", sileroVad.isModelAvailable)
+                            .put("ttsReady", piperTts?.hasAnyInstalledVoice == true)
                             .put("device", Build.MODEL.orEmpty())
-                        "200 OK" to obj.toString()
+                        Triple("200 OK", "application/json; charset=utf-8", obj.toString().toByteArray(Charsets.UTF_8))
                     }
                     req.method == "POST" && req.path.startsWith("/v1/audio/transcriptions") -> {
-                        handleTranscriptionRequest(req)
+                        val (st, bodyJson) = handleTranscriptionRequest(req)
+                        Triple(st, "application/json; charset=utf-8", bodyJson.toByteArray(Charsets.UTF_8))
                     }
-                    else -> "404 Not Found" to """{"error":"not_found"}"""
+                    req.method == "POST" && (req.path.startsWith("/v1/audio/speech") || req.path.startsWith("/tts")) -> {
+                        handleSpeechSynthesisRequest(req)
+                    }
+                    else -> Triple("404 Not Found", "application/json; charset=utf-8", """{"error":"not_found"}""".toByteArray(Charsets.UTF_8))
                 }
-                val bytes = bodyJson.toByteArray(Charsets.UTF_8)
                 val headers = buildString {
                     append("HTTP/1.1 $code\r\n")
-                    append("Content-Type: application/json; charset=utf-8\r\n")
+                    append("Content-Type: $contentType\r\n")
                     append("Access-Control-Allow-Origin: *\r\n")
                     append("Content-Length: ${bytes.size}\r\n")
                     append("Connection: close\r\n\r\n")
@@ -162,6 +167,49 @@ class MobileLanAsrServer(
             .put("text", fullParts.joinToString(" "))
             .put("segments", segArr)
         return "200 OK" to payload.toString()
+    }
+
+    private fun handleSpeechSynthesisRequest(req: RawHttpRequest): Triple<String, String, ByteArray> {
+        val tts = piperTts ?: return Triple(
+            "503 Service Unavailable",
+            "application/json; charset=utf-8",
+            """{"error":"TTS engine chưa sẵn sàng"}""".toByteArray(Charsets.UTF_8)
+        )
+        if (!tts.hasAnyInstalledVoice) {
+            return Triple(
+                "503 Service Unavailable",
+                "application/json; charset=utf-8",
+                """{"error":"Chưa tải gói giọng ONNX trên điện thoại"}""".toByteArray(Charsets.UTF_8)
+            )
+        }
+        val bodyJson = runCatching { JSONObject(String(req.body, Charsets.UTF_8)) }.getOrNull()
+            ?: return Triple("400 Bad Request", "application/json; charset=utf-8", """{"error":"JSON không hợp lệ"}""".toByteArray(Charsets.UTF_8))
+        val text = bodyJson.optString("text").ifBlank { bodyJson.optString("input") }.trim()
+        if (text.isEmpty()) {
+            return Triple("400 Bad Request", "application/json; charset=utf-8", """{"error":"Thiếu nội dung text"}""".toByteArray(Charsets.UTF_8))
+        }
+        val voiceId = bodyJson.optString("voiceId", "auto").ifBlank { "auto" }
+        val isMale = bodyJson.optBoolean("isMale", bodyJson.optString("speaker").equals("male", true))
+        val emotion = bodyJson.optString("emotionTag", "")
+        val genreName = bodyJson.optString("genre", "MODERN_DRAMA")
+        val genre = runCatching { SubtitleGenreProfile.valueOf(genreName) }.getOrDefault(SubtitleGenreProfile.MODERN_DRAMA)
+        val rate = bodyJson.optDouble("rate", 1.0).toFloat().coerceIn(0.80f, 1.35f)
+
+        val wavBytes = tts.synthesizeWav(
+            rawText = text,
+            preferredVoiceId = if (isMale) "auto" else voiceId,
+            preferredMaleVoiceId = if (isMale) voiceId else "auto",
+            wantMale = isMale,
+            genre = genre,
+            emotionTag = emotion,
+            baseSpeechRate = rate
+        ) ?: return Triple(
+            "500 Internal Server Error",
+            "application/json; charset=utf-8",
+            """{"error":"Tổng hợp giọng ONNX thất bại"}""".toByteArray(Charsets.UTF_8)
+        )
+        _status.update { it.copy(requestsHandled = it.requestsHandled + 1, lastError = null) }
+        return Triple("200 OK", "audio/wav", wavBytes)
     }
 
     private fun extractBoundary(contentType: String): String? {
