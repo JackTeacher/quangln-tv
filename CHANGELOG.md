@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.24`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.25.1`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.24`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.25.1`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.24`** *(Hiện tại)* | `30` | **Hệ thống Vietsub AI 5 trụ cột không cần API key** (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng `8791`), **sửa lỗi phát WebView/nhúng & tự quay về WebView khi ExoPlayer lỗi HTTP**, và **mở rộng kho kênh IPTV từ `565` lên `1,155` kênh (`1,465` luồng)**. |
+| **`v4.2.25.1`** *(Hotfix — Hiện tại)* | `31` | **Hotfix sửa lỗi văng app khi khởi động trên `v4.2.24`** (`NullPointerException` trong `VietsubModelManager.computeSnapshot` do đọc `_state.value` trước khi khởi tạo xong `MutableStateFlow`), bỏ `mkdirs()` trên luồng `main`, bọc đọc tệp trong `runCatching` và bổ sung unit test hồi quy. |
+| **`v4.2.24`** | `30` | **Hệ thống Vietsub AI 5 trụ cột không cần API key** (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng `8791`), **sửa lỗi phát WebView/nhúng & tự quay về WebView khi ExoPlayer lỗi HTTP**, và **mở rộng kho kênh IPTV từ `565` lên `1,155` kênh (`1,465` luồng)**. |
 | **`v4.2.23`** | `29` | **Bổ sung xem trước video 2 tầng dạng lưới `2×3` (storyboard)** trên màn hình chi tiết Mobile & Android TV: Tầng 1 trích ảnh storyboard/poster từ HTML & script nhúng; Tầng 2 tự trích 6 khung hình nổi bật từ HLS/MP4 ngay trên thiết bị (cache LRU 40 video) kèm chạm/D-Pad để tua đúng mốc. |
 | **`v4.2.22`** | `28` | **Bổ sung bộ lọc theo nền tảng website (`/website/{Site}/{page}`)** cho nguồn HTML Native trên cả Mobile và Android TV (có phân trang `loadMore`, tự gom thêm nền tảng mới khi duyệt và hỗ trợ `Back`/`Escape` bỏ lọc trên TV). |
 | **`v4.2.21`** | `27` | **Sửa lỗi không tải được video khi bấm vào mục chưa theo dõi** từ danh sách kênh/người mẫu (bỏ chặn nhánh danh sách trước bộ lọc cá nhân, bổ sung stale-response guard, fallback đường dẫn & bảo vệ slug số). |
@@ -40,6 +41,15 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.2.25.1` (`versionCode = 31`) — Hotfix sửa lỗi văng app khi khởi động trên `v4.2.24`
+- **Sửa lỗi khởi tạo `VietsubModelManager.kt`**:
+  - Bỏ hoàn toàn việc đọc `_state.value` bên trong `computeSnapshot(keepDownloadMeta, previous)` (trước đó `MutableStateFlow(computeSnapshot())` gọi `computeSnapshot()` khi `_state` chưa khởi tạo xong → gây `NullPointerException` trên luồng `main`).
+  - Truyền `previous = null` khi khởi tạo `_state` và truyền `current` ở `refreshState()`; bọc thao tác đọc tệp/dung lượng trong `runCatching` để lỗi hệ thống tệp không thể làm văng app lúc mở.
+  - Chuyển `mkdirs()` khỏi getter `rootDir`/`senseVoiceDir` sang chỉ tạo thư mục lúc tải mô hình (`downloadSingleArtifact`).
+  - Tách `internal constructor(rootDirProvider, totalRamMbProvider)` (giữ nguyên `constructor(context: Context)` công khai) để kiểm thử khởi tạo trực tiếp.
+- **Bổ sung unit test hồi quy (`ZeroApiVietsubMathTest.kt`)**:
+  - Thêm bài test `vietsubModelManager initializes without NPE and refreshes state safely` (`6/6` đạt).
 
 ### `v4.2.24` (`versionCode = 30`) — Vietsub AI không cần API key, sửa lỗi phát nhúng & mở rộng 1.155 kênh IPTV
 - **Hệ thống Vietsub AI 5 trụ cột không cần API key (`core/vietsub/*`)**:

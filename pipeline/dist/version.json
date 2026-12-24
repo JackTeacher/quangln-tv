@@ -1,10 +1,15 @@
 {
-  "versionCode": 30,
-  "versionName": "4.2.24",
-  "releaseNotes": "• v4.2.24: Ra mắt hệ thống Vietsub AI 5 trụ cột không cần API key (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh cục bộ LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng 8791 giúp TV Box mượn máy điện thoại); sửa lỗi phát WebView/nhúng và tự quay về WebView khi ExoPlayer lỗi HTTP; mở rộng kho kênh IPTV từ 565 lên 1.155 kênh (1.465 luồng, +590 kênh mới, +20 luồng dự phòng).\n• v4.2.23: Bổ sung xem trước video 2 tầng dạng lưới 2×3 (storyboard) trên màn hình chi tiết Mobile & Android TV: Tầng 1 trích xuất ảnh storyboard/poster có sẵn từ HTML & script nhúng (hỗ trợ giải mã script đóng gói p,a,c,k,e,d); Tầng 2 tự trích 6 khung hình nổi bật từ luồng HLS/MP4 trực tiếp trên máy (tránh khung tối, cache đĩa LRU 40 video) kèm chạm/D-Pad để tua đúng mốc thời gian.",
+  "versionCode": 31,
+  "versionName": "4.2.25.1",
+  "releaseNotes": "• v4.2.25.1: Hotfix sửa lỗi văng ứng dụng ngay khi khởi động trên v4.2.24 (NullPointerException trong VietsubModelManager.computeSnapshot do đọc _state.value trước khi khởi tạo xong MutableStateFlow), bỏ tạo thư mục trên luồng main và bổ sung unit test hồi quy khởi tạo.\n• v4.2.24: Ra mắt hệ thống Vietsub AI 5 trụ cột không cần API key (Silero VAD v5 + SenseVoice-Small Int8 ONNX, OCR Hardsub ML Kit offline, Dịch ngữ cảnh cục bộ LRU 3.000 câu, Căn 2 dòng rạp phim & FFT Auto-Sync, Server LAN ASR cổng 8791 giúp TV Box mượn máy điện thoại); sửa lỗi phát WebView/nhúng và tự quay về WebView khi ExoPlayer lỗi HTTP; mở rộng kho kênh IPTV từ 565 lên 1.155 kênh (1.465 luồng, +590 kênh mới, +20 luồng dự phòng).",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 31,
+      "versionName": "4.2.25.1",
+      "notes": "Hotfix: Sửa lỗi văng ứng dụng ngay khi khởi động trên v4.2.24 (NullPointerException trong VietsubModelManager.computeSnapshot do truy cập _state.value trước khi khởi tạo xong MutableStateFlow trên luồng main); bọc đọc tệp mô hình trong runCatching, chuyển tạo thư mục (mkdirs) sang chỉ chạy khi tải mô hình và bổ sung unit test hồi quy khởi tạo trong ZeroApiVietsubMathTest (6/6 đạt)."
+    },
     {
       "versionCode": 30,
       "versionName": "4.2.24",

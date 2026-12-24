@@ -48,7 +48,24 @@ private data class ModelArtifactSpec(
  * Manages on-demand downloading, HTTP Range resume, validation, and deletion of zero-API-key ONNX models
  * (Silero VAD v5 ~2.1 MB + SenseVoice-Small Int8 ~228 MB) stored in app internal filesDir.
  */
-class VietsubModelManager(private val context: Context) {
+class VietsubModelManager internal constructor(
+    private val rootDirProvider: () -> File,
+    private val totalRamMbProvider: () -> Long
+) {
+    constructor(context: Context) : this(
+        rootDirProvider = {
+            val appCtx = context.applicationContext ?: context
+            File(appCtx.filesDir, "vietsub_models")
+        },
+        totalRamMbProvider = {
+            val appCtx = context.applicationContext ?: context
+            val am = appCtx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val info = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(info)
+            info.totalMem / (1024L * 1024L)
+        }
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -58,24 +75,19 @@ class VietsubModelManager(private val context: Context) {
         .build()
 
     private val rootDir: File
-        get() = File(context.filesDir, "vietsub_models").apply { if (!exists()) mkdirs() }
+        get() = rootDirProvider()
 
     private val senseVoiceDir: File
-        get() = File(rootDir, "sensevoice_small_int8").apply { if (!exists()) mkdirs() }
+        get() = File(rootDir, "sensevoice_small_int8")
 
     private val ramTotalMb: Long by lazy {
-        runCatching {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            val info = ActivityManager.MemoryInfo()
-            am?.getMemoryInfo(info)
-            info.totalMem / (1024L * 1024L)
-        }.getOrDefault(0L)
+        runCatching { totalRamMbProvider() }.getOrDefault(0L)
     }
 
     private val isLowRamDevice: Boolean
         get() = ramTotalMb in 1L..3_200L
 
-    private val _state = MutableStateFlow(computeSnapshot())
+    private val _state = MutableStateFlow(computeSnapshot(keepDownloadMeta = false, previous = null))
     val state: StateFlow<VietsubModelsUiState> = _state.asStateFlow()
 
     private var downloadJob: Job? = null
@@ -85,7 +97,8 @@ class VietsubModelManager(private val context: Context) {
     fun senseVoiceTokensFile(): File = File(senseVoiceDir, "tokens.txt")
 
     fun refreshState() {
-        _state.value = computeSnapshot(keepDownloadMeta = _state.value.downloading)
+        val current = _state.value
+        _state.value = computeSnapshot(keepDownloadMeta = current.downloading, previous = current)
     }
 
     fun downloadAllOnDeviceModels() {
@@ -189,6 +202,9 @@ class VietsubModelManager(private val context: Context) {
         baseCompletedBytes: Long,
         totalExpectedBytes: Long
     ) = withContext(Dispatchers.IO) {
+        spec.targetFile.parentFile?.let { parent ->
+            if (!parent.exists()) parent.mkdirs()
+        }
         val partFile = File(spec.targetFile.parentFile, spec.targetFile.name + ".part")
         var lastError: Throwable? = null
         for (url in spec.urls) {
@@ -265,7 +281,10 @@ class VietsubModelManager(private val context: Context) {
         }
     }
 
-    private fun computeSnapshot(keepDownloadMeta: Boolean = false): VietsubModelsUiState {
+    private fun computeSnapshot(
+        keepDownloadMeta: Boolean = false,
+        previous: VietsubModelsUiState? = null
+    ): VietsubModelsUiState = runCatching {
         val vadF = sileroVadFile()
         val svModelF = senseVoiceModelFile()
         val svTokF = senseVoiceTokensFile()
@@ -275,17 +294,22 @@ class VietsubModelManager(private val context: Context) {
         val totalBytes = (if (vadReady) vadF.length() else 0L) +
             (if (svModelF.exists()) svModelF.length() else 0L) +
             (if (svTokF.exists()) svTokF.length() else 0L)
-        val cur = _state.value
-        return VietsubModelsUiState(
+        val cur = if (keepDownloadMeta) previous else null
+        VietsubModelsUiState(
             vadReady = vadReady,
             senseVoiceReady = svReady,
-            downloading = if (keepDownloadMeta) cur.downloading else false,
-            activeDownloadLabel = if (keepDownloadMeta) cur.activeDownloadLabel else "",
-            progress = if (keepDownloadMeta) cur.progress else 0f,
+            downloading = cur?.downloading ?: false,
+            activeDownloadLabel = cur?.activeDownloadLabel ?: "",
+            progress = cur?.progress ?: 0f,
             totalInstalledMb = totalBytes / (1024f * 1024f),
             isLowRamDevice = isLowRamDevice,
             ramTotalMb = ramTotalMb,
-            lastError = if (keepDownloadMeta) cur.lastError else null
+            lastError = cur?.lastError
+        )
+    }.getOrElse {
+        VietsubModelsUiState(
+            isLowRamDevice = isLowRamDevice,
+            ramTotalMb = ramTotalMb
         )
     }
 

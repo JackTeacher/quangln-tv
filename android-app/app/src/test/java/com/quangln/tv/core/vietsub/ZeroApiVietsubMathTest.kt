@@ -114,4 +114,33 @@ class ZeroApiVietsubMathTest {
         assertNull(AsrHallucinationFilter.sanitize("嗯", 2_000L, "<|BGM|>"))
         assertNotNull(AsrHallucinationFilter.sanitize("We need to leave before dawn.", 2_500L, "<|Speech|>"))
     }
+
+    @Test
+    fun `vietsubModelManager initializes without NPE and refreshes state safely`() {
+        val tempDir = java.nio.file.Files.createTempDirectory("vietsub_mgr_test").toFile()
+        try {
+            val manager = VietsubModelManager(
+                rootDirProvider = { tempDir },
+                totalRamMbProvider = { 2048L }
+            )
+            val initial = manager.state.value
+            assertEquals(false, initial.vadReady)
+            assertEquals(false, initial.senseVoiceReady)
+            assertEquals(true, initial.isLowRamDevice)
+            assertEquals(2048L, initial.ramTotalMb)
+            assertEquals(false, initial.downloading)
+
+            manager.refreshState()
+            val refreshed = manager.state.value
+            assertEquals(false, refreshed.vadReady)
+            assertEquals(false, refreshed.senseVoiceReady)
+            assertEquals(true, refreshed.isLowRamDevice)
+            assertEquals(2048L, refreshed.ramTotalMb)
+            assertEquals(false, refreshed.downloading)
+
+            manager.release()
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }
