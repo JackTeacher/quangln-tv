@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -138,6 +139,10 @@ fun MobileVodDetailScreen(
     autoFailoverNotice: String? = null,
     detailPreview: VodVideoPreviewResult? = null,
     detailPreviewLoading: Boolean = false,
+    stremioConfigureUrl: String? = null,
+    onOpenStremioConfigure: ((String) -> Unit)? = null,
+    onRetryActiveEpisode: () -> Unit = {},
+    onOpenActiveInWebView: () -> Unit = {},
     onSelectResolvedStream: (VodEpisode) -> Unit = {},
     onSwitchAlternative: (VodDetailAlternative) -> Unit = {},
     onSetVodFullscreen: (fullscreen: Boolean, preferPortrait: Boolean) -> Unit,
@@ -230,6 +235,7 @@ fun MobileVodDetailScreen(
                     viewModel = viewModel,
                     title = item.title,
                     movieYear = item.year,
+                    movieOriginalTitle = item.originalTitle,
                     episodeLabel = playingEpLabel ?: activeEpisode.label,
                     accent = accent,
                     isFullscreen = effectivePlayerFullscreen,
@@ -240,6 +246,8 @@ fun MobileVodDetailScreen(
                     onEnterFullscreen = { preferPortrait -> onSetVodFullscreen(true, preferPortrait) },
                     onExitFullscreen = { onSetVodFullscreen(false, true) },
                     onRotateOrientation = onRotateVodOrientation,
+                    onRetryPlayback = onRetryActiveEpisode,
+                    onOpenInWebView = onOpenActiveInWebView,
                     onBack = {
                         if (effectivePlayerFullscreen) {
                             onSetVodFullscreen(false, true)
@@ -387,19 +395,26 @@ fun MobileVodDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val canConfigureAddon = activeEpisode == null &&
+                            firstPlayable == null &&
+                            !detailLoading &&
+                            !stremioConfigureUrl.isNullOrBlank() &&
+                            onOpenStremioConfigure != null
                         Button(
                             onClick = {
-                                if (activeEpisode != null) {
-                                    val slot = viewModel.coordinator.uiState.value.slotStates.firstOrNull()
-                                    val isVert = activeEpisodeIsExo &&
-                                        (slot?.videoHeight ?: 0) > (slot?.videoWidth ?: 0) &&
-                                        (slot?.videoWidth ?: 0) > 0
-                                    onSetVodFullscreen(true, isVert)
-                                } else {
-                                    firstPlayable?.let(onPlayEpisode)
+                                when {
+                                    activeEpisode != null -> {
+                                        val slot = viewModel.coordinator.uiState.value.slotStates.firstOrNull()
+                                        val isVert = activeEpisodeIsExo &&
+                                            (slot?.videoHeight ?: 0) > (slot?.videoWidth ?: 0) &&
+                                            (slot?.videoWidth ?: 0) > 0
+                                        onSetVodFullscreen(true, isVert)
+                                    }
+                                    canConfigureAddon -> onOpenStremioConfigure?.invoke(stremioConfigureUrl!!)
+                                    else -> firstPlayable?.let(onPlayEpisode)
                                 }
                             },
-                            enabled = firstPlayable != null || activeEpisode != null,
+                            enabled = firstPlayable != null || activeEpisode != null || canConfigureAddon,
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accent,
@@ -411,7 +426,11 @@ fun MobileVodDetailScreen(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
                         ) {
                             Icon(
-                                imageVector = if (activeEpisode != null) Icons.Rounded.Fullscreen else Icons.Rounded.PlayArrow,
+                                imageVector = when {
+                                    activeEpisode != null -> Icons.Rounded.Fullscreen
+                                    canConfigureAddon -> Icons.Rounded.Tune
+                                    else -> Icons.Rounded.PlayArrow
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -421,9 +440,10 @@ fun MobileVodDetailScreen(
                                 text = when {
                                     activeEpisode != null -> "Toàn màn hình"
                                     detailLoading -> "Đang tải tập..."
+                                    canConfigureAddon -> "Cấu hình Addon"
                                     firstLbl != null && item.episodes.size > 1 -> formatEpisodeActionLabel(firstLbl)
                                     firstLbl != null -> "Xem ngay"
-                                    else -> "Chưa có nguồn phát"
+                                    else -> "Chưa có nguồn"
                                 },
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -576,8 +596,33 @@ fun MobileVodDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(detailError, color = colors.warning, fontSize = 13.sp)
-                                OutlinedButton(onClick = onReloadDetail) {
-                                    Text("Thử tải lại", color = accent)
+                                if (!stremioConfigureUrl.isNullOrBlank() && onOpenStremioConfigure != null) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { onOpenStremioConfigure(stremioConfigureUrl) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+                                            shape = RoundedCornerShape(999.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("Cấu hình Addon", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        OutlinedButton(
+                                            onClick = onReloadDetail,
+                                            shape = RoundedCornerShape(999.dp)
+                                        ) {
+                                            Text("Thử tải lại", color = accent, fontSize = 12.5.sp)
+                                        }
+                                    }
+                                    Text(
+                                        text = "Sau khi đăng nhập / cài đặt trên web addon, bấm nút Install hoặc \"✓ Lưu cấu hình\" ở góc trên.",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.5.sp
+                                    )
+                                } else {
+                                    OutlinedButton(onClick = onReloadDetail) {
+                                        Text("Thử tải lại", color = accent)
+                                    }
                                 }
                             }
                         }
@@ -630,6 +675,8 @@ fun MobileVodDetailScreen(
                                     activeStreamUrl = activeEpisode?.url,
                                     failedStreamUrls = failedStreamUrls,
                                     autoFailoverNotice = autoFailoverNotice,
+                                    configureUrl = stremioConfigureUrl,
+                                    onOpenConfigure = onOpenStremioConfigure,
                                     accent = accent,
                                     onSelectStream = onSelectResolvedStream
                                 )
@@ -1497,6 +1544,8 @@ private fun MobileVodStremioStreamBar(
     activeStreamUrl: String?,
     failedStreamUrls: Set<String> = emptySet(),
     autoFailoverNotice: String? = null,
+    configureUrl: String? = null,
+    onOpenConfigure: ((String) -> Unit)? = null,
     accent: Color,
     onSelectStream: (VodEpisode) -> Unit
 ) {
@@ -1546,12 +1595,29 @@ private fun MobileVodStremioStreamBar(
                 border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = resolvedError,
-                    color = colors.warning,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = resolvedError,
+                        color = colors.warning,
+                        fontSize = 12.sp
+                    )
+                    if (!configureUrl.isNullOrBlank() && onOpenConfigure != null) {
+                        Button(
+                            onClick = { onOpenConfigure(configureUrl) },
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+                            shape = RoundedCornerShape(999.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Cấu hình Addon", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
         if (resolvedStreams.size > 1) {

@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.2.26`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.3.0`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.2.26`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.3.0`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.2.26`** *(Hiện tại)* | `34` | **Vietsub cảm xúc giảm trễ (Phương án B)** (ẩn pill trạng thái khi không có phụ đề, cắt âm `2.4s`, dịch song song, biên dịch cảm xúc Groq/Gemini tùy chọn + nâng cấp 0-Key Unicode) và **Lồng tiếng AI ONNX 0-API (Phương án 4)** (`vi_espeak_lexicon.tsv` `19,123` mục, `15` gói / `19` giọng sạch, `AudioTrack` PCM, trạm LAN TTS cổng `8791`/`8800` + dự phòng Google/Android TTS). |
+| **`v4.3.0`** *(Hiện tại)* | `35` | **Bản nâng cấp lớn AI 2.0 & Hệ thống**: **Vietsub AI 0-API Studio** (7 gói ASR ONNX offline, Streaming Zipformer ~1s, từ điển `1,714` mục, MovieHash & 3 nguồn phụ đề), **Phân vai đa nhân vật ONNX (`CAM++ 27 MB`, 5 giọng/tập)**, **Dịch Neural Đa ngôn ngữ Offline (`5` gói OPUS-MT 100+ tiếng → Việt)**, **WSOLA + Ducking log-dB + SubSync 2.0 + Hardsub Blur Mask**, **Thông báo cập nhật thông minh đa phiên bản**, **Sửa phát VOD HTTP & Stremio**, **PIN ghép nối 6 số LAN Companion**, **SmartStreamRouter học theo host** & hạ đỉnh DEX `196`/`209` regs. |
+| **`v4.2.26`** | `34` | **Vietsub cảm xúc giảm trễ (Phương án B)** (ẩn pill trạng thái khi không có phụ đề, cắt âm `2.4s`, dịch song song, biên dịch cảm xúc Groq/Gemini tùy chọn + nâng cấp 0-Key Unicode) và **Lồng tiếng AI ONNX 0-API (Phương án 4)** (`vi_espeak_lexicon.tsv` `19,123` mục, `15` gói / `19` giọng sạch, `AudioTrack` PCM, trạm LAN TTS cổng `8791`/`8800` + dự phòng Google/Android TTS). |
 | **`v4.2.25.3`** *(Fix)* | `33` | **Bổ sung & kiểm tra sống logo cho `1,150 / 1,155` kênh IPTV (`99,6%`)** (từ `560/1,155`, thay 3 logo Love Nature lỗi, gỡ 1 URL chết, tự làm mới cache) và **chống lỗi `HTTP 429` Wikimedia** trong `QuanglnApp.kt` (giãn nhịp `150ms` + tự thử lại). |
 | **`v4.2.25.2`** *(Fix)* | `32` | **Tối ưu giảm ~68% dung lượng gói APK** (giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc `abiFilters` (`arm64-v8a`, `armeabi-v7a`) và bật nén thư viện `.so` (`useLegacyPackaging = true`). |
 | **`v4.2.25.1`** *(Hotfix)* | `31` | **Hotfix sửa lỗi văng app khi khởi động trên `v4.2.24`** (`NullPointerException` trong `VietsubModelManager.computeSnapshot` do đọc `_state.value` trước khi khởi tạo xong `MutableStateFlow`), bỏ `mkdirs()` trên luồng `main`, bọc đọc tệp trong `runCatching` và bổ sung unit test hồi quy. |
@@ -44,6 +45,23 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.3.0` (`versionCode = 35`) — AI Vietsub & Lồng tiếng 2.0, Dịch Đa Ngôn Ngữ Offline, Cập nhật Thông minh & Gia cố Kiến trúc
+- **Vietsub AI 0-API Studio (Gói A + B + C & Kiểm chứng ONNX thật)**:
+  - Mở rộng kho ASR offline lên **`7` gói ONNX** tái sử dụng `onnxruntime-android:1.20.0` (**+0 KB `.so` mới**): `SenseVoice-Small` (228 MB), `Streaming Zipformer EN` (69 MB, ~1s) & `ZH–EN` (189 MB), `Moonshine Tiny/Base EN` (118/274 MB), `Whisper Base/Small` (99 ngôn ngữ, 153/358 MB) kèm định tuyến **Single-Active-Heavy-ONNX-Session** chống OOM cho TV Box.
+  - Từ điển điện ảnh **`1,714` mục** (`vietsub_cinema_glossary.tsv`), khóa ranh giới từ tiếng Anh (`lockAsciiPhrases`), tìm phụ đề song song 3 nguồn 0-API + **OpenSubtitles MovieHash** (`OSDb 64KB đầu + cuối`), giải nén `.zip` trực tiếp, Edge/Bing JWT 0-Key, hỗ trợ Dịch Ollama LAN (`/v1/translate`), và bảng **Chẩn đoán AI trực tiếp + Test nhanh AI**.
+  - Kiểm chứng sống hợp đồng & suy luận thật qua `pipeline/verify_onnx_contracts.py` (**`48/48` URL HTTP 200**), khắc phục ngưỡng `tokens.txt` của `ZIPFORMER_STREAM_EN`.
+- **Giai đoạn 2 — AI Vietsub & Lồng tiếng 2.0 + Dịch Neural Đa ngôn ngữ Offline**:
+  - **Dịch Neural Đa ngôn ngữ Offline (`OnDeviceMarianTranslator.kt`)**: bổ sung **`5` gói OPUS-MT INT8** (`EN→VI` 101 MB, `Đa ngữ 100+ tiếng` 113 MB, `Trung` 114 MB, `Hàn` 113 MB, `Nhật` 94 MB) chạy Viterbi SentencePiece thuần Kotlin + KV-cache merged decoder; định tuyến thông minh đã kiểm chứng thực tế (tiếng Hàn bắt buộc `KO→EN→VI`, tiếng Nhật ưu tiên `Đa ngữ→EN→VI`).
+  - **Phân vai đa nhân vật ONNX (`SpeakerDiarizationEngine.kt`)**: trích đặc trưng giọng **`CAM++` 192-dim (27 MB)** tái sử dụng Kaldi 80-Mel + `OnlineSpeakerCaster` gán cố định tối đa **5 giọng khác nhau/tập**, khóa giới tính và hysteresis.
+  - **DSP phòng thu, SubSync 2.0 & Hardsub Blur Mask**: thêm **`AudioTimeStretcher.kt`** (WSOLA nén tối đa `1.34×` giữ nguyên cao độ + fade `12ms`), ducking **log-dB bất đối xứng** (attack `55ms` / release `280ms` + smart hold `520ms`), **Multi-Anchor Piecewise SubSync 2.0** (HLS + HTTP MP4 chống trôi FPS & cắt cảnh), và lớp **che mờ chữ cứng gốc (`NormalizedRect`)** + lọc watermark tĩnh.
+- **Giao diện thông báo cập nhật thông minh (Mobile & Android TV)**:
+  - Mở rộng `AppVersionInfo` / `AppVersionHistoryEntry` (tương thích ngược 100% với bản cũ) bổ sung `releasedAt`, `mobileSizeBytes`, `tvSizeBytes`, `title`, `category`, `highlights`.
+  - Hiển thị trọn vẹn **lộ trình từ bản đang cài → bản mới nhất** (`vX → vY • +N phiên bản • ~MB`), chip tổng hợp chủ đề nâng cấp, danh sách từng phiên bản thu gọn/mở rộng mượt bằng chạm (Mobile) và D-Pad (Android TV), cùng tiến độ tải **`MB / MB (%)`**.
+- **Sửa lỗi phát VOD HTTP, Stremio Addon, Bảo mật & Sức khỏe kiến trúc**:
+  - Thêm `OkHttpMediaDataSource.kt` (`WebViewCookieJar` theo domain, Chrome 131 UA, `skipFully` ngắt được) riêng cho luồng `vod_`, tự động fallback WebView khi ExoPlayer lỗi HTTP; nâng cấp `VodStremioHelper.kt` & nút CTA `Cấu hình Addon`.
+  - Siết bảo mật **LAN Companion** bằng **mã PIN ghép nối 6 số** (`X-Quangln-Pin` / `Bearer` / QR `?pin=`, xác thực hằng thời gian `MessageDigest.isEqual`); bổ sung token phiên cho `MobileLanAsrServer` & khóa/giới hạn dung lượng cho script Python.
+  - `SmartStreamRouter.kt` tự học độ tin cậy cấp **host** (trọng số lỗi HTTP `403`/`429`/`503`, hồi phục hàm mũ 10 phút); hạ đỉnh thanh ghi DEX xuống **`196` regs (Mobile) / `209` regs (TV)**, thêm `pipeline/check_dex_registers.py` và workflow CI Quality Gate tự động (`48+` unit test).
 
 ### `v4.2.26` (`versionCode = 34`) — Vietsub cảm xúc giảm trễ (Phương án B) & Lồng tiếng ONNX 0-API 19 giọng (Phương án 4)
 - **Phương án B — Ẩn pill trạng thái khi không có phụ đề, giảm độ trễ & biên dịch cảm xúc điện ảnh**:

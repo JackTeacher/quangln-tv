@@ -222,11 +222,30 @@ class SmartStreamRouter {
         val cooldownUntilMs: Long = 0L
     )
 
+    private data class HostHealthRecord(
+        val ewmaScore: Double = 0.75,
+        val consecutiveFailures: Int = 0,
+        val cooldownUntilMs: Long = 0L,
+        val lastUpdatedMs: Long = 0L
+    )
+
     private val healthByKey = ConcurrentHashMap<String, HealthRecord>()
+    private val hostHealthByKey = ConcurrentHashMap<String, HostHealthRecord>()
 
     private fun keyOf(isp: IspProvider, url: String): String = "${isp.id}|$url"
 
-    fun recordSuccess(isp: IspProvider, url: String, latencyMs: Int = 0) {
+    private fun hostKeyOf(isp: IspProvider, host: String): String = "${isp.id}|$host"
+
+    internal fun extractHost(url: String): String =
+        runCatching { URI(url.trim()).host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.") }
+            .getOrDefault("")
+
+    fun recordSuccess(
+        isp: IspProvider,
+        url: String,
+        latencyMs: Int = 0,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
         val k = keyOf(isp, url)
         val cur = healthByKey[k] ?: HealthRecord()
         val latencyBonus = if (latencyMs in 1..600) 1.0 else if (latencyMs in 601..1500) 0.88 else 0.80
@@ -236,24 +255,93 @@ class SmartStreamRouter {
             consecutiveFailures = 0,
             cooldownUntilMs = 0L
         )
+        val host = extractHost(url)
+        if (host.isNotEmpty()) {
+            val hk = hostKeyOf(isp, host)
+            val hCur = hostHealthByKey[hk] ?: HostHealthRecord(lastUpdatedMs = nowMs)
+            val hNext = (hCur.ewmaScore * 0.70) + (latencyBonus * 0.30)
+            hostHealthByKey[hk] = HostHealthRecord(
+                ewmaScore = hNext.coerceIn(0.0, 1.0),
+                consecutiveFailures = 0,
+                cooldownUntilMs = 0L,
+                lastUpdatedMs = nowMs
+            )
+        }
     }
 
-    fun recordFailure(isp: IspProvider, url: String) {
+    fun recordFailure(
+        isp: IspProvider,
+        url: String,
+        httpCode: Int = 0,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val isHardHttpError = httpCode in HARD_HTTP_ERROR_CODES
         val k = keyOf(isp, url)
         val cur = healthByKey[k] ?: HealthRecord()
         val nextFail = cur.consecutiveFailures + 1
-        val cooldown = if (nextFail >= 2) System.currentTimeMillis() + 300_000L else cur.cooldownUntilMs
-        val nextEwma = (cur.ewmaScore * 0.65)
+        val cooldown = if (nextFail >= 2) nowMs + 300_000L else cur.cooldownUntilMs
+        val streamDecay = if (isHardHttpError) 0.55 else 0.65
         healthByKey[k] = HealthRecord(
-            ewmaScore = nextEwma.coerceIn(0.0, 1.0),
+            ewmaScore = (cur.ewmaScore * streamDecay).coerceIn(0.0, 1.0),
             consecutiveFailures = nextFail,
             cooldownUntilMs = cooldown
         )
+        val host = extractHost(url)
+        if (host.isNotEmpty()) {
+            val hk = hostKeyOf(isp, host)
+            val hCur = hostHealthByKey[hk] ?: HostHealthRecord(lastUpdatedMs = nowMs)
+            val hNextFail = hCur.consecutiveFailures + 1
+            val hDecay = if (isHardHttpError) 0.55 else 0.75
+            val hCooldown = when {
+                isHardHttpError && hNextFail >= 3 -> nowMs + 180_000L
+                !isHardHttpError && hNextFail >= 4 -> nowMs + 120_000L
+                else -> hCur.cooldownUntilMs
+            }
+            hostHealthByKey[hk] = HostHealthRecord(
+                ewmaScore = (hCur.ewmaScore * hDecay).coerceIn(0.0, 1.0),
+                consecutiveFailures = hNextFail,
+                cooldownUntilMs = hCooldown,
+                lastUpdatedMs = nowMs
+            )
+        }
     }
 
-    fun isStreamHealthOk(isp: IspProvider, url: String): Boolean {
+    fun hostReliabilityScore(
+        isp: IspProvider,
+        url: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): Double {
+        val host = extractHost(url)
+        if (host.isEmpty()) return NEUTRAL_SCORE
+        val rec = hostHealthByKey[hostKeyOf(isp, host)] ?: return NEUTRAL_SCORE
+        val elapsedMs = (nowMs - rec.lastUpdatedMs).coerceAtLeast(0L)
+        if (elapsedMs == 0L) return rec.ewmaScore
+        // Exponential recovery toward neutral baseline (10-minute half-life scale).
+        val decayWeight = kotlin.math.exp(-elapsedMs.toDouble() / HOST_RECOVERY_TAU_MS)
+        return (NEUTRAL_SCORE + (rec.ewmaScore - NEUTRAL_SCORE) * decayWeight).coerceIn(0.0, 1.0)
+    }
+
+    fun isStreamHealthOk(isp: IspProvider, url: String, nowMs: Long = System.currentTimeMillis()): Boolean {
         val rec = healthByKey[keyOf(isp, url)] ?: return true
-        return System.currentTimeMillis() >= rec.cooldownUntilMs
+        return nowMs >= rec.cooldownUntilMs
+    }
+
+    fun rankMirrorUrls(
+        urls: List<String>,
+        isp: IspProvider = IspProvider.OTHER,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<String> {
+        if (urls.size <= 1) return urls
+        return urls.sortedByDescending { url ->
+            val streamRec = healthByKey[keyOf(isp, url)]
+            val streamScore = streamRec?.ewmaScore ?: NEUTRAL_SCORE
+            val streamPenalty = if (streamRec != null && nowMs < streamRec.cooldownUntilMs) -1.0 else 0.0
+            val host = extractHost(url)
+            val hostRec = if (host.isNotEmpty()) hostHealthByKey[hostKeyOf(isp, host)] else null
+            val hostPenalty = if (hostRec != null && nowMs < hostRec.cooldownUntilMs) -0.8 else 0.0
+            val hostScore = hostReliabilityScore(isp, url, nowMs)
+            (streamScore * 0.55) + (hostScore * 0.45) + streamPenalty + hostPenalty
+        }
     }
 
     fun isLanAddress(url: String): Boolean {
@@ -287,7 +375,12 @@ class SmartStreamRouter {
         return true
     }
 
-    fun scoreStream(stream: StreamSource, net: NetworkProfile, dataSaver5g: Boolean): Double {
+    fun scoreStream(
+        stream: StreamSource,
+        net: NetworkProfile,
+        dataSaver5g: Boolean,
+        nowMs: Long = System.currentTimeMillis()
+    ): Double {
         if (stream.type.equals("youtube", ignoreCase = true)) return -500.0
 
         val lan = stream.lanOnly || isLanAddress(stream.url)
@@ -295,8 +388,10 @@ class SmartStreamRouter {
             return -2500.0
         }
 
-        val now = System.currentTimeMillis()
         val rec = healthByKey[keyOf(net.isp, stream.url)] ?: HealthRecord()
+        val host = extractHost(stream.url)
+        val hostRec = if (host.isNotEmpty()) hostHealthByKey[hostKeyOf(net.isp, host)] else null
+        val hostScore = hostReliabilityScore(net.isp, stream.url, nowMs)
         var score = 0.0
 
         // W_isp
@@ -308,9 +403,12 @@ class SmartStreamRouter {
             else -> -1500.0
         }
 
-        // Circuit breaker penalty
-        if (now < rec.cooldownUntilMs) {
+        // Circuit breaker penalty (stream + host)
+        if (nowMs < rec.cooldownUntilMs) {
             score -= 1400.0
+        }
+        if (hostRec != null && nowMs < hostRec.cooldownUntilMs) {
+            score -= 600.0
         }
 
         // W_fps: strongly prioritize 50fps streams
@@ -338,8 +436,9 @@ class SmartStreamRouter {
             score += (stream.bitrateKbps.coerceIn(0, 10_000) / 25.0)
         }
 
-        // W_health (EWMA)
+        // W_health (stream EWMA + host-level reliability with decay)
         score += (rec.ewmaScore - 0.5) * 600.0
+        score += (hostScore - 0.5) * 400.0
 
         // W_latency
         score -= (stream.latencyMs.coerceIn(0, 2000) / 5.0)
@@ -436,5 +535,11 @@ class SmartStreamRouter {
             second.second -> second.first
             else -> rankedIndices.firstOrNull() ?: 0
         }
+    }
+
+    companion object {
+        private const val NEUTRAL_SCORE = 0.75
+        private const val HOST_RECOVERY_TAU_MS = 600_000.0
+        private val HARD_HTTP_ERROR_CODES = setOf(403, 429, 503)
     }
 }

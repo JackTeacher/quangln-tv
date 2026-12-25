@@ -22,7 +22,9 @@ data class LiveAsrResult(
     val vietnameseText: String? = null,
     val detectedLang: String = "",
     val emotionTag: String = "",
-    val inferredMale: Boolean? = null
+    val inferredMale: Boolean? = null,
+    val medianF0Hz: Float = 0f,
+    val speakerEmbedding: FloatArray? = null
 )
 
 data class TimedAsrSegment(
@@ -32,7 +34,9 @@ data class TimedAsrSegment(
     val vietnameseText: String? = null,
     val detectedLang: String = "",
     val emotionTag: String = "",
-    val inferredMale: Boolean? = null
+    val inferredMale: Boolean? = null,
+    val medianF0Hz: Float = 0f,
+    val speakerEmbedding: FloatArray? = null
 )
 
 class LiveAudioAsrClient(
@@ -136,8 +140,8 @@ class LiveAudioAsrClient(
         config: LiveTvVietsubConfig
     ): List<TimedAsrSegment> {
         val rt = localRuntime ?: error("Runtime AI Offline chưa khởi tạo")
-        if (!rt.senseVoice.isModelAvailable) {
-            error("Chưa tải gói AI Offline (~228 MB)")
+        if (!rt.asrRouter.hasAnyOfflineAsrAvailable) {
+            error("Chưa tải gói AI Offline nào — mở cài đặt Vietsub để tải")
         }
         val rawPcm = PcmWavCodec.decodeWav16kMonoToShortArray(wavBytes)
         if (rawPcm.size < 3_200) return emptyList()
@@ -148,8 +152,17 @@ class LiveAudioAsrClient(
         val lang = config.sourceLangCode.ifBlank { "auto" }
         val out = mutableListOf<TimedAsrSegment>()
         for (u in utterances) {
-            val tr = rt.senseVoice.transcribePcm16(u.pcm, langHint = lang).getOrNull() ?: continue
+            val tr = rt.asrRouter.transcribePcm16(
+                pcm16k = u.pcm,
+                langHint = lang,
+                preferredId = config.preferredOnDeviceAsrId,
+                isLiveStreaming = false,
+                computeAcousticPitch = true
+            ).getOrNull() ?: continue
             if (!tr.isValidSpeech || tr.text.isBlank()) continue
+            val emb = if (u.pcm.size >= 14_400 && rt.speakerDiarization.isAvailable) {
+                rt.speakerDiarization.extractEmbedding(u.pcm)
+            } else null
             out.add(
                 TimedAsrSegment(
                     startMs = windowStartMs + u.startMs,
@@ -158,7 +171,9 @@ class LiveAudioAsrClient(
                     vietnameseText = null,
                     detectedLang = tr.detectedLang,
                     emotionTag = tr.emotionTag,
-                    inferredMale = tr.acousticHint.inferredMale
+                    inferredMale = tr.acousticHint.inferredMale,
+                    medianF0Hz = tr.acousticHint.medianF0Hz,
+                    speakerEmbedding = emb
                 )
             )
         }
@@ -172,16 +187,18 @@ class LiveAudioAsrClient(
         needAcousticPitch: Boolean = false
     ): LiveAsrResult {
         val rt = localRuntime ?: error("Runtime AI Offline chưa khởi tạo")
-        if (!rt.senseVoice.isModelAvailable) {
-            error("Chưa tải gói AI Offline (~228 MB)")
+        if (!rt.asrRouter.hasAnyOfflineAsrAvailable) {
+            error("Chưa tải gói AI Offline nào — mở cài đặt Vietsub để tải")
         }
         val rawPcm = PcmWavCodec.decodeWav16kMonoToShortArray(wavBytes)
         if (rawPcm.size < 3_200) return LiveAsrResult("")
         val inputPcm = if (alreadyVocalEnhanced) rawPcm else audioEnhancer.enhanceMonoPcm16(rawPcm)
         val lang = config.sourceLangCode.ifBlank { "auto" }
-        val tr = rt.senseVoice.transcribePcm16(
+        val tr = rt.asrRouter.transcribePcm16(
             pcm16k = inputPcm,
             langHint = lang,
+            preferredId = config.preferredOnDeviceAsrId,
+            isLiveStreaming = false,
             computeAcousticPitch = needAcousticPitch
         ).getOrThrow()
         if (!tr.isValidSpeech || tr.text.isBlank()) return LiveAsrResult("")
@@ -191,7 +208,8 @@ class LiveAudioAsrClient(
             vietnameseText = null,
             detectedLang = tr.detectedLang,
             emotionTag = tr.emotionTag,
-            inferredMale = tr.acousticHint.inferredMale
+            inferredMale = tr.acousticHint.inferredMale,
+            medianF0Hz = tr.acousticHint.medianF0Hz
         )
     }
 

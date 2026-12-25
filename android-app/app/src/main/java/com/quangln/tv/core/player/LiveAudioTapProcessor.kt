@@ -37,6 +37,9 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
     @Volatile
     private var onWavChunkReady: ((ByteArray, Long) -> Unit)? = null
 
+    @Volatile
+    private var onStreamPcmFrame: ((ShortArray) -> Unit)? = null
+
     private val vocalFrontend = AudioVocalFrontend(TARGET_SAMPLE_RATE.toFloat())
     private var inSampleRate: Int = 48_000
     private var inChannelCount: Int = 2
@@ -48,6 +51,8 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
     private var frameFill = 0
     private val sileroFrameBuf = ShortArray(SILERO_FRAME_SAMPLES)
     private var sileroFrameFill = 0
+    private val streamPcmBuf = ShortArray(STREAM_EMIT_SAMPLES)
+    private var streamPcmFill = 0
 
     // ~280ms pre-roll ring (14 frames of 20ms)
     private val preRollRing = ArrayDeque<ShortArray>(PRE_ROLL_FRAMES)
@@ -66,7 +71,8 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         onSpeechLevel: (Float) -> Unit,
         onWavChunkReady: (ByteArray, Long) -> Unit,
         vocalBoostEnabled: Boolean = true,
-        vadScorer: ((ShortArray) -> Float)? = null
+        vadScorer: ((ShortArray) -> Float)? = null,
+        onStreamPcmFrame: ((ShortArray) -> Unit)? = null
     ) {
         val clampedMax = maxChunkMs.coerceIn(1_600L, 4_500L)
         val wasEnabled = this.captureEnabled
@@ -75,6 +81,7 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         this.vadScorer = vadScorer
         this.onSpeechLevel = onSpeechLevel
         this.onWavChunkReady = onWavChunkReady
+        this.onStreamPcmFrame = onStreamPcmFrame
         this.captureEnabled = enabled
         if (!enabled && wasEnabled) {
             resetCaptureBuffer()
@@ -85,6 +92,7 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         synchronized(lock) {
             frameFill = 0
             sileroFrameFill = 0
+            streamPcmFill = 0
             resamplePhase = 0.0
             vocalFrontend.reset()
             preRollRing.clear()
@@ -165,6 +173,15 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
                     .toInt()
                     .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                     .toShort()
+
+                val streamCb = onStreamPcmFrame
+                if (streamCb != null) {
+                    streamPcmBuf[streamPcmFill++] = monoShort
+                    if (streamPcmFill >= STREAM_EMIT_SAMPLES) {
+                        streamCb(streamPcmBuf.copyOf())
+                        streamPcmFill = 0
+                    }
+                }
 
                 frameBuf[frameFill++] = monoShort
                 if (frameFill >= FRAME_SAMPLES) {
@@ -311,6 +328,7 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         private const val FRAME_DURATION_MS = 20L
         private const val FRAME_SAMPLES = 320 // 20ms @ 16kHz
         private const val SILERO_FRAME_SAMPLES = 512 // 32ms @ 16kHz
+        private const val STREAM_EMIT_SAMPLES = 5_120 // 320ms @ 16kHz for Streaming Zipformer
         private const val PRE_ROLL_FRAMES = 10 // ~200ms pre-roll
         private const val OVERLAP_TAIL_SAMPLES = 1_920 // 120ms overlap after valley split
         private const val MIN_SPEECH_TO_FLUSH_MS = 640L

@@ -74,7 +74,8 @@ class VietnamesePiperTtsEngine(
         baseSpeechRate: Float = 1.0f,
         slotDurationMs: Long = 0L,
         prosodyEnabled: Boolean = true,
-        autoDirectorEnabled: Boolean = true
+        autoDirectorEnabled: Boolean = true,
+        forcedVoiceId: String? = null
     ) {
         if (!hasAnyInstalledVoice) return
         synthesizePcm(
@@ -87,7 +88,8 @@ class VietnamesePiperTtsEngine(
             baseSpeechRate = baseSpeechRate,
             slotDurationMs = slotDurationMs,
             prosodyEnabled = prosodyEnabled,
-            autoDirectorEnabled = autoDirectorEnabled
+            autoDirectorEnabled = autoDirectorEnabled,
+            forcedVoiceId = forcedVoiceId
         )
     }
 
@@ -128,7 +130,8 @@ class VietnamesePiperTtsEngine(
         baseSpeechRate: Float = 1.0f,
         slotDurationMs: Long = 0L,
         prosodyEnabled: Boolean = true,
-        autoDirectorEnabled: Boolean = true
+        autoDirectorEnabled: Boolean = true,
+        forcedVoiceId: String? = null
     ): PiperAudioResult? {
         val installedIds = voiceManager.state.value.installedPackIds
         if (installedIds.isEmpty()) return null
@@ -136,9 +139,10 @@ class VietnamesePiperTtsEngine(
         val normalized = VietnameseTextNormalizer.normalizeForSpeech(rawText)
         if (normalized.isBlank()) return null
 
+        val overrideId = forcedVoiceId?.trim()?.takeIf { it.isNotEmpty() }
         val speaker = resolveSpeaker(
-            preferredVoiceId = preferredVoiceId,
-            preferredMaleVoiceId = preferredMaleVoiceId,
+            preferredVoiceId = overrideId ?: preferredVoiceId,
+            preferredMaleVoiceId = overrideId ?: preferredMaleVoiceId,
             wantMale = wantMale,
             genre = genre,
             autoDirectorEnabled = autoDirectorEnabled,
@@ -154,7 +158,7 @@ class VietnamesePiperTtsEngine(
             prosodyEnabled = prosodyEnabled
         )
 
-        val cacheKey = "${speaker.voiceId}|${"%.2f".format(scales.noiseScale)}|${"%.2f".format(scales.lengthScale)}|$normalized"
+        val cacheKey = "${speaker.voiceId}|${"%.2f".format(scales.noiseScale)}|${"%.2f".format(scales.lengthScale)}|${slotDurationMs / 200L}|$normalized"
         synchronized(cacheLock) {
             pcmCache[cacheKey]?.let { return it }
         }
@@ -182,9 +186,10 @@ class VietnamesePiperTtsEngine(
         }
         if (mergedSamples.isEmpty()) return null
 
-        val outPcm = ShortArray(mergedSamples.size) { mergedSamples[it] }
+        val rawOutPcm = ShortArray(mergedSamples.size) { mergedSamples[it] }
+        val fittedPcm = AudioTimeStretcher.fitPcmToSlot(rawOutPcm, loaded.sampleRate, slotDurationMs)
         val result = PiperAudioResult(
-            pcm16 = outPcm,
+            pcm16 = fittedPcm,
             sampleRate = loaded.sampleRate,
             speakerName = speaker.name,
             voiceId = speaker.voiceId

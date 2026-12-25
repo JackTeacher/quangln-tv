@@ -3,6 +3,8 @@ package com.quangln.tv.core.player
 import android.content.Context
 import android.os.SystemClock
 import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.vietsub.LiveSentenceStitcher
+import com.quangln.tv.core.vietsub.RollingSpeakerGenderStabilizer
 import com.quangln.tv.core.vietsub.SubtitleCinemaFormatter
 import com.quangln.tv.core.vietsub.SubtitleLlmCredentials
 import com.quangln.tv.core.vietsub.SubtitleMovieContext
@@ -55,6 +57,7 @@ class LiveTvVietsubController(
         val detectedLang: String,
         val emotionTag: String,
         val inferredMale: Boolean?,
+        val medianF0Hz: Float = 0f,
         val durationMs: Long,
         val configSnapshot: LiveTvVietsubConfig,
         val dubbingSnapshot: VodDubbingConfig,
@@ -69,6 +72,12 @@ class LiveTvVietsubController(
         capacity = 3,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
+    private val streamPcmQueue = CoroutineChannel<ShortArray>(
+        capacity = 4,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    private val sentenceStitcher = LiveSentenceStitcher()
+    private val liveSpeakerStabilizer = RollingSpeakerGenderStabilizer()
 
     private var lastChannelId: String = ""
     private var activeChannelContext: SubtitleMovieContext = SubtitleMovieContext()
@@ -79,16 +88,21 @@ class LiveTvVietsubController(
     private var lastTranslatedBaseLine: String = ""
     private var lastSpokenKey: String = ""
     private var captionUpdatedAtMs: Long = 0L
+    private var partialUpdatedAtMs: Long = 0L
+    private var lastPartialTranslateAtMs: Long = 0L
+    private var lastPartialRaw: String = ""
 
     private var tier1Job: Job? = null
     private var tier2WorkerJob: Job? = null
     private var tier2TranslateJob: Job? = null
+    private var streamWorkerJob: Job? = null
     private var latestConfig: LiveTvVietsubConfig = LiveTvVietsubConfig()
     private var latestDubbingConfig: VodDubbingConfig = VodDubbingConfig()
 
     init {
         startTier2Consumer()
         startTier2Translator()
+        startStreamingZipformerConsumer()
     }
 
     fun isLikelyForeignChannel(channel: Channel?): Boolean {
@@ -153,13 +167,20 @@ class LiveTvVietsubController(
         if (captionUpdatedAtMs > 0L && now - captionUpdatedAtMs > 5_500L && _state.value.vietnameseLine.isNotEmpty()) {
             _state.update { it.copy(vietnameseLine = "", originalLine = "") }
         }
+        // Auto-expire stale streaming partial caption if speech pauses without endpoint commit
+        if (partialUpdatedAtMs > 0L && now - partialUpdatedAtMs > 4_000L && _state.value.partialVietnameseLine.isNotEmpty()) {
+            partialUpdatedAtMs = 0L
+            lastPartialRaw = ""
+            _state.update { it.copy(partialVietnameseLine = "", partialOriginalLine = "") }
+        }
 
         val timeSinceChannelStart = now - channelStartElapsedMs
         val timeSinceLastCue = if (lastEmbeddedCueAtMs == 0L) Long.MAX_VALUE else now - lastEmbeddedCueAtMs
         val shouldUseTier2 = mode == LiveVietsubMode.AUDIO_AI_ONLY || (
-            mode == LiveVietsubMode.HYBRID_AUTO &&
-                timeSinceLastCue > 5_500L &&
-                (!slotState.hasEmbeddedSubtitles || timeSinceChannelStart > 8_000L)
+            mode == LiveVietsubMode.HYBRID_AUTO && (
+                (!slotState.hasEmbeddedSubtitles && timeSinceChannelStart > 1_500L) ||
+                    (timeSinceLastCue > 6_000L && timeSinceChannelStart > 6_000L)
+                )
             )
 
         if (!shouldUseTier2) {
@@ -179,11 +200,11 @@ class LiveTvVietsubController(
         }
 
         val onDeviceMissingModel = config.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI &&
-            localRuntime?.senseVoice?.isModelAvailable != true
+            localRuntime?.asrRouter?.hasAnyOfflineAsrAvailable != true
         if (!config.hasActiveTier2Credentials || onDeviceMissingModel) {
-            slot0Controller?.configureLiveAudioCapture(false, 3_800L, {}, { _, _ -> })
+            slot0Controller?.configureLiveAudioCapture(false, 2_400L, {}, { _, _ -> })
             val needHint = when (config.resolvedEngine) {
-                LiveAsrEngine.ON_DEVICE_AI -> "Tầng 2 • Chưa tải gói AI Offline (~228 MB)"
+                LiveAsrEngine.ON_DEVICE_AI -> "Tầng 2 • Chưa tải gói AI Offline nào"
                 LiveAsrEngine.GEMINI_AUDIO -> "Tầng 2 • Cần nhập Gemini API Key"
                 LiveAsrEngine.GROQ_WHISPER -> "Tầng 2 • Cần nhập Groq API Key"
                 LiveAsrEngine.CUSTOM_LAN_WHISPER -> "Tầng 2 • Cần nhập URL Server LAN"
@@ -201,14 +222,19 @@ class LiveTvVietsubController(
             return
         }
 
-        val activeEngineLabel = if (
-            config.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI &&
-            config.llmEmotionTranslateEnabled &&
-            config.hasLlmTranslatorKey
-        ) {
-            "AI Offline + Dịch cảm xúc LLM"
-        } else {
-            config.resolvedEngine.label
+        val streamPack = if (config.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI) {
+            localRuntime?.asrRouter?.selectStreamingZipformerPack(config.sourceLangCode, config.preferredOnDeviceAsrId)
+        } else null
+        val activeEngineLabel = when {
+            config.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI && streamPack != null ->
+                "${streamPack.shortLabel} (~1s)"
+            config.resolvedEngine == LiveAsrEngine.ON_DEVICE_AI -> {
+                val baseTag = localRuntime?.asrRouter?.activeEngineBadge(config.sourceLangCode, config.preferredOnDeviceAsrId, false) ?: "AI Offline"
+                if (config.llmEmotionTranslateEnabled && (config.hasLlmTranslatorKey || config.resolvedLanTranslateUrl.isNotBlank())) {
+                    "$baseTag + Dịch cảm xúc"
+                } else baseTag
+            }
+            else -> config.resolvedEngine.label
         }
 
         if (slotState.isPaused || !slotState.isReady) {
@@ -227,8 +253,13 @@ class LiveTvVietsubController(
         }
 
         val maxChunkMs = (config.chunkMaxSeconds * 1_000f).toLong().coerceIn(1_600L, 4_500L)
-        val sileroScorer: ((ShortArray) -> Float)? = if (localRuntime?.sileroVad?.isModelAvailable == true) {
+        val sileroScorer: ((ShortArray) -> Float)? = if (streamPack == null && localRuntime?.sileroVad?.isModelAvailable == true) {
             { frame512 -> localRuntime.sileroVad.scoreFrame512(frame512) }
+        } else {
+            null
+        }
+        val streamCallback: ((ShortArray) -> Unit)? = if (streamPack != null) {
+            { pcm5120 -> streamPcmQueue.trySend(pcm5120) }
         } else {
             null
         }
@@ -239,10 +270,11 @@ class LiveTvVietsubController(
                 _state.update { it.copy(speechLevel = lvl) }
             },
             onWavChunkReady = { wav, durMs ->
-                wavQueue.trySend(wav to durMs)
+                if (streamPack == null) wavQueue.trySend(wav to durMs)
             },
             vocalBoostEnabled = config.vocalBoostEnabled,
-            vadScorer = sileroScorer
+            vadScorer = sileroScorer,
+            onStreamPcmFrame = streamCallback
         )
         _state.update {
             it.copy(
@@ -311,8 +343,10 @@ class LiveTvVietsubController(
                     llmCredentials = SubtitleLlmCredentials(
                         groqApiKey = config.groqApiKey,
                         geminiApiKey = config.geminiApiKey,
-                        enabled = config.llmEmotionTranslateEnabled
-                    )
+                        enabled = config.llmEmotionTranslateEnabled,
+                        lanTranslateUrl = config.resolvedLanTranslateUrl
+                    ),
+                    preferOnDeviceNeuralTranslate = config.preferOnDeviceNeuralTranslate
                 )
                 map[clean]?.takeIf { it.isNotBlank() } ?: clean
             } else {
@@ -347,7 +381,10 @@ class LiveTvVietsubController(
                 )
                 res.onSuccess { asr ->
                     val vi = asr.vietnameseText?.trim().orEmpty()
-                    val orig = asr.originalText.trim()
+                    val origRaw = asr.originalText.trim()
+                    val orig = if (vi.isBlank() && origRaw.isNotBlank()) {
+                        sentenceStitcher.ingest(origRaw, SystemClock.elapsedRealtime())
+                    } else origRaw
                     if (vi.isNotBlank() || orig.isNotBlank()) {
                         translateQueue.trySend(
                             PendingLiveTranslation(
@@ -356,6 +393,7 @@ class LiveTvVietsubController(
                                 detectedLang = asr.detectedLang,
                                 emotionTag = asr.emotionTag,
                                 inferredMale = asr.inferredMale,
+                                medianF0Hz = asr.medianF0Hz,
                                 durationMs = durationMs,
                                 configSnapshot = cfg,
                                 dubbingSnapshot = latestDubbingConfig,
@@ -386,7 +424,7 @@ class LiveTvVietsubController(
                 var vi = item.preTranslatedVi
                 val orig = item.originalText
                 if (vi.isBlank() && orig.isNotBlank()) {
-                    val useLlm = cfg.llmEmotionTranslateEnabled && cfg.hasLlmTranslatorKey
+                    val useLlm = cfg.llmEmotionTranslateEnabled && (cfg.hasLlmTranslatorKey || cfg.resolvedLanTranslateUrl.isNotBlank())
                     val cacheKey = if (useLlm) "LLM|${item.emotionTag}|$orig" else orig
                     vi = translationCache[cacheKey] ?: run {
                         if (translator.needsTranslation(orig, translateLatin = true)) {
@@ -402,8 +440,10 @@ class LiveTvVietsubController(
                                     llmCredentials = SubtitleLlmCredentials(
                                         groqApiKey = cfg.groqApiKey,
                                         geminiApiKey = cfg.geminiApiKey,
-                                        enabled = cfg.llmEmotionTranslateEnabled
-                                    )
+                                        enabled = cfg.llmEmotionTranslateEnabled,
+                                        lanTranslateUrl = cfg.resolvedLanTranslateUrl
+                                    ),
+                                    preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate
                                 )[orig]
                             } else {
                                 translator.translateLinesToVietnamese(listOf(orig), forceLatin = true)[orig]
@@ -422,7 +462,9 @@ class LiveTvVietsubController(
                 }
                 if (item.channelId != lastChannelId) continue
                 if (vi.isNotBlank() || orig.isNotBlank()) {
-                    captionUpdatedAtMs = SystemClock.elapsedRealtime()
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val stableMale = liveSpeakerStabilizer.stabilize(item.inferredMale, item.medianF0Hz, nowElapsed)
+                    captionUpdatedAtMs = nowElapsed
                     publishLines(
                         viLine = vi.ifBlank { orig },
                         origLine = orig,
@@ -431,7 +473,7 @@ class LiveTvVietsubController(
                         isPaused = false,
                         durationHintMs = item.durationMs,
                         emotionTag = item.emotionTag,
-                        inferredMale = item.inferredMale
+                        inferredMale = stableMale
                     )
                 }
                 _state.update { it.copy(isProcessingAudio = false, lastError = null) }
@@ -492,6 +534,74 @@ class LiveTvVietsubController(
         }
     }
 
+    private fun startStreamingZipformerConsumer() {
+        streamWorkerJob?.cancel()
+        streamWorkerJob = scope.launch {
+            for (pcm5120 in streamPcmQueue) {
+                val rt = localRuntime ?: continue
+                val cfg = latestConfig
+                if (cfg.resolvedEngine != LiveAsrEngine.ON_DEVICE_AI) continue
+                val pack = rt.asrRouter.selectStreamingZipformerPack(cfg.sourceLangCode, cfg.preferredOnDeviceAsrId)
+                    ?: continue
+                val chSnapshot = lastChannelId
+                rt.asrRouter.prepareStreamingPack(pack)
+                val updRes = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    rt.zipformer.acceptPcm16(pcm5120, pack)
+                }
+                if (chSnapshot != lastChannelId) continue
+                updRes.onSuccess { upd ->
+                    if (upd.committedText.isNotBlank()) {
+                        partialUpdatedAtMs = 0L
+                        _state.update { it.copy(partialVietnameseLine = "", partialOriginalLine = "") }
+                        lastPartialRaw = ""
+                        translateQueue.trySend(
+                            PendingLiveTranslation(
+                                originalText = upd.committedText,
+                                preTranslatedVi = "",
+                                detectedLang = upd.detectedLang,
+                                emotionTag = "",
+                                inferredMale = null,
+                                durationMs = 2_400L,
+                                configSnapshot = cfg,
+                                dubbingSnapshot = latestDubbingConfig,
+                                channelId = chSnapshot
+                            )
+                        )
+                    }
+                    val partial = upd.partialText.trim()
+                    val now = SystemClock.elapsedRealtime()
+                    if (partial.isNotEmpty() && partial != lastPartialRaw && now - lastPartialTranslateAtMs >= 650L) {
+                        lastPartialRaw = partial
+                        lastPartialTranslateAtMs = now
+                        val fastVi = translationCache[partial] ?: kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            rt.contextTranslator.translateBatchWithContext(
+                                lines = listOf(partial),
+                                previousContextLines = recentContextLines.toList(),
+                                movieContext = activeChannelContext,
+                                allowOfflineFallback = cfg.offlineTranslateFallback,
+                                sourceLangHint = upd.detectedLang,
+                                llmCredentials = SubtitleLlmCredentials(enabled = false, lanTranslateUrl = cfg.resolvedLanTranslateUrl),
+                                preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate
+                            )[partial] ?: partial
+                        }
+                        if (chSnapshot == lastChannelId) {
+                            partialUpdatedAtMs = SystemClock.elapsedRealtime()
+                            _state.update {
+                                it.copy(
+                                    partialVietnameseLine = fastVi,
+                                    partialOriginalLine = if (cfg.showOriginalLine) partial else "",
+                                    isProcessingAudio = true
+                                )
+                            }
+                        }
+                    }
+                }.onFailure { err ->
+                    _state.update { it.copy(lastError = err.message ?: "Lỗi Streaming Zipformer") }
+                }
+            }
+        }
+    }
+
     private fun resetForChannel(channelId: String, now: Long, slot0Controller: TvPlayerController?) {
         lastChannelId = channelId
         channelStartElapsedMs = now
@@ -501,9 +611,15 @@ class LiveTvVietsubController(
         recentContextLines.clear()
         lastSpokenKey = ""
         captionUpdatedAtMs = 0L
+        partialUpdatedAtMs = 0L
+        lastPartialRaw = ""
+        lastPartialTranslateAtMs = 0L
+        sentenceStitcher.reset()
+        liveSpeakerStabilizer.reset()
         tier1Job?.cancel()
         dubbingEngine.stopAndFlush()
         localRuntime?.sileroVad?.resetStreamState()
+        localRuntime?.zipformer?.resetStream()
         slot0Controller?.configureLiveAudioCapture(false, 2_400L, {}, { _, _ -> })
         while (wavQueue.tryReceive().isSuccess) {
             // Drain stale chunks from previous channel
@@ -511,10 +627,15 @@ class LiveTvVietsubController(
         while (translateQueue.tryReceive().isSuccess) {
             // Drain stale translations from previous channel
         }
+        while (streamPcmQueue.tryReceive().isSuccess) {
+            // Drain stale streaming PCM frames
+        }
         _state.update {
             it.copy(
                 vietnameseLine = "",
                 originalLine = "",
+                partialVietnameseLine = "",
+                partialOriginalLine = "",
                 isProcessingAudio = false,
                 speechLevel = 0f,
                 lastError = null
@@ -536,12 +657,18 @@ class LiveTvVietsubController(
             recentContextLines.clear()
             lastSpokenKey = ""
             captionUpdatedAtMs = 0L
+            lastPartialRaw = ""
+            sentenceStitcher.reset()
             dubbingEngine.stopAndFlush()
+            localRuntime?.zipformer?.resetStream()
             slot0Controller?.configureLiveAudioCapture(false, 2_400L, {}, { _, _ -> })
             while (wavQueue.tryReceive().isSuccess) {
                 // Drain queue
             }
             while (translateQueue.tryReceive().isSuccess) {
+                // Drain queue
+            }
+            while (streamPcmQueue.tryReceive().isSuccess) {
                 // Drain queue
             }
             _state.value = LiveTvVietsubUiState(
@@ -559,8 +686,10 @@ class LiveTvVietsubController(
         tier1Job?.cancel()
         tier2WorkerJob?.cancel()
         tier2TranslateJob?.cancel()
+        streamWorkerJob?.cancel()
         wavQueue.close()
         translateQueue.close()
+        streamPcmQueue.close()
         dubbingEngine.release()
         scope.cancel()
     }

@@ -364,3 +364,92 @@ object YinPitchGenderEstimator {
         return SAMPLE_RATE.toFloat() / betterTau
     }
 }
+
+/**
+ * Rolling speaker-gender stabilizer to prevent single-line voice jumping during dubbing
+ * when a speaker shouts, whispers, or hits noisy BGM frames.
+ */
+class RollingSpeakerGenderStabilizer {
+    private var currentMale: Boolean? = null
+    private var lastTimestampMs: Long = 0L
+    private var pendingFlipMale: Boolean? = null
+    private var pendingFlipCount: Int = 0
+    private val f0History = ArrayDeque<Float>(5)
+
+    fun reset() {
+        currentMale = null
+        lastTimestampMs = 0L
+        pendingFlipMale = null
+        pendingFlipCount = 0
+        f0History.clear()
+    }
+
+    fun stabilize(rawMale: Boolean?, f0Hz: Float, timestampMs: Long): Boolean? {
+        if (lastTimestampMs > 0L && timestampMs - lastTimestampMs > SCENE_CUT_RESET_MS) {
+            f0History.clear()
+            pendingFlipMale = null
+            pendingFlipCount = 0
+            currentMale = rawMale
+            if (f0Hz in VALID_F0_MIN..VALID_F0_MAX) recordF0(f0Hz)
+            lastTimestampMs = timestampMs
+            return currentMale
+        }
+        lastTimestampMs = timestampMs
+
+        if (rawMale == null) {
+            return currentMale
+        }
+        if (currentMale == null) {
+            currentMale = rawMale
+            if (f0Hz in VALID_F0_MIN..VALID_F0_MAX) recordF0(f0Hz)
+            pendingFlipCount = 0
+            pendingFlipMale = null
+            return currentMale
+        }
+        if (rawMale == currentMale) {
+            pendingFlipCount = 0
+            pendingFlipMale = null
+            if (f0Hz in VALID_F0_MIN..VALID_F0_MAX) recordF0(f0Hz)
+            return currentMale
+        }
+
+        // Different gender detected: allow instant flip on strong pitch jump (>= 48 Hz)
+        val avgF0 = if (f0History.isNotEmpty()) f0History.average().toFloat() else 0f
+        if (f0Hz in VALID_F0_MIN..VALID_F0_MAX && avgF0 > 0f && kotlin.math.abs(f0Hz - avgF0) >= INSTANT_FLIP_HZ) {
+            currentMale = rawMale
+            f0History.clear()
+            recordF0(f0Hz)
+            pendingFlipMale = null
+            pendingFlipCount = 0
+            return currentMale
+        }
+
+        // Otherwise require 2 consecutive utterances agreeing before switching voices
+        if (pendingFlipMale == rawMale) {
+            pendingFlipCount++
+        } else {
+            pendingFlipMale = rawMale
+            pendingFlipCount = 1
+        }
+        if (pendingFlipCount >= 2) {
+            currentMale = rawMale
+            f0History.clear()
+            if (f0Hz in VALID_F0_MIN..VALID_F0_MAX) recordF0(f0Hz)
+            pendingFlipMale = null
+            pendingFlipCount = 0
+        }
+        return currentMale
+    }
+
+    private fun recordF0(hz: Float) {
+        f0History.addLast(hz)
+        while (f0History.size > 5) f0History.removeFirst()
+    }
+
+    companion object {
+        private const val SCENE_CUT_RESET_MS = 5_000L
+        private const val INSTANT_FLIP_HZ = 48f
+        private const val VALID_F0_MIN = 72f
+        private const val VALID_F0_MAX = 315f
+    }
+}

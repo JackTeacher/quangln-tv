@@ -76,6 +76,7 @@ import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodLiveCamRipsAdapter
 import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodRepository
 import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.core.vod.findMatchingFavorite
@@ -576,6 +577,11 @@ fun TvVodOverlay(
                 resolvedEpisodeError = state.resolvedEpisodeError,
                 detailPreview = state.detailPreview,
                 detailPreviewLoading = state.detailPreviewLoading,
+                stremioConfigureUrl = state.stremioConfigureUrl,
+                onOpenStremioConfigure = { cfgUrl ->
+                    webSessionModalMode = "stremio_configure"
+                    webSessionModalUrl = cfgUrl
+                },
                 onSelectResolvedStream = { ep ->
                     val allStreams = state.resolvedEpisodeStreams.ifEmpty { listOf(ep) }
                     val idx = allStreams.indexOfFirst { it.url == ep.url }.coerceAtLeast(0)
@@ -811,12 +817,38 @@ fun TvVodOverlay(
         // FULLSCREEN WEBVIEW EMBED PLAYER (NGUONC / LINK_EMBED FALLBACK)
         webSessionModalUrl?.let { targetUrl ->
             val isLoginSync = webSessionModalMode == "login_sync"
-            val req = remember(targetUrl) {
+            val isStremioConfigure = webSessionModalMode == "stremio_configure"
+            val expectedHost = remember(targetUrl) {
+                runCatching { java.net.URI(targetUrl).host.orEmpty() }.getOrDefault("")
+            }
+            val applyCapturedStremioManifest: (String) -> Unit = { capturedUrl ->
+                webSessionModalUrl = null
+                val targetSrcId = state.detail?.sourceId?.takeIf { it.isNotBlank() } ?: activeSource?.id.orEmpty()
+                val targetSrc = allSources.firstOrNull { it.id == targetSrcId } ?: activeSource
+                if (targetSrc != null) {
+                    viewModel.updateVodSource(
+                        sourceId = targetSrc.id,
+                        name = targetSrc.name,
+                        baseUrl = capturedUrl,
+                        groupId = targetSrc.groupId,
+                        protocolHint = targetSrc.protocolHint.ifBlank { "Stremio" }
+                    )
+                    vodViewModel.onStremioAddonConfigured(targetSrc.id, targetSrc.baseUrl, capturedUrl)
+                    viewModel.showToast("Đã lưu cấu hình Addon Stremio & đang tải lại")
+                } else {
+                    viewModel.showToast("Không tìm thấy nguồn Addon để cập nhật")
+                }
+            }
+            val req = remember(targetUrl, isStremioConfigure, isLoginSync) {
                 val ep = VodEpisode(label = "Web", url = targetUrl, streamType = "embed", skipDefaultReferer = true)
                 val item = VodItem(
                     id = "tv_lcr_session_${targetUrl.hashCode()}",
                     sourceMode = VodSourceMode.CUSTOM_MACCMS,
-                    title = if (isLoginSync) "Đăng nhập tài khoản Web" else "Xác nhận phiên truy cập",
+                    title = when {
+                        isStremioConfigure -> "Cấu hình Stremio Addon"
+                        isLoginSync -> "Đăng nhập tài khoản Web"
+                        else -> "Xác nhận phiên truy cập"
+                    },
                     posterUrl = "",
                     episodes = listOf(ep),
                     referer = targetUrl
@@ -827,23 +859,45 @@ fun TvVodOverlay(
                 request = req,
                 isTv = true,
                 mode = VodWebMode.BROWSE_SPA,
-                verifyActionLabel = if (isLoginSync) "✓ Đồng bộ" else "✓ Xong",
+                verifyActionLabel = when {
+                    isStremioConfigure -> "✓ Lưu cấu hình"
+                    isLoginSync -> "✓ Đồng bộ"
+                    else -> "✓ Xong"
+                },
+                onStremioManifestCaptured = if (isStremioConfigure) applyCapturedStremioManifest else null,
                 onVerifyDoneWithHtml = { currentUrl, pageHtml ->
-                    webSessionModalUrl = null
-                    if (isLoginSync) {
-                        val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
-                        val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
-                        vodViewModel.syncWebFollowedModels(
-                            customFollowingUrl = customUrl ?: validSavedUrl,
-                            capturedHtml = pageHtml,
-                            capturedPageUrl = currentUrl,
-                            onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
-                            onMerged = { sId, sUrl, models ->
-                                viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
+                    when {
+                        isStremioConfigure -> {
+                            val found = VodRepository.extractConfiguredStremioManifestUrl(
+                                currentUrl = currentUrl,
+                                pageHtml = pageHtml,
+                                expectedHost = expectedHost
+                            )
+                            if (found != null) {
+                                applyCapturedStremioManifest(found)
+                            } else {
+                                webSessionModalUrl = null
+                                viewModel.showToast("Chưa thấy link manifest.json đã cấu hình. Hãy đăng nhập trên web addon rồi bấm Install.")
                             }
-                        )
-                    } else {
-                        vodViewModel.onSessionVerified()
+                        }
+                        isLoginSync -> {
+                            webSessionModalUrl = null
+                            val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                            val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                            vodViewModel.syncWebFollowedModels(
+                                customFollowingUrl = customUrl ?: validSavedUrl,
+                                capturedHtml = pageHtml,
+                                capturedPageUrl = currentUrl,
+                                onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                                onMerged = { sId, sUrl, models ->
+                                    viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
+                                }
+                            )
+                        }
+                        else -> {
+                            webSessionModalUrl = null
+                            vodViewModel.onSessionVerified()
+                        }
                     }
                 },
                 onSwitchToExoPlayer = {},

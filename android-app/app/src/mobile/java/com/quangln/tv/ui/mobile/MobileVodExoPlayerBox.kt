@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
@@ -90,6 +92,7 @@ fun MobileVodExoPlayerBox(
     viewModel: QuanglnViewModel,
     title: String,
     movieYear: String = "",
+    movieOriginalTitle: String = "",
     episodeLabel: String,
     accent: Color,
     isFullscreen: Boolean,
@@ -100,6 +103,8 @@ fun MobileVodExoPlayerBox(
     onEnterFullscreen: (preferPortrait: Boolean) -> Unit,
     onExitFullscreen: () -> Unit,
     onRotateOrientation: () -> Unit,
+    onRetryPlayback: (() -> Unit)? = null,
+    onOpenInWebView: (() -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -226,6 +231,22 @@ fun MobileVodExoPlayerBox(
         }
         Box(modifier = gestureModifier)
 
+        if (slotState != null &&
+            !slotState.isBuffering &&
+            !slotState.isReady &&
+            !slotState.failoverMessage.isNullOrBlank() &&
+            (onRetryPlayback != null || onOpenInWebView != null)
+        ) {
+            VodExoErrorActionOverlay(
+                accent = accent,
+                onRetry = onRetryPlayback,
+                onOpenWebView = onOpenInWebView,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (showHud) 54.dp else 14.dp)
+            )
+        }
+
         if (dubConfig.subtitlesEnabled || vodSubState.isSpeakingDub) {
             VodSubtitleCaptionBar(
                 cueText = if (dubConfig.subtitlesEnabled) vodSubState.activeCueText else "",
@@ -233,6 +254,8 @@ fun MobileVodExoPlayerBox(
                 isSpeakingDub = vodSubState.isSpeakingDub,
                 speakerLabel = vodSubState.activeSpeakerLabel,
                 accent = accent,
+                hardsubBlurMask = dubConfig.vodHardsubBlurMaskEnabled,
+                activeHardsubBox = vodSubState.activeHardsubBox,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(
@@ -436,6 +459,7 @@ fun MobileVodExoPlayerBox(
                 viewModel = viewModel,
                 movieTitle = title,
                 movieYear = movieYear,
+                movieOriginalTitle = movieOriginalTitle,
                 episodeLabel = episodeLabel,
                 accent = accent,
                 onDismiss = { showSubtitleMenu = false }
@@ -1061,6 +1085,78 @@ private fun VodBottomPill(
                 maxLines = 1,
                 softWrap = false
             )
+        }
+    }
+}
+
+@Composable
+private fun VodExoErrorActionOverlay(
+    accent: Color,
+    onRetry: (() -> Unit)?,
+    onOpenWebView: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onRetry != null) {
+            Surface(
+                onClick = onRetry,
+                color = accent,
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = Color(0xFF042F2E),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Thử lại",
+                        color = Color(0xFF042F2E),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+        if (onOpenWebView != null) {
+            Surface(
+                onClick = onOpenWebView,
+                color = Color(0xE60F172A),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.7f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Public,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Mở WebView",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
     }
 }

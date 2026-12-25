@@ -29,7 +29,7 @@ enum class LiveAsrEngine(val id: String, val label: String, val subtitle: String
     ON_DEVICE_AI(
         "on_device_ai",
         "AI Offline trên máy (0 Key)",
-        "Silero VAD + SenseVoice Int8 • Trung/Nhật/Hàn/Anh + Cảm xúc"
+        "SenseVoice / Moonshine EN / Whisper 99 / Streaming Zipformer ~1s"
     ),
     GEMINI_AUDIO(
         "gemini",
@@ -59,9 +59,12 @@ enum class LiveSourceLanguage(val code: String, val label: String) {
     JA("ja", "Tiếng Nhật"),
     KO("ko", "Tiếng Hàn"),
     ZH("zh", "Tiếng Trung"),
+    TH("th", "Tiếng Thái"),
     FR("fr", "Tiếng Pháp"),
     RU("ru", "Tiếng Nga"),
-    ES("es", "Tây Ban Nha");
+    ES("es", "Tây Ban Nha"),
+    DE("de", "Tiếng Đức"),
+    PT("pt", "Bồ Đào Nha");
 
     companion object {
         fun fromCode(code: String): LiveSourceLanguage =
@@ -86,7 +89,10 @@ data class LiveTvVietsubConfig(
     val customWhisperModel: String = "whisper-1",
     val vocalBoostEnabled: Boolean = true,
     val offlineTranslateFallback: Boolean = true,
-    val llmEmotionTranslateEnabled: Boolean = true
+    val llmEmotionTranslateEnabled: Boolean = true,
+    val preferredOnDeviceAsrId: String = "auto",
+    val lanTranslateUrl: String = "",
+    val preferOnDeviceNeuralTranslate: Boolean = false
 ) {
     val resolvedMode: LiveVietsubMode
         get() = LiveVietsubMode.fromId(modeId)
@@ -99,6 +105,19 @@ data class LiveTvVietsubConfig(
 
     val hasLlmTranslatorKey: Boolean
         get() = groqApiKey.trim().isNotEmpty() || geminiApiKey.trim().isNotEmpty()
+
+    val resolvedLanTranslateUrl: String
+        get() {
+            val explicit = lanTranslateUrl.trim()
+            if (explicit.startsWith("http://", true) || explicit.startsWith("https://", true)) return explicit
+            val whisperLan = customWhisperUrl.trim()
+            if (resolvedEngine == LiveAsrEngine.CUSTOM_LAN_WHISPER &&
+                (whisperLan.startsWith("http://", true) || whisperLan.startsWith("https://", true))
+            ) {
+                return whisperLan
+            }
+            return ""
+        }
 
     val hasActiveTier2Credentials: Boolean
         get() = when (resolvedEngine) {
@@ -125,6 +144,8 @@ data class LiveTvVietsubUiState(
     val statusBadge: String = "",
     val vietnameseLine: String = "",
     val originalLine: String = "",
+    val partialVietnameseLine: String = "",
+    val partialOriginalLine: String = "",
     val isProcessingAudio: Boolean = false,
     val speechLevel: Float = 0f,
     val isSpeakingDub: Boolean = false,

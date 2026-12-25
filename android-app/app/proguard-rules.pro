@@ -46,3 +46,7 @@
 -keep class com.google.mlkit.** { *; }
 -dontwarn com.google.mlkit.**
 -keep class com.quangln.tv.core.vietsub.** { *; }
+-keep class com.quangln.tv.core.player.LiveTvVietsubConfig** { *; }
+-keep class com.quangln.tv.core.player.LiveAsrEngine** { *; }
+-keep class com.quangln.tv.core.player.LiveVietsubMode** { *; }
+-keep class com.quangln.tv.core.player.LiveSourceLanguage** { *; }

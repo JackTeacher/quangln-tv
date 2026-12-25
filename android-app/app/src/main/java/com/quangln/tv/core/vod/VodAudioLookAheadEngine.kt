@@ -288,16 +288,69 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
         return out
     }
 
+    suspend fun extractMp4WindowPcm16kMono(
+        streamUrl: String,
+        windowStartMs: Long,
+        windowTargetMs: Long,
+        headers: Map<String, String>,
+        vocalBoost: Boolean = true,
+        maxDurationSec: Int = 60
+    ): Pair<ShortArray, Long>? = withContext(Dispatchers.IO) {
+        val clean = streamUrl.trim()
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) return@withContext null
+        val pathLower = clean.substringBefore('?').lowercase(Locale.US)
+        if (pathLower.endsWith(".m3u8") || "m3u8" in clean.lowercase(Locale.US) || pathLower.endsWith(".mpd")) {
+            return@withContext null
+        }
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(clean, headers)
+            if (windowStartMs > 0L) {
+                extractor.seekTo(windowStartMs * 1_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            }
+            val effectiveSec = ((windowTargetMs / 1_000L).toInt()).coerceIn(10, maxDurationSec)
+            val pcmBytes = decodeExtractorAudioTo16kMonoPcm(extractor, vocalBoost, effectiveSec)
+                ?: return@withContext null
+            if (pcmBytes.size < 3_200) return@withContext null
+            val sampleCount = pcmBytes.size / 2
+            val shorts = ShortArray(sampleCount)
+            val bb = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until sampleCount) {
+                shorts[i] = bb.getShort(i * 2)
+            }
+            val actualDurationMs = (sampleCount.toDouble() / 16_000.0 * 1000.0).toLong().coerceAtLeast(1_000L)
+            shorts to actualDurationMs
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { extractor.release() }
+        }
+    }
+
     private fun decodeAudioTo16kMonoPcm(
         file: File,
         vocalBoost: Boolean = true,
         maxDurationSec: Int = 52
     ): ByteArray? {
         val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(file.absolutePath)
+            decodeExtractorAudioTo16kMonoPcm(extractor, vocalBoost, maxDurationSec)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { extractor.release() }
+        }
+    }
+
+    private fun decodeExtractorAudioTo16kMonoPcm(
+        extractor: MediaExtractor,
+        vocalBoost: Boolean = true,
+        maxDurationSec: Int = 52
+    ): ByteArray? {
         var codec: MediaCodec? = null
         val vocalFrontend = if (vocalBoost) AudioVocalFrontend(16_000f) else null
         try {
-            extractor.setDataSource(file.absolutePath)
             var audioTrackIdx = -1
             var audioFormat: MediaFormat? = null
             for (i in 0 until extractor.trackCount) {
@@ -385,7 +438,6 @@ class HlsLookAheadAudioExtractor(private val context: Context) {
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
-            runCatching { extractor.release() }
         }
     }
 

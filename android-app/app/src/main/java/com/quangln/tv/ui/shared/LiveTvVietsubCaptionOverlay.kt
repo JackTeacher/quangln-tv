@@ -50,6 +50,8 @@ fun LiveTvVietsubCaptionOverlay(
     if (!uiState.enabled) return
     val vi = uiState.vietnameseLine.trim()
     val orig = uiState.originalLine.trim()
+    val partialVi = uiState.partialVietnameseLine.trim()
+    val partialOrig = uiState.partialOriginalLine.trim()
     val err = uiState.lastError?.trim().orEmpty()
     val isWarnState = uiState.activeTier == LiveVietsubActiveTier.WAITING_CONFIG || err.isNotEmpty()
     var transientWarnVisible by remember { mutableStateOf(false) }
@@ -65,7 +67,7 @@ fun LiveTvVietsubCaptionOverlay(
     }
 
     val hasBadge = showStatusPill || transientWarnVisible
-    if (vi.isEmpty() && orig.isEmpty() && !hasBadge && !uiState.isSpeakingDub) return
+    if (vi.isEmpty() && orig.isEmpty() && partialVi.isEmpty() && partialOrig.isEmpty() && !hasBadge && !uiState.isSpeakingDub) return
 
     Column(
         modifier = modifier
@@ -143,7 +145,7 @@ fun LiveTvVietsubCaptionOverlay(
             }
         }
 
-        if (vi.isNotEmpty() || orig.isNotEmpty()) {
+        if (vi.isNotEmpty() || orig.isNotEmpty() || partialVi.isNotEmpty() || partialOrig.isNotEmpty()) {
             Surface(
                 color = Color(0xC2020617),
                 shape = RoundedCornerShape(10.dp),
@@ -180,6 +182,17 @@ fun LiveTvVietsubCaptionOverlay(
                                 )
                             ),
                             maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (partialVi.isNotEmpty() && partialVi != vi) {
+                        Text(
+                            text = if (partialOrig.isNotEmpty()) "$partialOrig • $partialVi…" else "$partialVi…",
+                            color = Color(0xCC7DD3FC),
+                            fontSize = (fontSizeSp - (if (vi.isNotEmpty()) 2.5f else 0f)).coerceIn(11f, 20f).sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

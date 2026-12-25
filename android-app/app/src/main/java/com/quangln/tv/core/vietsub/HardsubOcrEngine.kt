@@ -11,6 +11,7 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.quangln.tv.core.vod.NormalizedRect
 import com.quangln.tv.core.vod.VodSubtitleCue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -78,6 +79,12 @@ class HardsubOcrEngine {
         }
     }
 
+    private data class OcrSample(
+        val timestampMs: Long,
+        val text: String,
+        val box: NormalizedRect?
+    )
+
     private suspend fun runSamplingLoop(
         retriever: MediaMetadataRetriever,
         windowStartMs: Long,
@@ -86,9 +93,10 @@ class HardsubOcrEngine {
         sampleStepMs: Long
     ): List<VodSubtitleCue> {
         val recognizer = getRecognizer(langHint)
-        val rawSamples = mutableListOf<Pair<Long, String>>()
+        val rawSamples = mutableListOf<OcrSample>()
         var prevSig: FloatArray? = null
         var lastRecognizedText = ""
+        var lastBox: NormalizedRect? = null
         val maxSamples = ((windowDurationMs / sampleStepMs).toInt()).coerceIn(4, 72)
 
         for (i in 0 until maxSamples) {
@@ -109,6 +117,7 @@ class HardsubOcrEngine {
                 // No visible bright subtitle strokes -> close active cue cleanly.
                 if (activeStrokeDensity < 0.008f) {
                     lastRecognizedText = ""
+                    lastBox = null
                     prevSig = sig
                     continue
                 }
@@ -116,19 +125,20 @@ class HardsubOcrEngine {
                 // Skip ML Kit OCR when block signature barely changed (~80% CPU savings).
                 val diff = prevSig?.let { signatureDiff(it, sig) } ?: 1f
                 if (diff < 0.045f && lastRecognizedText.isNotEmpty()) {
-                    rawSamples.add((windowStartMs + localMs) to lastRecognizedText)
+                    rawSamples.add(OcrSample(windowStartMs + localMs, lastRecognizedText, lastBox))
                     prevSig = sig
                     continue
                 }
                 prevSig = sig
 
-                val ocrText = runOcr(recognizer, masked).ifBlank {
-                    runOcr(recognizer, roi)
+                val ocrResult = runOcrWithBox(recognizer, masked).let { primary ->
+                    if (primary.first.isNotBlank()) primary else runOcrWithBox(recognizer, roi)
                 }
-                val clean = sanitizeOcrLine(ocrText)
+                val clean = sanitizeOcrLine(ocrResult.first)
                 lastRecognizedText = clean
+                lastBox = ocrResult.second
                 if (clean.isNotEmpty()) {
-                    rawSamples.add((windowStartMs + localMs) to clean)
+                    rawSamples.add(OcrSample(windowStartMs + localMs, clean, ocrResult.second))
                 }
             } finally {
                 if (masked != null && !masked.isRecycled) masked.recycle()
@@ -256,14 +266,38 @@ class HardsubOcrEngine {
         }
     }
 
-    private suspend fun runOcr(recognizer: TextRecognizer, bmp: Bitmap): String {
+    private suspend fun runOcrWithBox(recognizer: TextRecognizer, bmp: Bitmap): Pair<String, NormalizedRect?> {
         val image = InputImage.fromBitmap(bmp, 0)
+        val roiW = bmp.width.coerceAtLeast(1).toFloat()
+        val roiH = bmp.height.coerceAtLeast(1).toFloat()
         return suspendCancellableCoroutine { cont ->
             val task: Task<Text> = recognizer.process(image)
             task.addOnSuccessListener { result ->
-                if (cont.isActive) cont.resume(result.text.orEmpty())
+                if (!cont.isActive) return@addOnSuccessListener
+                val text = result.text.orEmpty()
+                var minL = Float.MAX_VALUE
+                var minT = Float.MAX_VALUE
+                var maxR = 0f
+                var maxB = 0f
+                for (block in result.textBlocks) {
+                    val bb = block.boundingBox ?: continue
+                    minL = minOf(minL, bb.left.toFloat())
+                    minT = minOf(minT, bb.top.toFloat())
+                    maxR = maxOf(maxR, bb.right.toFloat())
+                    maxB = maxOf(maxB, bb.bottom.toFloat())
+                }
+                // Map ROI box (x=0.06..0.94, y=0.72..0.96) back to normalized [0..1] full video frame.
+                val normBox = if (minL < maxR && minT < maxB) {
+                    NormalizedRect(
+                        left = (0.06f + (minL / roiW) * 0.88f).coerceIn(0f, 1f),
+                        top = (0.72f + (minT / roiH) * 0.24f).coerceIn(0f, 1f),
+                        right = (0.06f + (maxR / roiW) * 0.88f).coerceIn(0f, 1f),
+                        bottom = (0.72f + (maxB / roiH) * 0.24f).coerceIn(0f, 1f)
+                    )
+                } else null
+                cont.resume(text to normBox)
             }.addOnFailureListener {
-                if (cont.isActive) cont.resume("")
+                if (cont.isActive) cont.resume("" to null)
             }
         }
     }
@@ -279,17 +313,17 @@ class HardsubOcrEngine {
     }
 
     private fun clusterTemporalSamples(
-        samples: List<Pair<Long, String>>,
+        samples: List<OcrSample>,
         sampleStepMs: Long
     ): List<VodSubtitleCue> {
         if (samples.isEmpty()) return emptyList()
-        val clusters = mutableListOf<MutableList<Pair<Long, String>>>()
+        val clusters = mutableListOf<MutableList<OcrSample>>()
         for (sample in samples) {
             val prevCluster = clusters.lastOrNull()
             val last = prevCluster?.lastOrNull()
             if (prevCluster != null && last != null &&
-                sample.first - last.first <= sampleStepMs * 2 &&
-                normalizedSimilarity(last.second, sample.second) >= 0.78f
+                sample.timestampMs - last.timestampMs <= sampleStepMs * 2 &&
+                normalizedSimilarity(last.text, sample.text) >= 0.78f
             ) {
                 prevCluster.add(sample)
             } else {
@@ -298,17 +332,26 @@ class HardsubOcrEngine {
         }
 
         return clusters.mapIndexedNotNull { idx, group ->
-            val bestText = group.groupingBy { it.second }.eachCount()
+            val bestText = group.groupingBy { it.text }.eachCount()
                 .maxWithOrNull(compareBy<Map.Entry<String, Int>> { it.value }.thenBy { it.key.length })
                 ?.key
                 ?.trim()
                 .orEmpty()
+            val unionBox = group.mapNotNull { it.box }.takeIf { it.isNotEmpty() }?.let { boxes ->
+                NormalizedRect(
+                    left = boxes.minOf { it.left },
+                    top = boxes.minOf { it.top },
+                    right = boxes.maxOf { it.right },
+                    bottom = boxes.maxOf { it.bottom }
+                )
+            }
             if (bestText.isBlank()) null
             else VodSubtitleCue(
                 index = idx,
-                startMs = group.first().first,
-                endMs = maxOf(group.last().first + sampleStepMs, group.first().first + 1_100L),
-                rawText = bestText
+                startMs = group.first().timestampMs,
+                endMs = maxOf(group.last().timestampMs + sampleStepMs, group.first().timestampMs + 1_100L),
+                rawText = bestText,
+                hardsubBox = unionBox
             )
         }
     }
@@ -342,5 +385,33 @@ class HardsubOcrEngine {
 
     companion object {
         private val MULTI_SPACE_REGEX = Regex("\\s+")
+
+        /**
+         * Drops static OCR watermarks/banners that persist >= 8s while Silero VAD sees almost no speech.
+         */
+        internal fun filterStaticWatermarkCues(
+            cues: List<VodSubtitleCue>,
+            audioActivity20ms: FloatArray?,
+            windowStartMs: Long = 0L
+        ): List<VodSubtitleCue> {
+            if (audioActivity20ms == null || audioActivity20ms.isEmpty() || cues.isEmpty()) return cues
+            return cues.filter { cue ->
+                val dur = cue.endMs - cue.startMs
+                if (dur < 8_000L) return@filter true
+                val sIdx = (((cue.startMs - windowStartMs).coerceAtLeast(0L)) / KotlinSubSync.STEP_MS).toInt()
+                val eIdx = (((cue.endMs - windowStartMs).coerceAtLeast(0L)) / KotlinSubSync.STEP_MS).toInt()
+                if (sIdx >= audioActivity20ms.size) return@filter true
+                val from = sIdx.coerceIn(0, audioActivity20ms.lastIndex)
+                val to = eIdx.coerceIn(from, audioActivity20ms.lastIndex)
+                var sum = 0f
+                var count = 0
+                for (i in from..to) {
+                    sum += audioActivity20ms[i]
+                    count++
+                }
+                val avgSpeech = if (count > 0) sum / count else 1f
+                avgSpeech >= 0.12f
+            }.mapIndexed { idx, cue -> cue.copy(index = idx) }
+        }
     }
 }

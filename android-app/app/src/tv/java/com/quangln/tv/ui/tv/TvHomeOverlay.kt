@@ -256,92 +256,18 @@ fun TvHomeOverlay(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // 1. PINNED TOP TV HEADER (always visible regardless of scroll)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 32.dp, top = 16.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.quangln_brand_logo),
-                        contentDescription = "QUANGLN TV",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                    )
-                    Column {
-                        Text(
-                            text = "QUANGLN TV • TRANG CHỦ",
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 18.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "$greeting, ${activeProfile.name} • ${allChannels.size} kênh trực tuyến",
-                            color = colors.textSecondary,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ProfileAvatarView(
-                        avatarId = activeProfile.avatarId,
-                        size = 38.dp,
-                        isKids = activeProfile.isKids,
-                        borderColor = colors.accent,
-                        borderWidth = 1.5.dp
-                    )
-                    M3Surface(
-                        color = colors.surface900.copy(alpha = 0.90f),
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, colors.borderSubtle),
-                        modifier = Modifier.widthIn(max = 400.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.NightsStay, contentDescription = null, tint = colors.warning, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "Âm lịch ${lunar.day}/${lunar.month} • ${liveWeather.cityName} ${liveWeather.tempDisplay}",
-                                color = colors.warning,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Text(
-                                text = clockStr,
-                                color = colors.accent,
-                                fontSize = 14.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-            }
+            TvHomeTopHeader(
+                greeting = greeting,
+                profileName = activeProfile.name,
+                profileAvatarId = activeProfile.avatarId,
+                isKidsProfile = activeProfile.isKids,
+                channelCount = allChannels.size,
+                lunarDay = lunar.day,
+                lunarMonth = lunar.month,
+                weatherCity = liveWeather.cityName,
+                weatherTemp = liveWeather.tempDisplay,
+                clockStr = clockStr
+            )
 
             Row(
                 modifier = Modifier
@@ -349,88 +275,21 @@ fun TvHomeOverlay(
                     .fillMaxWidth()
             ) {
                 // 2a. LEFT VERTICAL NAVIGATION RAIL
-                M3Surface(
-                    color = colors.surface900.copy(alpha = if (isRailExpanded) 0.96f else 0.88f),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (railHasFocus) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle
-                    ),
-                    modifier = Modifier
-                        .padding(start = 20.dp, top = 6.dp, bottom = 18.dp)
-                        .width(railWidth)
-                        .fillMaxHeight()
-                        .onFocusChanged { railHasFocus = it.hasFocus }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 9.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        TvLeftRailButton(
-                            icon = Icons.Rounded.PlayArrow,
-                            label = "Xem toàn màn hình",
-                            expanded = isRailExpanded,
-                            highlighted = true,
-                            blockUp = true,
-                            modifier = Modifier.focusRequester(railFallbackFocus),
-                            onClick = onPrimaryWatchClick
-                        )
-                        TvLeftRailButton(
-                            icon = Icons.Rounded.GridView,
-                            label = "Lưới kênh",
-                            expanded = isRailExpanded,
-                            onClick = onOpenGuide
-                        )
-                        TvLeftRailButton(
-                            icon = Icons.Rounded.SportsSoccer,
-                            label = "Bóng đá",
-                            expanded = isRailExpanded,
-                            onClick = onOpenFootball
-                        )
-                        TvLeftRailButton(
-                            icon = Icons.Rounded.Movie,
-                            label = "Kho Phim",
-                            expanded = isRailExpanded,
-                            onClick = onOpenVod
-                        )
-                        TvLeftRailButton(
-                            icon = Icons.Rounded.Mic,
-                            label = "Tìm giọng nói",
-                            expanded = isRailExpanded,
-                            onClick = onLaunchVoiceSearch
-                        )
-                        TvLeftRailButton(
-                            icon = Icons.Rounded.Tune,
-                            label = "Tiện ích",
-                            expanded = isRailExpanded,
-                            onClick = onOpenQuickMenu
-                        )
-                        TvLeftRailButton(
-                            icon = Icons.Rounded.Person,
-                            label = "Đổi hồ sơ",
-                            expanded = isRailExpanded,
-                            onClick = onSwitchProfile
-                        )
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                            thickness = 1.dp,
-                            color = colors.borderSubtle
-                        )
-
-                        TvLeftRailButton(
-                            icon = Icons.Rounded.Settings,
-                            label = "Cài đặt",
-                            expanded = isRailExpanded,
-                            blockDown = true,
-                            onClick = onOpenSettings
-                        )
-                    }
-                }
+                TvHomeLeftRail(
+                    railWidth = railWidth,
+                    railHasFocus = railHasFocus,
+                    isRailExpanded = isRailExpanded,
+                    railFallbackFocus = railFallbackFocus,
+                    onRailFocusChanged = { railHasFocus = it },
+                    onPrimaryWatchClick = onPrimaryWatchClick,
+                    onOpenGuide = onOpenGuide,
+                    onOpenFootball = onOpenFootball,
+                    onOpenVod = onOpenVod,
+                    onLaunchVoiceSearch = onLaunchVoiceSearch,
+                    onOpenQuickMenu = onOpenQuickMenu,
+                    onSwitchProfile = onSwitchProfile,
+                    onOpenSettings = onOpenSettings
+                )
 
                 // 2b. RIGHT CONTENT AREA
                 LazyColumn(
@@ -445,228 +304,21 @@ fun TvHomeOverlay(
                     // HERO CURRENTLY PLAYING COMPACT CARD
                     if (heroChannel != null) {
                         item {
-                            M3Surface(
-                                color = colors.surface900.copy(alpha = 0.92f),
-                                shape = RoundedCornerShape(18.dp),
-                                border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                val isHeroLive = activeChannel != null
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    colors.accentSecondary.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
-                                                    colors.surface900.copy(alpha = 0.92f),
-                                                    colors.accent.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
-                                                )
-                                            )
-                                        )
-                                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    // Cột 1: Logo + Thông tin kênh
-                                    Row(
-                                        modifier = Modifier.weight(0.95f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        M3Surface(
-                                            color = colors.logoTileBg,
-                                            shape = RoundedCornerShape(13.dp),
-                                            border = BorderStroke(1.dp, colors.borderSubtle),
-                                            modifier = Modifier.size(width = 88.dp, height = 54.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                ChannelLogoBadge(channel = heroChannel, width = 76.dp, height = 40.dp, showFrame = false)
-                                            }
-                                        }
-
-                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            M3Surface(
-                                                color = if (isHeroLive) colors.danger else colors.accent.copy(alpha = 0.20f),
-                                                shape = RoundedCornerShape(999.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(6.dp)
-                                                            .clip(CircleShape)
-                                                            .background(if (isHeroLive) Color.White else colors.accent)
-                                                    )
-                                                    Text(
-                                                        text = if (isHeroLive) "ĐANG PHÁT SÓNG" else "SẴN SÀNG PHÁT",
-                                                        color = if (isHeroLive) Color.White else colors.accent,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                }
-                                            }
-
-                                            Text(
-                                                text = heroChannel.name,
-                                                color = colors.textPrimary,
-                                                fontSize = if (settings.seniorMode) 23.sp else 20.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${heroChannel.group} • ${heroChannel.quality} • ${heroChannel.streams.size} nguồn",
-                                                color = colors.textSecondary,
-                                                fontSize = 11.5.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-
-                                    // Vạch ngăn dọc giữa thông tin kênh & EPG
-                                    Box(
-                                        modifier = Modifier
-                                            .width(1.dp)
-                                            .height(62.dp)
-                                            .background(colors.borderSubtle)
-                                    )
-
-                                    // Cột 2: Lịch Đang phát & Sắp phát (EPG)
-                                    Column(
-                                        modifier = Modifier.weight(1.22f),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                    modifier = Modifier.weight(1f, fill = false)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(6.dp)
-                                                            .clip(CircleShape)
-                                                            .background(colors.success)
-                                                    )
-                                                    Text(
-                                                        text = "ĐANG PHÁT",
-                                                        color = colors.accent,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                    if (currentProgram != null && currentProgram.slotLabel.isNotBlank()) {
-                                                        Text(
-                                                            text = "• ${currentProgram.slotLabel}",
-                                                            color = colors.textSecondary,
-                                                            fontSize = 10.5.sp,
-                                                            fontFamily = FontFamily.Monospace,
-                                                            fontWeight = FontWeight.Bold,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                                if (remainingMinutes != null) {
-                                                    M3Surface(
-                                                        color = colors.accent.copy(alpha = 0.14f),
-                                                        shape = RoundedCornerShape(999.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = "Còn ${remainingMinutes}p",
-                                                            color = colors.accent,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            maxLines = 1,
-                                                            softWrap = false,
-                                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            Text(
-                                                text = currentProgram?.title ?: "Phát sóng trực tiếp • ${heroChannel.group}",
-                                                color = colors.textPrimary,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-
-                                            EpgProgressBar(
-                                                progress = programProgress,
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            M3Surface(
-                                                color = colors.surface800,
-                                                shape = RoundedCornerShape(5.dp)
-                                            ) {
-                                                Text(
-                                                    text = "SẮP PHÁT",
-                                                    color = colors.textSecondary,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                                                )
-                                            }
-                                            if (nextStartLabel.isNotEmpty()) {
-                                                Text(
-                                                    text = nextStartLabel,
-                                                    color = colors.textSecondary,
-                                                    fontSize = 10.5.sp,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
-                                            }
-                                            Text(
-                                                text = nextProgram?.title ?: "Chương trình khung giờ kế tiếp",
-                                                color = colors.textSecondary,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    }
-
-                                    // Cột 3: Nút Xem toàn màn hình
-                                    TvHomeActionButton(
-                                        icon = Icons.Rounded.PlayArrow,
-                                        label = "Xem toàn màn hình",
-                                        primary = true,
-                                        modifier = Modifier
-                                            .focusRequester(firstFocus)
-                                            .then(heroScrollTopModifier),
-                                        onClick = onPrimaryWatchClick
-                                    )
-                                }
-                            }
+                            TvHomeHeroCard(
+                                heroChannel = heroChannel,
+                                isHeroLive = activeChannel != null,
+                                seniorMode = settings.seniorMode,
+                                currentProgramTitle = currentProgram?.title,
+                                currentProgramSlotLabel = currentProgram?.slotLabel,
+                                programProgress = programProgress,
+                                remainingMinutes = remainingMinutes,
+                                nextStartLabel = nextStartLabel,
+                                nextProgramTitle = nextProgram?.title,
+                                primaryButtonModifier = Modifier
+                                    .focusRequester(firstFocus)
+                                    .then(heroScrollTopModifier),
+                                onPrimaryWatchClick = onPrimaryWatchClick
+                            )
                         }
                     }
 
@@ -752,6 +404,441 @@ fun TvHomeOverlay(
             }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TvHomeTopHeader(
+    greeting: String,
+    profileName: String,
+    profileAvatarId: String,
+    isKidsProfile: Boolean,
+    channelCount: Int,
+    lunarDay: Int,
+    lunarMonth: Int,
+    weatherCity: String,
+    weatherTemp: String,
+    clockStr: String
+) {
+    val colors = LocalQuanglnColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 32.dp, top = 16.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Image(
+                painter = painterResource(R.drawable.quangln_brand_logo),
+                contentDescription = "QUANGLN TV",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(11.dp))
+            )
+            Column {
+                Text(
+                    text = "QUANGLN TV • TRANG CHỦ",
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "$greeting, $profileName • $channelCount kênh trực tuyến",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ProfileAvatarView(
+                avatarId = profileAvatarId,
+                size = 38.dp,
+                isKids = isKidsProfile,
+                borderColor = colors.accent,
+                borderWidth = 1.5.dp
+            )
+            M3Surface(
+                color = colors.surface900.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, colors.borderSubtle),
+                modifier = Modifier.widthIn(max = 400.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Rounded.NightsStay, contentDescription = null, tint = colors.warning, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Âm lịch $lunarDay/$lunarMonth • $weatherCity $weatherTemp",
+                        color = colors.warning,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(
+                        text = clockStr,
+                        color = colors.accent,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvHomeLeftRail(
+    railWidth: androidx.compose.ui.unit.Dp,
+    railHasFocus: Boolean,
+    isRailExpanded: Boolean,
+    railFallbackFocus: FocusRequester,
+    onRailFocusChanged: (Boolean) -> Unit,
+    onPrimaryWatchClick: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenFootball: () -> Unit,
+    onOpenVod: () -> Unit,
+    onLaunchVoiceSearch: () -> Unit,
+    onOpenQuickMenu: () -> Unit,
+    onSwitchProfile: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    M3Surface(
+        color = colors.surface900.copy(alpha = if (isRailExpanded) 0.96f else 0.88f),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(
+            1.dp,
+            if (railHasFocus) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle
+        ),
+        modifier = Modifier
+            .padding(start = 20.dp, top = 6.dp, bottom = 18.dp)
+            .width(railWidth)
+            .fillMaxHeight()
+            .onFocusChanged { onRailFocusChanged(it.hasFocus) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 9.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            TvLeftRailButton(
+                icon = Icons.Rounded.PlayArrow,
+                label = "Xem toàn màn hình",
+                expanded = isRailExpanded,
+                highlighted = true,
+                blockUp = true,
+                modifier = Modifier.focusRequester(railFallbackFocus),
+                onClick = onPrimaryWatchClick
+            )
+            TvLeftRailButton(
+                icon = Icons.Rounded.GridView,
+                label = "Lưới kênh",
+                expanded = isRailExpanded,
+                onClick = onOpenGuide
+            )
+            TvLeftRailButton(
+                icon = Icons.Rounded.SportsSoccer,
+                label = "Bóng đá",
+                expanded = isRailExpanded,
+                onClick = onOpenFootball
+            )
+            TvLeftRailButton(
+                icon = Icons.Rounded.Movie,
+                label = "Kho Phim",
+                expanded = isRailExpanded,
+                onClick = onOpenVod
+            )
+            TvLeftRailButton(
+                icon = Icons.Rounded.Mic,
+                label = "Tìm giọng nói",
+                expanded = isRailExpanded,
+                onClick = onLaunchVoiceSearch
+            )
+            TvLeftRailButton(
+                icon = Icons.Rounded.Tune,
+                label = "Tiện ích",
+                expanded = isRailExpanded,
+                onClick = onOpenQuickMenu
+            )
+            TvLeftRailButton(
+                icon = Icons.Rounded.Person,
+                label = "Đổi hồ sơ",
+                expanded = isRailExpanded,
+                onClick = onSwitchProfile
+            )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                thickness = 1.dp,
+                color = colors.borderSubtle
+            )
+
+            TvLeftRailButton(
+                icon = Icons.Rounded.Settings,
+                label = "Cài đặt",
+                expanded = isRailExpanded,
+                blockDown = true,
+                onClick = onOpenSettings
+            )
+        }
+    }
+}
+
+@Composable
+private fun TvHomeHeroCard(
+    heroChannel: Channel,
+    isHeroLive: Boolean,
+    seniorMode: Boolean,
+    currentProgramTitle: String?,
+    currentProgramSlotLabel: String?,
+    programProgress: Float,
+    remainingMinutes: Long?,
+    nextStartLabel: String,
+    nextProgramTitle: String?,
+    primaryButtonModifier: Modifier,
+    onPrimaryWatchClick: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    M3Surface(
+        color = colors.surface900.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            colors.accentSecondary.copy(alpha = if (colors.isDark) 0.22f else 0.12f),
+                            colors.surface900.copy(alpha = 0.92f),
+                            colors.accent.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
+                        )
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.weight(0.95f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                M3Surface(
+                    color = colors.logoTileBg,
+                    shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    modifier = Modifier.size(width = 88.dp, height = 54.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        ChannelLogoBadge(channel = heroChannel, width = 76.dp, height = 40.dp, showFrame = false)
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    M3Surface(
+                        color = if (isHeroLive) colors.danger else colors.accent.copy(alpha = 0.20f),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isHeroLive) Color.White else colors.accent)
+                            )
+                            Text(
+                                text = if (isHeroLive) "ĐANG PHÁT SÓNG" else "SẴN SÀNG PHÁT",
+                                color = if (isHeroLive) Color.White else colors.accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = heroChannel.name,
+                        color = colors.textPrimary,
+                        fontSize = if (seniorMode) 23.sp else 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${heroChannel.group} • ${heroChannel.quality} • ${heroChannel.streams.size} nguồn",
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(62.dp)
+                    .background(colors.borderSubtle)
+            )
+
+            Column(
+                modifier = Modifier.weight(1.22f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.success)
+                            )
+                            Text(
+                                text = "ĐANG PHÁT",
+                                color = colors.accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            if (!currentProgramSlotLabel.isNullOrBlank()) {
+                                Text(
+                                    text = "• $currentProgramSlotLabel",
+                                    color = colors.textSecondary,
+                                    fontSize = 10.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (remainingMinutes != null) {
+                            M3Surface(
+                                color = colors.accent.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = "Còn ${remainingMinutes}p",
+                                    color = colors.accent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = currentProgramTitle ?: "Phát sóng trực tiếp • ${heroChannel.group}",
+                        color = colors.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    EpgProgressBar(
+                        progress = programProgress,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    M3Surface(
+                        color = colors.surface800,
+                        shape = RoundedCornerShape(5.dp)
+                    ) {
+                        Text(
+                            text = "SẮP PHÁT",
+                            color = colors.textSecondary,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                        )
+                    }
+                    if (nextStartLabel.isNotEmpty()) {
+                        Text(
+                            text = nextStartLabel,
+                            color = colors.textSecondary,
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Text(
+                        text = nextProgramTitle ?: "Chương trình khung giờ kế tiếp",
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            TvHomeActionButton(
+                icon = Icons.Rounded.PlayArrow,
+                label = "Xem toàn màn hình",
+                primary = true,
+                modifier = primaryButtonModifier,
+                onClick = onPrimaryWatchClick
+            )
         }
     }
 }

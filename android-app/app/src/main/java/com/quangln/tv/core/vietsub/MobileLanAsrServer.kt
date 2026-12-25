@@ -21,6 +21,7 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.security.SecureRandom
 
 data class MobileLanAsrStatus(
     val running: Boolean = false,
@@ -38,11 +39,15 @@ class MobileLanAsrServer(
     private val sileroVad: SileroVadEngine,
     private val senseVoice: SenseVoiceOnnxEngine,
     private val piperTts: VietnamesePiperTtsEngine? = null,
-    private val port: Int = DEFAULT_PORT
+    private val port: Int = DEFAULT_PORT,
+    private val asrRouter: AsrEngineRouter? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
+
+    @Volatile
+    private var sessionToken: String = ""
 
     private val _status = MutableStateFlow(MobileLanAsrStatus())
     val status: StateFlow<MobileLanAsrStatus> = _status.asStateFlow()
@@ -51,7 +56,10 @@ class MobileLanAsrServer(
         if (_status.value.running && serverSocket != null) {
             return _status.value.url
         }
-        val url = "http://${findLocalIpv4()}:$port"
+        val tokBytes = ByteArray(4).also { SecureRandom().nextBytes(it) }
+        val token = tokBytes.joinToString("") { "%02x".format(it) }
+        sessionToken = token
+        val url = "http://${findLocalIpv4()}:$port/t/$token"
         _status.value = MobileLanAsrStatus(running = true, url = url)
         acceptJob = scope.launch {
             val ss = runCatching { ServerSocket(port) }.getOrElse { err ->
@@ -70,6 +78,7 @@ class MobileLanAsrServer(
     fun stop() {
         acceptJob?.cancel()
         acceptJob = null
+        sessionToken = ""
         runCatching { serverSocket?.close() }
         serverSocket = null
         _status.value = MobileLanAsrStatus(running = false, url = "")
@@ -86,31 +95,48 @@ class MobileLanAsrServer(
                 s.soTimeout = 25_000
                 val input = BufferedInputStream(s.getInputStream())
                 val req = readRawHttpRequest(input) ?: return
-                val (code, contentType, bytes) = when {
-                    req.method == "OPTIONS" -> Triple("204 No Content", "text/plain", ByteArray(0))
-                    req.method == "GET" && req.path.startsWith("/health") -> {
-                        val obj = JSONObject()
-                            .put("ok", true)
-                            .put("engine", "sensevoice-small-int8")
-                            .put("ready", senseVoice.isModelAvailable)
-                            .put("vadReady", sileroVad.isModelAvailable)
-                            .put("ttsReady", piperTts?.hasAnyInstalledVoice == true)
-                            .put("device", Build.MODEL.orEmpty())
-                        Triple("200 OK", "application/json; charset=utf-8", obj.toString().toByteArray(Charsets.UTF_8))
+                val (code, contentType, bytes) = if (req.method == "OPTIONS") {
+                    Triple("204 No Content", "text/plain", ByteArray(0))
+                } else {
+                    val authPath = stripAuthorizedPath(
+                        rawPath = req.path,
+                        authHeader = req.authHeader,
+                        tokenHeader = req.tokenHeader,
+                        expectedToken = sessionToken
+                    )
+                    when {
+                        authPath == null -> Triple(
+                            "401 Unauthorized",
+                            "application/json; charset=utf-8",
+                            """{"error":"unauthorized"}""".toByteArray(Charsets.UTF_8)
+                        )
+                        req.method == "GET" && authPath.startsWith("/health") -> {
+                            val ready = asrRouter?.hasAnyOfflineAsrAvailable ?: senseVoice.isModelAvailable
+                            val packs = asrRouter?.installedPackIds()?.toList().orEmpty()
+                            val obj = JSONObject()
+                                .put("ok", true)
+                                .put("engine", if (packs.isNotEmpty()) packs.joinToString(",") else "sensevoice-small-int8")
+                                .put("ready", ready)
+                                .put("vadReady", sileroVad.isModelAvailable)
+                                .put("ttsReady", piperTts?.hasAnyInstalledVoice == true)
+                                .put("device", Build.MODEL.orEmpty())
+                            Triple("200 OK", "application/json; charset=utf-8", obj.toString().toByteArray(Charsets.UTF_8))
+                        }
+                        req.method == "POST" && authPath.startsWith("/v1/audio/transcriptions") -> {
+                            val (st, bodyJson) = handleTranscriptionRequest(req)
+                            Triple(st, "application/json; charset=utf-8", bodyJson.toByteArray(Charsets.UTF_8))
+                        }
+                        req.method == "POST" && (authPath.startsWith("/v1/audio/speech") || authPath.startsWith("/tts")) -> {
+                            handleSpeechSynthesisRequest(req)
+                        }
+                        else -> Triple("404 Not Found", "application/json; charset=utf-8", """{"error":"not_found"}""".toByteArray(Charsets.UTF_8))
                     }
-                    req.method == "POST" && req.path.startsWith("/v1/audio/transcriptions") -> {
-                        val (st, bodyJson) = handleTranscriptionRequest(req)
-                        Triple(st, "application/json; charset=utf-8", bodyJson.toByteArray(Charsets.UTF_8))
-                    }
-                    req.method == "POST" && (req.path.startsWith("/v1/audio/speech") || req.path.startsWith("/tts")) -> {
-                        handleSpeechSynthesisRequest(req)
-                    }
-                    else -> Triple("404 Not Found", "application/json; charset=utf-8", """{"error":"not_found"}""".toByteArray(Charsets.UTF_8))
                 }
                 val headers = buildString {
                     append("HTTP/1.1 $code\r\n")
                     append("Content-Type: $contentType\r\n")
                     append("Access-Control-Allow-Origin: *\r\n")
+                    append("Access-Control-Allow-Headers: Content-Type, Authorization, X-Quangln-Token\r\n")
                     append("Content-Length: ${bytes.size}\r\n")
                     append("Connection: close\r\n\r\n")
                 }
@@ -123,8 +149,9 @@ class MobileLanAsrServer(
     }
 
     private fun handleTranscriptionRequest(req: RawHttpRequest): Pair<String, String> {
-        if (!senseVoice.isModelAvailable) {
-            return "503 Service Unavailable" to """{"error":"SenseVoice model chưa được tải trên điện thoại"}"""
+        val anyReady = asrRouter?.hasAnyOfflineAsrAvailable ?: senseVoice.isModelAvailable
+        if (!anyReady) {
+            return "503 Service Unavailable" to """{"error":"Chưa tải gói AI Offline nào trên điện thoại"}"""
         }
         val boundary = extractBoundary(req.contentType)
         val (wavBytes, langCode) = if (!boundary.isNullOrBlank()) {
@@ -150,7 +177,11 @@ class MobileLanAsrServer(
         val fullParts = mutableListOf<String>()
         val segArr = JSONArray()
         for (u in utterances) {
-            val res = senseVoice.transcribePcm16(u.pcm, langHint = langCode).getOrNull() ?: continue
+            val res = if (asrRouter != null) {
+                asrRouter.transcribePcm16(u.pcm, langHint = langCode).getOrNull()
+            } else {
+                senseVoice.transcribePcm16(u.pcm, langHint = langCode).getOrNull()
+            } ?: continue
             if (!res.isValidSpeech || res.text.isBlank()) continue
             fullParts.add(res.text)
             segArr.put(
@@ -303,13 +334,19 @@ class MobileLanAsrServer(
 
         var contentLength = 0
         var contentType = ""
+        var authHeader = ""
+        var tokenHeader = ""
         for (line in lines.drop(1)) {
             val colon = line.indexOf(':')
             if (colon <= 0) continue
             val k = line.substring(0, colon).trim().lowercase()
             val v = line.substring(colon + 1).trim()
-            if (k == "content-length") contentLength = v.toIntOrNull()?.coerceIn(0, MAX_BODY_BYTES) ?: 0
-            if (k == "content-type") contentType = v
+            when (k) {
+                "content-length" -> contentLength = v.toIntOrNull()?.coerceIn(0, MAX_BODY_BYTES) ?: 0
+                "content-type" -> contentType = v
+                "authorization" -> authHeader = v
+                "x-quangln-token" -> tokenHeader = v
+            }
         }
 
         val body = ByteArray(contentLength)
@@ -320,7 +357,7 @@ class MobileLanAsrServer(
             offset += read
         }
         val actualBody = if (offset == contentLength) body else body.copyOf(offset)
-        return RawHttpRequest(reqLine[0].uppercase(), reqLine[1], contentType, actualBody)
+        return RawHttpRequest(reqLine[0].uppercase(), reqLine[1], contentType, authHeader, tokenHeader, actualBody)
     }
 
     private fun findLocalIpv4(): String = runCatching {
@@ -343,11 +380,33 @@ class MobileLanAsrServer(
         val method: String,
         val path: String,
         val contentType: String,
+        val authHeader: String,
+        val tokenHeader: String,
         val body: ByteArray
     )
 
     companion object {
         const val DEFAULT_PORT = 8791
         private const val MAX_BODY_BYTES = 12 * 1024 * 1024
+
+        /**
+         * Validates the per-session LAN token carried via `/t/<token>/...` path prefix,
+         * `Authorization: Bearer <token>`, or `X-Quangln-Token: <token>`. Returns the stripped route path
+         * or `null` if unauthorized.
+         */
+        internal fun stripAuthorizedPath(
+            rawPath: String,
+            authHeader: String,
+            tokenHeader: String,
+            expectedToken: String
+        ): String? {
+            if (expectedToken.isBlank()) return rawPath
+            val prefix = "/t/$expectedToken"
+            if (rawPath.startsWith("$prefix/")) return rawPath.removePrefix(prefix)
+            if (rawPath == prefix) return "/"
+            if (authHeader.trim().equals("Bearer $expectedToken", ignoreCase = true)) return rawPath
+            if (tokenHeader.trim() == expectedToken) return rawPath
+            return null
+        }
     }
 }

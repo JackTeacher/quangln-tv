@@ -201,7 +201,10 @@ class VodDubbingEngine(
         config: VodDubbingConfig,
         emotionTag: String = "",
         acousticMaleHint: Boolean? = null,
-        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA
+        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA,
+        nextCueGapMs: Long = Long.MAX_VALUE,
+        forcedVoiceId: String? = null,
+        speakerBadgeOverride: String? = null
     ) {
         if (!config.dubbingEnabled) return
         if (cueKey == activeCueKey) return
@@ -216,19 +219,21 @@ class VodDubbingEngine(
             acousticMaleHint = acousticMaleHint
         )
         if (plan.cleanedText.isBlank()) return
+        val displaySpeaker = speakerBadgeOverride?.takeIf { it.isNotBlank() } ?: plan.speakerLabel
 
         duckReleaseJob?.cancel()
         speakJob?.cancel()
         stopMediaAndTtsOnly()
 
         speakJob = scope.launch {
-            onSpeakingStateChanged(true, plan.speakerLabel)
-            onDuckingChanged(true, config.duckingLevel.coerceIn(0.10f, 0.70f))
+            onSpeakingStateChanged(true, displaySpeaker)
+            // Pre-duck immediately so the fast 55ms log-dB attack drops original dialogue before syllable 1.
+            onDuckingChanged(true, config.duckingLevel.coerceIn(0.08f, 0.70f))
 
             val engine = config.resolvedVoiceEngine
             val playedAudio = when (engine) {
                 VodVoiceEngine.ON_DEVICE_ONNX -> {
-                    playViaOnDeviceOnnx(plan, config, emotionTag, genre, durationMs)
+                    playViaOnDeviceOnnx(plan, config, emotionTag, genre, durationMs, forcedVoiceId, speakerBadgeOverride)
                 }
                 VodVoiceEngine.ELEVENLABS -> {
                     if (config.elevenLabsApiKey.isNotBlank() && config.elevenLabsVoiceId.isNotBlank()) {
@@ -259,7 +264,7 @@ class VodDubbingEngine(
             }
 
             onSpeakingStateChanged(false, "")
-            scheduleSmoothDuckRelease(config.duckingLevel)
+            scheduleSmoothDuckRelease(config.duckingLevel, nextCueGapMs)
         }
     }
 
@@ -269,7 +274,8 @@ class VodDubbingEngine(
         emotionTag: String = "",
         acousticMaleHint: Boolean? = null,
         durationMs: Long = 0L,
-        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA
+        genre: SubtitleGenreProfile = SubtitleGenreProfile.MODERN_DRAMA,
+        forcedVoiceId: String? = null
     ) {
         if (!config.dubbingEnabled) return
         val engine = config.resolvedVoiceEngine
@@ -300,7 +306,8 @@ class VodDubbingEngine(
                     baseSpeechRate = config.baseSpeechRate,
                     slotDurationMs = durationMs,
                     prosodyEnabled = config.prosodyEmotionEnabled,
-                    autoDirectorEnabled = config.autoDirectorEnabled
+                    autoDirectorEnabled = config.autoDirectorEnabled,
+                    forcedVoiceId = forcedVoiceId
                 )
             }
             return
@@ -346,11 +353,12 @@ class VodDubbingEngine(
         ttsReady = false
     }
 
-    private fun scheduleSmoothDuckRelease(duckFactor: Float) {
+    private fun scheduleSmoothDuckRelease(duckFactor: Float, nextCueGapMs: Long = Long.MAX_VALUE) {
         duckReleaseJob?.cancel()
+        val holdMs = if (nextCueGapMs in 0L..900L) 520L else 300L
         duckReleaseJob = scope.launch {
-            // Keep gentle ducking hold across quick dialogue gaps to prevent volume pumping
-            delay(360L)
+            // Smart hold prevents volume pumping across rapid back-to-back dialogue.
+            delay(holdMs)
             onDuckingChanged(false, duckFactor)
         }
     }
@@ -382,7 +390,9 @@ class VodDubbingEngine(
         config: VodDubbingConfig,
         emotionTag: String,
         genre: SubtitleGenreProfile,
-        durationMs: Long
+        durationMs: Long,
+        forcedVoiceId: String? = null,
+        speakerBadgeOverride: String? = null
     ): Boolean {
         val piper = localRuntime?.piperTts ?: return false
         if (!piper.hasAnyInstalledVoice) return false
@@ -397,10 +407,12 @@ class VodDubbingEngine(
                 baseSpeechRate = config.baseSpeechRate,
                 slotDurationMs = durationMs,
                 prosodyEnabled = config.prosodyEmotionEnabled,
-                autoDirectorEnabled = config.autoDirectorEnabled
+                autoDirectorEnabled = config.autoDirectorEnabled,
+                forcedVoiceId = forcedVoiceId
             )
         } ?: return false
-        onSpeakingStateChanged(true, audio.speakerName)
+        val badge = if (!speakerBadgeOverride.isNullOrBlank()) "$speakerBadgeOverride • ${audio.speakerName}" else audio.speakerName
+        onSpeakingStateChanged(true, badge)
         return playPcm16(audio.pcm16, audio.sampleRate)
     }
 

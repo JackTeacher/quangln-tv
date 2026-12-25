@@ -1,34 +1,87 @@
 {
-  "versionCode": 34,
-  "versionName": "4.2.26",
-  "releaseNotes": "• v4.2.26: (1) Phương án B — Vietsub cảm xúc giảm trễ: ẩn nhãn trạng thái khi không có phụ đề (tự ẩn cảnh báo sau 4s khi tắt HUD/OSD), giảm độ trễ cắt âm thanh (chunkMaxSeconds 2.4s, tìm thung lũng năng lượng, song song hàng đợi dịch, bỏ tăng âm lặp & YIN F0 thừa), biên dịch ngữ cảnh cảm xúc điện ảnh kết hợp Groq/Gemini text-only tùy chọn & nâng cấp bộ làm mượt câu 0-Key Unicode chuẩn tiếng Việt. (2) Phương án 4 — Lồng tiếng AI ONNX 0-API trực tiếp trên máy: từ điển phát âm espeak-ng 19.123 mục (vi_espeak_lexicon.tsv ~106 KB nén), 15 gói / 19 giọng tiếng Việt sạch (thuyết minh phim, hài hước, đa nhân vật), phát PCM AudioTrack độ trễ thấp + Auto-Fit cảm xúc + phân vai thông minh + cache 12 câu, trạm LAN TTS (Mobile cổng 8791 & script PC/NAS pipeline/lan_dubbing_server.py cổng 8800) kèm dự phòng Google/Android TTS trên cả Mobile và Android TV.\n• v4.2.25.3: Bổ sung & kiểm tra sống HTTP 200 logo cho gần như toàn bộ kho kênh IPTV (560/1.155 → 1.150/1.155 kênh, đạt 99,6%; thay 3 logo Love Nature lỗi và gỡ 1 URL chết, tự làm mới cache trên máy đã cài), đồng thời thêm giãn nhịp 150ms & tự thử lại HTTP 429 cho Wikimedia trong QuanglnApp.",
+  "versionCode": 35,
+  "versionName": "4.3.0",
+  "releaseNotes": "• v4.3.0 (Bản lớn AI 2.0): Vietsub AI 0-API 7 gói ASR ONNX + Streaming ~1s, Phân vai đa nhân vật CAM++ (5 giọng/tập), Dịch Neural Đa ngôn ngữ Offline (5 gói OPUS-MT 100+ tiếng → Việt), WSOLA + Ducking log-dB + SubSync 2.0 + Blur Mask, Thông báo cập nhật thông minh đa phiên bản, sửa phát VOD HTTP & Stremio, bảo mật PIN 6 số LAN Companion & SmartStreamRouter học theo host.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
     {
+      "versionCode": 35,
+      "versionName": "4.3.0",
+      "date": "2026-12-25",
+      "title": "AI Vietsub & Lồng tiếng 2.0, Dịch Đa Ngôn Ngữ Offline & Cập nhật Thông minh",
+      "category": "major",
+      "highlights": [
+        "Vietsub AI 0-API Studio: 7 gói ASR ONNX offline (thêm Streaming Zipformer ~1s, Moonshine, Whisper 99 tiếng), từ điển 1.714 mục, OpenSubtitles MovieHash & 3 nguồn phụ đề 0-API, Chẩn đoán AI trực tiếp.",
+        "Phân vai đa nhân vật ONNX (CAM++ 27 MB, tối đa 5 giọng/tập) & Dịch Neural Đa ngôn ngữ Offline (5 gói OPUS-MT 100+ tiếng → Tiếng Việt, +0 KB .so mới).",
+        "DSP phòng thu & đồng bộ: WSOLA nén thời lượng giữ cao độ, ducking log-dB bất đối xứng, Multi-Anchor SubSync 2.0 (HLS/MP4 chống trôi FPS & cắt cảnh) & Hardsub Blur Mask.",
+        "Giao diện thông báo cập nhật thông minh mới: hiển thị đầy đủ lộ trình từ bản đang cài đến bản mới nhất, chip chủ đề, danh sách từng bản mở/thu gọn trên Mobile & D-Pad TV.",
+        "Sửa phát VOD HTTP (OkHttp + Cookie theo domain + fallback WebView) & cấu hình Stremio Addon.",
+        "Bảo mật PIN ghép nối 6 số cho LAN Companion, SmartStreamRouter tự học độ tin cậy cấp host, hạ đỉnh thanh ghi DEX (196 Mobile / 209 TV) & CI Quality Gate."
+      ],
+      "notes": "Bản nâng cấp lớn AI 2.0 & Hệ thống: (1) Vietsub AI 0-API Studio với 7 gói ASR ONNX offline, Streaming Zipformer ~1s, từ điển điện ảnh 1.714 mục, OpenSubtitles MovieHash & Chẩn đoán AI trực tiếp; (2) Phân vai đa nhân vật CAM++ 27 MB (tối đa 5 giọng/tập) và Dịch Neural Đa ngôn ngữ Offline 5 gói OPUS-MT (100+ tiếng → Tiếng Việt, +0 KB .so mới); (3) WSOLA Time-Stretch, Ducking log-dB, Multi-Anchor SubSync 2.0 (HLS/MP4) & Hardsub Blur Mask; (4) Giao diện thông báo cập nhật thông minh hiển thị lộ trình đầy đủ từ bản hiện tại lên mới nhất; (5) Sửa phát VOD HTTP & cấu hình Stremio Addon; (6) Bảo mật PIN 6 số LAN Companion, SmartStreamRouter học theo host & hạ đỉnh DEX 196/209 regs."
+    },
+    {
       "versionCode": 34,
       "versionName": "4.2.26",
-      "notes": "Hai nâng cấp lớn trên cả Mobile và Android TV: (1) Phương án B — Vietsub cảm xúc điện ảnh & giảm độ trễ: ẩn nhãn trạng thái khi chưa có phụ đề (showStatusPill gắn với HUD/OSD, cảnh báo tạm thời tự ẩn sau 4s); tối ưu pipeline Live TV (chunkMaxSeconds mặc định 2.4s, tìm điểm cắt tại thung lũng năng lượng findBestEnergyValleySplit, tách hàng đợi dịch song song translateQueue, bỏ xử lý vocal kép và bỏ tính pitch YIN khi tắt lồng tiếng, ẩn phụ đề cũ sau 5.5s im lặng); nâng cấp SubtitleContextTranslator thêm biên dịch cảm xúc điện ảnh hybrid (Groq llama-3.3-70b/3.1-8b hoặc Gemini 2.5-flash-lite/2.0-flash text-only tùy chọn kèm cooldown 30s), hỗ trợ batch 1 câu có ngữ cảnh cuốn chiếu, làm mượt câu theo cảm xúc & thể loại và sửa toàn bộ regex ranh giới từ tiếng Việt sang Unicode (?<!\\p{L})...(?!\\p{L}); bổ sung UI khóa LLM tùy chọn và thanh trượt 1.6s–4.5s trên Mobile & TV. (2) Phương án 4 — Lồng tiếng AI ONNX 0-API trên thiết bị (1 + 2 + 3 + dự phòng Google/Android TTS): bổ sung từ điển phát âm espeak-ng 19.123 mục (assets/vi_espeak_lexicon.tsv, nén 106.1 KB), bộ chuẩn hóa văn bản & phonemizer (VietnameseTextNormalizer.kt), kho 15 gói / 19 giọng sạch không giả danh người nổi tiếng (DubbingVoiceCatalog.kt), trình tải HTTP Range an toàn NPE (DubbingVoiceManager.kt), động cơ Piper ONNX tái sử dụng onnxruntime-android 1.20.0 (+0 MB .so) có đạo diễn cảm xúc & Auto-Fit scales, phân vai đa nhân vật, soft limiter tanh, cache LRU 12 câu & xuất WAV (VietnamesePiperTtsEngine.kt); phát trực tiếp PCM AudioTrack độ trễ thấp & prefetch 2 câu VOD trong VodDubbingEngine.kt/VodSubtitleController.kt; mở rộng MobileLanAsrServer thêm endpoint POST /v1/audio/speech (audio/wav) kèm script companion PC/NAS pipeline/lan_dubbing_server.py (cổng 8800, ưu tiên VieNeu-TTS/fallback piper-tts); bổ sung UI quản lý giọng đọc Mobile/TV (MobileDubbingVoiceComponents.kt, TvDubbingVoiceComponents.kt) & 6 unit test mới (ZeroApiVietsubMathTest 12/12 đạt)."
+      "notes": "Hai nâng cấp lớn trên cả Mobile và Android TV: (1) Phương án B — Vietsub cảm xúc điện ảnh & giảm độ trễ: ẩn nhãn trạng thái khi chưa có phụ đề (showStatusPill gắn với HUD/OSD, cảnh báo tạm thời tự ẩn sau 4s); tối ưu pipeline Live TV (chunkMaxSeconds mặc định 2.4s, tìm điểm cắt tại thung lũng năng lượng findBestEnergyValleySplit, tách hàng đợi dịch song song translateQueue, bỏ xử lý vocal kép và bỏ tính pitch YIN khi tắt lồng tiếng, ẩn phụ đề cũ sau 5.5s im lặng); nâng cấp SubtitleContextTranslator thêm biên dịch cảm xúc điện ảnh hybrid (Groq llama-3.3-70b/3.1-8b hoặc Gemini 2.5-flash-lite/2.0-flash text-only tùy chọn kèm cooldown 30s), hỗ trợ batch 1 câu có ngữ cảnh cuốn chiếu, làm mượt câu theo cảm xúc & thể loại và sửa toàn bộ regex ranh giới từ tiếng Việt sang Unicode (?<!\\p{L})...(?!\\p{L}); bổ sung UI khóa LLM tùy chọn và thanh trượt 1.6s–4.5s trên Mobile & TV. (2) Phương án 4 — Lồng tiếng AI ONNX 0-API trên thiết bị (1 + 2 + 3 + dự phòng Google/Android TTS): bổ sung từ điển phát âm espeak-ng 19.123 mục (assets/vi_espeak_lexicon.tsv, nén 106.1 KB), bộ chuẩn hóa văn bản & phonemizer (VietnameseTextNormalizer.kt), kho 15 gói / 19 giọng sạch không giả danh người nổi tiếng (DubbingVoiceCatalog.kt), trình tải HTTP Range an toàn NPE (DubbingVoiceManager.kt), động cơ Piper ONNX tái sử dụng onnxruntime-android 1.20.0 (+0 MB .so) có đạo diễn cảm xúc & Auto-Fit scales, phân vai đa nhân vật, soft limiter tanh, cache LRU 12 câu & xuất WAV (VietnamesePiperTtsEngine.kt); phát trực tiếp PCM AudioTrack độ trễ thấp & prefetch 2 câu VOD trong VodDubbingEngine.kt/VodSubtitleController.kt; mở rộng MobileLanAsrServer thêm endpoint POST /v1/audio/speech (audio/wav) kèm script companion PC/NAS pipeline/lan_dubbing_server.py (cổng 8800, ưu tiên VieNeu-TTS/fallback piper-tts); bổ sung UI quản lý giọng đọc Mobile/TV (MobileDubbingVoiceComponents.kt, TvDubbingVoiceComponents.kt) & 6 unit test mới (ZeroApiVietsubMathTest 12/12 đạt).",
+      "date": "2026-12-24",
+      "title": "Vietsub cảm xúc giảm trễ & Lồng tiếng ONNX 19 giọng",
+      "category": "feature",
+      "highlights": [
+        "Ẩn nhãn trạng thái khi không có phụ đề, cắt âm 2.4s tại thung lũng năng lượng & tách hàng đợi dịch song song.",
+        "Biên dịch cảm xúc điện ảnh hybrid (Groq/Gemini text-only tùy chọn) & nâng cấp regex tiếng Việt chuẩn Unicode.",
+        "Lồng tiếng AI ONNX 0-API trên máy: 19 giọng sạch, từ điển espeak-ng 19.123 mục, phát PCM AudioTrack & trạm LAN TTS."
+      ]
     },
     {
       "versionCode": 33,
       "versionName": "4.2.25.3",
-      "notes": "Sửa lỗi hàng loạt kênh IPTV bị trống hoặc lỗi logo: đối chiếu cơ sở dữ liệu iptv-org và kiểm tra sống HTTP 200 để nâng độ phủ logo từ 560/1.155 (48,5%) lên 1.150/1.155 kênh (99,6%) đồng bộ trên channels_seed.json và pipeline/dist/channels.json (thay 3 URL Love Nature lỗi vòng lặp 301, gắn fallback Imgur cho FilmBox+/CineMaraton Plus, gỡ 1 URL chết, nâng updatedAt để tự làm mới channels_cache.json); bổ sung giãn nhịp 150ms và tự thử lại 1 lần khi gặp HTTP 429 từ *.wikimedia.org trong QuanglnApp.kt; thêm kiểm thử hồi quy độ phủ logo trong ChannelsSeedIntegrityTest."
+      "notes": "Sửa lỗi hàng loạt kênh IPTV bị trống hoặc lỗi logo: đối chiếu cơ sở dữ liệu iptv-org và kiểm tra sống HTTP 200 để nâng độ phủ logo từ 560/1.155 (48,5%) lên 1.150/1.155 kênh (99,6%) đồng bộ trên channels_seed.json và pipeline/dist/channels.json (thay 3 URL Love Nature lỗi vòng lặp 301, gắn fallback Imgur cho FilmBox+/CineMaraton Plus, gỡ 1 URL chết, nâng updatedAt để tự làm mới channels_cache.json); bổ sung giãn nhịp 150ms và tự thử lại 1 lần khi gặp HTTP 429 từ *.wikimedia.org trong QuanglnApp.kt; thêm kiểm thử hồi quy độ phủ logo trong ChannelsSeedIntegrityTest.",
+      "date": "2026-12-24",
+      "title": "Bổ sung logo 99,6% kênh IPTV & chống lỗi HTTP 429",
+      "category": "fix",
+      "highlights": [
+        "Nâng độ phủ logo từ 560/1.155 (48,5%) lên 1.150/1.155 kênh (99,6%), kiểm tra sống HTTP 200.",
+        "Thay 3 logo Love Nature lỗi lặp 301, gỡ 1 URL chết & giãn nhịp 150ms chống HTTP 429 Wikimedia."
+      ]
     },
     {
       "versionCode": 32,
       "versionName": "4.2.25.2",
-      "notes": "Tối ưu dung lượng gói cài đặt APK trong android-app/app/build.gradle.kts: lọc ndk.abiFilters chỉ giữ arm64-v8a và armeabi-v7a (bỏ x86/x86_64 giả lập PC) và bật packaging.jniLibs.useLegacyPackaging = true để nén toàn bộ thư viện .so bên trong APK — giảm ~135 MB (~68%) trên bản Debug (200.88 MB → 65.08 MB Mobile, 199.51 MB → 63.89 MB TV; dự kiến ~40–45 MB bản Release R8) mà vẫn giữ nguyên 100% tính năng Vietsub AI."
+      "notes": "Tối ưu dung lượng gói cài đặt APK trong android-app/app/build.gradle.kts: lọc ndk.abiFilters chỉ giữ arm64-v8a và armeabi-v7a (bỏ x86/x86_64 giả lập PC) và bật packaging.jniLibs.useLegacyPackaging = true để nén toàn bộ thư viện .so bên trong APK — giảm ~135 MB (~68%) trên bản Debug (200.88 MB → 65.08 MB Mobile, 199.51 MB → 63.89 MB TV; dự kiến ~40–45 MB bản Release R8) mà vẫn giữ nguyên 100% tính năng Vietsub AI.",
+      "date": "2026-12-24",
+      "title": "Tối ưu giảm ~68% dung lượng gói APK",
+      "category": "fix",
+      "highlights": [
+        "Lọc ABI chỉ giữ arm64-v8a / armeabi-v7a và bật nén thư viện .so (useLegacyPackaging = true).",
+        "Giảm ~135 MB dung lượng Debug mà vẫn giữ nguyên 100% tính năng Vietsub AI."
+      ]
     },
     {
       "versionCode": 31,
       "versionName": "4.2.25.1",
-      "notes": "Hotfix: Sửa lỗi văng ứng dụng ngay khi khởi động trên v4.2.24 (NullPointerException trong VietsubModelManager.computeSnapshot do truy cập _state.value trước khi khởi tạo xong MutableStateFlow trên luồng main); bọc đọc tệp mô hình trong runCatching, chuyển tạo thư mục (mkdirs) sang chỉ chạy khi tải mô hình và bổ sung unit test hồi quy khởi tạo trong ZeroApiVietsubMathTest (6/6 đạt)."
+      "notes": "Hotfix: Sửa lỗi văng ứng dụng ngay khi khởi động trên v4.2.24 (NullPointerException trong VietsubModelManager.computeSnapshot do truy cập _state.value trước khi khởi tạo xong MutableStateFlow trên luồng main); bọc đọc tệp mô hình trong runCatching, chuyển tạo thư mục (mkdirs) sang chỉ chạy khi tải mô hình và bổ sung unit test hồi quy khởi tạo trong ZeroApiVietsubMathTest (6/6 đạt).",
+      "date": "2026-12-24",
+      "title": "Hotfix sửa lỗi văng ứng dụng khi khởi động trên v4.2.24",
+      "category": "hotfix",
+      "highlights": [
+        "Khắc phục NullPointerException trong VietsubModelManager.computeSnapshot lúc khởi tạo trên luồng main.",
+        "Bọc đọc tệp trong runCatching & bổ sung unit test hồi quy."
+      ]
     },
     {
       "versionCode": 30,
       "versionName": "4.2.24",
-      "notes": "Ba nâng cấp lớn trên cả Mobile và Android TV: (1) Hệ thống Vietsub AI 5 trụ cột không cần API key (core/vietsub/*): AudioVocalFrontend (Mid-Side + Biquad 85Hz–7.4kHz + AGC + YIN pitch nam/nữ), VietsubModelManager (tải theo yêu cầu HTTP Range cho Silero VAD v5 ~2.1 MB & SenseVoice-Small Int8 ~228 MB + tokens.txt), SileroVadEngine (streaming 512-sample Live TV, tách đoạn VOD & envelope 20ms), SenseVoiceOnnxEngine (Kaldi 80-Mel Fbank → LFR → CMVN → ONNX CTC decode, cảm xúc/sự kiện, lọc ảo giác 4 tầng), MobileLanAsrServer (HTTP cổng 8791 tương thích Whisper cho TV Box), HardsubOcrEngine (ML Kit OCR đa ngôn ngữ offline + 16×4 block diff), SubtitleContextTranslator (LRU 3.000 câu, ngữ cảnh cuốn chiếu, khóa thực thể + ML Kit Offline Translate), SubtitleEngineering (căn 2 dòng rạp phim DP & FFT Auto-Sync kiểm tra trôi FPS), ZeroApiVietsubRuntime dùng chung, ProGuard keep rules, UI Mobile/TV (MobileZeroApiVietsubComponents, TvZeroApiVietsubComponents) và ZeroApiVietsubMathTest (5/5 đạt). (2) Sửa lỗi phát WebView/nhúng & tự quay về WebView khi ExoPlayer lỗi HTTP: TvPlayerController khử trùng header không phân biệt hoa/thường và chuyển User-Agent đúng chuẩn; VodWebPageResolver nâng UA lên Chrome/131; VodEmbedPlayerOverlay cho phép redirect hợp lệ trong chế độ PLAYER, sửa mergeSniffedHeaders (không kế thừa Referer trang cha sang CDN bên thứ 3, gắn Origin/UA/Cookie), tự thử lại 1 lần bỏ Referer khi gặp HTTP 403, thêm EmbedPageErrorOverlay (Tải lại) & JS_PROBE_VIDEO_SRC bắt MP4 trực tiếp; MobileVodScreen, TvVodOverlay & TvRootScreen tự động quay về WebView khi luồng chuyển sang ExoPlayer báo lỗi HTTP. (3) Mở rộng kho kênh IPTV tích hợp từ 565 lên 1.155 kênh (1.465 luồng) trong channels_seed.json và pipeline/dist/channels.json (+590 kênh mới gồm 335 Phim truyện, 255 Phim bộ, 26 kênh 16+; +20 luồng dự phòng; lọc bỏ 2 luồng .mpd; làm sạch header/UA & chuẩn hóa tên kênh theo quốc gia) kèm ChannelsSeedIntegrityTest."
+      "notes": "Ba nâng cấp lớn trên cả Mobile và Android TV: (1) Hệ thống Vietsub AI 5 trụ cột không cần API key (core/vietsub/*): AudioVocalFrontend (Mid-Side + Biquad 85Hz–7.4kHz + AGC + YIN pitch nam/nữ), VietsubModelManager (tải theo yêu cầu HTTP Range cho Silero VAD v5 ~2.1 MB & SenseVoice-Small Int8 ~228 MB + tokens.txt), SileroVadEngine (streaming 512-sample Live TV, tách đoạn VOD & envelope 20ms), SenseVoiceOnnxEngine (Kaldi 80-Mel Fbank → LFR → CMVN → ONNX CTC decode, cảm xúc/sự kiện, lọc ảo giác 4 tầng), MobileLanAsrServer (HTTP cổng 8791 tương thích Whisper cho TV Box), HardsubOcrEngine (ML Kit OCR đa ngôn ngữ offline + 16×4 block diff), SubtitleContextTranslator (LRU 3.000 câu, ngữ cảnh cuốn chiếu, khóa thực thể + ML Kit Offline Translate), SubtitleEngineering (căn 2 dòng rạp phim DP & FFT Auto-Sync kiểm tra trôi FPS), ZeroApiVietsubRuntime dùng chung, ProGuard keep rules, UI Mobile/TV (MobileZeroApiVietsubComponents, TvZeroApiVietsubComponents) và ZeroApiVietsubMathTest (5/5 đạt). (2) Sửa lỗi phát WebView/nhúng & tự quay về WebView khi ExoPlayer lỗi HTTP: TvPlayerController khử trùng header không phân biệt hoa/thường và chuyển User-Agent đúng chuẩn; VodWebPageResolver nâng UA lên Chrome/131; VodEmbedPlayerOverlay cho phép redirect hợp lệ trong chế độ PLAYER, sửa mergeSniffedHeaders (không kế thừa Referer trang cha sang CDN bên thứ 3, gắn Origin/UA/Cookie), tự thử lại 1 lần bỏ Referer khi gặp HTTP 403, thêm EmbedPageErrorOverlay (Tải lại) & JS_PROBE_VIDEO_SRC bắt MP4 trực tiếp; MobileVodScreen, TvVodOverlay & TvRootScreen tự động quay về WebView khi luồng chuyển sang ExoPlayer báo lỗi HTTP. (3) Mở rộng kho kênh IPTV tích hợp từ 565 lên 1.155 kênh (1.465 luồng) trong channels_seed.json và pipeline/dist/channels.json (+590 kênh mới gồm 335 Phim truyện, 255 Phim bộ, 26 kênh 16+; +20 luồng dự phòng; lọc bỏ 2 luồng .mpd; làm sạch header/UA & chuẩn hóa tên kênh theo quốc gia) kèm ChannelsSeedIntegrityTest.",
+      "date": "2026-12-24",
+      "title": "Vietsub AI 5 trụ cột 0-API & 1.155 kênh IPTV",
+      "category": "feature",
+      "highlights": [
+        "Tích hợp Silero VAD v5, SenseVoice-Small ONNX, OCR Hardsub ML Kit, Dịch ngữ cảnh LRU 3.000 câu & FFT Auto-Sync.",
+        "Sửa lỗi phát WebView/nhúng, tự quay về WebView khi ExoPlayer lỗi HTTP.",
+        "Mở rộng kho kênh IPTV tích hợp từ 565 lên 1.155 kênh (1.465 luồng)."
+      ]
     },
     {
       "versionCode": 29,
@@ -160,5 +213,8 @@
       "versionName": "4.0.0",
       "notes": "GPU Video Upscaler, 565+ kênh, Đa Hồ sơ & PIN riêng, giao diện TV dọc + EPG, Trung tâm Bóng đá, Lịch + Thời tiết & Cast Mobile → TV."
     }
-  ]
+  ],
+  "releasedAt": "2026-12-25",
+  "mobileSizeBytes": 43965402,
+  "tvSizeBytes": 43371588
 }

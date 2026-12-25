@@ -68,6 +68,7 @@ fun MobileLiveVietsubModal(
     val colors = LocalQuanglnColors.current
     val lastTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
     val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
+    val diagState by viewModel.vietsubDiagnosticsState.collectAsStateWithLifecycle()
     val lanAsrStatus by viewModel.mobileLanAsrStatus.collectAsStateWithLifecycle()
     val tfColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = accent,
@@ -183,6 +184,15 @@ fun MobileLiveVietsubModal(
                     viewModel.updateLiveTvVietsubConfig { it.copy(llmEmotionTranslateEnabled = v) }
                 }
             )
+            LiveVietsubToggleTile(
+                title = "Ưu tiên dịch Neural Offline (OPUS-MT ONNX)",
+                subtitle = "Dùng trực tiếp gói dịch EN/ZH/KO/Đa ngữ đã tải trên máy trước khi gọi mạng",
+                checked = config.preferOnDeviceNeuralTranslate,
+                accent = accent,
+                onCheckedChange = { v ->
+                    viewModel.updateLiveTvVietsubConfig { it.copy(preferOnDeviceNeuralTranslate = v) }
+                }
+            )
 
             Text("CHẾ ĐỘ HYBRID 2 TẦNG", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -242,21 +252,41 @@ fun MobileLiveVietsubModal(
                     accent = accent,
                     onDownload = { viewModel.downloadOnDeviceVietsubModels() },
                     onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
-                    onDelete = { viewModel.deleteOnDeviceVietsubModels() }
+                    onDelete = { viewModel.deleteOnDeviceVietsubModels() },
+                    selectedPreferredAsrId = config.preferredOnDeviceAsrId,
+                    onSelectPreferredAsr = { prefId ->
+                        viewModel.updateLiveTvVietsubConfig { it.copy(preferredOnDeviceAsrId = prefId) }
+                    },
+                    onDownloadPack = { pack -> viewModel.downloadOnDeviceAsrPack(pack) },
+                    onDeletePack = { pack -> viewModel.deleteOnDeviceAsrPack(pack) },
+                    diagnosticsState = diagState,
+                    onRunSelfTest = { viewModel.runVietsubSelfTest() },
+                    onDownloadSpeakerPack = { viewModel.downloadSpeakerDiarizationPack() },
+                    onDeleteSpeakerPack = { viewModel.deleteSpeakerDiarizationPack() },
+                    onDownloadTranslatePack = { pack -> viewModel.downloadOnDeviceTranslatePack(pack) },
+                    onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) }
                 )
                 if (config.llmEmotionTranslateEnabled) {
                     OnDeviceLlmKeyCard(
                         groqApiKey = config.groqApiKey,
                         geminiApiKey = config.geminiApiKey,
+                        lanTranslateUrl = config.lanTranslateUrl,
                         accent = accent,
                         tfColors = tfColors,
-                        onSaveKeys = { groq, gemini ->
+                        onSaveKeys = { groq, gemini, lanUrl ->
                             viewModel.updateLiveTvVietsubConfig {
-                                it.copy(groqApiKey = groq.trim(), geminiApiKey = gemini.trim())
+                                it.copy(
+                                    groqApiKey = groq.trim(),
+                                    geminiApiKey = gemini.trim(),
+                                    lanTranslateUrl = lanUrl.trim()
+                                )
                             }
                             viewModel.showToast(
-                                if (groq.isNotBlank() || gemini.isNotBlank()) "Đã bật Dịch cảm xúc LLM"
-                                else "Đã chuyển về Dịch ngữ cảnh 0-Key"
+                                when {
+                                    lanUrl.isNotBlank() -> "Đã bật Dịch Ollama LAN (0-Key)"
+                                    groq.isNotBlank() || gemini.isNotBlank() -> "Đã bật Dịch cảm xúc LLM"
+                                    else -> "Đã chuyển về Dịch ngữ cảnh 0-Key"
+                                }
                             )
                         }
                     )
@@ -266,7 +296,7 @@ fun MobileLiveVietsubModal(
                     LiveAsrEngine.ON_DEVICE_AI -> ""
                     LiveAsrEngine.GEMINI_AUDIO -> "Gemini API Key (AI Studio miễn phí)"
                     LiveAsrEngine.GROQ_WHISPER -> "Groq API Key (gsk_... miễn phí)"
-                    LiveAsrEngine.CUSTOM_LAN_WHISPER -> "URL Server LAN Whisper (VD: http://192.168.1.10:8790)"
+                    LiveAsrEngine.CUSTOM_LAN_WHISPER -> "URL Server LAN Whisper + Dịch Ollama (VD: http://192.168.1.10:8790)"
                 }
                 OutlinedTextField(
                     value = keyDraft,
@@ -402,19 +432,23 @@ private fun LiveVietsubToggleTile(
 private fun OnDeviceLlmKeyCard(
     groqApiKey: String,
     geminiApiKey: String,
+    lanTranslateUrl: String = "",
     accent: Color,
     tfColors: androidx.compose.material3.TextFieldColors,
-    onSaveKeys: (groq: String, gemini: String) -> Unit
+    onSaveKeys: (groq: String, gemini: String, lanUrl: String) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     var groqDraft by remember(groqApiKey) { mutableStateOf(groqApiKey) }
     var geminiDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
+    var lanDraft by remember(lanTranslateUrl) { mutableStateOf(lanTranslateUrl) }
+    val hasAny = lanTranslateUrl.isNotBlank() || groqApiKey.isNotBlank() || geminiApiKey.isNotBlank()
     val activeLabel = when {
+        lanTranslateUrl.isNotBlank() -> "✓ Đang bật Dịch Ollama LAN (0-Key)"
         groqApiKey.isNotBlank() -> "✓ Đang bật Dịch cảm xúc LLM (Groq siêu tốc)"
         geminiApiKey.isNotBlank() -> "✓ Đang bật Dịch cảm xúc LLM (Gemini Flash Lite)"
-        else -> "Đang dùng Dịch ngữ cảnh 0-Key (nhập Key miễn phí để tăng cảm xúc)"
+        else -> "Đang dùng Dịch ngữ cảnh 0-Key (nhập URL LAN hoặc Key miễn phí để tăng cảm xúc)"
     }
-    val activeColor = if (groqApiKey.isNotBlank() || geminiApiKey.isNotBlank()) Color(0xFF22C55E) else colors.textSecondary
+    val activeColor = if (hasAny) Color(0xFF22C55E) else colors.textSecondary
 
     Surface(
         color = colors.surface800,
@@ -449,8 +483,16 @@ private fun OnDeviceLlmKeyCard(
                 colors = tfColors,
                 modifier = Modifier.fillMaxWidth()
             )
+            OutlinedTextField(
+                value = lanDraft,
+                onValueChange = { lanDraft = it },
+                label = { Text("URL Dịch Ollama LAN 0-Key (VD: http://192.168.1.10:8790)", fontSize = 11.5.sp) },
+                singleLine = true,
+                colors = tfColors,
+                modifier = Modifier.fillMaxWidth()
+            )
             OutlinedButton(
-                onClick = { onSaveKeys(groqDraft, geminiDraft) },
+                onClick = { onSaveKeys(groqDraft, geminiDraft, lanDraft) },
                 border = BorderStroke(1.dp, accent),
                 modifier = Modifier.fillMaxWidth()
             ) {

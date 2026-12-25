@@ -62,6 +62,12 @@ jobs:
             echo "No ANDROID_KEYSTORE_BASE64 secret configured; using fallback debug signing."
           fi
 
+      - name: Run Unit Tests
+        working-directory: android-app
+        run: |
+          chmod +x gradlew
+          ./gradlew testMobileDebugUnitTest --max-workers=2 --no-daemon --console=plain
+
       - name: Build Mobile & TV Release APKs
         working-directory: android-app
         env:
@@ -71,6 +77,12 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleMobileRelease assembleTvRelease --max-workers=2 --no-daemon --console=plain
+
+      - name: Check DEX Register Budget (< 235)
+        run: |
+          python3 pipeline/check_dex_registers.py --max-regs 235 \
+            android-app/app/build/outputs/apk/mobile/release/app-mobile-release.apk \
+            android-app/app/build/outputs/apk/tv/release/app-tv-release.apk
 
       - name: Sync version.json for GitHub Pages OTA
         id: ver
@@ -83,19 +95,24 @@ jobs:
           repo = os.environ.get('GITHUB_REPOSITORY', 'JackTeacher/quangln-tv')
           vpath = 'pipeline/dist/version.json'
           existing = json.load(open(vpath, encoding='utf-8')) if os.path.exists(vpath) else {}
-          payload = {
-              'versionCode': vc,
-              'versionName': vn,
-              'releaseNotes': existing.get('releaseNotes', f'QUANGLN TV v{vn}'),
-              'mobileApkUrl': f'https://github.com/{repo}/releases/latest/download/app-mobile-release.apk',
-              'tvApkUrl': f'https://github.com/{repo}/releases/latest/download/app-tv-release.apk'
-          }
+          mobile_apk = 'android-app/app/build/outputs/apk/mobile/release/app-mobile-release.apk'
+          tv_apk = 'android-app/app/build/outputs/apk/tv/release/app-tv-release.apk'
+          payload = dict(existing)
+          payload['versionCode'] = vc
+          payload['versionName'] = vn
+          payload['releaseNotes'] = existing.get('releaseNotes', f'QUANGLN TV v{vn}')
+          payload['mobileApkUrl'] = f'https://github.com/{repo}/releases/latest/download/app-mobile-release.apk'
+          payload['tvApkUrl'] = f'https://github.com/{repo}/releases/latest/download/app-tv-release.apk'
+          if os.path.exists(mobile_apk):
+              payload['mobileSizeBytes'] = os.path.getsize(mobile_apk)
+          if os.path.exists(tv_apk):
+              payload['tvSizeBytes'] = os.path.getsize(tv_apk)
           with open(vpath, 'w', encoding='utf-8') as f:
               json.dump(payload, f, ensure_ascii=False, indent=2)
               f.write('\n')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
               out.write(f'tag=v{vn}\n')
-          print('Synced version.json:', payload)
+          print('Synced version.json (history preserved):', payload['versionName'], len(payload.get('history', [])), 'entries')
           EOF
 
       - name: Publish GitHub Release with APKs

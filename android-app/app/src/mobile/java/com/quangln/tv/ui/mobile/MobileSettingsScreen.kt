@@ -1012,86 +1012,21 @@ fun MobileSettingsScreen(
 
                     updateCheckResult?.let { upd ->
                         if (upd.hasUpdate && upd.downloadUrl.isNotBlank()) {
-                            Surface(
-                                color = colors.accent.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "Có bản mới v${upd.latestVersionName}",
-                                        color = colors.accent,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp
-                                    )
-                                    if (upd.releaseNotes.isNotBlank()) {
-                                        Text(upd.releaseNotes, color = colors.textSecondary, fontSize = 11.sp)
-                                    }
-                                    if (otaDownload.isDownloading) {
-                                        LinearProgressIndicator(
-                                            progress = { (otaDownload.progressPercent / 100f).coerceIn(0f, 1f) },
-                                            color = colors.accent,
-                                            trackColor = colors.surface800,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        Text(
-                                            text = "Đang tải APK: ${otaDownload.progressPercent}%",
-                                            color = colors.textPrimary,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
+                            com.quangln.tv.ui.shared.MobileSmartUpdateSettingsCard(
+                                update = upd,
+                                fallbackCurrentVersion = BuildConfig.VERSION_NAME,
+                                otaDownload = otaDownload,
+                                onDownload = { viewModel.downloadAndInstallOtaUpdate() },
+                                onInstall = { viewModel.installDownloadedOtaApk() },
+                                onOpenBrowser = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(upd.downloadUrl))
                                         )
                                     }
-                                    otaDownload.error?.let { err ->
-                                        Text(
-                                            text = "Lỗi tải OTA: $err",
-                                            color = colors.danger,
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(
-                                            onClick = {
-                                                if (otaDownload.downloadedFilePath != null) {
-                                                    viewModel.installDownloadedOtaApk()
-                                                } else {
-                                                    viewModel.downloadAndInstallOtaUpdate()
-                                                }
-                                            },
-                                            enabled = !otaDownload.isDownloading,
-                                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = when {
-                                                    otaDownload.downloadedFilePath != null -> "Cài đặt ngay"
-                                                    otaDownload.isDownloading -> "Đang tải ${otaDownload.progressPercent}%..."
-                                                    else -> "Cập nhật ngay"
-                                                },
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.5.sp,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                        OutlinedButton(
-                                            onClick = {
-                                                runCatching {
-                                                    context.startActivity(
-                                                        Intent(Intent.ACTION_VIEW, Uri.parse(upd.downloadUrl))
-                                                    )
-                                                }
-                                            }
-                                        ) {
-                                            Text("Trình duyệt", color = colors.accent, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                }
-                            }
+                                },
+                                onOpenFullDetails = { viewModel.reopenUpdatePrompt() }
+                            )
                         }
                     }
                 }

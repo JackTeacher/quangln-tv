@@ -494,56 +494,56 @@ fun TvSettingsOverlay(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = "Sẵn sàng nâng cấp lên v${upd.latestVersionName}",
-                                    color = colors.accent,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.5.sp
+                                com.quangln.tv.ui.shared.SmartUpdateJourneyHeader(
+                                    update = upd,
+                                    fallbackCurrentVersion = com.quangln.tv.BuildConfig.VERSION_NAME,
+                                    accent = colors.accent
                                 )
-                                if (upd.releaseNotes.isNotBlank()) {
+                                val latest = upd.pendingEntries.firstOrNull()
+                                if (latest != null) {
                                     Text(
-                                        text = upd.releaseNotes,
-                                        color = colors.textSecondary,
-                                        fontSize = 11.5.sp
-                                    )
-                                }
-                                if (otaDownload.isDownloading) {
-                                    LinearProgressIndicator(
-                                        progress = { (otaDownload.progressPercent / 100f).coerceIn(0f, 1f) },
-                                        color = colors.accent,
-                                        trackColor = colors.surface800,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Text(
-                                        text = "Đang tải bản cập nhật: ${otaDownload.progressPercent}%",
+                                        text = latest.title,
                                         color = colors.textPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp
                                     )
-                                }
-                                otaDownload.error?.let { err ->
-                                    Text(
-                                        text = "Lỗi tải OTA: $err",
-                                        color = colors.danger,
-                                        fontSize = 11.5.sp
-                                    )
-                                }
-                                TvFocusButton(
-                                    label = when {
-                                        otaDownload.downloadedFilePath != null -> "Cài đặt ngay bản v${upd.latestVersionName}"
-                                        otaDownload.isDownloading -> "Đang tải... ${otaDownload.progressPercent}%"
-                                        else -> "Tải & Cài đặt ngay v${upd.latestVersionName}"
-                                    },
-                                    selected = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = {
-                                        when {
-                                            otaDownload.downloadedFilePath != null -> viewModel.installDownloadedOtaApk()
-                                            otaDownload.isDownloading -> Unit
-                                            else -> viewModel.downloadAndInstallOtaUpdate()
-                                        }
+                                    latest.highlights.take(3).forEach { b ->
+                                        Text(
+                                            text = "• $b",
+                                            color = colors.textSecondary,
+                                            fontSize = 11.5.sp
+                                        )
                                     }
+                                }
+                                com.quangln.tv.ui.shared.SmartUpdateProgressBlock(
+                                    otaDownload = otaDownload,
+                                    estimatedBytes = upd.estimatedApkBytes,
+                                    accent = colors.accent
                                 )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TvFocusButton(
+                                        label = when {
+                                            otaDownload.downloadedFilePath != null -> "Cài đặt ngay v${upd.latestVersionName}"
+                                            otaDownload.isDownloading -> "Đang tải... ${otaDownload.progressPercent}%"
+                                            else -> "Cập nhật ngay v${upd.latestVersionName}"
+                                        },
+                                        selected = true,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            when {
+                                                otaDownload.downloadedFilePath != null -> viewModel.installDownloadedOtaApk()
+                                                otaDownload.isDownloading -> Unit
+                                                else -> viewModel.downloadAndInstallOtaUpdate()
+                                            }
+                                        }
+                                    )
+                                    if (upd.pendingEntries.isNotEmpty()) {
+                                        TvFocusButton(
+                                            label = if (upd.pendingEntries.size > 1) "Xem đủ ${upd.pendingEntries.size} bản" else "Chi tiết",
+                                            onClick = { viewModel.reopenUpdatePrompt() }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

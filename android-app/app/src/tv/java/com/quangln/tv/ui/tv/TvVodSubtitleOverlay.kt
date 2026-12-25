@@ -21,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -44,6 +46,8 @@ import kotlinx.coroutines.delay
 fun TvVodSubtitleOverlay(
     viewModel: QuanglnViewModel,
     movieTitle: String,
+    movieYear: String = "",
+    movieOriginalTitle: String = "",
     episodeLabel: String,
     accent: Color,
     onDismiss: () -> Unit
@@ -52,16 +56,18 @@ fun TvVodSubtitleOverlay(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val subState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
     val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
+    val diagState by viewModel.vietsubDiagnosticsState.collectAsStateWithLifecycle()
     val voicesState by viewModel.dubbingVoicesState.collectAsStateWithLifecycle()
     val cfg = settings.vodDubbingConfig
     val liveCfg = settings.liveTvVietsubConfig
     val firstFocus = remember { FocusRequester() }
+    var editingVodLanKeyboard by remember { mutableStateOf(false) }
     val isAiSubSource = subState.sourceType == VodSubtitleSourceType.AUDIO_AI_CACHE ||
         subState.sourceType == VodSubtitleSourceType.AUDIO_AI_LOOKAHEAD ||
         subState.sourceType == VodSubtitleSourceType.AUDIO_AI_REALTIME ||
         subState.sourceType == VodSubtitleSourceType.HARDSUB_OCR
 
-    BackHandler(onBack = onDismiss)
+    BackHandler(enabled = !editingVodLanKeyboard, onBack = onDismiss)
 
     LaunchedEffect(Unit) {
         delay(80)
@@ -165,6 +171,14 @@ fun TvVodSubtitleOverlay(
                                 onClick = { viewModel.updateVodDubbingConfig { it.copy(vodHardsubOcrEnabled = !it.vodHardsubOcrEnabled) } }
                             )
                         }
+                        item(key = "tv_sub_stage2_toggles") {
+                            TvVodStage2TogglesRow(
+                                cfg = cfg,
+                                onToggleBlurMask = { viewModel.updateVodDubbingConfig { it.copy(vodHardsubBlurMaskEnabled = !it.vodHardsubBlurMaskEnabled) } },
+                                onToggleDiarization = { viewModel.updateVodDubbingConfig { it.copy(vodMultiSpeakerDiarizationEnabled = !it.vodMultiSpeakerDiarizationEnabled) } },
+                                onToggleNeuralOffline = { viewModel.updateVodDubbingConfig { it.copy(preferOnDeviceNeuralTranslate = !it.preferOnDeviceNeuralTranslate) } }
+                            )
+                        }
                         item(key = "tv_sub_audio_ai") {
                             TvFocusButton(
                                 label = if (cfg.vodAudioAiEnabled) "✓ Vietsub Âm thanh AI: ĐANG BẬT" else "Vietsub Âm thanh AI: TẮT",
@@ -200,7 +214,26 @@ fun TvVodSubtitleOverlay(
                                         accent = accent,
                                         onDownload = { viewModel.downloadOnDeviceVietsubModels() },
                                         onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
-                                        onDelete = { viewModel.deleteOnDeviceVietsubModels() }
+                                        onDelete = { viewModel.deleteOnDeviceVietsubModels() },
+                                        selectedPreferredAsrId = liveCfg.preferredOnDeviceAsrId,
+                                        onSelectPreferredAsr = { prefId ->
+                                            viewModel.updateLiveTvVietsubConfig { it.copy(preferredOnDeviceAsrId = prefId) }
+                                        },
+                                        onDownloadPack = { pack -> viewModel.downloadOnDeviceAsrPack(pack) },
+                                        onDeletePack = { pack -> viewModel.deleteOnDeviceAsrPack(pack) },
+                                        diagnosticsState = diagState,
+                                        onRunSelfTest = { viewModel.runVietsubSelfTest() },
+                                        onDownloadSpeakerPack = { viewModel.downloadSpeakerDiarizationPack() },
+                                        onDeleteSpeakerPack = { viewModel.deleteSpeakerDiarizationPack() },
+                                        onDownloadTranslatePack = { pack -> viewModel.downloadOnDeviceTranslatePack(pack) },
+                                        onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) }
+                                    )
+                                }
+                                item(key = "tv_sub_lan_translate") {
+                                    TvFocusButton(
+                                        label = if (liveCfg.lanTranslateUrl.isNotBlank()) "✓ Dịch Ollama LAN: ${liveCfg.lanTranslateUrl}" else "Nhập URL Dịch Ollama LAN (0-Key)...",
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = { editingVodLanKeyboard = true }
                                     )
                                 }
                             }
@@ -312,7 +345,7 @@ fun TvVodSubtitleOverlay(
                                 TvFocusButton(
                                     label = if (subState.loading) "Đang tìm..." else "🔍 Tìm phụ đề",
                                     modifier = Modifier.weight(1f),
-                                    onClick = { viewModel.searchVodSubtitles(movieTitle, "", episodeLabel) }
+                                    onClick = { viewModel.searchVodSubtitles(movieTitle, movieYear, episodeLabel, movieOriginalTitle) }
                                 )
                                 TvFocusButton(
                                     label = "⚡ Căn FFT",
@@ -405,6 +438,21 @@ fun TvVodSubtitleOverlay(
             }
         }
     }
+
+    if (editingVodLanKeyboard) {
+        TvVirtualKeyboardModal(
+            initialText = liveCfg.lanTranslateUrl,
+            onConfirm = { url ->
+                editingVodLanKeyboard = false
+                viewModel.updateLiveTvVietsubConfig { it.copy(lanTranslateUrl = url.trim()) }
+            },
+            onDismiss = { editingVodLanKeyboard = false },
+            title = "URL Dịch Ollama LAN (0-Key)",
+            placeholder = "http://192.168.1.10:8790",
+            maxLength = 140,
+            urlMode = true
+        )
+    }
 }
 
 @Composable
@@ -442,5 +490,34 @@ private fun TvVodAudioAiStatusCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun TvVodStage2TogglesRow(
+    cfg: com.quangln.tv.core.vod.VodDubbingConfig,
+    onToggleBlurMask: () -> Unit,
+    onToggleDiarization: () -> Unit,
+    onToggleNeuralOffline: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TvFocusButton(
+            label = if (cfg.vodHardsubBlurMaskEnabled) "✓ Che mờ chữ gốc (Blur Mask): BẬT" else "Che mờ chữ gốc (Blur Mask): TẮT",
+            selected = cfg.vodHardsubBlurMaskEnabled,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onToggleBlurMask
+        )
+        TvFocusButton(
+            label = if (cfg.vodMultiSpeakerDiarizationEnabled) "✓ Phân vai đa nhân vật (CAM++): BẬT" else "Phân vai đa nhân vật (CAM++): TẮT",
+            selected = cfg.vodMultiSpeakerDiarizationEnabled,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onToggleDiarization
+        )
+        TvFocusButton(
+            label = if (cfg.preferOnDeviceNeuralTranslate) "✓ Ưu tiên dịch Neural Offline (OPUS-MT): BẬT" else "Ưu tiên dịch Neural Offline (OPUS-MT): TẮT",
+            selected = cfg.preferOnDeviceNeuralTranslate,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onToggleNeuralOffline
+        )
     }
 }

@@ -76,6 +76,7 @@ fun MobileVodSubtitleModal(
     viewModel: QuanglnViewModel,
     movieTitle: String,
     movieYear: String,
+    movieOriginalTitle: String = "",
     episodeLabel: String,
     accent: Color,
     onDismiss: () -> Unit
@@ -198,6 +199,24 @@ fun MobileVodSubtitleModal(
                                 accent = accent,
                                 onCheckedChange = { on -> viewModel.updateVodDubbingConfig { it.copy(vodHardsubOcrEnabled = on) } }
                             )
+                            VodSubSwitchRow(
+                                label = "Che mờ chữ gốc (Hardsub Blur Mask)",
+                                checked = cfg.vodHardsubBlurMaskEnabled,
+                                accent = accent,
+                                onCheckedChange = { on -> viewModel.updateVodDubbingConfig { it.copy(vodHardsubBlurMaskEnabled = on) } }
+                            )
+                            VodSubSwitchRow(
+                                label = "Phân vai đa nhân vật AI (CAM++ 27MB)",
+                                checked = cfg.vodMultiSpeakerDiarizationEnabled,
+                                accent = accent,
+                                onCheckedChange = { on -> viewModel.updateVodDubbingConfig { it.copy(vodMultiSpeakerDiarizationEnabled = on) } }
+                            )
+                            VodSubSwitchRow(
+                                label = "Ưu tiên dịch Neural Offline (OPUS-MT)",
+                                checked = cfg.preferOnDeviceNeuralTranslate,
+                                accent = accent,
+                                onCheckedChange = { on -> viewModel.updateVodDubbingConfig { it.copy(preferOnDeviceNeuralTranslate = on) } }
+                            )
                             if (subState.statusText.isNotBlank()) {
                                 Text(subState.statusText, color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -206,7 +225,7 @@ fun MobileVodSubtitleModal(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = { viewModel.searchVodSubtitles(movieTitle, movieYear, episodeLabel) },
+                                    onClick = { viewModel.searchVodSubtitles(movieTitle, movieYear, episodeLabel, movieOriginalTitle) },
                                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
                                     shape = RoundedCornerShape(10.dp),
                                     enabled = !subState.loading,
@@ -616,6 +635,7 @@ private fun MobileVodAudioAiCard(
 ) {
     val colors = LocalQuanglnColors.current
     val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
+    val diagState by viewModel.vietsubDiagnosticsState.collectAsStateWithLifecycle()
     val lanAsrStatus by viewModel.mobileLanAsrStatus.collectAsStateWithLifecycle()
     val lastTvUrl by viewModel.lastConnectedTvUrl.collectAsStateWithLifecycle()
     var geminiKey by remember(liveCfg.geminiApiKey) { mutableStateOf(liveCfg.geminiApiKey) }
@@ -712,7 +732,27 @@ private fun MobileVodAudioAiCard(
                             accent = accent,
                             onDownload = { viewModel.downloadOnDeviceVietsubModels() },
                             onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
-                            onDelete = { viewModel.deleteOnDeviceVietsubModels() }
+                            onDelete = { viewModel.deleteOnDeviceVietsubModels() },
+                            selectedPreferredAsrId = liveCfg.preferredOnDeviceAsrId,
+                            onSelectPreferredAsr = { prefId ->
+                                viewModel.updateLiveTvVietsubConfig { it.copy(preferredOnDeviceAsrId = prefId) }
+                            },
+                            onDownloadPack = { pack -> viewModel.downloadOnDeviceAsrPack(pack) },
+                            onDeletePack = { pack -> viewModel.deleteOnDeviceAsrPack(pack) },
+                            diagnosticsState = diagState,
+                            onRunSelfTest = { viewModel.runVietsubSelfTest() },
+                            onDownloadSpeakerPack = { viewModel.downloadSpeakerDiarizationPack() },
+                            onDeleteSpeakerPack = { viewModel.deleteSpeakerDiarizationPack() },
+                            onDownloadTranslatePack = { pack -> viewModel.downloadOnDeviceTranslatePack(pack) },
+                            onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) }
+                        )
+                        VodLanTranslateRow(
+                            initialUrl = liveCfg.lanTranslateUrl,
+                            accent = accent,
+                            onSave = { url ->
+                                viewModel.updateLiveTvVietsubConfig { it.copy(lanTranslateUrl = url.trim()) }
+                                viewModel.showToast(if (url.isNotBlank()) "Đã bật Dịch Ollama LAN (0-Key)" else "Đã tắt Dịch Ollama LAN")
+                            }
                         )
                         MobileLanAsrBridgeCard(
                             lanStatus = lanAsrStatus,
@@ -788,5 +828,29 @@ private fun MobileVodAudioAiCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VodLanTranslateRow(
+    initialUrl: String,
+    accent: Color,
+    onSave: (String) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    var draft by remember(initialUrl) { mutableStateOf(initialUrl) }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            label = { Text("URL Dịch Ollama LAN 0-Key (dùng chung Live/VOD)", fontSize = 10.5.sp) },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+        Button(
+            onClick = { onSave(draft) },
+            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+            shape = RoundedCornerShape(8.dp)
+        ) { Text("Lưu", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
     }
 }

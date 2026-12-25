@@ -1,0 +1,80 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-quality-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Accept Android SDK Licenses
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_ROOT/licenses"
+          printf "8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf "84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_ROOT/licenses/android-sdk-preview-license"
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android-app/**/*.gradle*', 'android-app/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Compile-check Python pipeline scripts
+        run: |
+          python3 -m py_compile \
+            pipeline/live_whisper_server.py \
+            pipeline/lan_dubbing_server.py \
+            pipeline/verify_onnx_contracts.py \
+            pipeline/check_dex_registers.py
+
+      - name: Verify live ONNX model artifact URLs
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        run: python3 pipeline/verify_onnx_contracts.py --urls-only
+
+      - name: Run Unit Tests & Build Debug APKs
+        working-directory: android-app
+        run: |
+          chmod +x gradlew
+          ./gradlew testMobileDebugUnitTest assembleMobileDebug assembleTvDebug --max-workers=2 --no-daemon --console=plain
+
+      - name: Check DEX Register Budget (< 235)
+        run: |
+          python3 pipeline/check_dex_registers.py --max-regs 235 \
+            android-app/app/build/outputs/apk/mobile/debug/app-mobile-debug.apk \
+            android-app/app/build/outputs/apk/tv/debug/app-tv-debug.apk

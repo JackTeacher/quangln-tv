@@ -124,6 +124,51 @@ class StreamingTranscriptStabilizer {
 }
 
 /**
+ * Stitches short unpunctuated fragments across adjacent Live TV / VOD chunks
+ * so translators receive complete clauses instead of cut mid-sentence halves.
+ */
+class LiveSentenceStitcher {
+    private var pendingFragment: String = ""
+    private var lastUpdateMs: Long = 0L
+
+    fun reset() {
+        pendingFragment = ""
+        lastUpdateMs = 0L
+    }
+
+    fun ingest(rawText: String, nowElapsedMs: Long): String {
+        val clean = rawText.trim()
+        if (clean.isEmpty()) return ""
+        val prev = pendingFragment
+        val hasTerminal = clean.last() in TERMINAL_CHARS
+        val isCjk = clean.any { it.code in 0x3040..0x9FFF || it.code in 0xAC00..0xD7AF }
+
+        val merged = if (
+            prev.isNotEmpty() &&
+            nowElapsedMs - lastUpdateMs <= STITCH_WINDOW_MS &&
+            prev.last() !in TERMINAL_CHARS &&
+            prev.length + clean.length <= MAX_STITCHED_CHARS
+        ) {
+            val prevIsCjk = prev.last().code in 0x3040..0x9FFF || prev.last().code in 0xAC00..0xD7AF
+            if (prevIsCjk && isCjk) prev + clean else "$prev $clean"
+        } else {
+            clean
+        }
+
+        lastUpdateMs = nowElapsedMs
+        val shortLimit = if (isCjk) 8 else 28
+        pendingFragment = if (!hasTerminal && merged.length <= shortLimit) merged else ""
+        return merged
+    }
+
+    companion object {
+        private const val STITCH_WINDOW_MS = 950L
+        private const val MAX_STITCHED_CHARS = 120
+        private val TERMINAL_CHARS = charArrayOf('.', '?', '!', '。', '？', '！', '…')
+    }
+}
+
+/**
  * Exact pure-Kotlin + ONNX Runtime implementation of sherpa-onnx SenseVoice-Small Int8:
  *   PCM 16k -> Kaldi 80-Mel Hamming Fbank -> LFR (window=7, shift=6) -> CMVN -> ONNX -> CTC Greedy Decode.
  * Zero API key, extracts language + emotion (<|HAPPY|>/<|SAD|>/<|ANGRY|>) + acoustic event (<|BGM|>/<|Laughter|>).

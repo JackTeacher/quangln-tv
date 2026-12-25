@@ -100,6 +100,7 @@ import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
 import com.quangln.tv.core.vod.VodLiveCamRipsAdapter
 import com.quangln.tv.core.vod.VodPresetSource
+import com.quangln.tv.core.vod.VodRepository
 import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.core.vod.findMatchingFavorite
@@ -257,10 +258,27 @@ fun MobileVodScreen(
         )
     }
 
-    LaunchedEffect(slot0?.streamErrorCount, slot0?.lastFailedStreamUrl, slot0?.isReady, activeEpisode?.url, activeEpisodeIsExo, exoSwitchedFromEmbedUrl) {
+    LaunchedEffect(
+        slot0?.streamErrorCount,
+        slot0?.lastFailedStreamUrl,
+        slot0?.suggestWebViewFallbackUrl,
+        slot0?.isReady,
+        activeEpisode?.url,
+        activeEpisodeIsExo,
+        exoSwitchedFromEmbedUrl
+    ) {
         val ep = activeEpisode ?: return@LaunchedEffect
         val s0 = slot0 ?: return@LaunchedEffect
         if (!activeEpisodeIsExo) return@LaunchedEffect
+        val suggestedWebUrl = s0.suggestWebViewFallbackUrl
+        if (!suggestedWebUrl.isNullOrBlank()) {
+            viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+            exoSwitchedFromEmbedUrl = null
+            activeEpisode = ep.copy(url = suggestedWebUrl, streamType = "embed")
+            activeEpisodeIsExo = false
+            autoFailoverNotice = "⚡ Luồng cần trình duyệt → đã tự mở WebView"
+            return@LaunchedEffect
+        }
         val switchedDirectUrl = exoSwitchedFromEmbedUrl
         if (s0.isReady && s0.lastFailedStreamUrl != ep.url && s0.lastFailedStreamUrl != switchedDirectUrl && autoFailoverNotice != null) {
             kotlinx.coroutines.delay(3500L)
@@ -1147,6 +1165,39 @@ fun MobileVodScreen(
             autoFailoverNotice = autoFailoverNotice,
             detailPreview = state.detailPreview,
             detailPreviewLoading = state.detailPreviewLoading,
+            stremioConfigureUrl = state.stremioConfigureUrl,
+            onOpenStremioConfigure = { cfgUrl ->
+                webSessionModalMode = "stremio_configure"
+                webSessionModalUrl = cfgUrl
+            },
+            onRetryActiveEpisode = {
+                val ep = activeEpisode ?: return@MobileVodDetailScreen
+                failedStreamUrls = failedStreamUrls - ep.url
+                autoFailoverNotice = null
+                if (ep.stremioVideoId.isNotBlank()) {
+                    vodViewModel.resolveStremioEpisode(ep.copy(url = "")) { resolved, _ ->
+                        if (resolved.isEmbed) {
+                            viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                            activeEpisode = resolved
+                            activeEpisodeIsExo = false
+                        } else {
+                            activeEpisode = resolved
+                            activeEpisodeIsExo = true
+                            viewModel.selectChannel(picked.toPlaybackChannel(resolved), 0)
+                        }
+                    }
+                } else {
+                    viewModel.selectChannel(picked.toPlaybackChannel(ep), 0)
+                }
+            },
+            onOpenActiveInWebView = {
+                val ep = activeEpisode ?: return@MobileVodDetailScreen
+                if (ep.url.isBlank()) return@MobileVodDetailScreen
+                viewModel.coordinator.controllers.forEach { it.setPaused(true) }
+                exoSwitchedFromEmbedUrl = null
+                activeEpisode = ep.copy(streamType = "embed")
+                activeEpisodeIsExo = false
+            },
             onSelectResolvedStream = { ep ->
                 exoSwitchedFromEmbedUrl = null
                 failedStreamUrls = failedStreamUrls - ep.url
@@ -1232,6 +1283,12 @@ fun MobileVodScreen(
                 vodViewModel.openDetail(rel)
             },
             onReloadDetail = {
+                if (activeEpisode != null && slot0?.isReady != true) {
+                    if (activeEpisodeIsExo) stopExoIfVodPlaying()
+                    exoSwitchedFromEmbedUrl = null
+                    activeEpisode = null
+                    activeEpisodeIsExo = false
+                }
                 failedStreamUrls = emptySet()
                 autoFailoverNotice = null
                 vodViewModel.openDetail(picked)
@@ -1251,26 +1308,74 @@ fun MobileVodScreen(
 
     webSessionModalUrl?.let { targetUrl ->
         val isLoginSync = webSessionModalMode == "login_sync"
+        val isStremioConfigure = webSessionModalMode == "stremio_configure"
+        val expectedHost = remember(targetUrl) {
+            runCatching { java.net.URI(targetUrl).host.orEmpty() }.getOrDefault("")
+        }
+        val applyCapturedStremioManifest: (String) -> Unit = { capturedUrl ->
+            webSessionModalUrl = null
+            val targetSrcId = state.detail?.sourceId?.takeIf { it.isNotBlank() } ?: activeSource?.id.orEmpty()
+            val targetSrc = allSources.firstOrNull { it.id == targetSrcId } ?: activeSource
+            if (targetSrc != null) {
+                viewModel.updateVodSource(
+                    sourceId = targetSrc.id,
+                    name = targetSrc.name,
+                    baseUrl = capturedUrl,
+                    groupId = targetSrc.groupId,
+                    protocolHint = targetSrc.protocolHint.ifBlank { "Stremio" }
+                )
+                vodViewModel.onStremioAddonConfigured(targetSrc.id, targetSrc.baseUrl, capturedUrl)
+                viewModel.showToast("Đã lưu cấu hình Addon Stremio & đang tải lại")
+            } else {
+                viewModel.showToast("Không tìm thấy nguồn Addon để cập nhật")
+            }
+        }
         MobileVodWebSessionModal(
-            title = if (isLoginSync) "Đăng nhập tài khoản Web" else "Xác nhận phiên truy cập",
+            title = when {
+                isStremioConfigure -> "Cấu hình Stremio Addon"
+                isLoginSync -> "Đăng nhập tài khoản Web"
+                else -> "Xác nhận phiên truy cập"
+            },
             url = targetUrl,
-            verifyActionLabel = if (isLoginSync) "✓ Đồng bộ" else "✓ Xong",
+            verifyActionLabel = when {
+                isStremioConfigure -> "✓ Lưu cấu hình"
+                isLoginSync -> "✓ Đồng bộ"
+                else -> "✓ Xong"
+            },
+            onStremioManifestCaptured = if (isStremioConfigure) applyCapturedStremioManifest else null,
             onDone = { currentUrl, pageHtml ->
-                webSessionModalUrl = null
-                if (isLoginSync) {
-                    val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
-                    val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
-                    vodViewModel.syncWebFollowedModels(
-                        customFollowingUrl = customUrl ?: validSavedUrl,
-                        capturedHtml = pageHtml,
-                        capturedPageUrl = currentUrl,
-                        onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
-                        onMerged = { sId, sUrl, models ->
-                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
+                when {
+                    isStremioConfigure -> {
+                        val found = VodRepository.extractConfiguredStremioManifestUrl(
+                            currentUrl = currentUrl,
+                            pageHtml = pageHtml,
+                            expectedHost = expectedHost
+                        )
+                        if (found != null) {
+                            applyCapturedStremioManifest(found)
+                        } else {
+                            webSessionModalUrl = null
+                            viewModel.showToast("Chưa thấy link manifest.json đã cấu hình. Hãy đăng nhập trên web addon rồi bấm Install / copy link.")
                         }
-                    )
-                } else {
-                    vodViewModel.onSessionVerified()
+                    }
+                    isLoginSync -> {
+                        webSessionModalUrl = null
+                        val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                        val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                        vodViewModel.syncWebFollowedModels(
+                            customFollowingUrl = customUrl ?: validSavedUrl,
+                            capturedHtml = pageHtml,
+                            capturedPageUrl = currentUrl,
+                            onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                            onMerged = { sId, sUrl, models ->
+                                viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
+                            }
+                        )
+                    }
+                    else -> {
+                        webSessionModalUrl = null
+                        vodViewModel.onSessionVerified()
+                    }
                 }
             },
             onClose = { webSessionModalUrl = null }

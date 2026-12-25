@@ -1,5 +1,6 @@
 package com.quangln.tv.core.vod
 
+import com.quangln.tv.core.player.VodStreamHttpUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -1165,13 +1166,11 @@ class VodRepository {
         return names.distinct().take(4).joinToString(", ")
     }
 
-    private fun normalizeStremioRoot(raw: String): String {
-        val clean = normalizeBaseUrl(raw).trimEnd('/')
-        return if (clean.endsWith("/manifest.json", ignoreCase = true)) {
-            clean.substring(0, clean.length - "/manifest.json".length).trimEnd('/')
-        } else {
-            clean
-        }
+    private fun normalizeStremioRoot(raw: String): String =
+        VodStremioHelper.normalizeRoot(raw, ::normalizeBaseUrl)
+
+    fun invalidateStremioManifestCache(rawUrl: String) {
+        stremioManifestCache.remove(normalizeStremioRoot(rawUrl))
     }
 
     private fun fetchStremioManifest(root: String): JSONObject {
@@ -1184,7 +1183,8 @@ class VodRepository {
 
     data class StremioStreamResolveResult(
         val episodes: List<VodEpisode>,
-        val diagnosticMessage: String? = null
+        val diagnosticMessage: String? = null,
+        val configureUrl: String? = null
     )
 
     private data class StremioAddonStreamResult(
@@ -1197,33 +1197,10 @@ class VodRepository {
     )
 
     private fun isStremioConfigRequired(manifest: JSONObject?): Boolean =
-        manifest?.optJSONObject("behaviorHints")?.optBoolean("configurationRequired", false) == true
+        VodStremioHelper.isConfigRequired(manifest)
 
-    private fun stremioAddonAcceptsId(manifest: JSONObject?, videoId: String): Boolean {
-        if (manifest == null) return true
-        val baseId = videoId.substringBefore(':').trim()
-        val resArr = manifest.optJSONArray("resources")
-        if (resArr != null) {
-            for (i in 0 until resArr.length()) {
-                val obj = resArr.optJSONObject(i) ?: continue
-                if (obj.optString("name").equals("stream", ignoreCase = true)) {
-                    val prefixes = obj.optJSONArray("idPrefixes")
-                    if (prefixes != null && prefixes.length() > 0) {
-                        return (0 until prefixes.length()).any { idx ->
-                            val p = prefixes.optString(idx).trim()
-                            p.isNotEmpty() && baseId.startsWith(p, ignoreCase = true)
-                        }
-                    }
-                }
-            }
-        }
-        val topPrefixes = manifest.optJSONArray("idPrefixes") ?: return true
-        if (topPrefixes.length() == 0) return true
-        return (0 until topPrefixes.length()).any { idx ->
-            val p = topPrefixes.optString(idx).trim()
-            p.isNotEmpty() && baseId.startsWith(p, ignoreCase = true)
-        }
-    }
+    private fun stremioAddonAcceptsId(manifest: JSONObject?, videoId: String): Boolean =
+        VodStremioHelper.addonAcceptsId(manifest, videoId)
 
     private fun fetchStremioCategories(root: String): List<VodCategory> {
         val manifest = fetchStremioManifest(root)
@@ -1358,20 +1335,14 @@ class VodRepository {
         )
     }
 
-    private fun extractStremioRequestHeaders(streamObj: JSONObject): Map<String, String> {
-        val req = streamObj.optJSONObject("behaviorHints")
-            ?.optJSONObject("proxyHeaders")
-            ?.optJSONObject("request")
-            ?: return emptyMap()
-        val out = LinkedHashMap<String, String>()
-        val keys = req.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            val v = req.optString(k).trim()
-            if (k.isNotBlank() && v.isNotBlank()) out[k.trim()] = v
-        }
-        return out
-    }
+    private fun parseStremioStreamsArray(
+        addonName: String,
+        streams: JSONArray,
+        metaType: String,
+        videoId: String,
+        episodeLabel: String
+    ): Pair<List<VodEpisode>, Int> =
+        VodStremioHelper.parseStreamsArray(addonName, streams, metaType, videoId, episodeLabel)
 
     private fun extractStremioHttpEpisodesDetailed(
         addonName: String,
@@ -1404,84 +1375,7 @@ class VodRepository {
         val streams = root.optJSONArray("streams")
             ?: return StremioAddonStreamResult(addonName, emptyList(), 0, 0)
 
-        var torrentCount = 0
-        val shortAddon = addonName.trim().take(16)
-        val eps = buildList {
-            for (i in 0 until streams.length()) {
-                val s = streams.optJSONObject(i) ?: continue
-                val directUrl = optCleanString(s, "url")
-                val externalUrl = optCleanString(s, "externalUrl").ifBlank { optCleanString(s, "external_url") }
-                val ytId = optCleanString(s, "ytId")
-                val infoHash = optCleanString(s, "infoHash")
-                val isDirect = directUrl.startsWith("http://") || directUrl.startsWith("https://")
-                val isExternal = !isDirect && (externalUrl.startsWith("http://") || externalUrl.startsWith("https://"))
-                val isYt = !isDirect && !isExternal && ytId.isNotBlank()
-
-                if (!isDirect && !isExternal && !isYt) {
-                    if (infoHash.isNotBlank()) torrentCount++
-                    continue
-                }
-
-                val requestHeaders = extractStremioRequestHeaders(s)
-                val sName = optCleanString(s, "title").ifBlank { optCleanString(s, "name") }
-                    .lineSequence().firstOrNull().orEmpty().take(28)
-                val baseCore = when {
-                    sName.isNotBlank() -> sName
-                    episodeLabel.isNotBlank() -> episodeLabel
-                    else -> "Server ${i + 1}"
-                }
-                val labeled = if (shortAddon.isNotBlank()) "[$shortAddon] $baseCore" else baseCore
-
-                when {
-                    isDirect -> {
-                        val pathOnly = directUrl.substringBefore("?").lowercase(Locale.US)
-                        val streamType = when {
-                            pathOnly.endsWith(".m3u8") -> "hls"
-                            pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm") -> "mp4"
-                            else -> "auto"
-                        }
-                        add(
-                            VodEpisode(
-                                label = labeled,
-                                url = directUrl,
-                                streamType = streamType,
-                                headers = requestHeaders,
-                                stremioMetaType = metaType,
-                                stremioVideoId = videoId,
-                                skipDefaultReferer = true
-                            )
-                        )
-                    }
-                    isExternal -> {
-                        val webLabel = if (labeled.endsWith("(Web)", ignoreCase = true)) labeled else "$labeled (Web)"
-                        add(
-                            VodEpisode(
-                                label = webLabel,
-                                url = externalUrl,
-                                streamType = "embed",
-                                headers = requestHeaders,
-                                stremioMetaType = metaType,
-                                stremioVideoId = videoId,
-                                skipDefaultReferer = true
-                            )
-                        )
-                    }
-                    isYt -> {
-                        add(
-                            VodEpisode(
-                                label = "$labeled (Web)",
-                                url = "https://www.youtube.com/watch?v=$ytId",
-                                streamType = "embed",
-                                stremioMetaType = metaType,
-                                stremioVideoId = videoId,
-                                skipDefaultReferer = true
-                            )
-                        )
-                    }
-                }
-            }
-        }.distinctBy { it.url }
-
+        val (eps, torrentCount) = parseStremioStreamsArray(addonName, streams, metaType, videoId, episodeLabel)
         return StremioAddonStreamResult(addonName, eps, streams.length(), torrentCount)
     }
 
@@ -1506,6 +1400,7 @@ class VodRepository {
 
         val limited = candidateRoots.entries.take(6)
         var configRequiredCount = 0
+        var configRequiredRoot: String? = null
         var streamSupportingCount = 0
 
         val runnable = mutableListOf<Pair<String, String>>()
@@ -1513,8 +1408,9 @@ class VodRepository {
             val manifest = runCatching { fetchStremioManifest(r) }.getOrNull()
             val name = fallbackName.ifBlank { optCleanString(manifest, "name") }
                 .ifBlank { r.substringAfter("://").substringBefore('/') }
-            if (isStremioConfigRequired(manifest)) {
+            if (isStremioConfigRequired(manifest) && !hasStremioConfigPathSegment(r)) {
                 configRequiredCount++
+                if (configRequiredRoot == null) configRequiredRoot = r
                 continue
             }
             if (!stremioManifestSupportsResource(manifest, "stream")) {
@@ -1536,7 +1432,8 @@ class VodRepository {
                 else ->
                     "Các Stremio Stream Addon đang bật không hỗ trợ mã phim này ($videoId)"
             }
-            return@withContext StremioStreamResolveResult(emptyList(), msg)
+            val cfgUrl = if (configRequiredCount > 0) configRequiredRoot?.let { buildStremioConfigureUrl(it) } else null
+            return@withContext StremioStreamResolveResult(emptyList(), msg, configureUrl = cfgUrl)
         }
 
         val results = coroutineScope {
@@ -1561,6 +1458,11 @@ class VodRepository {
         val totalTorrents = results.sumOf { it.torrentCount }
         val httpCodes = results.mapNotNull { it.httpErrorCode }.distinct()
         val anyTimeout = results.any { it.timedOut }
+        val authConfigureUrl = if (401 in httpCodes || 403 in httpCodes) {
+            buildStremioConfigureUrl(primaryRoot)
+        } else {
+            null
+        }
 
         val diagnostic = when {
             totalTorrents > 0 ->
@@ -1569,6 +1471,8 @@ class VodRepository {
                 "Addon đang giới hạn tốc độ (HTTP 429). Vui lòng chờ vài giây rồi thử lại"
             403 in httpCodes ->
                 "Addon từ chối truy cập (HTTP 403). Kiểm tra lại link manifest.json đã cấu hình"
+            401 in httpCodes ->
+                "Addon yêu cầu đăng nhập / cấu hình lại (HTTP 401)"
             httpCodes.isNotEmpty() ->
                 "Addon trả về lỗi HTTP ${httpCodes.joinToString("/")} khi lấy nguồn phát"
             anyTimeout ->
@@ -1576,7 +1480,7 @@ class VodRepository {
             else ->
                 "Chưa có nguồn phát khả dụng cho ${episodeLabel.ifBlank { "phim này" }} trên ${runnable.size} Stremio Addon đang bật"
         }
-        StremioStreamResolveResult(emptyList(), diagnostic)
+        StremioStreamResolveResult(emptyList(), diagnostic, configureUrl = authConfigureUrl)
     }
 
     suspend fun fetchStremioSubtitlesAcrossAddons(
@@ -1659,20 +1563,8 @@ class VodRepository {
             .take(20)
     }
 
-    private fun stremioManifestSupportsResource(manifest: JSONObject?, resource: String): Boolean {
-        if (manifest == null) return true
-        val arr = manifest.optJSONArray("resources") ?: return true
-        for (i in 0 until arr.length()) {
-            val entry = arr.opt(i)
-            val name = when (entry) {
-                is String -> entry
-                is JSONObject -> entry.optString("name")
-                else -> ""
-            }
-            if (name.equals(resource, ignoreCase = true)) return true
-        }
-        return false
-    }
+    private fun stremioManifestSupportsResource(manifest: JSONObject?, resource: String): Boolean =
+        VodStremioHelper.manifestSupportsResource(manifest, resource)
 
     private fun fetchStremioMetaWithCinemetaFallback(
         root: String,
@@ -1745,37 +1637,67 @@ class VodRepository {
         val episodes: List<VodEpisode>
 
         if (videosArr != null && videosArr.length() > 0) {
-            val rawEps = buildList {
+            data class RawStremioVideo(
+                val vid: String,
+                val season: Int,
+                val epNum: Int,
+                val rawTitle: String,
+                val inlineStreams: JSONArray?
+            )
+            val parsed = buildList {
                 for (i in 0 until videosArr.length()) {
                     val v = videosArr.optJSONObject(i) ?: continue
                     val vid = optCleanString(v, "id")
                     if (vid.isBlank()) continue
                     val season = v.optInt("season", 0)
                     val epNum = v.optInt("episode", i + 1)
-                    val label = when {
-                        season > 0 -> "S${season}E${epNum}"
-                        else -> "Đặc biệt $epNum"
-                    }
-                    add(
-                        VodEpisode(
-                            label = label,
-                            url = "",
-                            streamType = "auto",
-                            season = season,
-                            episodeNumber = epNum,
-                            stremioMetaType = metaType,
-                            stremioVideoId = vid,
-                            skipDefaultReferer = true
-                        )
-                    )
+                    val rawTitle = optCleanString(v, "title").ifBlank { optCleanString(v, "name") }
+                    add(RawStremioVideo(vid, season, epNum, rawTitle, v.optJSONArray("streams")))
                 }
             }
-            // Sort regular seasons (>= 1) first, Specials (season 0) last!
-            episodes = rawEps.sortedWith(
-                compareBy<VodEpisode> { if (it.season > 0) 0 else 1 }
-                    .thenBy { it.season }
-                    .thenBy { it.episodeNumber }
-            )
+            val hasAnySeason = parsed.any { it.season > 0 }
+            val singleInline = if (parsed.size == 1 && parsed[0].inlineStreams != null && parsed[0].inlineStreams!!.length() > 0) {
+                parseStremioStreamsArray(
+                    addonName = optCleanString(addonMeta, "name").ifBlank { root.substringAfter("://").substringBefore('/') },
+                    streams = parsed[0].inlineStreams!!,
+                    metaType = metaType,
+                    videoId = parsed[0].vid,
+                    episodeLabel = "Full"
+                ).first
+            } else {
+                emptyList()
+            }
+            if (singleInline.isNotEmpty()) {
+                episodes = singleInline
+            } else {
+                val rawEps = parsed.map { rv ->
+                    val label = formatStremioVideoLabel(
+                        season = rv.season,
+                        episodeNumber = rv.epNum,
+                        rawTitle = rv.rawTitle,
+                        movieTitle = title,
+                        metaType = metaType,
+                        totalVideos = parsed.size,
+                        hasAnySeason = hasAnySeason
+                    )
+                    VodEpisode(
+                        label = label,
+                        url = "",
+                        streamType = "auto",
+                        season = rv.season,
+                        episodeNumber = rv.epNum,
+                        stremioMetaType = metaType,
+                        stremioVideoId = rv.vid,
+                        skipDefaultReferer = true
+                    )
+                }
+                // Sort regular seasons (>= 1) first, Specials (season 0) last!
+                episodes = rawEps.sortedWith(
+                    compareBy<VodEpisode> { if (it.season > 0) 0 else 1 }
+                        .thenBy { it.season }
+                        .thenBy { it.episodeNumber }
+                )
+            }
         } else {
             val streamRes = fetchStremioStreamsAcrossAddons(
                 primaryBaseUrl = root,
@@ -1785,6 +1707,13 @@ class VodRepository {
                 episodeLabel = ""
             )
             if (streamRes.episodes.isEmpty() && streamRes.diagnosticMessage != null) {
+                if (streamRes.configureUrl != null) {
+                    throw StremioConfigRequiredException(
+                        streamRes.diagnosticMessage,
+                        streamRes.configureUrl,
+                        root
+                    )
+                }
                 error(streamRes.diagnosticMessage)
             }
             episodes = streamRes.episodes
@@ -2068,10 +1997,7 @@ class VodRepository {
     private fun encodePathSegment(seg: String): String =
         URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
 
-    private fun encodeStremioSegment(seg: String): String =
-        URLEncoder.encode(seg, "UTF-8")
-            .replace("+", "%20")
-            .replace("%3A", ":")
+    private fun encodeStremioSegment(seg: String): String = VodStremioHelper.encodeSegment(seg)
 
     private fun decodeSafePath(path: String): String =
         path.split('/').joinToString("/") { part -> encodePathSegment(part) }
@@ -2079,10 +2005,34 @@ class VodRepository {
     private fun encodeFilePath(fileName: String): String = decodeSafePath(fileName)
 
     companion object {
-        private const val STREMIO_CINEMETA_BASE = "https://v3-cinemeta.strem.io"
-        private const val STREMIO_OPENSUBTITLES_BASE = "https://opensubtitles-v3.strem.io"
-        private const val STREMIO_STREAM_TIMEOUT_MS = 15_000L
-        private val STREMIO_IMDB_ID_REGEX = Regex("^tt\\d+$", RegexOption.IGNORE_CASE)
+        private const val STREMIO_CINEMETA_BASE = VodStremioHelper.CINEMETA_BASE
+        private const val STREMIO_OPENSUBTITLES_BASE = VodStremioHelper.OPENSUBTITLES_BASE
+        private const val STREMIO_STREAM_TIMEOUT_MS = VodStremioHelper.STREAM_TIMEOUT_MS
+        private val STREMIO_IMDB_ID_REGEX = VodStremioHelper.IMDB_ID_REGEX
+
+        internal fun buildStremioConfigureUrl(rawBaseUrl: String): String =
+            VodStremioHelper.buildConfigureUrl(rawBaseUrl)
+
+        internal fun hasStremioConfigPathSegment(normalizedRoot: String): Boolean =
+            VodStremioHelper.hasConfigPathSegment(normalizedRoot)
+
+        internal fun extractConfiguredStremioManifestUrl(
+            currentUrl: String,
+            pageHtml: String,
+            expectedHost: String
+        ): String? = VodStremioHelper.extractConfiguredManifestUrl(currentUrl, pageHtml, expectedHost)
+
+        internal fun formatStremioVideoLabel(
+            season: Int,
+            episodeNumber: Int,
+            rawTitle: String,
+            movieTitle: String,
+            metaType: String,
+            totalVideos: Int,
+            hasAnySeason: Boolean
+        ): String = VodStremioHelper.formatVideoLabel(
+            season, episodeNumber, rawTitle, movieTitle, metaType, totalVideos, hasAnySeason
+        )
 
         private const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"

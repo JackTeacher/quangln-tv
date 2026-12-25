@@ -2,6 +2,14 @@ package com.quangln.tv.core.vod
 
 import kotlinx.serialization.Serializable
 
+@Serializable
+data class NormalizedRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+)
+
 data class VodSubtitleCue(
     val index: Int,
     val startMs: Long,
@@ -9,7 +17,9 @@ data class VodSubtitleCue(
     val rawText: String,
     val translatedText: String? = null,
     val emotionTag: String = "",
-    val inferredMale: Boolean? = null
+    val inferredMale: Boolean? = null,
+    val hardsubBox: NormalizedRect? = null,
+    val speakerClusterId: Int? = null
 ) {
     val displayText: String
         get() = (translatedText ?: rawText).trim()
@@ -83,7 +93,10 @@ data class VodDubbingConfig(
     val vodAutoSyncSubEnabled: Boolean = true,
     val onnxVoiceId: String = "auto",
     val onnxMaleVoiceId: String = "auto",
-    val autoDirectorEnabled: Boolean = true
+    val autoDirectorEnabled: Boolean = true,
+    val vodHardsubBlurMaskEnabled: Boolean = true,
+    val vodMultiSpeakerDiarizationEnabled: Boolean = true,
+    val preferOnDeviceNeuralTranslate: Boolean = false
 ) {
     val resolvedVoiceEngine: VodVoiceEngine
         get() = VodVoiceEngine.fromId(voiceEngineId)
@@ -111,5 +124,6 @@ data class VodSubtitleUiState(
     val audioAiBufferedUntilMs: Long = 0L,
     val audioAiError: String? = null,
     val autoSyncSummary: String = "",
-    val hardsubOcrActive: Boolean = false
+    val hardsubOcrActive: Boolean = false,
+    val activeHardsubBox: NormalizedRect? = null
 )

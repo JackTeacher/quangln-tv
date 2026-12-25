@@ -108,6 +108,7 @@ fun VodEmbedPlayerOverlay(
     verifyActionLabel: String? = null,
     onVerifyDone: ((currentUrl: String) -> Unit)? = null,
     onVerifyDoneWithHtml: ((currentUrl: String, pageHtml: String) -> Unit)? = null,
+    onStremioManifestCaptured: ((String) -> Unit)? = null,
     onToggleFullscreen: ((Boolean) -> Unit)? = null,
     onRotateOrientation: (() -> Unit)? = null,
     onSwitchToExoPlayer: (Channel) -> Unit,
@@ -118,6 +119,7 @@ fun VodEmbedPlayerOverlay(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val currentOnToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
     val currentOnBrowseDetailUrlPicked by rememberUpdatedState(onBrowseDetailUrlPicked)
+    val currentOnStremioManifestCaptured by rememberUpdatedState(onStremioManifestCaptured)
     val currentMode by rememberUpdatedState(mode)
     val isBrowseSpa = mode == VodWebMode.BROWSE_SPA
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -273,7 +275,7 @@ fun VodEmbedPlayerOverlay(
                     val currentUrl = wv?.url.orEmpty()
                     val htmlCb = onVerifyDoneWithHtml
                     if (htmlCb != null && wv != null) {
-                        wv.evaluateJavascript("document.documentElement ? document.documentElement.outerHTML : ''") { raw ->
+                        wv.evaluateJavascript(JS_CAPTURE_DOM_AND_INPUTS) { raw ->
                             val decoded = runCatching {
                                 if (raw.isNullOrBlank() || raw == "null") ""
                                 else (org.json.JSONTokener(raw).nextValue() as? String).orEmpty()
@@ -573,6 +575,15 @@ fun VodEmbedPlayerOverlay(
                         override fun shouldOverrideUrlLoading(view: WebView?, req: WebResourceRequest?): Boolean {
                             val target = req?.url ?: return false
                             val scheme = target.scheme?.lowercase(Locale.US).orEmpty()
+                            if (scheme == "stremio") {
+                                val raw = target.toString()
+                                val manifestCb = currentOnStremioManifestCaptured
+                                if (manifestCb != null && raw.contains("manifest.json", ignoreCase = true)) {
+                                    val httpsUrl = "https://" + raw.substringAfter("://")
+                                    mainHandler.post { manifestCb(httpsUrl) }
+                                }
+                                return true
+                            }
                             if (scheme != "http" && scheme != "https") return true
                             val targetStr = target.toString()
                             if (isBlockedAdHost(targetStr)) return true
@@ -1421,6 +1432,28 @@ private fun EmbedPageErrorOverlay(
         }
     }
 }
+
+private val JS_CAPTURE_DOM_AND_INPUTS = """
+(function() {
+  var extra = [];
+  try {
+    var fields = document.querySelectorAll('input,textarea');
+    for (var i = 0; i < fields.length; i++) {
+      var v = fields[i].value || '';
+      if (v && (v.indexOf('manifest.json') !== -1 || v.indexOf('stremio://') !== -1)) {
+        extra.push(v);
+      }
+    }
+    var links = document.querySelectorAll('a[href*="manifest.json"],a[href^="stremio://"]');
+    for (var j = 0; j < links.length; j++) {
+      var h = links[j].href || links[j].getAttribute('href') || '';
+      if (h) extra.push(h);
+    }
+  } catch (e) {}
+  var html = document.documentElement ? document.documentElement.outerHTML : '';
+  return extra.length > 0 ? (extra.join('\n') + '\n' + html) : html;
+})();
+""".trimIndent()
 
 private fun extractRootDomain(rawUrl: String): String {
     val host = runCatching { Uri.parse(rawUrl).host?.lowercase(Locale.US).orEmpty() }

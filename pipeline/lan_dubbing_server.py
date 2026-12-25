@@ -16,11 +16,15 @@ import argparse
 import io
 import json
 import sys
+import threading
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+
+MAX_BODY_BYTES = 1 * 1024 * 1024
+MAX_TEXT_CHARS = 1000
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -33,6 +37,7 @@ class DubbingBackend:
         self.vieneu_tts: Any = None
         self.ref_audio = ref_audio
         self.ref_text = ref_text
+        self._lock = threading.Lock()
 
         # Try VieNeu-TTS first if installed
         try:
@@ -75,46 +80,65 @@ class DubbingBackend:
         return ns, max(0.80, min(1.22, ls)), nw
 
     def synthesize_wav(self, text: str, emotion: str = "", genre: str = "", rate: float = 1.0) -> bytes:
-        text = (text or "").strip()
+        text = (text or "").strip()[:MAX_TEXT_CHARS]
         if not text:
             raise ValueError("Empty text")
 
-        if self.vieneu_tts is not None:
-            kwargs: dict[str, Any] = {"text": text}
-            if self.ref_audio and Path(self.ref_audio).exists():
-                kwargs["ref_audio"] = self.ref_audio
-                if self.ref_text:
-                    kwargs["ref_text"] = self.ref_text
-            audio = self.vieneu_tts.infer(**kwargs)
-            buf = io.BytesIO()
-            self.vieneu_tts.save(audio, buf)
-            return buf.getvalue()
+        with self._lock:
+            if self.vieneu_tts is not None:
+                kwargs: dict[str, Any] = {"text": text}
+                if self.ref_audio and Path(self.ref_audio).exists():
+                    kwargs["ref_audio"] = self.ref_audio
+                    if self.ref_text:
+                        kwargs["ref_text"] = self.ref_text
+                audio = self.vieneu_tts.infer(**kwargs)
+                buf = io.BytesIO()
+                self.vieneu_tts.save(audio, buf)
+                return buf.getvalue()
 
-        if self.piper_voice is not None:
-            from piper import SynthesisConfig  # type: ignore
+            if self.piper_voice is not None:
+                from piper import SynthesisConfig  # type: ignore
 
-            ns, ls, nw = self.compute_scales(emotion, genre, rate)
-            syn = SynthesisConfig(noise_scale=ns, length_scale=ls, noise_w_scale=nw)
-            chunks = list(self.piper_voice.synthesize(text, syn_config=syn))
-            sr = chunks[0].sample_rate if chunks else 22050
-            pcm = b"".join(c.audio_int16_bytes for c in chunks)
-            buf = io.BytesIO()
-            with wave.open(buf, "wb") as wf:
-                wf.setnchannels(1)
-                wf.setsampwidth(2)
-                wf.setframerate(sr)
-                wf.writeframes(pcm)
-            return buf.getvalue()
+                ns, ls, nw = self.compute_scales(emotion, genre, rate)
+                syn = SynthesisConfig(noise_scale=ns, length_scale=ls, noise_w_scale=nw)
+                chunks = list(self.piper_voice.synthesize(text, syn_config=syn))
+                sr = chunks[0].sample_rate if chunks else 22050
+                pcm = b"".join(c.audio_int16_bytes for c in chunks)
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(sr)
+                    wf.writeframes(pcm)
+                return buf.getvalue()
 
         raise RuntimeError("No TTS backend loaded. Pass --model <piper.onnx> or install vieneu.")
 
 
-def make_handler(backend: DubbingBackend):
+def strip_authorized_path(
+    path: str, auth_header: str, token_header: str, expected_token: str
+) -> str | None:
+    if not expected_token:
+        return path
+    prefix = f"/t/{expected_token}"
+    if path.startswith(prefix + "/"):
+        return path[len(prefix) :]
+    if path == prefix:
+        return "/"
+    if (auth_header or "").strip().lower() == f"bearer {expected_token}".lower():
+        return path
+    if (token_header or "").strip() == expected_token:
+        return path
+    return None
+
+
+def make_handler(backend: DubbingBackend, token: str = ""):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, content_type: str, body: bytes) -> None:
             self.send_response(code)
             self.send_header("Content-Type", content_type)
             self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Quangln-Token")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if body:
@@ -125,14 +149,23 @@ def make_handler(backend: DubbingBackend):
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
-            if parsed.path.startswith("/health"):
+            auth_path = strip_authorized_path(
+                parsed.path,
+                self.headers.get("Authorization", ""),
+                self.headers.get("X-Quangln-Token", ""),
+                token,
+            )
+            if auth_path is None:
+                self._send(401, "application/json; charset=utf-8", b'{"error":"unauthorized"}')
+                return
+            if auth_path.startswith("/health"):
                 payload = json.dumps({
                     "ok": backend.engine_name != "none",
                     "engine": backend.engine_name,
                 }, ensure_ascii=False).encode("utf-8")
                 self._send(200, "application/json; charset=utf-8", payload)
                 return
-            if parsed.path.startswith(("/tts", "/v1/audio/speech")):
+            if auth_path.startswith(("/tts", "/v1/audio/speech")):
                 qs = parse_qs(parsed.query)
                 text = (qs.get("text") or [""])[0]
                 try:
@@ -145,10 +178,30 @@ def make_handler(backend: DubbingBackend):
 
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
-            if not parsed.path.startswith(("/tts", "/v1/audio/speech")):
+            auth_path = strip_authorized_path(
+                parsed.path,
+                self.headers.get("Authorization", ""),
+                self.headers.get("X-Quangln-Token", ""),
+                token,
+            )
+            if auth_path is None:
+                self._send(401, "application/json; charset=utf-8", b'{"error":"unauthorized"}')
+                return
+            if not auth_path.startswith(("/tts", "/v1/audio/speech")):
                 self._send(404, "application/json; charset=utf-8", b'{"error":"not_found"}')
                 return
-            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw_len = self.headers.get("Content-Length", "0") or "0"
+            try:
+                length = int(raw_len)
+            except ValueError:
+                self._send(400, "application/json; charset=utf-8", b'{"error":"invalid_content_length"}')
+                return
+            if length < 0:
+                self._send(400, "application/json; charset=utf-8", b'{"error":"invalid_content_length"}')
+                return
+            if length > MAX_BODY_BYTES:
+                self._send(413, "application/json; charset=utf-8", b'{"error":"payload_too_large"}')
+                return
             raw = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 data = json.loads(raw.decode("utf-8"))
@@ -175,11 +228,15 @@ def main() -> None:
     parser.add_argument("--config", default="", help="Path to Piper .onnx.json config")
     parser.add_argument("--ref-audio", default="", help="Optional 3-8s reference WAV for VieNeu-TTS cloning")
     parser.add_argument("--ref-text", default="", help="Optional transcript of reference WAV")
+    parser.add_argument("--token", default="", help="Optional LAN session token for auth")
     args = parser.parse_args()
 
     backend = DubbingBackend(args.model, args.config, args.ref_audio, args.ref_text)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(backend))
+    tok = args.token.strip()
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(backend, token=tok))
     print(f"[LAN Dubbing] Listening on http://{args.host}:{args.port} (POST /v1/audio/speech or /tts)")
+    if tok:
+        print(f"[LAN Dubbing] Token auth enabled: /t/{tok}/v1/audio/speech")
     server.serve_forever()
 
 

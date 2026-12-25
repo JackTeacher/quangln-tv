@@ -599,34 +599,38 @@ class VodVietnameseTranslator {
     companion object {
         private const val FAILED_TTL_MS = 60_000L
 
-        private val QUAY_LEN_TOKENS: List<String> = listOf(
+        private val QUAY_LEN_TOKENS: List<String> = buildQuayLenTokens()
+
+        private fun buildQuayLenTokens(): List<String> = listOf(
             "quay len", "chup len", "camera an",
             "偷拍", "盗摄", "盜攝", "偷窥", "偷窺", "街拍", "抄底",
             "hidden cam", "hidden camera", "spycam", "spy cam", "voyeur", "candid", "upskirt", "peeping"
         )
 
-        private val REVERSE_SEARCH_DICT_FOLDED: Map<String, Pair<String, String>> = mapOf(
-            "quay len" to ("偷拍" to "hidden cam"),
-            "chup len" to ("偷拍" to "candid"),
-            "tu quay" to ("自拍" to "amateur"),
-            "khong che" to ("无码" to "uncensored"),
-            "co che" to ("有码" to "censored"),
-            "hanh dong" to ("动作" to "action"),
-            "kinh di" to ("恐怖" to "horror"),
-            "tinh cam" to ("爱情" to "romance"),
-            "hai huoc" to ("喜剧" to "comedy"),
-            "hoat hinh" to ("动漫" to "anime"),
-            "co trang" to ("古装" to "costume"),
-            "vien tuong" to ("科幻" to "sci-fi"),
-            "hinh su" to ("犯罪" to "crime"),
-            "tam ly" to ("剧情" to "drama"),
-            "chien tranh" to ("战争" to "war"),
-            "phieu luu" to ("冒险" to "adventure"),
-            "bi an" to ("悬疑" to "mystery"),
-            "vo thuat" to ("武侠" to "martial arts"),
-            "tai lieu" to ("纪录" to "documentary"),
-            "gia dinh" to ("家庭" to "family")
-        )
+        private val REVERSE_SEARCH_DICT_FOLDED: Map<String, Pair<String, String>> = buildReverseSearchDict()
+
+        private fun buildReverseSearchDict(): Map<String, Pair<String, String>> = HashMap<String, Pair<String, String>>(24).apply {
+            put("quay len", "偷拍" to "hidden cam")
+            put("chup len", "偷拍" to "candid")
+            put("tu quay", "自拍" to "amateur")
+            put("khong che", "无码" to "uncensored")
+            put("co che", "有码" to "censored")
+            put("hanh dong", "动作" to "action")
+            put("kinh di", "恐怖" to "horror")
+            put("tinh cam", "爱情" to "romance")
+            put("hai huoc", "喜剧" to "comedy")
+            put("hoat hinh", "动漫" to "anime")
+            put("co trang", "古装" to "costume")
+            put("vien tuong", "科幻" to "sci-fi")
+            put("hinh su", "犯罪" to "crime")
+            put("tam ly", "剧情" to "drama")
+            put("chien tranh", "战争" to "war")
+            put("phieu luu", "冒险" to "adventure")
+            put("bi an", "悬疑" to "mystery")
+            put("vo thuat", "武侠" to "martial arts")
+            put("tai lieu", "纪录" to "documentary")
+            put("gia dinh", "家庭" to "family")
+        }
 
         fun foldForSearch(raw: String): String {
             val clean = raw.trim()
@@ -677,329 +681,351 @@ class VodVietnameseTranslator {
                 "ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ"
             ).toHashSet()
 
-        private val CATEGORY_DICT: Map<String, String> = mapOf(
-            "全部" to "Tất cả",
-            "电影" to "Phim lẻ",
-            "電影" to "Phim lẻ",
-            "连续剧" to "Phim bộ",
-            "連續劇" to "Phim bộ",
-            "电视剧" to "Phim bộ",
-            "電視劇" to "Phim bộ",
-            "剧集" to "Phim bộ",
-            "综艺" to "TV Show",
-            "綜藝" to "TV Show",
-            "动漫" to "Hoạt hình",
-            "動漫" to "Hoạt hình",
-            "动画" to "Hoạt hình",
-            "资讯" to "Tin tức",
-            "資訊" to "Tin tức",
-            "短剧" to "Phim ngắn",
-            "短劇" to "Phim ngắn",
-            "爽文短剧" to "Phim ngắn",
-            "微电影" to "Phim ngắn",
-            "动作片" to "Hành động",
-            "動作片" to "Hành động",
-            "喜剧片" to "Hài hước",
-            "喜劇片" to "Hài hước",
-            "爱情片" to "Tình cảm",
-            "愛情片" to "Tình cảm",
-            "科幻片" to "Viễn tưởng",
-            "恐怖片" to "Kinh dị",
-            "惊悚片" to "Giật gân",
-            "劇情片" to "Chính kịch",
-            "剧情片" to "Chính kịch",
-            "战争片" to "Chiến tranh",
-            "戰爭片" to "Chiến tranh",
-            "犯罪片" to "Hình sự",
-            "悬疑片" to "Bí ẩn",
-            "懸疑片" to "Bí ẩn",
-            "奇幻片" to "Kỳ ảo",
-            "冒险片" to "Phiêu lưu",
-            "冒險片" to "Phiêu lưu",
-            "灾难片" to "Thảm họa",
-            "武侠片" to "Võ thuật",
-            "古装片" to "Cổ trang",
-            "动画片" to "Hoạt hình",
-            "動畫片" to "Hoạt hình",
-            "动画电影" to "Phim Hoạt hình",
-            "纪录片" to "Tài liệu",
-            "紀錄片" to "Tài liệu",
-            "伦理片" to "Tâm lý 18+",
-            "倫理片" to "Tâm lý 18+",
-            "福利片" to "Giải trí 18+",
-            "理论片" to "Tâm lý 18+",
-            "国产剧" to "Phim Trung Quốc",
-            "國產劇" to "Phim Trung Quốc",
-            "大陆剧" to "Phim Trung Quốc",
-            "内地剧" to "Phim Trung Quốc",
-            "香港剧" to "Phim Hồng Kông",
-            "港剧" to "Phim Hồng Kông",
-            "台湾剧" to "Phim Đài Loan",
-            "台剧" to "Phim Đài Loan",
-            "韩国剧" to "Phim Hàn Quốc",
-            "韓劇" to "Phim Hàn Quốc",
-            "韩剧" to "Phim Hàn Quốc",
-            "日本剧" to "Phim Nhật Bản",
-            "日剧" to "Phim Nhật Bản",
-            "日劇" to "Phim Nhật Bản",
-            "欧美剧" to "Phim Âu Mỹ",
-            "歐美劇" to "Phim Âu Mỹ",
-            "泰剧" to "Phim Thái Lan",
-            "泰国剧" to "Phim Thái Lan",
-            "海外剧" to "Phim Quốc tế",
-            "国产动漫" to "Hoạt hình Trung Quốc",
-            "国漫" to "Hoạt hình Trung Quốc",
-            "日韩动漫" to "Anime Nhật - Hàn",
-            "日本动漫" to "Anime Nhật Bản",
-            "欧美动漫" to "Hoạt hình Âu Mỹ",
-            "港台动漫" to "Hoạt hình Hồng Kông - Đài",
-            "海外动漫" to "Hoạt hình Quốc tế",
-            "里番" to "Anime 18+",
-            "大陆综艺" to "TV Show Trung Quốc",
-            "内地综艺" to "TV Show Trung Quốc",
-            "日韩综艺" to "TV Show Nhật - Hàn",
-            "港台综艺" to "TV Show Hồng Kông - Đài",
-            "欧美综艺" to "TV Show Âu Mỹ",
-            "体育" to "Thể thao",
-            "体育赛事" to "Thể thao",
-            "足球" to "Bóng đá",
-            "篮球" to "Bóng rổ",
-            "演唱会" to "Âm nhạc & Concert",
-            "音乐" to "Âm nhạc",
-            "预告片" to "Trailer",
-            "解说" to "Thuyết minh tóm tắt",
-            "电影解说" to "Review Phim",
-            "明星资讯" to "Tin Sao",
-            "影视资讯" to "Tin Điện ảnh",
-            "国产" to "Nội địa",
-            "國產" to "Nội địa",
-            "传媒" to "Truyền thông",
-            "傳媒" to "Truyền thông",
-            "精品" to "Tinh phẩm",
-            "精选" to "Chọn lọc",
-            "精選" to "Chọn lọc",
-            "自拍" to "Tự quay",
-            "偷拍" to "Quay lén",
-            "偷拍自拍" to "Quay lén",
-            "自拍偷拍" to "Quay lén",
-            "国产偷拍" to "Quay lén",
-            "偷拍流出" to "Quay lén",
-            "酒店偷拍" to "Quay lén",
-            "厕所偷拍" to "Quay lén",
-            "宾馆偷拍" to "Quay lén",
-            "盗摄" to "Quay lén",
-            "盜攝" to "Quay lén",
-            "偷窥" to "Quay lén",
-            "偷窺" to "Quay lén",
-            "街拍" to "Quay lén",
-            "抄底" to "Quay lén",
-            "中文字幕" to "Phụ đề",
-            "中文" to "Phụ đề",
-            "无码" to "Không che",
-            "無碼" to "Không che",
-            "有码" to "Có che",
-            "有碼" to "Có che",
-            "伦理" to "Tâm lý 18+",
-            "倫理" to "Tâm lý 18+",
-            "三级" to "Phim 18+",
-            "三級" to "Phim 18+",
-            "福利" to "Giải trí 18+",
-            "港台" to "Hồng Kông - Đài",
-            "港臺" to "Hồng Kông - Đài",
-            "亚洲" to "Châu Á",
-            "亞洲" to "Châu Á",
-            "剧情" to "Chính kịch",
-            "劇情" to "Chính kịch",
-            "动作" to "Hành động",
-            "喜剧" to "Hài hước",
-            "爱情" to "Tình cảm",
-            "科幻" to "Viễn tưởng",
-            "恐怖" to "Kinh dị",
-            "犯罪" to "Hình sự",
-            "悬疑" to "Bí ẩn",
-            "热门" to "Nổi bật",
-            "熱門" to "Nổi bật",
-            "最新" to "Mới nhất",
-            "推荐" to "Đề xuất",
-            "综合" to "Tổng hợp",
-            "綜合" to "Tổng hợp",
-            "经典" to "Kinh điển",
-            "經典" to "Kinh điển",
-            "主播" to "Livestream",
-            "网红" to "Hotgirl",
-            "素人" to "Nghiệp dư",
-            "制服" to "Đồng phục",
-            "丝袜" to "Tất lưới",
-            "短视频" to "Video ngắn",
-            "国产精品" to "Nội địa Tinh phẩm",
-            "国产传媒" to "Truyền thông Nội địa",
-            "国产自拍" to "Nội địa Tự quay",
-            "国产原创" to "Nội địa Gốc",
-            "日本无码" to "Nhật Bản Không che",
-            "日本有码" to "Nhật Bản Có che",
-            "欧美无码" to "Âu Mỹ Không che",
-            "日韩无码" to "Nhật - Hàn Không che",
-            "日韩有码" to "Nhật - Hàn Có che",
-            "亚洲无码" to "Châu Á Không che",
-            "亚洲有码" to "Châu Á Có che",
-            "中文无码" to "Phụ đề Không che",
-            "中文有码" to "Phụ đề Có che",
-            "动漫卡通" to "Hoạt hình",
-            "卡通动漫" to "Hoạt hình",
-            "成人动漫" to "Anime 18+",
-            "麻豆传媒" to "Truyền thông Ma Đậu",
-            "果冻传媒" to "Truyền thông Quả Đông",
-            "天美传媒" to "Truyền thông Thiên Mỹ",
-            "星空传媒" to "Truyền thông Tinh Không",
-            "蜜桃传媒" to "Truyền thông Mật Đào",
-            "糖心" to "Đường Tâm",
-            "糖心Vlog" to "Đường Tâm Vlog",
-            "探花" to "Khám phá",
-            "黑料" to "Hậu trường",
-            "吃瓜" to "Giải trí",
-            "网曝" to "Tin nóng"
-        )
+        private val CATEGORY_DICT: Map<String, String> = HashMap<String, String>(220).apply {
+            fillCategoryDictPart1(this)
+            fillCategoryDictPart2(this)
+            fillCategoryDictPart3(this)
+        }
 
-        private val CATEGORY_DICT_LOWER: Map<String, String> = mapOf(
-            "all" to "Tất cả",
-            "movie" to "Phim lẻ",
-            "movies" to "Phim lẻ",
-            "film" to "Phim lẻ",
-            "series" to "Phim bộ",
-            "tv shows" to "TV Show",
-            "tv series" to "Phim bộ",
-            "drama" to "Chính kịch",
-            "action" to "Hành động",
-            "comedy" to "Hài hước",
-            "romance" to "Tình cảm",
-            "horror" to "Kinh dị",
-            "thriller" to "Giật gân",
-            "sci-fi" to "Viễn tưởng",
-            "animation" to "Hoạt hình",
-            "anime" to "Anime",
-            "documentary" to "Tài liệu",
-            "variety" to "TV Show",
-            "crime" to "Hình sự",
-            "mystery" to "Bí ẩn",
-            "fantasy" to "Kỳ ảo",
-            "adventure" to "Phiêu lưu",
-            "war" to "Chiến tranh",
-            "family" to "Gia đình",
-            "kids" to "Thiếu nhi",
-            "sports" to "Thể thao",
-            "news" to "Tin tức",
-            "hidden cam" to "Quay lén",
-            "hidden camera" to "Quay lén",
-            "spycam" to "Quay lén",
-            "spy cam" to "Quay lén",
-            "voyeur" to "Quay lén",
-            "candid" to "Quay lén",
-            "upskirt" to "Quay lén",
-            "peeping" to "Quay lén",
-            "quay len" to "Quay lén",
-            "quay lén" to "Quay lén"
-        )
+        private fun fillCategoryDictPart1(m: MutableMap<String, String>) {
+            m["全部"] = "Tất cả"
+            m["电影"] = "Phim lẻ"
+            m["電影"] = "Phim lẻ"
+            m["连续剧"] = "Phim bộ"
+            m["連續劇"] = "Phim bộ"
+            m["电视剧"] = "Phim bộ"
+            m["電視劇"] = "Phim bộ"
+            m["剧集"] = "Phim bộ"
+            m["综艺"] = "TV Show"
+            m["綜藝"] = "TV Show"
+            m["动漫"] = "Hoạt hình"
+            m["動漫"] = "Hoạt hình"
+            m["动画"] = "Hoạt hình"
+            m["资讯"] = "Tin tức"
+            m["資訊"] = "Tin tức"
+            m["短剧"] = "Phim ngắn"
+            m["短劇"] = "Phim ngắn"
+            m["爽文短剧"] = "Phim ngắn"
+            m["微电影"] = "Phim ngắn"
+            m["动作片"] = "Hành động"
+            m["動作片"] = "Hành động"
+            m["喜剧片"] = "Hài hước"
+            m["喜劇片"] = "Hài hước"
+            m["爱情片"] = "Tình cảm"
+            m["愛情片"] = "Tình cảm"
+            m["科幻片"] = "Viễn tưởng"
+            m["恐怖片"] = "Kinh dị"
+            m["惊悚片"] = "Giật gân"
+            m["劇情片"] = "Chính kịch"
+            m["剧情片"] = "Chính kịch"
+            m["战争片"] = "Chiến tranh"
+            m["戰爭片"] = "Chiến tranh"
+            m["犯罪片"] = "Hình sự"
+            m["悬疑片"] = "Bí ẩn"
+            m["懸疑片"] = "Bí ẩn"
+            m["奇幻片"] = "Kỳ ảo"
+            m["冒险片"] = "Phiêu lưu"
+            m["冒險片"] = "Phiêu lưu"
+            m["灾难片"] = "Thảm họa"
+            m["武侠片"] = "Võ thuật"
+            m["古装片"] = "Cổ trang"
+            m["动画片"] = "Hoạt hình"
+            m["動畫片"] = "Hoạt hình"
+            m["动画电影"] = "Phim Hoạt hình"
+            m["纪录片"] = "Tài liệu"
+            m["紀錄片"] = "Tài liệu"
+            m["伦理片"] = "Tâm lý 18+"
+            m["倫理片"] = "Tâm lý 18+"
+            m["福利片"] = "Giải trí 18+"
+            m["理论片"] = "Tâm lý 18+"
+            m["国产剧"] = "Phim Trung Quốc"
+            m["國產劇"] = "Phim Trung Quốc"
+            m["大陆剧"] = "Phim Trung Quốc"
+            m["内地剧"] = "Phim Trung Quốc"
+            m["香港剧"] = "Phim Hồng Kông"
+            m["港剧"] = "Phim Hồng Kông"
+            m["台湾剧"] = "Phim Đài Loan"
+            m["台剧"] = "Phim Đài Loan"
+            m["韩国剧"] = "Phim Hàn Quốc"
+            m["韓劇"] = "Phim Hàn Quốc"
+            m["韩剧"] = "Phim Hàn Quốc"
+            m["日本剧"] = "Phim Nhật Bản"
+            m["日剧"] = "Phim Nhật Bản"
+            m["日劇"] = "Phim Nhật Bản"
+            m["欧美剧"] = "Phim Âu Mỹ"
+            m["歐美劇"] = "Phim Âu Mỹ"
+            m["泰剧"] = "Phim Thái Lan"
+            m["泰国剧"] = "Phim Thái Lan"
+            m["海外剧"] = "Phim Quốc tế"
+        }
 
-        private val AREA_DICT: Map<String, String> = mapOf(
-            "中国大陆" to "Trung Quốc",
-            "大陆" to "Trung Quốc",
-            "中国" to "Trung Quốc",
-            "内地" to "Trung Quốc",
-            "中国香港" to "Hồng Kông",
-            "香港" to "Hồng Kông",
-            "中国台湾" to "Đài Loan",
-            "台湾" to "Đài Loan",
-            "臺灣" to "Đài Loan",
-            "韩国" to "Hàn Quốc",
-            "韓國" to "Hàn Quốc",
-            "日本" to "Nhật Bản",
-            "日韩" to "Nhật - Hàn",
-            "美国" to "Mỹ",
-            "美國" to "Mỹ",
-            "欧美" to "Âu Mỹ",
-            "歐美" to "Âu Mỹ",
-            "亚洲" to "Châu Á",
-            "亞洲" to "Châu Á",
-            "英国" to "Anh",
-            "法國" to "Pháp",
-            "法国" to "Pháp",
-            "德国" to "Đức",
-            "泰国" to "Thái Lan",
-            "越南" to "Việt Nam",
-            "印度" to "Ấn Độ",
-            "俄罗斯" to "Nga",
-            "加拿大" to "Canada",
-            "澳大利亚" to "Úc",
-            "西班牙" to "Tây Ban Nha",
-            "意大利" to "Ý",
-            "新加坡" to "Singapore",
-            "马来西亚" to "Malaysia",
-            "菲律宾" to "Philippines",
-            "其他" to "Khác",
-            "未知" to "Đang cập nhật"
-        )
+        private fun fillCategoryDictPart2(m: MutableMap<String, String>) {
+            m["国产动漫"] = "Hoạt hình Trung Quốc"
+            m["国漫"] = "Hoạt hình Trung Quốc"
+            m["日韩动漫"] = "Anime Nhật - Hàn"
+            m["日本动漫"] = "Anime Nhật Bản"
+            m["欧美动漫"] = "Hoạt hình Âu Mỹ"
+            m["港台动漫"] = "Hoạt hình Hồng Kông - Đài"
+            m["海外动漫"] = "Hoạt hình Quốc tế"
+            m["里番"] = "Anime 18+"
+            m["大陆综艺"] = "TV Show Trung Quốc"
+            m["内地综艺"] = "TV Show Trung Quốc"
+            m["日韩综艺"] = "TV Show Nhật - Hàn"
+            m["港台综艺"] = "TV Show Hồng Kông - Đài"
+            m["欧美综艺"] = "TV Show Âu Mỹ"
+            m["体育"] = "Thể thao"
+            m["体育赛事"] = "Thể thao"
+            m["足球"] = "Bóng đá"
+            m["篮球"] = "Bóng rổ"
+            m["演唱会"] = "Âm nhạc & Concert"
+            m["音乐"] = "Âm nhạc"
+            m["预告片"] = "Trailer"
+            m["解说"] = "Thuyết minh tóm tắt"
+            m["电影解说"] = "Review Phim"
+            m["明星资讯"] = "Tin Sao"
+            m["影视资讯"] = "Tin Điện ảnh"
+            m["国产"] = "Nội địa"
+            m["國產"] = "Nội địa"
+            m["传媒"] = "Truyền thông"
+            m["傳媒"] = "Truyền thông"
+            m["精品"] = "Tinh phẩm"
+            m["精选"] = "Chọn lọc"
+            m["精選"] = "Chọn lọc"
+            m["自拍"] = "Tự quay"
+            m["偷拍"] = "Quay lén"
+            m["偷拍自拍"] = "Quay lén"
+            m["自拍偷拍"] = "Quay lén"
+            m["国产偷拍"] = "Quay lén"
+            m["偷拍流出"] = "Quay lén"
+            m["酒店偷拍"] = "Quay lén"
+            m["厕所偷拍"] = "Quay lén"
+            m["宾馆偷拍"] = "Quay lén"
+            m["盗摄"] = "Quay lén"
+            m["盜攝"] = "Quay lén"
+            m["偷窥"] = "Quay lén"
+            m["偷窺"] = "Quay lén"
+            m["街拍"] = "Quay lén"
+            m["抄底"] = "Quay lén"
+            m["中文字幕"] = "Phụ đề"
+            m["中文"] = "Phụ đề"
+            m["无码"] = "Không che"
+            m["無碼"] = "Không che"
+            m["有码"] = "Có che"
+            m["有碼"] = "Có che"
+            m["伦理"] = "Tâm lý 18+"
+            m["倫理"] = "Tâm lý 18+"
+            m["三级"] = "Phim 18+"
+            m["三級"] = "Phim 18+"
+            m["福利"] = "Giải trí 18+"
+            m["港台"] = "Hồng Kông - Đài"
+            m["港臺"] = "Hồng Kông - Đài"
+            m["亚洲"] = "Châu Á"
+            m["亞洲"] = "Châu Á"
+            m["剧情"] = "Chính kịch"
+            m["劇情"] = "Chính kịch"
+            m["动作"] = "Hành động"
+            m["喜剧"] = "Hài hước"
+            m["爱情"] = "Tình cảm"
+            m["科幻"] = "Viễn tưởng"
+            m["恐怖"] = "Kinh dị"
+            m["犯罪"] = "Hình sự"
+            m["悬疑"] = "Bí ẩn"
+        }
 
-        private val AREA_DICT_LOWER: Map<String, String> = mapOf(
-            "china" to "Trung Quốc",
-            "korea" to "Hàn Quốc",
-            "south korea" to "Hàn Quốc",
-            "japan" to "Nhật Bản",
-            "usa" to "Mỹ",
-            "united states" to "Mỹ",
-            "uk" to "Anh",
-            "france" to "Pháp",
-            "thailand" to "Thái Lan",
-            "hong kong" to "Hồng Kông",
-            "taiwan" to "Đài Loan",
-            "vietnam" to "Việt Nam",
-            "india" to "Ấn Độ",
-            "other" to "Khác"
-        )
+        private fun fillCategoryDictPart3(m: MutableMap<String, String>) {
+            m["热门"] = "Nổi bật"
+            m["熱門"] = "Nổi bật"
+            m["最新"] = "Mới nhất"
+            m["推荐"] = "Đề xuất"
+            m["综合"] = "Tổng hợp"
+            m["綜合"] = "Tổng hợp"
+            m["经典"] = "Kinh điển"
+            m["經典"] = "Kinh điển"
+            m["主播"] = "Livestream"
+            m["网红"] = "Hotgirl"
+            m["素人"] = "Nghiệp dư"
+            m["制服"] = "Đồng phục"
+            m["丝袜"] = "Tất lưới"
+            m["短视频"] = "Video ngắn"
+            m["国产精品"] = "Nội địa Tinh phẩm"
+            m["国产传媒"] = "Truyền thông Nội địa"
+            m["国产自拍"] = "Nội địa Tự quay"
+            m["国产原创"] = "Nội địa Gốc"
+            m["日本无码"] = "Nhật Bản Không che"
+            m["日本有码"] = "Nhật Bản Có che"
+            m["欧美无码"] = "Âu Mỹ Không che"
+            m["日韩无码"] = "Nhật - Hàn Không che"
+            m["日韩有码"] = "Nhật - Hàn Có che"
+            m["亚洲无码"] = "Châu Á Không che"
+            m["亚洲有码"] = "Châu Á Có che"
+            m["中文无码"] = "Phụ đề Không che"
+            m["中文有码"] = "Phụ đề Có che"
+            m["动漫卡通"] = "Hoạt hình"
+            m["卡通动漫"] = "Hoạt hình"
+            m["成人动漫"] = "Anime 18+"
+            m["麻豆传媒"] = "Truyền thông Ma Đậu"
+            m["果冻传媒"] = "Truyền thông Quả Đông"
+            m["天美传媒"] = "Truyền thông Thiên Mỹ"
+            m["星空传媒"] = "Truyền thông Tinh Không"
+            m["蜜桃传媒"] = "Truyền thông Mật Đào"
+            m["糖心"] = "Đường Tâm"
+            m["糖心Vlog"] = "Đường Tâm Vlog"
+            m["探花"] = "Khám phá"
+            m["黑料"] = "Hậu trường"
+            m["吃瓜"] = "Giải trí"
+            m["网曝"] = "Tin nóng"
+        }
 
-        private val EXACT_EP_DICT: Map<String, String> = mapOf(
-            "正片" to "Bản chính",
-            "高清" to "HD",
-            "超清" to "Full HD",
-            "蓝光" to "Blu-ray",
-            "全集" to "Trọn bộ",
-            "完结" to "Hoàn tất",
-            "已完结" to "Hoàn tất",
-            "大结局" to "Tập cuối",
-            "预告" to "Trailer",
-            "先导片" to "Teaser",
-            "花絮" to "Hậu trường",
-            "番外" to "Ngoại truyện"
-        )
+        private val CATEGORY_DICT_LOWER: Map<String, String> = buildCategoryDictLower()
 
-        private val TOKEN_REPLACEMENTS: List<Pair<String, String>> = listOf(
-            "已完结" to "Hoàn tất",
-            "连载中" to "Đang phát sóng",
-            "更新中" to "Đang cập nhật",
-            "中文字幕" to "Phụ đề",
-            "中字" to "Phụ đề",
-            "国语" to "Lồng tiếng",
-            "普通话" to "Tiếng Trung",
-            "粤语" to "Tiếng Quảng",
-            "英语" to "Tiếng Anh",
-            "韩语" to "Tiếng Hàn",
-            "日语" to "Tiếng Nhật",
-            "抢先版" to "Bản sớm",
-            "无删减" to "Bản đầy đủ",
-            "未删减" to "Bản đầy đủ",
-            "先导片" to "Teaser",
-            "大结局" to "Tập cuối",
-            "正片" to "Bản chính",
-            "预告" to "Trailer",
-            "花絮" to "Hậu trường",
-            "番外" to "Ngoại truyện",
-            "超清" to "Full HD",
-            "蓝光" to "Blu-ray",
-            "高清" to "HD",
-            "全集" to "Trọn bộ",
-            "完结" to "Hoàn tất",
-            "更新至" to "Cập nhật",
-            "期" to "Kỳ",
-            "集" to "Tập"
-        )
+        private fun buildCategoryDictLower(): Map<String, String> = HashMap<String, String>(44).apply {
+            put("all", "Tất cả")
+            put("movie", "Phim lẻ")
+            put("movies", "Phim lẻ")
+            put("film", "Phim lẻ")
+            put("series", "Phim bộ")
+            put("tv shows", "TV Show")
+            put("tv series", "Phim bộ")
+            put("drama", "Chính kịch")
+            put("action", "Hành động")
+            put("comedy", "Hài hước")
+            put("romance", "Tình cảm")
+            put("horror", "Kinh dị")
+            put("thriller", "Giật gân")
+            put("sci-fi", "Viễn tưởng")
+            put("animation", "Hoạt hình")
+            put("anime", "Anime")
+            put("documentary", "Tài liệu")
+            put("variety", "TV Show")
+            put("crime", "Hình sự")
+            put("mystery", "Bí ẩn")
+            put("fantasy", "Kỳ ảo")
+            put("adventure", "Phiêu lưu")
+            put("war", "Chiến tranh")
+            put("family", "Gia đình")
+            put("kids", "Thiếu nhi")
+            put("sports", "Thể thao")
+            put("news", "Tin tức")
+            put("hidden cam", "Quay lén")
+            put("hidden camera", "Quay lén")
+            put("spycam", "Quay lén")
+            put("spy cam", "Quay lén")
+            put("voyeur", "Quay lén")
+            put("candid", "Quay lén")
+            put("upskirt", "Quay lén")
+            put("peeping", "Quay lén")
+            put("quay len", "Quay lén")
+            put("quay lén", "Quay lén")
+        }
+
+        private val AREA_DICT: Map<String, String> = buildAreaDict()
+
+        private fun buildAreaDict(): Map<String, String> = HashMap<String, String>(44).apply {
+            put("中国大陆", "Trung Quốc")
+            put("大陆", "Trung Quốc")
+            put("中国", "Trung Quốc")
+            put("内地", "Trung Quốc")
+            put("中国香港", "Hồng Kông")
+            put("香港", "Hồng Kông")
+            put("中国台湾", "Đài Loan")
+            put("台湾", "Đài Loan")
+            put("臺灣", "Đài Loan")
+            put("韩国", "Hàn Quốc")
+            put("韓國", "Hàn Quốc")
+            put("日本", "Nhật Bản")
+            put("日韩", "Nhật - Hàn")
+            put("美国", "Mỹ")
+            put("美國", "Mỹ")
+            put("欧美", "Âu Mỹ")
+            put("歐美", "Âu Mỹ")
+            put("亚洲", "Châu Á")
+            put("亞洲", "Châu Á")
+            put("英国", "Anh")
+            put("法國", "Pháp")
+            put("法国", "Pháp")
+            put("德国", "Đức")
+            put("泰国", "Thái Lan")
+            put("越南", "Việt Nam")
+            put("印度", "Ấn Độ")
+            put("俄罗斯", "Nga")
+            put("加拿大", "Canada")
+            put("澳大利亚", "Úc")
+            put("西班牙", "Tây Ban Nha")
+            put("意大利", "Ý")
+            put("新加坡", "Singapore")
+            put("马来西亚", "Malaysia")
+            put("菲律宾", "Philippines")
+            put("其他", "Khác")
+            put("未知", "Đang cập nhật")
+        }
+
+        private val AREA_DICT_LOWER: Map<String, String> = buildAreaDictLower()
+
+        private fun buildAreaDictLower(): Map<String, String> = HashMap<String, String>(20).apply {
+            put("china", "Trung Quốc")
+            put("korea", "Hàn Quốc")
+            put("south korea", "Hàn Quốc")
+            put("japan", "Nhật Bản")
+            put("usa", "Mỹ")
+            put("united states", "Mỹ")
+            put("uk", "Anh")
+            put("france", "Pháp")
+            put("thailand", "Thái Lan")
+            put("hong kong", "Hồng Kông")
+            put("taiwan", "Đài Loan")
+            put("vietnam", "Việt Nam")
+            put("india", "Ấn Độ")
+            put("other", "Khác")
+        }
+
+        private val EXACT_EP_DICT: Map<String, String> = buildExactEpDict()
+
+        private fun buildExactEpDict(): Map<String, String> = HashMap<String, String>(16).apply {
+            put("正片", "Bản chính")
+            put("高清", "HD")
+            put("超清", "Full HD")
+            put("蓝光", "Blu-ray")
+            put("全集", "Trọn bộ")
+            put("完结", "Hoàn tất")
+            put("已完结", "Hoàn tất")
+            put("大结局", "Tập cuối")
+            put("预告", "Trailer")
+            put("先导片", "Teaser")
+            put("花絮", "Hậu trường")
+            put("番外", "Ngoại truyện")
+        }
+
+        private val TOKEN_REPLACEMENTS: List<Pair<String, String>> = buildTokenReplacements()
+
+        private fun buildTokenReplacements(): List<Pair<String, String>> = ArrayList<Pair<String, String>>(32).apply {
+            add("已完结" to "Hoàn tất")
+            add("连载中" to "Đang phát sóng")
+            add("更新中" to "Đang cập nhật")
+            add("中文字幕" to "Phụ đề")
+            add("中字" to "Phụ đề")
+            add("国语" to "Lồng tiếng")
+            add("普通话" to "Tiếng Trung")
+            add("粤语" to "Tiếng Quảng")
+            add("英语" to "Tiếng Anh")
+            add("韩语" to "Tiếng Hàn")
+            add("日语" to "Tiếng Nhật")
+            add("抢先版" to "Bản sớm")
+            add("无删减" to "Bản đầy đủ")
+            add("未删减" to "Bản đầy đủ")
+            add("先导片" to "Teaser")
+            add("大结局" to "Tập cuối")
+            add("正片" to "Bản chính")
+            add("预告" to "Trailer")
+            add("花絮" to "Hậu trường")
+            add("番外" to "Ngoại truyện")
+            add("超清" to "Full HD")
+            add("蓝光" to "Blu-ray")
+            add("高清" to "HD")
+            add("全集" to "Trọn bộ")
+            add("完结" to "Hoàn tất")
+            add("更新至" to "Cập nhật")
+            add("期" to "Kỳ")
+            add("集" to "Tập")
+        }
     }
 }

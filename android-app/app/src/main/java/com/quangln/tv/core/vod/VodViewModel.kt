@@ -55,6 +55,7 @@ data class VodUiState(
     val resolvingEpisodeLabel: String = "",
     val resolvedEpisodeStreams: List<VodEpisode> = emptyList(),
     val resolvedEpisodeError: String? = null,
+    val stremioConfigureUrl: String? = null,
     val stremioSubtitles: List<VodSubtitleTrackOption> = emptyList(),
     val detailPreview: VodVideoPreviewResult? = null,
     val detailPreviewLoading: Boolean = false,
@@ -1641,6 +1642,7 @@ class VodViewModel(
                 resolvingEpisodeLabel = "",
                 resolvedEpisodeStreams = emptyList(),
                 resolvedEpisodeError = null,
+                stremioConfigureUrl = null,
                 stremioSubtitles = emptyList(),
                 detailPreview = null,
                 detailPreviewLoading = false
@@ -1661,6 +1663,7 @@ class VodViewModel(
             resolvingEpisodeLabel = "",
             resolvedEpisodeStreams = emptyList(),
             resolvedEpisodeError = null,
+            stremioConfigureUrl = null,
             stremioSubtitles = emptyList(),
             detailPreview = null,
             detailPreviewLoading = false
@@ -1712,17 +1715,29 @@ class VodViewModel(
                 }
             }.onFailure { err ->
                 if (detailRequestSeq != reqId) return@onFailure
-                if (err is LiveCamRipsSessionRequiredException) {
-                    _state.value = _state.value.copy(
-                        detailLoading = false,
-                        detailError = err.message,
-                        sessionVerificationUrl = err.targetUrl
-                    )
-                } else {
-                    _state.value = _state.value.copy(
-                        detailLoading = false,
-                        detailError = err.message ?: "Không tải được chi tiết phim"
-                    )
+                when (err) {
+                    is LiveCamRipsSessionRequiredException -> {
+                        _state.value = _state.value.copy(
+                            detailLoading = false,
+                            detailError = err.message,
+                            sessionVerificationUrl = err.targetUrl,
+                            stremioConfigureUrl = null
+                        )
+                    }
+                    is StremioConfigRequiredException -> {
+                        _state.value = _state.value.copy(
+                            detailLoading = false,
+                            detailError = err.message,
+                            stremioConfigureUrl = err.configureUrl
+                        )
+                    }
+                    else -> {
+                        _state.value = _state.value.copy(
+                            detailLoading = false,
+                            detailError = err.message ?: "Không tải được chi tiết phim",
+                            stremioConfigureUrl = null
+                        )
+                    }
                 }
             }
         }
@@ -1751,6 +1766,7 @@ class VodViewModel(
                 resolvingEpisodeLabel = episode.label,
                 resolvedEpisodeStreams = emptyList(),
                 resolvedEpisodeError = null,
+                stremioConfigureUrl = null,
                 stremioSubtitles = emptyList()
             )
         }
@@ -1774,7 +1790,8 @@ class VodViewModel(
                     it.copy(
                         resolvingEpisodeVideoId = null,
                         resolvedEpisodeStreams = res.episodes,
-                        resolvedEpisodeError = null
+                        resolvedEpisodeError = null,
+                        stremioConfigureUrl = null
                     )
                 }
                 val best = res.episodes.firstOrNull { !it.isEmbed } ?: res.episodes.first()
@@ -1784,11 +1801,38 @@ class VodViewModel(
                     it.copy(
                         resolvingEpisodeVideoId = null,
                         resolvedEpisodeStreams = emptyList(),
-                        resolvedEpisodeError = res.diagnosticMessage ?: "Chưa tìm thấy nguồn phát cho ${episode.label}"
+                        resolvedEpisodeError = res.diagnosticMessage ?: "Chưa tìm thấy nguồn phát cho ${episode.label}",
+                        stremioConfigureUrl = res.configureUrl
                     )
                 }
             }
         }
+    }
+
+    fun onStremioAddonConfigured(sourceId: String, oldBaseUrl: String, newManifestUrl: String) {
+        val cleanNew = newManifestUrl.trim()
+        if (cleanNew.isBlank()) return
+        repository.invalidateStremioManifestCache(oldBaseUrl)
+        repository.invalidateStremioManifestCache(cleanNew)
+        allKnownSources = allKnownSources.map {
+            if (it.id == sourceId) it.copy(baseUrl = cleanNew) else it
+        }
+        _state.update { cur ->
+            cur.copy(
+                customApiUrl = if (cur.activeSourceId == sourceId) cleanNew else cur.customApiUrl,
+                stremioConfigureUrl = null,
+                detailError = null,
+                resolvedEpisodeError = null
+            )
+        }
+        val currentDetail = _state.value.detail ?: return
+        openDetail(
+            currentDetail.copy(
+                sourceBaseUrl = if (currentDetail.sourceId == sourceId || currentDetail.sourceBaseUrl.isBlank()) cleanNew else currentDetail.sourceBaseUrl,
+                referer = if (currentDetail.sourceId == sourceId || currentDetail.sourceBaseUrl.isBlank()) cleanNew else currentDetail.referer,
+                episodes = emptyList()
+            )
+        )
     }
 
     private fun fetchStremioSubtitlesForVideo(
@@ -1867,6 +1911,7 @@ class VodViewModel(
                 resolvingEpisodeLabel = "",
                 resolvedEpisodeStreams = emptyList(),
                 resolvedEpisodeError = null,
+                stremioConfigureUrl = null,
                 stremioSubtitles = emptyList(),
                 detailPreview = null,
                 detailPreviewLoading = false
@@ -1893,6 +1938,7 @@ class VodViewModel(
             resolvingEpisodeLabel = "",
             resolvedEpisodeStreams = emptyList(),
             resolvedEpisodeError = null,
+            stremioConfigureUrl = null,
             stremioSubtitles = emptyList(),
             detailPreview = null,
             detailPreviewLoading = false

@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+import com.quangln.tv.core.vod.NormalizedRect
+
 @Composable
 fun VodSubtitleCaptionBar(
     cueText: String,
@@ -33,7 +35,9 @@ fun VodSubtitleCaptionBar(
     isSpeakingDub: Boolean,
     speakerLabel: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hardsubBlurMask: Boolean = false,
+    activeHardsubBox: NormalizedRect? = null
 ) {
     val clean = cueText.trim()
     if (clean.isEmpty() && !isSpeakingDub) return
@@ -73,10 +77,12 @@ fun VodSubtitleCaptionBar(
         }
 
         if (clean.isNotEmpty()) {
+            val maskActive = hardsubBlurMask && activeHardsubBox != null
             Surface(
-                color = Color(0xB8020617),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.widthIn(max = 720.dp)
+                color = if (maskActive) Color(0xEC020617) else Color(0xB8020617),
+                shape = RoundedCornerShape(if (maskActive) 8.dp else 10.dp),
+                border = if (maskActive) BorderStroke(0.5.dp, Color(0x44FFFFFF)) else null,
+                modifier = Modifier.widthIn(max = if (maskActive) 820.dp else 720.dp)
             ) {
                 Text(
                     text = clean,
@@ -92,7 +98,10 @@ fun VodSubtitleCaptionBar(
                             blurRadius = 3.5f
                         )
                     ),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(
+                        horizontal = if (maskActive) 20.dp else 14.dp,
+                        vertical = if (maskActive) 9.dp else 6.dp
+                    )
                 )
             }
         }

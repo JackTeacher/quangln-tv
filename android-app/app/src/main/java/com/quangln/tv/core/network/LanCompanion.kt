@@ -30,13 +30,17 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class DiscoveredTv(
     val name: String,
     val ip: String,
     val port: Int,
-    val baseUrl: String
+    val baseUrl: String,
+    val pairingPin: String = ""
 )
 
 /**
@@ -46,6 +50,8 @@ data class DiscoveredTv(
 class TvCompanionServer(
     private val port: Int = DEFAULT_HTTP_PORT,
     private val discoveryPort: Int = DEFAULT_UDP_PORT,
+    private val requirePin: Boolean = true,
+    val pairingPin: String = generatePairingPin(),
     private val getStatusText: () -> String,
     private val onRemoteCommand: (action: String, value: String) -> String,
     private val onSyncPayload: (CompanionSyncPayload) -> String,
@@ -87,6 +93,11 @@ class TvCompanionServer(
         return "http://$ip:$port"
     }
 
+    fun getQrCompanionUrl(): String {
+        val base = getCompanionBaseUrl()
+        return if (requirePin && pairingPin.isNotBlank()) "$base/?pin=$pairingPin" else base
+    }
+
     private fun startHttpLoop() {
         httpJob = scope.launch {
             val ss = runCatching { ServerSocket(port) }.getOrNull() ?: return@launch
@@ -110,7 +121,7 @@ class TvCompanionServer(
                 if (runCatching { sock.receive(packet) }.isFailure) break
                 val msg = String(packet.data, 0, packet.length, Charsets.UTF_8).trim()
                 if (msg == DISCOVERY_PROBE) {
-                    val replyText = "$DISCOVERY_REPLY|${Build.MODEL}|$port"
+                    val replyText = "$DISCOVERY_REPLY|${Build.MODEL}|$port|$pairingPin"
                     val replyBytes = replyText.toByteArray(Charsets.UTF_8)
                     val resp = DatagramPacket(replyBytes, replyBytes.size, packet.address, packet.port)
                     runCatching { sock.send(resp) }
@@ -131,7 +142,7 @@ class TvCompanionServer(
                 append("Content-Type: $contentType; charset=utf-8\r\n")
                 append("Access-Control-Allow-Origin: *\r\n")
                 append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
-                append("Access-Control-Allow-Headers: Content-Type\r\n")
+                append("Access-Control-Allow-Headers: Content-Type, Authorization, X-Quangln-Pin\r\n")
                 append("Content-Length: ${bodyBytes.size}\r\n")
                 append("Connection: close\r\n\r\n")
             }
@@ -144,11 +155,20 @@ class TvCompanionServer(
 
     private fun routeRequest(req: ParsedHttpRequest): Triple<String, String, String> {
         if (req.method == "OPTIONS") return Triple("204 No Content", "text/plain", "")
+        if (req.method == "POST" && req.path.startsWith("/api/")) {
+            if (requirePin && !isAuthorizedPin(req.headers, req.queryPin, pairingPin)) {
+                return Triple(
+                    "401 Unauthorized",
+                    "application/json",
+                    """{"ok":false,"message":"Sai hoặc thiếu mã PIN ghép nối TV (6 số)"}"""
+                )
+            }
+        }
         return when {
             req.method == "GET" && req.path == "/" ->
                 Triple("200 OK", "text/html", WEB_REMOTE_HTML)
             req.method == "GET" && req.path == "/api/info" ->
-                Triple("200 OK", "application/json", """{"device":"${Build.MODEL}","status":"${getStatusText().replace("\"", "'")}"}""")
+                Triple("200 OK", "application/json", """{"device":"${Build.MODEL}","pinRequired":$requirePin,"status":"${getStatusText().replace("\"", "'")}"}""")
             req.method == "POST" && req.path == "/api/remote" -> {
                 val parsed = runCatching { json.parseToJsonElement(req.body).jsonObject }.getOrNull()
                 val action = parsed?.get("action")?.jsonPrimitive?.content.orEmpty()
@@ -189,7 +209,13 @@ class TvCompanionServer(
         }
     }
 
-    private data class ParsedHttpRequest(val method: String, val path: String, val body: String)
+    private data class ParsedHttpRequest(
+        val method: String,
+        val path: String,
+        val queryPin: String,
+        val headers: Map<String, String>,
+        val body: String
+    )
 
     private fun readHttpRequest(input: BufferedInputStream): ParsedHttpRequest? {
         val headerBuf = ByteArrayOutputStream()
@@ -211,11 +237,20 @@ class TvCompanionServer(
         val lines = rawHeader.split("\r\n")
         val firstParts = lines.firstOrNull()?.split(" ") ?: return null
         if (firstParts.size < 2) return null
-        val method = firstParts[0].uppercase()
-        val path = firstParts[1].substringBefore("?")
-        val contentLength = lines
-            .firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
-            ?.substringAfter(":")?.trim()?.toIntOrNull()?.coerceIn(0, 512_000) ?: 0
+        val method = firstParts[0].uppercase(Locale.US)
+        val rawTarget = firstParts[1]
+        val path = rawTarget.substringBefore("?")
+        val queryPin = MobileCompanionClient.extractPairingPin(rawTarget)
+        val headers = LinkedHashMap<String, String>()
+        for (i in 1 until lines.size) {
+            val line = lines[i]
+            val colon = line.indexOf(':')
+            if (colon > 0) {
+                headers[line.substring(0, colon).trim().lowercase(Locale.US)] =
+                    line.substring(colon + 1).trim()
+            }
+        }
+        val contentLength = headers["content-length"]?.toIntOrNull()?.coerceIn(0, 512_000) ?: 0
 
         val bodyBytes = if (contentLength > 0) {
             val buf = ByteArray(contentLength)
@@ -229,7 +264,7 @@ class TvCompanionServer(
         } else {
             ""
         }
-        return ParsedHttpRequest(method, path, bodyBytes)
+        return ParsedHttpRequest(method, path, queryPin, headers, bodyBytes)
     }
 
     companion object {
@@ -237,6 +272,31 @@ class TvCompanionServer(
         const val DEFAULT_UDP_PORT = 8789
         const val DISCOVERY_PROBE = "QUANGLN_TV_DISCOVER"
         const val DISCOVERY_REPLY = "QUANGLN_TV_HERE"
+        const val PIN_HEADER_NAME = "X-Quangln-Pin"
+
+        private val secureRandom = SecureRandom()
+
+        fun generatePairingPin(): String = "%06d".format(Locale.US, secureRandom.nextInt(1_000_000))
+
+        internal fun isAuthorizedPin(
+            headers: Map<String, String>,
+            queryPin: String,
+            expectedPin: String
+        ): Boolean {
+            if (expectedPin.isBlank()) return true
+            val headerPin = headers[PIN_HEADER_NAME.lowercase(Locale.US)].orEmpty().trim()
+            val bearerPin = headers["authorization"]
+                ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
+                ?.substringAfter(" ")
+                ?.trim()
+                .orEmpty()
+            val candidate = headerPin.ifBlank { bearerPin }.ifBlank { queryPin.trim() }
+            if (candidate.isEmpty()) return false
+            return MessageDigest.isEqual(
+                candidate.toByteArray(Charsets.UTF_8),
+                expectedPin.toByteArray(Charsets.UTF_8)
+            )
+        }
 
         fun findLocalIpv4Address(): String? {
             return runCatching {
@@ -274,6 +334,7 @@ class TvCompanionServer(
             <body>
               <div class="card">
                 <h2>Remote QUANGLN TV</h2>
+                <input id="pin" placeholder="Mã PIN ghép nối 6 số trên TV" maxlength="6" inputmode="numeric" />
                 <input id="q" placeholder="Tên kênh (VTV1, VTV5, Vĩnh Long...)" />
                 <button style="width:100%;margin-bottom:8px" onclick="cmd('select_channel',document.getElementById('q').value)">Mở kênh trên TV</button>
                 <div class="grid">
@@ -306,22 +367,31 @@ class TvCompanionServer(
                 <div id="vodStatus" style="font-size:13px;color:#34d399;margin-top:6px"></div>
               </div>
               <script>
+                const pinInput = document.getElementById('pin');
+                const initialPin = new URLSearchParams(window.location.search).get('pin') || '';
+                if (initialPin && pinInput) pinInput.value = initialPin;
+                function authHeaders(){
+                  const h = {'Content-Type':'application/json'};
+                  const p = (pinInput && pinInput.value ? pinInput.value : initialPin).trim();
+                  if (p) h['X-Quangln-Pin'] = p;
+                  return h;
+                }
                 async function cmd(action,value){
-                  const r = await fetch('/api/remote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})});
+                  const r = await fetch('/api/remote',{method:'POST',headers:authHeaders(),body:JSON.stringify({action,value})});
                   const j = await r.json();
                   document.getElementById('status').textContent = j.message || 'Đã gửi lệnh';
                 }
                 async function pushM3u(){
                   const m3u = document.getElementById('m3u').value;
                   const isp = document.getElementById('isp').value;
-                  const r = await fetch('/api/m3u',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({m3u,isp})});
+                  const r = await fetch('/api/m3u',{method:'POST',headers:authHeaders(),body:JSON.stringify({m3u,isp})});
                   const j = await r.json();
                   document.getElementById('status').textContent = j.message || 'Đã gửi M3U';
                 }
                 async function pushVod(){
                   const name = document.getElementById('vodName').value;
                   const url = document.getElementById('vodUrl').value;
-                  const r = await fetch('/api/vod-source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,url})});
+                  const r = await fetch('/api/vod-source',{method:'POST',headers:authHeaders(),body:JSON.stringify({name,url})});
                   const j = await r.json();
                   const msg = j.message || 'Đã gửi nguồn phim';
                   document.getElementById('vodStatus').textContent = msg;
@@ -386,8 +456,15 @@ object MobileCompanionClient {
                         val parts = text.split("|")
                         val name = parts.getOrNull(1).orEmpty().ifBlank { "Android TV" }
                         val port = parts.getOrNull(2)?.toIntOrNull() ?: TvCompanionServer.DEFAULT_HTTP_PORT
+                        val pin = parts.getOrNull(3).orEmpty().trim()
                         val ip = recv.address.hostAddress ?: continue
-                        found[ip] = DiscoveredTv(name = name, ip = ip, port = port, baseUrl = "http://$ip:$port")
+                        found[ip] = DiscoveredTv(
+                            name = name,
+                            ip = ip,
+                            port = port,
+                            baseUrl = "http://$ip:$port",
+                            pairingPin = pin
+                        )
                     }
                 }
             }
@@ -395,23 +472,44 @@ object MobileCompanionClient {
         found.values.toList()
     }
 
-    suspend fun sendRemoteCommand(baseUrl: String, action: String, value: String = ""): Result<String> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val safeUrl = baseUrl.trim().trimEnd('/')
-                val payload = """{"action":"${action.replace("\"", "")}","value":"${value.replace("\"", "\\\"")}"}"""
-                val req = Request.Builder()
-                    .url("$safeUrl/api/remote")
-                    .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                    val body = resp.body?.string().orEmpty()
-                    runCatching { json.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
-                        ?: "Đã gửi lệnh tới TV"
+    fun extractPairingPin(input: String): String {
+        val noFragment = input.trim().substringBefore('#')
+        val query = noFragment.substringAfter('?', missingDelimiterValue = "")
+        if (query.isEmpty()) return ""
+        return query.split('&')
+            .firstOrNull { it.startsWith("pin=", ignoreCase = true) }
+            ?.substringAfter('=')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            .orEmpty()
+    }
+
+    suspend fun sendRemoteCommand(
+        baseUrl: String,
+        action: String,
+        value: String = "",
+        pin: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val effectivePin = pin.trim().ifBlank { extractPairingPin(baseUrl) }
+            val safeUrl = normalizeTvBaseUrl(baseUrl)
+            if (safeUrl.isBlank()) error("Chưa nhập địa chỉ TV")
+            val payload = """{"action":"${action.replace("\"", "")}","value":"${value.replace("\"", "\\\"")}"}"""
+            val req = Request.Builder()
+                .url("$safeUrl/api/remote")
+                .apply {
+                    if (effectivePin.isNotEmpty()) header(TvCompanionServer.PIN_HEADER_NAME, effectivePin)
                 }
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                val body = resp.body?.string().orEmpty()
+                runCatching { json.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
+                    ?: "Đã gửi lệnh tới TV"
             }
         }
+    }
 
     fun normalizeTvBaseUrl(input: String): String {
         val clean = input.trim()
@@ -437,42 +535,58 @@ object MobileCompanionClient {
         }
     }
 
-    suspend fun castChannelToTv(baseUrl: String, channel: Channel, streamIndex: Int = 0): Result<String> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val safeUrl = normalizeTvBaseUrl(baseUrl)
-                if (safeUrl.isBlank()) error("Chưa nhập địa chỉ TV")
-                val bodyJson = json.encodeToString(CastChannelPayload(channel = channel, streamIndex = streamIndex))
-                val req = Request.Builder()
-                    .url("$safeUrl/api/cast")
-                    .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                    val body = resp.body?.string().orEmpty()
-                    runCatching { json.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
-                        ?: "Đã phát ${channel.name} lên TV!"
+    suspend fun castChannelToTv(
+        baseUrl: String,
+        channel: Channel,
+        streamIndex: Int = 0,
+        pin: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val effectivePin = pin.trim().ifBlank { extractPairingPin(baseUrl) }
+            val safeUrl = normalizeTvBaseUrl(baseUrl)
+            if (safeUrl.isBlank()) error("Chưa nhập địa chỉ TV")
+            val bodyJson = json.encodeToString(CastChannelPayload(channel = channel, streamIndex = streamIndex))
+            val req = Request.Builder()
+                .url("$safeUrl/api/cast")
+                .apply {
+                    if (effectivePin.isNotEmpty()) header(TvCompanionServer.PIN_HEADER_NAME, effectivePin)
                 }
+                .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                val body = resp.body?.string().orEmpty()
+                runCatching { json.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
+                    ?: "Đã phát ${channel.name} lên TV!"
             }
         }
+    }
 
-    suspend fun pushSyncPayload(baseUrl: String, payload: CompanionSyncPayload): Result<String> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val safeUrl = baseUrl.trim().trimEnd('/')
-                val bodyJson = json.encodeToString(payload)
-                val req = Request.Builder()
-                    .url("$safeUrl/api/sync")
-                    .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    .build()
-                http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                    val body = resp.body?.string().orEmpty()
-                    runCatching { json.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
-                        ?: "Đã đồng bộ sang TV"
+    suspend fun pushSyncPayload(
+        baseUrl: String,
+        payload: CompanionSyncPayload,
+        pin: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val effectivePin = pin.trim().ifBlank { extractPairingPin(baseUrl) }
+            val safeUrl = normalizeTvBaseUrl(baseUrl)
+            if (safeUrl.isBlank()) error("Chưa nhập địa chỉ TV")
+            val bodyJson = json.encodeToString(payload)
+            val req = Request.Builder()
+                .url("$safeUrl/api/sync")
+                .apply {
+                    if (effectivePin.isNotEmpty()) header(TvCompanionServer.PIN_HEADER_NAME, effectivePin)
                 }
+                .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                val body = resp.body?.string().orEmpty()
+                runCatching { json.parseToJsonElement(body).jsonObject["message"]?.jsonPrimitive?.content }.getOrNull()
+                    ?: "Đã đồng bộ sang TV"
             }
         }
+    }
 
     fun buildInlineOrUrlChannels(rawOrUrl: String, ispTag: String): List<Channel> {
         return if ("#EXTINF" in rawOrUrl) {

@@ -51,16 +51,18 @@ fun TvLiveVietsubOverlay(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val uiState by viewModel.liveTvVietsubState.collectAsStateWithLifecycle()
     val modelsState by viewModel.vietsubModelsState.collectAsStateWithLifecycle()
+    val diagState by viewModel.vietsubDiagnosticsState.collectAsStateWithLifecycle()
     val cfg = settings.liveTvVietsubConfig
     val firstFocus = remember { FocusRequester() }
     var editingUrlKeyboard by remember { mutableStateOf(false) }
+    var editingLanTranslateKeyboard by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         delay(80)
         runCatching { firstFocus.requestFocus() }
     }
 
-    BackHandler(enabled = !editingUrlKeyboard) { onDismiss() }
+    BackHandler(enabled = !editingUrlKeyboard && !editingLanTranslateKeyboard) { onDismiss() }
 
     Box(
         modifier = Modifier
@@ -165,6 +167,17 @@ fun TvLiveVietsubOverlay(
                                 }
                             )
                         }
+                        item {
+                            TvFocusButton(
+                                label = "Ưu tiên dịch ONNX: ${if (cfg.preferOnDeviceNeuralTranslate) "BẬT" else "TẮT"}",
+                                selected = cfg.preferOnDeviceNeuralTranslate,
+                                onClick = {
+                                    viewModel.updateLiveTvVietsubConfig {
+                                        it.copy(preferOnDeviceNeuralTranslate = !it.preferOnDeviceNeuralTranslate)
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -198,9 +211,10 @@ fun TvLiveVietsubOverlay(
                         val credInfo = when (cfg.resolvedEngine) {
                             LiveAsrEngine.ON_DEVICE_AI -> when {
                                 !modelsState.fullOfflineAsrReady -> "⚠ Chưa tải gói AI Offline (~230 MB)"
+                                cfg.llmEmotionTranslateEnabled && cfg.lanTranslateUrl.isNotBlank() -> "✓ AI Offline + Dịch Ollama LAN (0-Key)"
                                 cfg.llmEmotionTranslateEnabled && cfg.groqApiKey.isNotBlank() -> "✓ AI Offline + Dịch cảm xúc LLM (Groq đã đồng bộ)"
                                 cfg.llmEmotionTranslateEnabled && cfg.geminiApiKey.isNotBlank() -> "✓ AI Offline + Dịch cảm xúc LLM (Gemini đã đồng bộ)"
-                                else -> "✓ Sẵn sàng chạy AI Offline 0-Key trên TV (gửi Groq/Gemini Key từ Mobile để nâng cảm xúc)"
+                                else -> "✓ Sẵn sàng chạy AI Offline 0-Key trên TV (thêm URL Ollama LAN hoặc gửi Groq/Gemini Key từ Mobile)"
                             }
                             LiveAsrEngine.GEMINI_AUDIO ->
                                 if (cfg.geminiApiKey.isNotBlank()) "✓ Đã có Gemini API Key (đã đồng bộ)" else "⚠ Chưa có Gemini Key — hãy nhập trên app Mobile rồi bấm Gửi sang TV"
@@ -216,7 +230,23 @@ fun TvLiveVietsubOverlay(
                                 accent = accent,
                                 onDownload = { viewModel.downloadOnDeviceVietsubModels() },
                                 onCancel = { viewModel.cancelOnDeviceVietsubDownload() },
-                                onDelete = { viewModel.deleteOnDeviceVietsubModels() }
+                                onDelete = { viewModel.deleteOnDeviceVietsubModels() },
+                                selectedPreferredAsrId = cfg.preferredOnDeviceAsrId,
+                                onSelectPreferredAsr = { prefId ->
+                                    viewModel.updateLiveTvVietsubConfig { it.copy(preferredOnDeviceAsrId = prefId) }
+                                },
+                                onDownloadPack = { pack -> viewModel.downloadOnDeviceAsrPack(pack) },
+                                onDeletePack = { pack -> viewModel.deleteOnDeviceAsrPack(pack) },
+                                diagnosticsState = diagState,
+                                onRunSelfTest = { viewModel.runVietsubSelfTest() },
+                                onDownloadSpeakerPack = { viewModel.downloadSpeakerDiarizationPack() },
+                                onDeleteSpeakerPack = { viewModel.deleteSpeakerDiarizationPack() },
+                                onDownloadTranslatePack = { pack -> viewModel.downloadOnDeviceTranslatePack(pack) },
+                                onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) }
+                            )
+                            TvFocusButton(
+                                label = if (cfg.lanTranslateUrl.isNotBlank()) "✓ Dịch Ollama LAN: ${cfg.lanTranslateUrl}" else "Nhập URL Dịch Ollama LAN (0-Key)...",
+                                onClick = { editingLanTranslateKeyboard = true }
                             )
                         }
                         if (cfg.resolvedEngine == LiveAsrEngine.CUSTOM_LAN_WHISPER) {
@@ -265,6 +295,21 @@ fun TvLiveVietsubOverlay(
             },
             onDismiss = { editingUrlKeyboard = false },
             title = "URL Server Whisper PC/NAS LAN",
+            placeholder = "http://192.168.1.10:8790",
+            maxLength = 140,
+            urlMode = true
+        )
+    }
+
+    if (editingLanTranslateKeyboard) {
+        TvVirtualKeyboardModal(
+            initialText = cfg.lanTranslateUrl,
+            onConfirm = { url ->
+                editingLanTranslateKeyboard = false
+                viewModel.updateLiveTvVietsubConfig { it.copy(lanTranslateUrl = url.trim()) }
+            },
+            onDismiss = { editingLanTranslateKeyboard = false },
+            title = "URL Dịch Ollama LAN (0-Key)",
             placeholder = "http://192.168.1.10:8790",
             maxLength = 140,
             urlMode = true

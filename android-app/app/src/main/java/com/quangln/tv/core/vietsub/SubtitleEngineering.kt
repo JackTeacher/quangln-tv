@@ -216,12 +216,177 @@ data class SubSyncResult(
     val confident: Boolean
 )
 
+data class SubSyncAnchor(
+    val centerMs: Long,
+    val offsetMs: Long,
+    val zScore: Float
+)
+
+data class PiecewiseSubSyncResult(
+    val anchors: List<SubSyncAnchor>,
+    val mode: String, // "CONSTANT" | "FPS_DRIFT" | "PIECEWISE_CUT"
+    val medianOffsetMs: Long,
+    val slope: Float,
+    val interceptMs: Long,
+    val confident: Boolean
+)
+
 /**
  * Pure-math ffsubsync-style subtitle auto-aligner using FFT cross-correlation over a 20ms speech activity grid.
+ * Supports both single-window alignment and Multi-Anchor Piecewise Sync 2.0 (FPS drift + mid-movie cuts).
  * Zero API key, runs in <1 second on Android phones and TV Boxes.
  */
 object KotlinSubSync {
     const val STEP_MS = 20L
+
+    /**
+     * Picks up to [maxAnchors] dialogue-dense window starts across Early (5-28%), Mid (38-62%),
+     * and Late (68-90%) bands so silent intros and end credits never starve Auto-Sync.
+     */
+    fun pickDialogueDenseWindows(
+        cues: List<VodSubtitleCue>,
+        totalDurationMs: Long,
+        windowMs: Long = 55_000L,
+        maxAnchors: Int = 3
+    ): List<Long> {
+        if (cues.isEmpty()) return emptyList()
+        val effectiveTotal = maxOf(totalDurationMs, cues.maxOf { it.endMs })
+        if (effectiveTotal <= windowMs * 2) return listOf(0L)
+
+        val bands = listOf(
+            0.05 to 0.28,
+            0.38 to 0.62,
+            0.68 to 0.90
+        ).take(maxAnchors.coerceIn(1, 3))
+
+        val picked = mutableListOf<Long>()
+        val maxStart = (effectiveTotal - windowMs).coerceAtLeast(0L)
+        for ((loFrac, hiFrac) in bands) {
+            val bandStart = (effectiveTotal * loFrac).toLong().coerceIn(0L, maxStart)
+            val bandEnd = (effectiveTotal * hiFrac).toLong().coerceIn(bandStart, maxStart)
+            var bestStart = bandStart
+            var bestDialogueMs = -1L
+            val step = (windowMs / 3).coerceAtLeast(10_000L)
+            var s = bandStart
+            while (s <= bandEnd) {
+                val e = s + windowMs
+                var overlapMs = 0L
+                for (c in cues) {
+                    if (c.endMs <= s) continue
+                    if (c.startMs >= e) break
+                    overlapMs += (minOf(c.endMs, e) - maxOf(c.startMs, s)).coerceAtLeast(0L)
+                }
+                if (overlapMs > bestDialogueMs) {
+                    bestDialogueMs = overlapMs
+                    bestStart = s
+                }
+                s += step
+            }
+            if (bestDialogueMs > 2_000L && picked.none { abs(it - bestStart) < windowMs / 2 }) {
+                picked.add(bestStart)
+            }
+        }
+        return picked.ifEmpty { listOf(0L) }.sorted()
+    }
+
+    /**
+     * Combines multiple FFT anchors to distinguish CONSTANT shift, FPS drift (23.976<->25),
+     * and mid-episode scene cuts / ad splices.
+     */
+    fun fitMultiAnchorSync(anchors: List<SubSyncAnchor>): PiecewiseSubSyncResult {
+        val valid = anchors.filter { it.zScore >= MULTI_ANCHOR_Z_SCORE }.sortedBy { it.centerMs }
+        if (valid.isEmpty()) {
+            return PiecewiseSubSyncResult(emptyList(), "CONSTANT", 0L, 0f, 0L, confident = false)
+        }
+        val sortedOffsets = valid.map { it.offsetMs }.sorted()
+        val median = if (sortedOffsets.size % 2 == 1) {
+            sortedOffsets[sortedOffsets.size / 2]
+        } else {
+            (sortedOffsets[sortedOffsets.size / 2 - 1] + sortedOffsets[sortedOffsets.size / 2]) / 2L
+        }
+        if (valid.size == 1) {
+            return PiecewiseSubSyncResult(valid, "CONSTANT", median, 0f, median, confident = valid[0].zScore >= CONFIDENT_Z_SCORE)
+        }
+
+        val maxMedianResidual = valid.maxOf { abs(it.offsetMs - median) }
+        if (maxMedianResidual <= 350L) {
+            return PiecewiseSubSyncResult(valid, "CONSTANT", median, 0f, median, confident = true)
+        }
+
+        val first = valid.first()
+        val last = valid.last()
+        val dt = (last.centerMs - first.centerMs).coerceAtLeast(1L).toDouble()
+        val slopeD = (last.offsetMs - first.offsetMs).toDouble() / dt
+        val interceptD = first.offsetMs.toDouble() - slopeD * first.centerMs.toDouble()
+        val maxLinearResidual = valid.maxOf { a ->
+            abs(a.offsetMs.toDouble() - (slopeD * a.centerMs.toDouble() + interceptD))
+        }
+
+        return if (maxLinearResidual <= 400.0 && abs(slopeD) in 0.002..0.06) {
+            PiecewiseSubSyncResult(
+                anchors = valid,
+                mode = "FPS_DRIFT",
+                medianOffsetMs = median,
+                slope = slopeD.toFloat(),
+                interceptMs = interceptD.toLong(),
+                confident = true
+            )
+        } else {
+            PiecewiseSubSyncResult(
+                anchors = valid,
+                mode = "PIECEWISE_CUT",
+                medianOffsetMs = median,
+                slope = 0f,
+                interceptMs = median,
+                confident = true
+            )
+        }
+    }
+
+    fun applyPiecewiseSyncToCues(
+        cues: List<VodSubtitleCue>,
+        result: PiecewiseSubSyncResult
+    ): List<VodSubtitleCue> {
+        if (cues.isEmpty() || !result.confident || result.anchors.isEmpty()) return cues
+        val sortedAnchors = result.anchors.sortedBy { it.centerMs }
+
+        fun offsetAt(timeMs: Long): Long = when (result.mode) {
+            "FPS_DRIFT" -> (result.slope.toDouble() * timeMs.toDouble() + result.interceptMs.toDouble()).toLong()
+            "PIECEWISE_CUT" -> {
+                if (timeMs <= sortedAnchors.first().centerMs) {
+                    sortedAnchors.first().offsetMs
+                } else if (timeMs >= sortedAnchors.last().centerMs) {
+                    sortedAnchors.last().offsetMs
+                } else {
+                    var chosen = sortedAnchors.first().offsetMs
+                    for (i in 0 until sortedAnchors.lastIndex) {
+                        val a = sortedAnchors[i]
+                        val b = sortedAnchors[i + 1]
+                        if (timeMs in a.centerMs..b.centerMs) {
+                            val diff = abs(b.offsetMs - a.offsetMs)
+                            chosen = if (diff > 1_200L) {
+                                // Step switch near midpoint for hard cuts / commercial splices
+                                if (timeMs - a.centerMs < b.centerMs - timeMs) a.offsetMs else b.offsetMs
+                            } else {
+                                val frac = (timeMs - a.centerMs).toDouble() / (b.centerMs - a.centerMs).coerceAtLeast(1L).toDouble()
+                                (a.offsetMs + (b.offsetMs - a.offsetMs) * frac).toLong()
+                            }
+                            break
+                        }
+                    }
+                    chosen
+                }
+            }
+            else -> result.medianOffsetMs
+        }
+
+        return cues.mapIndexed { idx, cue ->
+            val shift = offsetAt(cue.startMs)
+            val safeStart = (cue.startMs + shift).coerceAtLeast(0L)
+            val dur = (cue.endMs - cue.startMs).coerceAtLeast(500L)
+            cue.copy(index = idx, startMs = safeStart, endMs = safeStart + dur)
+        }
+    }
 
     fun estimateOffset(
         audioActivity20ms: FloatArray,
@@ -344,4 +509,5 @@ object KotlinSubSync {
     }
 
     private const val CONFIDENT_Z_SCORE = 3.2f
+    private const val MULTI_ANCHOR_Z_SCORE = 3.0f
 }

@@ -272,6 +272,10 @@ enum class ChannelHealth {
 data class AppVersionHistoryEntry(
     val versionCode: Int = 0,
     val versionName: String = "",
+    val date: String = "",
+    val title: String = "",
+    val category: String = "",
+    val highlights: List<String> = emptyList(),
     val notes: String = ""
 )
 
@@ -282,6 +286,9 @@ data class AppVersionInfo(
     val releaseNotes: String = "",
     val mobileApkUrl: String = "",
     val tvApkUrl: String = "",
+    val releasedAt: String = "",
+    val mobileSizeBytes: Long = 0L,
+    val tvSizeBytes: Long = 0L,
     val history: List<AppVersionHistoryEntry> = emptyList()
 )
 

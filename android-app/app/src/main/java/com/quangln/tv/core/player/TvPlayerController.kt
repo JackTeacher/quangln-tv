@@ -16,8 +16,10 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import android.webkit.CookieManager
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -90,7 +92,9 @@ data class SlotPlaybackState(
     val liveSubtitleText: String = "",
     val hasEmbeddedSubtitles: Boolean = false,
     val lastFailedStreamUrl: String = "",
-    val streamErrorCount: Int = 0
+    val streamErrorCount: Int = 0,
+    val lastFailedHttpCode: Int = 0,
+    val suggestWebViewFallbackUrl: String? = null
 ) {
     val activeStream: StreamSource?
         get() = channel?.streams?.getOrNull(activeStreamIndex)
@@ -141,8 +145,7 @@ class TvPlayerController(
     private val onStreamHealthReported: (channelId: String, health: ChannelHealth, latencyMs: Int) -> Unit = { _, _, _ -> }
 ) {
     companion object {
-        private const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 14; Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+        private const val DEFAULT_USER_AGENT = VodStreamHttpUtils.CHROME_131_MOBILE_UA
         private val YOUTUBE_ID_REGEX = Regex(""""videoId"\s*:\s*"([a-zA-Z0-9_-]{11})"""")
         private val YOUTUBE_SHORT_REGEX = Regex("""(?:youtu\.be/|youtube\.com/(?:watch\?v=|live/|embed/))([a-zA-Z0-9_-]{11})""")
     }
@@ -176,6 +179,8 @@ class TvPlayerController(
     private var statsJob: Job? = null
     private var ytResolveJob: Job? = null
     private var raceJob: Job? = null
+    private var vodRecoveryJob: Job? = null
+    private var vodHttpRecoveryAttemptedUrl: String? = null
     private var currentVolume: Float = 0f
     private var dubDuckMultiplier: Float = 1f
     private var duckJob: Job? = null
@@ -336,14 +341,30 @@ class TvPlayerController(
 
         override fun onPlayerError(error: PlaybackException) {
             cancelWatchdog()
-            val chName = _state.value.channel?.name ?: "Kênh"
-            val idx = _state.value.activeStreamIndex + 1
+            val cur = _state.value
+            val ch = cur.channel
+            val chName = ch?.name ?: "Kênh"
+            val idx = cur.activeStreamIndex + 1
+            val httpCode = VodStreamHttpUtils.extractHttpStatusCode(error)
+            val readable = VodStreamHttpUtils.formatReadablePlaybackError(error.errorCodeName, httpCode)
+            val logDetail = if (httpCode > 0) "$readable (${error.errorCodeName})" else readable
             onLog(
                 LogLevel.ERROR,
-                "[Media3 Error] Ô ${slotIndex + 1} ($chName) Nguồn #$idx: ${error.errorCodeName}"
+                "[Media3 Error] Ô ${slotIndex + 1} ($chName) Nguồn #$idx: $logDetail"
             )
-            if (isSlotActive) {
-                advanceToNextStream("Lỗi phát (${error.errorCodeName})")
+            if (!isSlotActive) return
+            val failedStream = cur.activeStream
+            val canTryVodRecovery = ch != null &&
+                ch.id.startsWith("vod_") &&
+                failedStream != null &&
+                vodHttpRecoveryAttemptedUrl != failedStream.url &&
+                ((error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    httpCode in setOf(0, 400, 401, 403, 405, 416, 421, 503)) ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED)
+            if (canTryVodRecovery) {
+                attemptVodHttpRecovery(ch, cur.activeStreamIndex, failedStream, error.errorCodeName, httpCode)
+            } else {
+                advanceToNextStream(readable, httpCode)
             }
         }
 
@@ -580,17 +601,22 @@ class TvPlayerController(
     }
 
     fun setDubDucking(ducked: Boolean, duckFactor: Float = 0.25f) {
-        val target = if (ducked) duckFactor.coerceIn(0.10f, 0.85f) else 1.0f
+        val target = if (ducked) duckFactor.coerceIn(0.08f, 0.85f) else 1.0f
         if (abs(dubDuckMultiplier - target) < 0.02f) return
         duckJob?.cancel()
-        val start = dubDuckMultiplier
+        val start = dubDuckMultiplier.coerceIn(0.05f, 1.0f)
+        val lnStart = kotlin.math.ln(start.toDouble())
+        val lnTarget = kotlin.math.ln(target.toDouble())
+        val steps = if (ducked) 5 else 10
+        val stepDelayMs = if (ducked) 11L else 28L // 55ms attack / 280ms smooth release
         duckJob = scope.launch {
-            val steps = 6
             for (step in 1..steps) {
-                val frac = step.toFloat() / steps.toFloat()
-                dubDuckMultiplier = start + (target - start) * frac
+                val t = step.toFloat() / steps.toFloat()
+                // Ease-out curve in log-dB space matches human loudness perception.
+                val eased = if (ducked) t else (1f - (1f - t) * (1f - t))
+                dubDuckMultiplier = kotlin.math.exp(lnStart + (lnTarget - lnStart) * eased).toFloat()
                 _player?.volume = currentVolume * dubDuckMultiplier
-                delay(24L)
+                delay(stepDelayMs)
             }
             dubDuckMultiplier = target
             _player?.volume = currentVolume * target
@@ -603,6 +629,8 @@ class TvPlayerController(
             cancelWatchdog()
             raceJob?.cancel()
             ytResolveJob?.cancel()
+            vodRecoveryJob?.cancel()
+            vodHttpRecoveryAttemptedUrl = null
             _player?.let {
                 it.playWhenReady = false
                 it.stop()
@@ -637,6 +665,8 @@ class TvPlayerController(
         raceJob?.cancel()
         cancelWatchdog()
         ytResolveJob?.cancel()
+        vodRecoveryJob?.cancel()
+        vodHttpRecoveryAttemptedUrl = null
 
         val ranked = router.rankStreams(streams, net, dataSaverOn5g)
         activeRouteOrder = ranked
@@ -715,6 +745,8 @@ class TvPlayerController(
         audioTapProcessor?.resetCaptureBuffer()
         isSlotActive = true
         raceJob?.cancel()
+        vodRecoveryJob?.cancel()
+        vodHttpRecoveryAttemptedUrl = null
         val streams = channel.streams
         if (streams.isEmpty()) {
             onLog(LogLevel.WARN, "[Slot ${slotIndex + 1}] ${channel.name} không có luồng phát.")
@@ -743,12 +775,16 @@ class TvPlayerController(
         prepareStream(channel, safeIdx)
     }
 
-    private fun prepareStream(channel: Channel, streamIndex: Int) {
+    private fun prepareStream(
+        channel: Channel,
+        streamIndex: Int,
+        overrideStream: StreamSource? = null
+    ) {
         cancelWatchdog()
         ytResolveJob?.cancel()
         sourceVideoHeight = 0
         dropWindowCount = 0
-        val stream = channel.streams.getOrNull(streamIndex) ?: return
+        val stream = overrideStream ?: channel.streams.getOrNull(streamIndex) ?: return
 
         if (stream.type.equals("youtube", ignoreCase = true)) {
             _player?.let {
@@ -764,7 +800,9 @@ class TvPlayerController(
                     youtubeVideoId = directId,
                     isBuffering = directId == null,
                     isReady = directId != null,
-                    failoverMessage = null
+                    failoverMessage = null,
+                    lastFailedHttpCode = 0,
+                    suggestWebViewFallbackUrl = null
                 )
             }
             onLog(
@@ -777,41 +815,50 @@ class TvPlayerController(
             return
         }
 
-        // Standard HLS via Media3 DefaultHttpDataSource
-        val normalizedHeaders = LinkedHashMap<String, String>()
-        var explicitUserAgent: String? = null
-        stream.headers.forEach { (rawKey, rawVal) ->
-            val k = rawKey.trim()
-            val v = rawVal.trim()
-            if (k.isBlank() || v.isBlank()) return@forEach
-            if (k.equals("User-Agent", ignoreCase = true)) {
-                explicitUserAgent = v
-            } else {
-                val existing = normalizedHeaders.keys.firstOrNull { it.equals(k, ignoreCase = true) }
-                if (existing != null) normalizedHeaders.remove(existing)
-                normalizedHeaders[k] = v
-            }
+        val sanitizedUrl = VodStreamHttpUtils.sanitizeHttpStreamUrl(stream.url)
+        val (explicitUserAgent, cleanHeaders) = VodStreamHttpUtils.sanitizeStreamHeaders(stream.headers)
+        val normalizedHeaders = LinkedHashMap(cleanHeaders)
+        val isVod = channel.id.startsWith("vod_")
+        if (isVod) {
+            // Strip any static Cookie header so WebViewCookieJar manages domain-scoped cookies safely across redirects.
+            normalizedHeaders.keys.removeAll { it.equals("Cookie", ignoreCase = true) }
         }
         val userAgent = explicitUserAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_AGENT
         val timeoutMs = (failFastSeconds * 1000).coerceIn(2000, 10_000)
 
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(userAgent)
-            .setConnectTimeoutMs(timeoutMs)
-            .setReadTimeoutMs(timeoutMs)
-            .setAllowCrossProtocolRedirects(true)
-
-        if (normalizedHeaders.isNotEmpty()) {
-            dataSourceFactory.setDefaultRequestProperties(normalizedHeaders)
+        val dataSourceFactory: HttpDataSource.Factory = if (isVod) {
+            val vodOkClient = httpClient.newBuilder()
+                .cookieJar(WebViewCookieJar())
+                .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+            OkHttpMediaDataSource.Factory(vodOkClient, userAgent).apply {
+                if (normalizedHeaders.isNotEmpty()) {
+                    setDefaultRequestProperties(normalizedHeaders)
+                }
+            }
+        } else {
+            DefaultHttpDataSource.Factory()
+                .setUserAgent(userAgent)
+                .setConnectTimeoutMs(timeoutMs)
+                .setReadTimeoutMs(timeoutMs)
+                .setAllowCrossProtocolRedirects(true)
+                .apply {
+                    if (normalizedHeaders.isNotEmpty()) {
+                        setDefaultRequestProperties(normalizedHeaders)
+                    }
+                }
         }
 
-        val mediaItem = MediaItem.fromUri(Uri.parse(stream.url))
-        val cleanPath = stream.url.substringBefore("?")
+        val mediaItem = MediaItem.fromUri(Uri.parse(sanitizedUrl))
+        val cleanPath = sanitizedUrl.substringBefore("?")
         val isAutoDetect = stream.type.equals("auto", ignoreCase = true)
         val useProgressive = stream.type.equals("mpegts", ignoreCase = true) ||
             stream.type.equals("mp4", ignoreCase = true) ||
             stream.type.equals("progressive", ignoreCase = true) ||
-            M3uParser.isMpegTsUrl(stream.url) ||
+            M3uParser.isMpegTsUrl(sanitizedUrl) ||
             cleanPath.endsWith(".mp4", ignoreCase = true) ||
             cleanPath.endsWith(".mkv", ignoreCase = true) ||
             cleanPath.endsWith(".webm", ignoreCase = true)
@@ -822,7 +869,7 @@ class TvPlayerController(
                 .createMediaSource(mediaItem)
             else -> {
                 val hlsItem = MediaItem.Builder()
-                    .setUri(Uri.parse(stream.url))
+                    .setUri(Uri.parse(sanitizedUrl))
                     .setMimeType(MimeTypes.APPLICATION_M3U8)
                     .build()
                 HlsMediaSource.Factory(dataSourceFactory)
@@ -831,7 +878,7 @@ class TvPlayerController(
             }
         }
 
-        if (!channel.id.startsWith("vod_")) {
+        if (!isVod) {
             currentPlaybackSpeed = 1.0f
             dubDuckMultiplier = 1f
         }
@@ -852,7 +899,9 @@ class TvPlayerController(
                 availableVideoHeights = emptyList(),
                 liveSubtitleText = "",
                 hasEmbeddedSubtitles = false,
-                lastFailedStreamUrl = ""
+                lastFailedStreamUrl = "",
+                lastFailedHttpCode = 0,
+                suggestWebViewFallbackUrl = null
             )
         }
         applyTrackSelectorParams()
@@ -860,7 +909,7 @@ class TvPlayerController(
         runCatching {
             val exo = player
             exo.setMediaSource(mediaSource)
-            if (resumePos > 1_000L && channel.id.startsWith("vod_")) {
+            if (resumePos > 1_000L && isVod) {
                 exo.seekTo(resumePos)
             }
             exo.prepare()
@@ -876,6 +925,84 @@ class TvPlayerController(
         }.onFailure { err ->
             onLog(LogLevel.ERROR, "[Media3 Init Error] Ô ${slotIndex + 1}: ${err.message}")
             advanceToNextStream("Lỗi khởi tạo Media3")
+        }
+    }
+
+    private fun attemptVodHttpRecovery(
+        channel: Channel,
+        streamIndex: Int,
+        failedStream: StreamSource,
+        errorCodeName: String,
+        httpCode: Int
+    ) {
+        vodHttpRecoveryAttemptedUrl = failedStream.url
+        vodRecoveryJob?.cancel()
+        _state.update {
+            it.copy(
+                isBuffering = true,
+                failoverMessage = "Đang tự tối ưu kết nối phát..."
+            )
+        }
+        val (explicitUa, cleanHdrs) = VodStreamHttpUtils.sanitizeStreamHeaders(failedStream.headers)
+        val mergedHdrs = LinkedHashMap(cleanHdrs).apply {
+            keys.removeAll { it.equals("Cookie", ignoreCase = true) }
+        }
+        val recoveryClient = httpClient.newBuilder()
+            .cookieJar(WebViewCookieJar())
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+
+        vodRecoveryJob = scope.launch(Dispatchers.IO) {
+            val outcome = VodHttpPlaybackRecovery.probeAndRecover(
+                client = recoveryClient,
+                originalUrl = failedStream.url,
+                initialHeaders = mergedHdrs,
+                initialUserAgent = explicitUa ?: DEFAULT_USER_AGENT,
+                failedHttpCode = httpCode
+            )
+            mainHandler.post {
+                val cur = _state.value
+                if (!isSlotActive || cur.channel?.id != channel.id) return@post
+                when (outcome) {
+                    is VodHttpPlaybackRecovery.ProbeOutcome.RetryDirect -> {
+                        onLog(
+                            LogLevel.OK,
+                            "[VOD Recovery] Tự tối ưu thành công (${outcome.streamType}) cho ${channel.name}"
+                        )
+                        _state.update { it.copy(failoverMessage = null) }
+                        prepareStream(
+                            channel,
+                            streamIndex,
+                            overrideStream = failedStream.copy(
+                                url = outcome.finalUrl,
+                                type = outcome.streamType,
+                                headers = outcome.headers
+                            )
+                        )
+                    }
+                    is VodHttpPlaybackRecovery.ProbeOutcome.UseWebView -> {
+                        onLog(LogLevel.WARN, "[VOD Recovery] ${outcome.reason} → gợi ý mở WebView")
+                        _state.update {
+                            it.copy(
+                                isBuffering = false,
+                                lastFailedHttpCode = httpCode,
+                                lastFailedStreamUrl = failedStream.url,
+                                suggestWebViewFallbackUrl = outcome.targetUrl,
+                                failoverMessage = outcome.reason,
+                                streamErrorCount = it.streamErrorCount + 1
+                            )
+                        }
+                    }
+                    is VodHttpPlaybackRecovery.ProbeOutcome.Failed -> {
+                        val finalCode = if (outcome.httpCode > 0) outcome.httpCode else httpCode
+                        val readable = VodStreamHttpUtils.formatReadablePlaybackError(errorCodeName, finalCode)
+                        advanceToNextStream(readable, finalCode)
+                    }
+                }
+            }
         }
     }
 
@@ -945,13 +1072,13 @@ class TvPlayerController(
         watchdogJob = null
     }
 
-    fun advanceToNextStream(reason: String) {
+    fun advanceToNextStream(reason: String, httpCode: Int = 0) {
         val current = _state.value
         if (current.isPaused || !isSlotActive) return
         val channel = current.channel ?: return
         current.activeStream?.let { failed ->
             if (!failed.type.equals("youtube", ignoreCase = true)) {
-                router.recordFailure(currentNetworkProfile.isp, failed.url)
+                router.recordFailure(currentNetworkProfile.isp, failed.url, httpCode)
             }
         }
         if (channel.streams.size <= 1) {
@@ -962,6 +1089,7 @@ class TvPlayerController(
                     isBuffering = false,
                     failoverMessage = "$reason • Không còn nguồn dự phòng",
                     lastFailedStreamUrl = failedUrl,
+                    lastFailedHttpCode = httpCode,
                     streamErrorCount = it.streamErrorCount + 1
                 )
             }
@@ -981,7 +1109,8 @@ class TvPlayerController(
             _state.update {
                 it.copy(
                     isBuffering = false,
-                    failoverMessage = "$reason • Đã thử hết ${channel.streams.size} nguồn"
+                    failoverMessage = "$reason • Đã thử hết ${channel.streams.size} nguồn",
+                    lastFailedHttpCode = httpCode
                 )
             }
             onLog(LogLevel.ERROR, "[Failover] ${channel.name} đã thử hết toàn bộ nguồn dự phòng.")
@@ -1214,7 +1343,8 @@ class TvPlayerController(
         onSpeechLevel: (Float) -> Unit,
         onWavChunkReady: (ByteArray, Long) -> Unit,
         vocalBoostEnabled: Boolean = true,
-        vadScorer: ((ShortArray) -> Float)? = null
+        vadScorer: ((ShortArray) -> Float)? = null,
+        onStreamPcmFrame: ((ShortArray) -> Unit)? = null
     ) {
         audioTapProcessor?.configureCapture(
             enabled = enabled,
@@ -1222,7 +1352,8 @@ class TvPlayerController(
             onSpeechLevel = onSpeechLevel,
             onWavChunkReady = onWavChunkReady,
             vocalBoostEnabled = vocalBoostEnabled,
-            vadScorer = vadScorer
+            vadScorer = vadScorer,
+            onStreamPcmFrame = onStreamPcmFrame
         )
     }
 
@@ -1269,6 +1400,8 @@ class TvPlayerController(
         raceJob?.cancel()
         statsJob?.cancel()
         ytResolveJob?.cancel()
+        vodRecoveryJob?.cancel()
+        vodHttpRecoveryAttemptedUrl = null
         scope.cancel()
         _player?.let { exo ->
             exo.removeListener(playerListener)

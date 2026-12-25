@@ -158,6 +158,7 @@ internal fun MobileVodWebSessionModal(
     url: String,
     verifyActionLabel: String,
     onDone: (currentUrl: String, pageHtml: String) -> Unit,
+    onStremioManifestCaptured: ((String) -> Unit)? = null,
     onClose: () -> Unit
 ) {
     val req = remember(url, title) {
@@ -185,6 +186,7 @@ internal fun MobileVodWebSessionModal(
             applyBrowseStatusBarPadding = true,
             verifyActionLabel = verifyActionLabel,
             onVerifyDoneWithHtml = onDone,
+            onStremioManifestCaptured = onStremioManifestCaptured,
             onBrowseSwitchSource = onClose,
             onSwitchToExoPlayer = {},
             onClose = onClose

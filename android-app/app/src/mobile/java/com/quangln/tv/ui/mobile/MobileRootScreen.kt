@@ -80,6 +80,7 @@ import com.quangln.tv.core.data.KidsLockReason
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.ChannelLogoBadge
 import com.quangln.tv.ui.shared.LivePulseDot
+import com.quangln.tv.ui.shared.MobileSmartUpdateDialog
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VideoSlotSurface
 import com.quangln.tv.ui.theme.LocalQuanglnColors
@@ -611,100 +612,13 @@ fun MobileRootScreen(
         it.hasUpdate && it.downloadUrl.isNotBlank() && !updatePromptDismissed && !isInPipMode
     }
     if (startupUpdate != null) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissUpdatePrompt() },
-            containerColor = colors.surface900,
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SystemUpdate,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = "Có bản mới v${startupUpdate.latestVersionName}",
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Phiên bản hiện tại: v${BuildConfig.VERSION_NAME}",
-                        color = colors.accent,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (startupUpdate.releaseNotes.isNotBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 220.dp)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            Text(
-                                text = startupUpdate.releaseNotes,
-                                color = colors.textSecondary,
-                                fontSize = 12.5.sp,
-                                lineHeight = 18.sp
-                            )
-                        }
-                    }
-                    if (otaDownload.isDownloading) {
-                        LinearProgressIndicator(
-                            progress = { (otaDownload.progressPercent / 100f).coerceIn(0f, 1f) },
-                            color = colors.accent,
-                            trackColor = colors.surface800,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = "Đang tải APK: ${otaDownload.progressPercent}%",
-                            color = colors.textPrimary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    otaDownload.error?.let { err ->
-                        Text(
-                            text = "Lỗi tải OTA: $err",
-                            color = colors.danger,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (otaDownload.downloadedFilePath != null) {
-                            viewModel.installDownloadedOtaApk()
-                        } else {
-                            viewModel.downloadAndInstallOtaUpdate()
-                        }
-                    },
-                    enabled = !otaDownload.isDownloading,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
-                ) {
-                    Text(
-                        text = when {
-                            otaDownload.downloadedFilePath != null -> "Cài đặt ngay"
-                            otaDownload.isDownloading -> "Đang tải ${otaDownload.progressPercent}%..."
-                            else -> "Cập nhật ngay"
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissUpdatePrompt() }) {
-                    Text("Để sau", color = colors.textSecondary)
-                }
-            }
+        MobileSmartUpdateDialog(
+            update = startupUpdate,
+            fallbackCurrentVersion = BuildConfig.VERSION_NAME,
+            otaDownload = otaDownload,
+            onDownload = { viewModel.downloadAndInstallOtaUpdate() },
+            onInstall = { viewModel.installDownloadedOtaApk() },
+            onDismiss = { viewModel.dismissUpdatePrompt() }
         )
     }
 

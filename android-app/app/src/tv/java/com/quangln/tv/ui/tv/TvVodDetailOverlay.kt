@@ -263,6 +263,8 @@ fun TvVodDetailOverlay(
     resolvedEpisodeError: String? = null,
     detailPreview: VodVideoPreviewResult? = null,
     detailPreviewLoading: Boolean = false,
+    stremioConfigureUrl: String? = null,
+    onOpenStremioConfigure: ((String) -> Unit)? = null,
     onSelectResolvedStream: (VodEpisode) -> Unit = {},
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
@@ -500,7 +502,14 @@ fun TvVodDetailOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(detailError, color = colors.warning, fontSize = 13.sp)
+                            Text(detailError, color = colors.warning, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
+                            if (!stremioConfigureUrl.isNullOrBlank() && onOpenStremioConfigure != null) {
+                                TvFocusButton(
+                                    label = "Cấu hình Addon",
+                                    selected = true,
+                                    onClick = { onOpenStremioConfigure(stremioConfigureUrl) }
+                                )
+                            }
                             TvFocusButton(label = "Thử tải lại", onClick = onReloadDetail)
                         }
                     }
@@ -524,6 +533,8 @@ fun TvVodDetailOverlay(
                                 resolvedStreams = resolvedEpisodeStreams,
                                 resolvedError = resolvedEpisodeError,
                                 activeStreamUrl = activeEpisodeUrl,
+                                configureUrl = stremioConfigureUrl,
+                                onOpenConfigure = onOpenStremioConfigure,
                                 accent = accent,
                                 onSelectStream = onSelectResolvedStream
                             )
@@ -1363,6 +1374,8 @@ private fun TvVodStremioStreamBar(
     resolvedError: String?,
     activeStreamUrl: String?,
     failedStreamUrls: Set<String> = emptySet(),
+    configureUrl: String? = null,
+    onOpenConfigure: ((String) -> Unit)? = null,
     accent: Color,
     onSelectStream: (VodEpisode) -> Unit
 ) {
@@ -1384,11 +1397,24 @@ private fun TvVodStremioStreamBar(
             }
         }
         if (resolvedError != null) {
-            Text(
-                text = resolvedError,
-                color = colors.warning,
-                fontSize = 12.5.sp
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = resolvedError,
+                    color = colors.warning,
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (!configureUrl.isNullOrBlank() && onOpenConfigure != null) {
+                    TvFocusButton(
+                        label = "Cấu hình Addon",
+                        selected = true,
+                        onClick = { onOpenConfigure(configureUrl) }
+                    )
+                }
+            }
         }
         if (resolvedStreams.size > 1) {
             Row(

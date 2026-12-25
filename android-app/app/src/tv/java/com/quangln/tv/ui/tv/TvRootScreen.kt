@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -258,6 +259,19 @@ fun TvRootScreen(
                 viewModel.showToast("Luồng trực tiếp lỗi HTTP → tự quay lại WebView")
             }
         }
+    }
+
+    LaunchedEffect(activeSlotState.suggestWebViewFallbackUrl, activeVodSession?.currentIndex, isVodPlayback, tvFallbackEmbedRequest) {
+        val fallbackUrl = activeSlotState.suggestWebViewFallbackUrl ?: return@LaunchedEffect
+        if (!isVodPlayback || tvFallbackEmbedRequest != null) return@LaunchedEffect
+        val session = activeVodSession ?: return@LaunchedEffect
+        val curEp = session.episodes.getOrNull(session.currentIndex) ?: return@LaunchedEffect
+        activeController.setPaused(true)
+        tvFallbackEmbedRequest = VodEmbedRequest(
+            item = session.item,
+            episode = curEp.copy(url = fallbackUrl, streamType = "embed")
+        )
+        viewModel.showToast("Luồng cần trình duyệt → tự mở WebView")
     }
 
     LaunchedEffect(activeSlotState.streamErrorCount, activeSlotState.lastFailedStreamUrl, activeVodSession?.currentIndex, activeVodSession?.isMultiStreamMirror, isVodPlayback) {
@@ -725,6 +739,8 @@ fun TvRootScreen(
                 isSpeakingDub = vodSubState.isSpeakingDub,
                 speakerLabel = vodSubState.activeSpeakerLabel,
                 accent = colors.accent,
+                hardsubBlurMask = dubCfg.vodHardsubBlurMaskEnabled,
+                activeHardsubBox = vodSubState.activeHardsubBox,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = if (showChannelOsd) 196.dp else 36.dp)
@@ -1067,6 +1083,8 @@ fun TvRootScreen(
             TvVodSubtitleOverlay(
                 viewModel = viewModel,
                 movieTitle = activeVodSession?.item?.title ?: activeChannel.name.substringBefore(" - "),
+                movieYear = activeVodSession?.item?.year.orEmpty(),
+                movieOriginalTitle = activeVodSession?.item?.originalTitle.orEmpty(),
                 episodeLabel = activeVodSession?.let { it.episodes.getOrNull(it.currentIndex)?.label }.orEmpty(),
                 accent = colors.accent,
                 onDismiss = {
@@ -1824,11 +1842,16 @@ private fun TvStartupUpdateModal(
             color = colors.surface900,
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(2.dp, colors.accent),
-            modifier = Modifier.widthIn(min = 440.dp, max = 560.dp)
+            modifier = Modifier.widthIn(min = 520.dp, max = 680.dp)
         ) {
+            val expandedMap = remember(update.latestVersionCode, update.currentVersionCode) {
+                androidx.compose.runtime.mutableStateMapOf<Int, Boolean>().apply {
+                    update.pendingEntries.forEachIndexed { idx, e -> put(e.versionCode, idx == 0) }
+                }
+            }
             Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1838,57 +1861,54 @@ private fun TvStartupUpdateModal(
                         imageVector = Icons.Rounded.SystemUpdate,
                         contentDescription = null,
                         tint = colors.accent,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(26.dp)
                     )
-                    Text(
-                        text = "Có bản cập nhật mới v${update.latestVersionName}!",
-                        color = colors.textPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-                Text(
-                    text = "Đang dùng: v${BuildConfig.VERSION_NAME} → Bản mới: v${update.latestVersionName}",
-                    color = colors.accent,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (update.releaseNotes.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 220.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = update.releaseNotes,
+                            text = "Có bản cập nhật mới v${update.latestVersionName}!",
+                            color = colors.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (update.versionsBehind > 1) {
+                                "Hiển thị đầy đủ ${update.versionsBehind} phiên bản từ máy bạn lên mới nhất (D-Pad ▲▼ cuộn, OK mở/thu gọn)"
+                            } else {
+                                "Bấm OK để tải và cài đặt tự động qua OTA"
+                            },
                             color = colors.textSecondary,
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp
+                            fontSize = 11.5.sp
                         )
                     }
                 }
-                if (otaDownload.isDownloading) {
-                    LinearProgressIndicator(
-                        progress = { (otaDownload.progressPercent / 100f).coerceIn(0f, 1f) },
-                        color = colors.accent,
-                        trackColor = colors.surface800,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = "Đang tải bản cập nhật: ${otaDownload.progressPercent}%",
-                        color = colors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                com.quangln.tv.ui.shared.SmartUpdateJourneyHeader(
+                    update = update,
+                    fallbackCurrentVersion = BuildConfig.VERSION_NAME,
+                    accent = colors.accent
+                )
+                if (update.pendingEntries.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 270.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(update.pendingEntries, key = { it.versionCode }) { entry ->
+                            val isLatest = entry.versionCode == update.pendingEntries.first().versionCode
+                            val expanded = expandedMap[entry.versionCode] ?: isLatest
+                            TvUpdateEntryCard(
+                                entry = entry,
+                                isLatest = isLatest,
+                                expanded = expanded,
+                                accent = colors.accent,
+                                onToggle = { expandedMap[entry.versionCode] = !expanded }
+                            )
+                        }
+                    }
                 }
-                otaDownload.error?.let { err ->
-                    Text(
-                        text = "Lỗi tải OTA: $err",
-                        color = colors.danger,
-                        fontSize = 12.sp
-                    )
-                }
+                com.quangln.tv.ui.shared.SmartUpdateProgressBlock(
+                    otaDownload = otaDownload,
+                    estimatedBytes = update.estimatedApkBytes,
+                    accent = colors.accent
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1915,6 +1935,55 @@ private fun TvStartupUpdateModal(
                         label = "Để sau",
                         modifier = Modifier.weight(0.75f),
                         onClick = onDismiss
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvUpdateEntryCard(
+    entry: com.quangln.tv.core.network.UpdateVersionEntry,
+    isLatest: Boolean,
+    expanded: Boolean,
+    accent: Color,
+    onToggle: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        val headerLabel = buildString {
+            append(if (expanded) "▼ " else "▶ ")
+            append("v${entry.versionName}")
+            if (entry.date.isNotBlank()) append(" (${entry.date})")
+            if (entry.title.isNotBlank()) append(" — ${entry.title}")
+        }
+        TvFocusButton(
+            label = headerLabel,
+            selected = isLatest,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onToggle
+        )
+        if (expanded) {
+            val bullets = entry.highlights.ifEmpty {
+                listOfNotNull(entry.rawNotes.takeIf { it.isNotBlank() })
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface800.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                bullets.forEach { b ->
+                    Text(
+                        text = "• $b",
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
                     )
                 }
             }

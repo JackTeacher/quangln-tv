@@ -112,6 +112,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     val coordinator = MultiWindowPlayerCoordinator(application)
     val vietsubRuntime = ZeroApiVietsubRuntime(application)
     val vietsubModelsState: StateFlow<VietsubModelsUiState> = vietsubRuntime.modelsState
+    val vietsubDiagnosticsState = vietsubRuntime.diagnosticsState
     val dubbingVoicesState: StateFlow<com.quangln.tv.core.vietsub.DubbingVoicesUiState> = vietsubRuntime.voicesState
     val mobileLanAsrStatus: StateFlow<MobileLanAsrStatus> = vietsubRuntime.lanAsrStatus
     private val vodSubtitleController = VodSubtitleController(
@@ -1377,7 +1378,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             AppUpdateChecker.checkForUpdates(
                 url = settings.value.versionCheckUrl,
                 isTvFlavor = BuildConfig.IS_TV_FLAVOR,
-                currentVersionCode = BuildConfig.VERSION_CODE
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                currentVersionName = BuildConfig.VERSION_NAME
             ).onSuccess { res ->
                 _updateCheckResult.value = res
                 if (res.hasUpdate) {
@@ -1397,6 +1399,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissUpdatePrompt() {
         _updatePromptDismissed.value = true
+    }
+
+    fun reopenUpdatePrompt() {
+        _updatePromptDismissed.value = false
     }
 
     fun downloadAndInstallOtaUpdate() {
@@ -1485,7 +1491,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     fun startTvCompanionServer() {
         val existing = tvCompanionServer
         if (existing != null && existing.isRunning) {
-            _tvCompanionUrl.value = existing.getCompanionBaseUrl()
+            _tvCompanionUrl.value = existing.getQrCompanionUrl()
             return
         }
         val srv = TvCompanionServer(
@@ -1598,7 +1604,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             }
         )
         tvCompanionServer = srv
-        _tvCompanionUrl.value = srv.start()
+        srv.start()
+        _tvCompanionUrl.value = srv.getQrCompanionUrl()
     }
 
     fun stopTvCompanionServer() {
@@ -1618,6 +1625,13 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun resolveCompanionTarget(rawUrl: String): Pair<String, String> {
+        val pin = MobileCompanionClient.extractPairingPin(rawUrl)
+        val normalized = MobileCompanionClient.normalizeTvBaseUrl(rawUrl)
+        val saved = if (pin.isNotEmpty() && normalized.isNotBlank()) "$normalized/?pin=$pin" else normalized
+        return saved to pin
+    }
+
     fun castCurrentChannelToTv(rawUrl: String, pausePhoneOnSuccess: Boolean = true) {
         val slot = coordinator.uiState.value.slotStates.firstOrNull()
         val ch = slot?.channel
@@ -1625,16 +1639,16 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             showToast("Chưa có kênh đang phát trên điện thoại")
             return
         }
-        val normalizedUrl = MobileCompanionClient.normalizeTvBaseUrl(rawUrl)
-        if (normalizedUrl.isBlank()) {
+        val (savedUrl, pin) = resolveCompanionTarget(rawUrl)
+        if (savedUrl.isBlank()) {
             showToast("Chưa chọn hoặc nhập IP của Android TV")
             return
         }
         val streamIdx = slot.activeStreamIndex
         viewModelScope.launch {
-            MobileCompanionClient.castChannelToTv(normalizedUrl, ch, streamIdx)
+            MobileCompanionClient.castChannelToTv(savedUrl, ch, streamIdx, pin = pin)
                 .onSuccess { msg ->
-                    _lastConnectedTvUrl.value = normalizedUrl
+                    _lastConnectedTvUrl.value = savedUrl
                     if (pausePhoneOnSuccess && !slot.isPaused) {
                         coordinator.controllers.firstOrNull()?.togglePlayPause()
                     }
@@ -1647,15 +1661,15 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun sendTvRemoteCommand(baseUrl: String, action: String, value: String = "") {
-        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
-        if (safeUrl.isBlank()) {
+        val (savedUrl, pin) = resolveCompanionTarget(baseUrl)
+        if (savedUrl.isBlank()) {
             showToast("Chưa nhập địa chỉ IP của TV")
             return
         }
         viewModelScope.launch {
-            MobileCompanionClient.sendRemoteCommand(safeUrl, action, value)
+            MobileCompanionClient.sendRemoteCommand(savedUrl, action, value, pin = pin)
                 .onSuccess { msg ->
-                    _lastConnectedTvUrl.value = safeUrl
+                    _lastConnectedTvUrl.value = savedUrl
                     showToast(msg)
                 }
                 .onFailure { err -> showToast("Lỗi gửi lệnh TV: ${err.message}") }
@@ -1663,8 +1677,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun syncConfigToTv(baseUrl: String) {
-        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
-        if (safeUrl.isBlank()) {
+        val (savedUrl, pin) = resolveCompanionTarget(baseUrl)
+        if (savedUrl.isBlank()) {
             showToast("Chưa nhập địa chỉ IP của TV")
             return
         }
@@ -1680,9 +1694,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             liveTvVietsubConfig = s.liveTvVietsubConfig
         )
         viewModelScope.launch {
-            MobileCompanionClient.pushSyncPayload(safeUrl, payload)
+            MobileCompanionClient.pushSyncPayload(savedUrl, payload, pin = pin)
                 .onSuccess { msg ->
-                    _lastConnectedTvUrl.value = safeUrl
+                    _lastConnectedTvUrl.value = savedUrl
                     showToast(msg)
                 }
                 .onFailure { err -> showToast("Lỗi đồng bộ TV: ${err.message}") }
@@ -2479,8 +2493,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun searchVodSubtitles(title: String, year: String, episodeLabel: String) {
-        vodSubtitleController.searchOnlineSubtitles(title, year, episodeLabel)
+    fun searchVodSubtitles(title: String, year: String, episodeLabel: String, originalTitle: String = "") {
+        vodSubtitleController.searchOnlineSubtitles(title, year, episodeLabel, originalTitle)
     }
 
     fun selectVodSubtitleTrack(track: VodSubtitleTrackOption) {
@@ -2528,6 +2542,37 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         showToast("Đã xóa gói model AI Offline")
     }
 
+    fun downloadOnDeviceAsrPack(pack: com.quangln.tv.core.vietsub.OnDeviceAsrPackId) {
+        vietsubRuntime.downloadAsrPack(pack)
+    }
+
+    fun deleteOnDeviceAsrPack(pack: com.quangln.tv.core.vietsub.OnDeviceAsrPackId) {
+        vietsubRuntime.deleteAsrPack(pack)
+        showToast("Đã xóa ${pack.shortLabel}")
+    }
+
+    fun downloadSpeakerDiarizationPack() {
+        vietsubRuntime.downloadSpeakerDiarizationPack()
+    }
+
+    fun deleteSpeakerDiarizationPack() {
+        vietsubRuntime.deleteSpeakerDiarizationPack()
+        showToast("Đã xóa gói phân vai CAM++")
+    }
+
+    fun downloadOnDeviceTranslatePack(pack: com.quangln.tv.core.vietsub.OnDeviceTranslatePackId) {
+        vietsubRuntime.downloadTranslatePack(pack)
+    }
+
+    fun deleteOnDeviceTranslatePack(pack: com.quangln.tv.core.vietsub.OnDeviceTranslatePackId) {
+        vietsubRuntime.deleteTranslatePack(pack)
+        showToast("Đã xóa gói dịch ${pack.shortLabel}")
+    }
+
+    fun runVietsubSelfTest() {
+        vietsubRuntime.runQuickAiSelfTest()
+    }
+
     fun downloadDubbingVoicePack(packId: String) {
         vietsubRuntime.downloadVoicePack(packId)
     }
@@ -2542,8 +2587,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun pushMobileLanTtsToTv(baseUrl: String) {
-        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
-        if (safeUrl.isBlank()) {
+        val (savedUrl, pin) = resolveCompanionTarget(baseUrl)
+        if (savedUrl.isBlank()) {
             showToast("Chưa chọn hoặc nhập IP của Android TV")
             return
         }
@@ -2557,9 +2602,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             customTtsUrl = ttsUrl
         )
         viewModelScope.launch {
-            MobileCompanionClient.pushSyncPayload(safeUrl, CompanionSyncPayload(vodDubbingConfig = updated))
+            MobileCompanionClient.pushSyncPayload(savedUrl, CompanionSyncPayload(vodDubbingConfig = updated), pin = pin)
                 .onSuccess {
-                    _lastConnectedTvUrl.value = safeUrl
+                    _lastConnectedTvUrl.value = savedUrl
                     showToast("Đã nối TV với Trạm lồng tiếng Wi-Fi ($ttsUrl)")
                 }
                 .onFailure { err -> showToast("Lỗi gửi sang TV: ${err.message}") }
@@ -2577,8 +2622,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun pushMobileLanAsrToTv(baseUrl: String) {
-        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
-        if (safeUrl.isBlank()) {
+        val (savedUrl, pin) = resolveCompanionTarget(baseUrl)
+        if (savedUrl.isBlank()) {
             showToast("Chưa chọn hoặc nhập IP của Android TV")
             return
         }
@@ -2592,9 +2637,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         )
         val payload = CompanionSyncPayload(liveTvVietsubConfig = updated)
         viewModelScope.launch {
-            MobileCompanionClient.pushSyncPayload(safeUrl, payload)
+            MobileCompanionClient.pushSyncPayload(savedUrl, payload, pin = pin)
                 .onSuccess {
-                    _lastConnectedTvUrl.value = safeUrl
+                    _lastConnectedTvUrl.value = savedUrl
                     showToast("Đã nối TV với Trạm AI Wi-Fi ($lanUrl)")
                 }
                 .onFailure { err -> showToast("Lỗi gửi sang TV: ${err.message}") }
@@ -2619,16 +2664,16 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun syncLiveVietsubConfigToTv(baseUrl: String) {
-        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
-        if (safeUrl.isBlank()) {
+        val (savedUrl, pin) = resolveCompanionTarget(baseUrl)
+        if (savedUrl.isBlank()) {
             showToast("Chưa chọn hoặc nhập IP của Android TV")
             return
         }
         val payload = CompanionSyncPayload(liveTvVietsubConfig = settings.value.liveTvVietsubConfig)
         viewModelScope.launch {
-            MobileCompanionClient.pushSyncPayload(safeUrl, payload)
+            MobileCompanionClient.pushSyncPayload(savedUrl, payload, pin = pin)
                 .onSuccess {
-                    _lastConnectedTvUrl.value = safeUrl
+                    _lastConnectedTvUrl.value = savedUrl
                     showToast("Đã đồng bộ cấu hình Vietsub Live TV sang TV")
                 }
                 .onFailure { err -> showToast("Lỗi gửi sang TV: ${err.message}") }
@@ -2636,8 +2681,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun syncVodSourcesToTv(baseUrl: String) {
-        val safeUrl = MobileCompanionClient.normalizeTvBaseUrl(baseUrl)
-        if (safeUrl.isBlank()) {
+        val (savedUrl, pin) = resolveCompanionTarget(baseUrl)
+        if (savedUrl.isBlank()) {
             showToast("Chưa chọn hoặc nhập IP của Android TV")
             return
         }
@@ -2650,9 +2695,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             vodShowAdultContent = s.vodShowAdultContent
         )
         viewModelScope.launch {
-            MobileCompanionClient.pushSyncPayload(safeUrl, payload)
+            MobileCompanionClient.pushSyncPayload(savedUrl, payload, pin = pin)
                 .onSuccess {
-                    _lastConnectedTvUrl.value = safeUrl
+                    _lastConnectedTvUrl.value = savedUrl
                     showToast("Đã gửi ${s.vodSources.size} nguồn API phim sang TV")
                 }
                 .onFailure { err -> showToast("Lỗi gửi sang TV: ${err.message}") }
