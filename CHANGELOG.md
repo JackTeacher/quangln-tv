@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.3.0`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.3.1`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.3.0`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.3.1`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.3.0`** *(Hiện tại)* | `35` | **Bản nâng cấp lớn AI 2.0 & Hệ thống**: **Vietsub AI 0-API Studio** (7 gói ASR ONNX offline, Streaming Zipformer ~1s, từ điển `1,714` mục, MovieHash & 3 nguồn phụ đề), **Phân vai đa nhân vật ONNX (`CAM++ 27 MB`, 5 giọng/tập)**, **Dịch Neural Đa ngôn ngữ Offline (`5` gói OPUS-MT 100+ tiếng → Việt)**, **WSOLA + Ducking log-dB + SubSync 2.0 + Hardsub Blur Mask**, **Thông báo cập nhật thông minh đa phiên bản**, **Sửa phát VOD HTTP & Stremio**, **PIN ghép nối 6 số LAN Companion**, **SmartStreamRouter học theo host** & hạ đỉnh DEX `196`/`209` regs. |
+| **`v4.3.1`** *(Hiện tại)* | `36` | **Bản vá phát video, lồng tiếng & mở rộng nguồn trực tiếp**: sửa lỗi **`ERROR_CODE_PARSING_CONTAINER_MALFORMED`** giữa phim (tự cắt header ảnh ngụy trang MPEG-TS + tự nhảy đoạn lỗi `+6s/+12s/+20s`), **sửa triệt để thuyết minh bị ngắt cụt câu** (xả hết `AudioTrack`, hàng đợi nối câu `QUEUE_AFTER_CURRENT`, ổn định `cueKey` & `activeUtteranceId`), bổ sung 2 giao thức phát trực tiếp ExoPlayer (`VideoAPI` REST & `Direct HLS` đếm ngoặc JSON), **chặn báo xanh ảo** khi thêm nguồn HTML rỗng và sửa `CI Quality Gate` nạp lười `numpy`. |
+| **`v4.3.0`** | `35` | **Bản nâng cấp lớn AI 2.0 & Hệ thống**: **Vietsub AI 0-API Studio** (7 gói ASR ONNX offline, Streaming Zipformer ~1s, từ điển `1,714` mục, MovieHash & 3 nguồn phụ đề), **Phân vai đa nhân vật ONNX (`CAM++ 27 MB`, 5 giọng/tập)**, **Dịch Neural Đa ngôn ngữ Offline (`5` gói OPUS-MT 100+ tiếng → Việt)**, **WSOLA + Ducking log-dB + SubSync 2.0 + Hardsub Blur Mask**, **Thông báo cập nhật thông minh đa phiên bản**, **Sửa phát VOD HTTP & Stremio**, **PIN ghép nối 6 số LAN Companion**, **SmartStreamRouter học theo host** & hạ đỉnh DEX `196`/`209` regs. |
 | **`v4.2.26`** | `34` | **Vietsub cảm xúc giảm trễ (Phương án B)** (ẩn pill trạng thái khi không có phụ đề, cắt âm `2.4s`, dịch song song, biên dịch cảm xúc Groq/Gemini tùy chọn + nâng cấp 0-Key Unicode) và **Lồng tiếng AI ONNX 0-API (Phương án 4)** (`vi_espeak_lexicon.tsv` `19,123` mục, `15` gói / `19` giọng sạch, `AudioTrack` PCM, trạm LAN TTS cổng `8791`/`8800` + dự phòng Google/Android TTS). |
 | **`v4.2.25.3`** *(Fix)* | `33` | **Bổ sung & kiểm tra sống logo cho `1,150 / 1,155` kênh IPTV (`99,6%`)** (từ `560/1,155`, thay 3 logo Love Nature lỗi, gỡ 1 URL chết, tự làm mới cache) và **chống lỗi `HTTP 429` Wikimedia** trong `QuanglnApp.kt` (giãn nhịp `150ms` + tự thử lại). |
 | **`v4.2.25.2`** *(Fix)* | `32` | **Tối ưu giảm ~68% dung lượng gói APK** (giữ nguyên 100% tính năng Vietsub AI và hỗ trợ cả thiết bị 32-bit & 64-bit) bằng cách lọc `abiFilters` (`arm64-v8a`, `armeabi-v7a`) và bật nén thư viện `.so` (`useLegacyPackaging = true`). |
@@ -45,6 +46,22 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.3.1` (`versionCode = 36`) — Sửa lỗi phát container HLS, lồng tiếng trọn câu & mở rộng nguồn phát trực tiếp
+- **Sửa lỗi `ERROR_CODE_PARSING_CONTAINER_MALFORMED` giữa phim (`OkHttpMediaDataSource.kt`, `TvPlayerController.kt`)**:
+  - Bổ sung `VodStreamHttpUtils.findDisguisedTsOffset(...)` quét 3 byte đồng bộ MPEG-TS (`0x47` cách đều `188` byte) để tự động tách bỏ phần header ảnh giả (PNG/JPEG/GIF/BMP) ngụy trang trước phân đoạn `.ts` (không ảnh hưởng `.m3u8` hay MP4 chuẩn).
+  - Dùng `DefaultHlsExtractorFactory(FLAG_ALLOW_NON_IDR_KEYFRAMES | FLAG_DETECT_ACCESS_UNITS, true)` giúp ExoPlayer chịu lỗi phân đoạn HLS tốt hơn.
+  - Thêm cơ chế tự động nhảy qua đoạn lỗi container/decode khi đang xem (`+6s → +12s → +20s`, tự reset sau `25s` phát ổn định) và mở rộng `VodHttpPlaybackRecovery` khi lỗi xảy ra ngay đầu phim.
+- **Sửa triệt để thuyết minh bị ngắt cụt câu trên cả VOD & Live TV (`VodDubbingEngine.kt`, `VodSubtitleController.kt`)**:
+  - Tăng bộ đệm `AudioTrack` (`MODE_STREAM`), gọi `track.stop()` để xả hết các mẫu âm thanh còn lại và chờ `playbackHeadPosition` chạy tới cuối PCM (+ đuôi `60ms`) trước khi giải phóng tài nguyên.
+  - Bổ sung `decideHandover(...)` cùng hàng đợi hoàn tất câu mượt mà (`QUEUE_AFTER_CURRENT`) và khử trùng lặp cả theo `cueKey` lẫn văn bản chuẩn hóa (kể cả câu vừa đọc xong `< 2.5s`), giữ nguyên ducking giữa các câu nối tiếp và tự co WSOLA theo thời gian chờ.
+  - Ổn định `cueKey` theo mốc thời gian (`cue_${startMs / 500L}_${hash}`) ở cả Lớp 1A và Lớp 3 để việc merge/đánh số lại phụ đề không bao giờ tự ngắt câu đang đọc.
+  - Kiểm tra đúng `activeUtteranceId` trong `UtteranceProgressListener` của Android TTS và nâng timeout phát file/TTS lên `18s` / `16s`.
+- **Mở rộng nguồn phát trực tiếp ExoPlayer & chặn báo xanh ảo (`VodDirectSourcesAdapter.kt`, `VodRepository.kt`, `VodWpRestAdapter.kt`, `VodViewModel.kt`)**:
+  - Hỗ trợ thêm 2 giao thức phát trực tiếp trên ExoPlayer (không cần WebView, tự tuân thủ bộ lọc 18+): **`VideoAPI` REST** (`/wp-json/video-library/v1` tự gắn `Referer`, giải mã `refresh.auto` lấy luồng MP4 trực tiếp) và **`Direct HLS`** (parse mảng JSON `mediaDefinitions` bằng bộ đếm ngoặc chính xác, ưu tiên HLS chất lượng cao nhất).
+  - Sửa `VodWpRestAdapter.probeWpSite()` chỉ xác nhận hợp lệ khi `/wp-json/wp/v2/posts` thực sự có dữ liệu (`length > 0`) và chặn báo xanh ảo trong `probeSource()` đối với trang HTML rỗng `0` phim.
+  - Gộp 2 giao thức mới vào luồng dịch từ khóa tìm kiếm tiếng Anh song ngữ trong `VodViewModel.kt`.
+- **Sửa `CI Quality Gate`**: nạp lười `numpy` trong `pipeline/verify_onnx_contracts.py --urls-only` (commit `ceb35eb`) và thêm 9 unit test mới (`DirectSourcesAdapterTest: 5`, `PlaybackAndDubbingFixTest: 4`).
 
 ### `v4.3.0` (`versionCode = 35`) — AI Vietsub & Lồng tiếng 2.0, Dịch Đa Ngôn Ngữ Offline, Cập nhật Thông minh & Gia cố Kiến trúc
 - **Vietsub AI 0-API Studio (Gói A + B + C & Kiểm chứng ONNX thật)**:

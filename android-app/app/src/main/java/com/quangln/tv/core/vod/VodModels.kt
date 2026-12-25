@@ -19,7 +19,9 @@ enum class CustomVodProtocol {
     STREMIO_ADDON,
     WP_REST,
     WEB_SPA,
-    LIVECAMRIPS_HTML
+    LIVECAMRIPS_HTML,
+    VIDEO_LIBRARY_REST,
+    PORNHUB_HTML
 }
 
 enum class VodSourceGroup(

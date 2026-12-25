@@ -1,0 +1,172 @@
+package com.quangln.tv.core.vod
+
+import com.quangln.tv.core.player.VodStreamHttpUtils
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PlaybackAndDubbingFixTest {
+
+    @Test
+    fun findDisguisedTsOffset_detectsFakePngHeaderBeforeMpegTs() {
+        val offset = 128
+        val buf = ByteArray(1024)
+        // Fake PNG magic bytes
+        buf[0] = 0x89.toByte()
+        buf[1] = 'P'.code.toByte()
+        buf[2] = 'N'.code.toByte()
+        buf[3] = 'G'.code.toByte()
+        // 3 consecutive MPEG-TS sync bytes (0x47 every 188 bytes)
+        buf[offset] = 0x47.toByte()
+        buf[offset + 188] = 0x47.toByte()
+        buf[offset + 376] = 0x47.toByte()
+
+        assertEquals(
+            offset,
+            VodStreamHttpUtils.findDisguisedTsOffset(buf, buf.size, "https://cdn.example.com/seg01.png", "image/png")
+        )
+        assertEquals(
+            offset,
+            VodStreamHttpUtils.findDisguisedTsOffset(buf, buf.size, "https://cdn.example.com/seg01.ts", "application/octet-stream")
+        )
+    }
+
+    @Test
+    fun findDisguisedTsOffset_ignoresCleanTsMp4AndPlaylists() {
+        val cleanTs = ByteArray(600)
+        cleanTs[0] = 0x47.toByte()
+        cleanTs[188] = 0x47.toByte()
+        cleanTs[376] = 0x47.toByte()
+        assertEquals(
+            0,
+            VodStreamHttpUtils.findDisguisedTsOffset(cleanTs, cleanTs.size, "https://cdn.example.com/seg.ts", "video/mp2t")
+        )
+
+        val mp4 = ByteArray(600)
+        mp4[4] = 'f'.code.toByte()
+        mp4[5] = 't'.code.toByte()
+        mp4[6] = 'y'.code.toByte()
+        mp4[7] = 'p'.code.toByte()
+        mp4[20] = 0x47.toByte()
+        mp4[208] = 0x47.toByte()
+        mp4[396] = 0x47.toByte()
+        assertEquals(
+            0,
+            VodStreamHttpUtils.findDisguisedTsOffset(mp4, mp4.size, "https://cdn.example.com/video.mp4", "video/mp4")
+        )
+
+        val m3u8 = "#EXTM3U\n#EXT-X-VERSION:3\n".toByteArray(Charsets.UTF_8)
+        assertEquals(
+            0,
+            VodStreamHttpUtils.findDisguisedTsOffset(m3u8, m3u8.size, "https://cdn.example.com/master.m3u8", "application/vnd.apple.mpegurl")
+        )
+    }
+
+    @Test
+    fun nextContainerSkipMs_progressesAndStopsAfterThreeAttempts() {
+        assertEquals(6_000L, VodStreamHttpUtils.nextContainerSkipMs(0))
+        assertEquals(12_000L, VodStreamHttpUtils.nextContainerSkipMs(1))
+        assertEquals(20_000L, VodStreamHttpUtils.nextContainerSkipMs(2))
+        assertNull(VodStreamHttpUtils.nextContainerSkipMs(3))
+    }
+
+    @Test
+    fun decideHandover_queuesInsteadOfCuttingActiveSentence() {
+        // Same cue key -> IGNORE
+        assertEquals(
+            DubbingHandoverAction.IGNORE,
+            VodDubbingEngine.decideHandover(
+                newCueKey = "cue_10_abc",
+                newNormalizedText = "xin chào",
+                activeCueKey = "cue_10_abc",
+                currentNormalizedText = "xin chào",
+                lastSpokenNormalizedText = "",
+                lastSpokenAtMs = 0L,
+                isCurrentlySpeaking = true,
+                currentElapsedMs = 800L,
+                currentRemainingMs = 2_000L,
+                nowMs = 5_000L
+            )
+        )
+        // Same normalized text even if key changed (Layer 3 -> Layer 1A handover) -> IGNORE
+        assertEquals(
+            DubbingHandoverAction.IGNORE,
+            VodDubbingEngine.decideHandover(
+                newCueKey = "cue_11_abc",
+                newNormalizedText = "xin chào",
+                activeCueKey = "cue_10_abc",
+                currentNormalizedText = "xin chào",
+                lastSpokenNormalizedText = "",
+                lastSpokenAtMs = 0L,
+                isCurrentlySpeaking = true,
+                currentElapsedMs = 800L,
+                currentRemainingMs = 2_000L,
+                nowMs = 5_000L
+            )
+        )
+        // Same text just finished < 2.5s ago -> IGNORE
+        assertEquals(
+            DubbingHandoverAction.IGNORE,
+            VodDubbingEngine.decideHandover(
+                newCueKey = "cue_11_abc",
+                newNormalizedText = "xin chào",
+                activeCueKey = "cue_10_abc",
+                currentNormalizedText = "",
+                lastSpokenNormalizedText = "xin chào",
+                lastSpokenAtMs = 4_000L,
+                isCurrentlySpeaking = false,
+                currentElapsedMs = 0L,
+                currentRemainingMs = 0L,
+                nowMs = 5_500L
+            )
+        )
+        // Different sentence while current is nearly done -> QUEUE_AFTER_CURRENT
+        assertEquals(
+            DubbingHandoverAction.QUEUE_AFTER_CURRENT,
+            VodDubbingEngine.decideHandover(
+                newCueKey = "cue_12_def",
+                newNormalizedText = "tôi đang tới ngay",
+                activeCueKey = "cue_10_abc",
+                currentNormalizedText = "đừng lo lắng quá nhé",
+                lastSpokenNormalizedText = "",
+                lastSpokenAtMs = 0L,
+                isCurrentlySpeaking = true,
+                currentElapsedMs = 1_500L,
+                currentRemainingMs = 1_800L,
+                nowMs = 5_000L
+            )
+        )
+        // Very stale long utterance (>3.5s elapsed AND >2.2s remaining) -> INTERRUPT_AND_PLAY
+        assertEquals(
+            DubbingHandoverAction.INTERRUPT_AND_PLAY,
+            VodDubbingEngine.decideHandover(
+                newCueKey = "cue_20_xyz",
+                newNormalizedText = "chạy mau đi",
+                activeCueKey = "cue_10_abc",
+                currentNormalizedText = "một câu rất dài...",
+                lastSpokenNormalizedText = "",
+                lastSpokenAtMs = 0L,
+                isCurrentlySpeaking = true,
+                currentElapsedMs = 4_500L,
+                currentRemainingMs = 3_500L,
+                nowMs = 10_000L
+            )
+        )
+        // Idle with new text -> PLAY_NOW
+        assertEquals(
+            DubbingHandoverAction.PLAY_NOW,
+            VodDubbingEngine.decideHandover(
+                newCueKey = "cue_30_ghi",
+                newNormalizedText = "bắt đầu thôi",
+                activeCueKey = "cue_10_abc",
+                currentNormalizedText = "",
+                lastSpokenNormalizedText = "câu cũ",
+                lastSpokenAtMs = 1_000L,
+                isCurrentlySpeaking = false,
+                currentElapsedMs = 0L,
+                currentRemainingMs = 0L,
+                nowMs = 5_000L
+            )
+        )
+    }
+}

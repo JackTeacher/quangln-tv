@@ -33,6 +33,8 @@ class VodRepository {
     private val wpRestAdapter by lazy { VodWpRestAdapter(client) }
     private val webPageResolver by lazy { VodWebPageResolver(client) }
     private val liveCamRipsAdapter by lazy { VodLiveCamRipsAdapter(client) }
+    private val videoLibraryAdapter by lazy { VodVideoLibraryAdapter(client) }
+    private val pornhubAdapter by lazy { VodPornhubAdapter(client) }
 
     fun isHtmlNativeSource(source: VodApiSource?): Boolean =
         source != null && VodLiveCamRipsAdapter.isLiveCamRipsUrl(source.baseUrl)
@@ -138,6 +140,8 @@ class VodRepository {
     fun isWebSpaSource(source: VodApiSource?): Boolean {
         if (source == null) return false
         if (VodLiveCamRipsAdapter.isLiveCamRipsUrl(source.baseUrl)) return false
+        if (VodVideoLibraryAdapter.isVideoLibraryUrl(source.baseUrl)) return false
+        if (VodPornhubAdapter.isPornhubUrl(source.baseUrl)) return false
         if (isWebSpaHint(source.protocolHint)) return true
         return protocolCache[normalizeBaseUrl(source.baseUrl)] == CustomVodProtocol.WEB_SPA
     }
@@ -182,6 +186,8 @@ class VodRepository {
         val lower = rawUrl.trim().lowercase(Locale.US)
         return when {
             VodLiveCamRipsAdapter.isLiveCamRipsUrl(lower) -> "HTML Native"
+            VodVideoLibraryAdapter.isVideoLibraryUrl(lower) -> "VideoAPI"
+            VodPornhubAdapter.isPornhubUrl(lower) -> "Direct HLS"
             "/wp-json" in lower -> "WP-REST"
             "manifest.json" in lower || "stremio" in lower -> "Stremio"
             "nguonc" in lower || "/api/films" in lower || "/api/film" in lower -> "NguonC"
@@ -278,8 +284,9 @@ class VodRepository {
         val ping = (System.currentTimeMillis() - started).toInt().coerceAtLeast(1)
         result.fold(
             onSuccess = { page ->
+                val detectedProto = protocolCache[normalizeBaseUrl(source.baseUrl)]
                 val protoLabel = syncTag.ifBlank {
-                    when (protocolCache[normalizeBaseUrl(source.baseUrl)]) {
+                    when (detectedProto) {
                         CustomVodProtocol.NGUONC_REST -> "NguonC"
                         CustomVodProtocol.KKPHIM_REST -> "KKPhim"
                         CustomVodProtocol.MACCMS -> "MacCMS"
@@ -287,6 +294,8 @@ class VodRepository {
                         CustomVodProtocol.WP_REST -> "WP-REST"
                         CustomVodProtocol.WEB_SPA -> "WebView"
                         CustomVodProtocol.LIVECAMRIPS_HTML -> "HTML Native"
+                        CustomVodProtocol.VIDEO_LIBRARY_REST -> "VideoAPI"
+                        CustomVodProtocol.PORNHUB_HTML -> "Direct HLS"
                         null -> "REST"
                     }
                 }
@@ -295,7 +304,22 @@ class VodRepository {
                 } else {
                     fetchCustomCategories(source.baseUrl).getOrNull().orEmpty()
                 }
-                val isAdultProbe = VodAdultContentFilter.isAdultUrl(source.baseUrl) ||
+                if (page.items.isEmpty() && page.total == 0 && resolvedCats.size <= 1 &&
+                    detectedProto == CustomVodProtocol.WEB_SPA
+                ) {
+                    return@fold VodSourceHealth(
+                        sourceId = source.id,
+                        status = VodHealthStatus.ERROR,
+                        pingMs = -1,
+                        protocolLabel = "WebView",
+                        errorMessage = "Trang HTML không có API phim — hãy bật chế độ WebView",
+                        checkedAtMs = System.currentTimeMillis(),
+                        isAdultSampled = VodAdultContentFilter.isAdultUrl(source.baseUrl)
+                    )
+                }
+                val isAdultProbe = detectedProto == CustomVodProtocol.VIDEO_LIBRARY_REST ||
+                    detectedProto == CustomVodProtocol.PORNHUB_HTML ||
+                    VodAdultContentFilter.isAdultUrl(source.baseUrl) ||
                     VodAdultContentFilter.isPagePredominantlyAdult(resolvedCats, page.items)
                 VodSourceHealth(
                     sourceId = source.id,
@@ -383,6 +407,8 @@ class VodRepository {
         }
         val suggested = when {
             manifestTitle.isNotBlank() -> manifestTitle
+            VodPornhubAdapter.isPornhubUrl(clean) -> "Pornhub"
+            "pornapi." in host.lowercase(Locale.US) -> "Pimp Bunny (VideoAPI)"
             health.protocolLabel == "WP-REST" -> wpRestAdapter.fetchSiteTitle(clean).ifBlank {
                 host.substringBefore('.').replaceFirstChar { it.uppercaseChar() }.ifBlank { "WP-REST" }
             }
@@ -592,6 +618,8 @@ class VodRepository {
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchCategories(clean)
                 CustomVodProtocol.WEB_SPA -> listOf(VodCategory("all", "Duyệt Web"))
                 CustomVodProtocol.LIVECAMRIPS_HTML -> liveCamRipsAdapter.categories()
+                CustomVodProtocol.VIDEO_LIBRARY_REST -> videoLibraryAdapter.fetchCategories(clean)
+                CustomVodProtocol.PORNHUB_HTML -> pornhubAdapter.fetchCategories(clean)
             }
         }
     }
@@ -606,7 +634,9 @@ class VodRepository {
                 CustomVodProtocol.STREMIO_ADDON,
                 CustomVodProtocol.WP_REST,
                 CustomVodProtocol.WEB_SPA,
-                CustomVodProtocol.LIVECAMRIPS_HTML -> DEFAULT_VOD_COUNTRIES
+                CustomVodProtocol.LIVECAMRIPS_HTML,
+                CustomVodProtocol.VIDEO_LIBRARY_REST,
+                CustomVodProtocol.PORNHUB_HTML -> DEFAULT_VOD_COUNTRIES
             }
         }
     }
@@ -617,6 +647,8 @@ class VodRepository {
         val lower = clean.lowercase(Locale.US)
         return when {
             VodLiveCamRipsAdapter.isLiveCamRipsUrl(lower) -> CustomVodProtocol.LIVECAMRIPS_HTML
+            VodVideoLibraryAdapter.isVideoLibraryUrl(lower) -> CustomVodProtocol.VIDEO_LIBRARY_REST
+            VodPornhubAdapter.isPornhubUrl(lower) -> CustomVodProtocol.PORNHUB_HTML
             "/wp-json" in lower -> CustomVodProtocol.WP_REST
             "manifest.json" in lower -> CustomVodProtocol.STREMIO_ADDON
             "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> CustomVodProtocol.MACCMS
@@ -639,7 +671,9 @@ class VodRepository {
         CustomVodProtocol.KKPHIM_REST,
         CustomVodProtocol.NGUONC_REST,
         CustomVodProtocol.WEB_SPA,
-        CustomVodProtocol.LIVECAMRIPS_HTML -> "en"
+        CustomVodProtocol.LIVECAMRIPS_HTML,
+        CustomVodProtocol.VIDEO_LIBRARY_REST,
+        CustomVodProtocol.PORNHUB_HTML -> "en"
         null -> "zh-CN"
     }
 
@@ -675,6 +709,8 @@ class VodRepository {
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchList(clean, page, categoryId, keyword)
                 CustomVodProtocol.WEB_SPA -> VodPage(emptyList(), page, 1, 0)
                 CustomVodProtocol.LIVECAMRIPS_HTML -> liveCamRipsAdapter.fetchList(clean, page, categoryId, keyword)
+                CustomVodProtocol.VIDEO_LIBRARY_REST -> videoLibraryAdapter.fetchList(clean, page, categoryId, keyword)
+                CustomVodProtocol.PORNHUB_HTML -> pornhubAdapter.fetchList(clean, page, categoryId, keyword)
             }
         }
     }
@@ -694,6 +730,8 @@ class VodRepository {
                 CustomVodProtocol.WP_REST -> wpRestAdapter.fetchDetail(clean, item)
                 CustomVodProtocol.WEB_SPA -> item
                 CustomVodProtocol.LIVECAMRIPS_HTML -> liveCamRipsAdapter.fetchDetail(clean, item)
+                CustomVodProtocol.VIDEO_LIBRARY_REST -> videoLibraryAdapter.fetchDetail(clean, item)
+                CustomVodProtocol.PORNHUB_HTML -> pornhubAdapter.fetchDetail(clean, item)
             }
         }
     }
@@ -703,6 +741,8 @@ class VodRepository {
         val lower = cleanBase.lowercase(Locale.US)
         val detected = when {
             VodLiveCamRipsAdapter.isLiveCamRipsUrl(lower) -> CustomVodProtocol.LIVECAMRIPS_HTML
+            VodVideoLibraryAdapter.isVideoLibraryUrl(lower) -> CustomVodProtocol.VIDEO_LIBRARY_REST
+            VodPornhubAdapter.isPornhubUrl(lower) -> CustomVodProtocol.PORNHUB_HTML
             "/wp-json" in lower -> CustomVodProtocol.WP_REST
             "manifest.json" in lower -> CustomVodProtocol.STREMIO_ADDON
             "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> CustomVodProtocol.MACCMS
@@ -760,6 +800,9 @@ class VodRepository {
             if (root != null && root.has("items") && root.has("paginate")) {
                 return CustomVodProtocol.NGUONC_REST
             }
+        }
+        if (runCatching { videoLibraryAdapter.probeVideoLibrary(cleanBase) }.getOrDefault(false)) {
+            return CustomVodProtocol.VIDEO_LIBRARY_REST
         }
         if (runCatching { wpRestAdapter.probeWpSite(cleanBase) }.getOrDefault(false)) {
             return CustomVodProtocol.WP_REST

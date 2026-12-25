@@ -2120,7 +2120,10 @@ class VodViewModel(
 
             val candidateQueries = LinkedHashSet<String>()
             candidateQueries.add(s.keyword.trim())
-            if (proto == CustomVodProtocol.MACCMS || proto == CustomVodProtocol.STREMIO_ADDON) {
+            val isEnglishProto = proto == CustomVodProtocol.STREMIO_ADDON ||
+                proto == CustomVodProtocol.VIDEO_LIBRARY_REST ||
+                proto == CustomVodProtocol.PORNHUB_HTML
+            if (proto == CustomVodProtocol.MACCMS || isEnglishProto) {
                 translator.translateSearchQuery(s.keyword, targetLang)?.let { candidateQueries.add(it) }
                 translator.findOriginalKeywordsForTranslatedQuery(s.keyword, 2).forEach { candidateQueries.add(it) }
             }
@@ -2128,7 +2131,7 @@ class VodViewModel(
             val remoteResults = fetchSearchCandidates(s, candidateQueries.toList().take(3))
             var combined = (remoteResults + localMatches).distinctBy { it.id }
 
-            if (combined.isEmpty() && proto != CustomVodProtocol.MACCMS && proto != CustomVodProtocol.STREMIO_ADDON) {
+            if (combined.isEmpty() && proto != CustomVodProtocol.MACCMS && !isEnglishProto) {
                 val fallbackQueries = LinkedHashSet<String>()
                 translator.translateSearchQuery(s.keyword, "en")?.let { fallbackQueries.add(it) }
                 translator.findOriginalKeywordsForTranslatedQuery(s.keyword, 1).forEach { fallbackQueries.add(it) }
@@ -2201,8 +2204,11 @@ class VodViewModel(
             val needZh = topSources.any {
                 repository.resolveCachedOrInferredProtocol(it.baseUrl) == CustomVodProtocol.MACCMS
             }
-            val needEn = topSources.any {
-                repository.resolveCachedOrInferredProtocol(it.baseUrl) == CustomVodProtocol.STREMIO_ADDON
+            val needEn = topSources.any { src ->
+                val p = repository.resolveCachedOrInferredProtocol(src.baseUrl)
+                p == CustomVodProtocol.STREMIO_ADDON ||
+                    p == CustomVodProtocol.VIDEO_LIBRARY_REST ||
+                    p == CustomVodProtocol.PORNHUB_HTML
             }
             val zhQuery = if (needZh) translator.translateSearchQuery(s.keyword, "zh-CN") else null
             val enQuery = if (needEn) translator.translateSearchQuery(s.keyword, "en") else null
@@ -2215,7 +2221,9 @@ class VodViewModel(
                         queries.add(s.keyword.trim())
                         when (proto) {
                             CustomVodProtocol.MACCMS -> zhQuery?.let { queries.add(it) }
-                            CustomVodProtocol.STREMIO_ADDON -> enQuery?.let { queries.add(it) }
+                            CustomVodProtocol.STREMIO_ADDON,
+                            CustomVodProtocol.VIDEO_LIBRARY_REST,
+                            CustomVodProtocol.PORNHUB_HTML -> enQuery?.let { queries.add(it) }
                             else -> Unit
                         }
                         queries.take(2).flatMap { q ->
@@ -2256,7 +2264,9 @@ class VodViewModel(
             val proto = repository.resolveCachedOrInferredProtocol(s.customApiUrl)
             val queries = when (proto) {
                 CustomVodProtocol.MACCMS -> listOf("偷拍", "quay lén")
-                CustomVodProtocol.STREMIO_ADDON -> listOf("hidden cam", "voyeur")
+                CustomVodProtocol.STREMIO_ADDON,
+                CustomVodProtocol.VIDEO_LIBRARY_REST,
+                CustomVodProtocol.PORNHUB_HTML -> listOf("hidden cam", "voyeur")
                 else -> listOf("quay lén", "偷拍")
             }
             val localScanned = synchronized(seenTranslatedItems) {

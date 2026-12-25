@@ -26,11 +26,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import java.io.File
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -181,6 +183,9 @@ class TvPlayerController(
     private var raceJob: Job? = null
     private var vodRecoveryJob: Job? = null
     private var vodHttpRecoveryAttemptedUrl: String? = null
+    private var vodContainerSkipUrl: String = ""
+    private var vodContainerSkipCount: Int = 0
+    private var vodContainerLastHealthyMs: Long = 0L
     private var currentVolume: Float = 0f
     private var dubDuckMultiplier: Float = 1f
     private var duckJob: Job? = null
@@ -308,8 +313,17 @@ class TvPlayerController(
                 }
                 Player.STATE_READY -> {
                     cancelWatchdog()
+                    val nowElapsed = SystemClock.elapsedRealtime()
                     val ch = _state.value.channel
                     val st = _state.value.activeStream
+                    if (ch != null && ch.id.startsWith("vod_")) {
+                        if (vodContainerLastHealthyMs == 0L) {
+                            vodContainerLastHealthyMs = nowElapsed
+                        } else if (vodContainerSkipCount > 0 && nowElapsed - vodContainerLastHealthyMs >= 25_000L) {
+                            vodContainerSkipCount = 0
+                            vodContainerLastHealthyMs = nowElapsed
+                        }
+                    }
                     if (ch != null) {
                         if (st != null && !st.type.equals("youtube", ignoreCase = true)) {
                             router.recordSuccess(currentNetworkProfile.isp, st.url)
@@ -354,13 +368,46 @@ class TvPlayerController(
             )
             if (!isSlotActive) return
             val failedStream = cur.activeStream
+            val curPosMs = maxOf(cur.positionMs, _player?.currentPosition ?: 0L)
+            val isContainerOrDecodeError = error.errorCode in setOf(
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED
+            )
+            if (ch != null && ch.id.startsWith("vod_") && failedStream != null && isContainerOrDecodeError && curPosMs >= 2_000L) {
+                if (vodContainerSkipUrl != failedStream.url) {
+                    vodContainerSkipUrl = failedStream.url
+                    vodContainerSkipCount = 0
+                }
+                val skipMs = VodStreamHttpUtils.nextContainerSkipMs(vodContainerSkipCount)
+                if (skipMs != null) {
+                    vodContainerSkipCount++
+                    vodContainerLastHealthyMs = 0L
+                    pendingResumePositionMs = curPosMs + skipMs
+                    pendingResumePaused = false
+                    val skipSec = skipMs / 1_000L
+                    onLog(
+                        LogLevel.WARN,
+                        "[VOD Skip] ${error.errorCodeName} tại ${formatMediaTime(curPosMs)} → bỏ qua +${skipSec}s (lần $vodContainerSkipCount)"
+                    )
+                    _state.update {
+                        it.copy(
+                            isBuffering = true,
+                            failoverMessage = "Bỏ qua đoạn lỗi container (+${skipSec}s)..."
+                        )
+                    }
+                    prepareStream(ch, cur.activeStreamIndex, overrideStream = failedStream)
+                    return
+                }
+            }
             val canTryVodRecovery = ch != null &&
                 ch.id.startsWith("vod_") &&
                 failedStream != null &&
                 vodHttpRecoveryAttemptedUrl != failedStream.url &&
                 ((error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
                     httpCode in setOf(0, 400, 401, 403, 405, 416, 421, 503)) ||
-                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED)
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)
             if (canTryVodRecovery) {
                 attemptVodHttpRecovery(ch, cur.activeStreamIndex, failedStream, error.errorCodeName, httpCode)
             } else {
@@ -631,6 +678,9 @@ class TvPlayerController(
             ytResolveJob?.cancel()
             vodRecoveryJob?.cancel()
             vodHttpRecoveryAttemptedUrl = null
+            vodContainerSkipUrl = ""
+            vodContainerSkipCount = 0
+            vodContainerLastHealthyMs = 0L
             _player?.let {
                 it.playWhenReady = false
                 it.stop()
@@ -667,6 +717,9 @@ class TvPlayerController(
         ytResolveJob?.cancel()
         vodRecoveryJob?.cancel()
         vodHttpRecoveryAttemptedUrl = null
+        vodContainerSkipUrl = ""
+        vodContainerSkipCount = 0
+        vodContainerLastHealthyMs = 0L
 
         val ranked = router.rankStreams(streams, net, dataSaverOn5g)
         activeRouteOrder = ranked
@@ -747,6 +800,9 @@ class TvPlayerController(
         raceJob?.cancel()
         vodRecoveryJob?.cancel()
         vodHttpRecoveryAttemptedUrl = null
+        vodContainerSkipUrl = ""
+        vodContainerSkipCount = 0
+        vodContainerLastHealthyMs = 0L
         val streams = channel.streams
         if (streams.isEmpty()) {
             onLog(LogLevel.WARN, "[Slot ${slotIndex + 1}] ${channel.name} không có luồng phát.")
@@ -872,7 +928,13 @@ class TvPlayerController(
                     .setUri(Uri.parse(sanitizedUrl))
                     .setMimeType(MimeTypes.APPLICATION_M3U8)
                     .build()
+                val lenientHlsExtractor = DefaultHlsExtractorFactory(
+                    DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                        DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
+                    true
+                )
                 HlsMediaSource.Factory(dataSourceFactory)
+                    .setExtractorFactory(lenientHlsExtractor)
                     .setAllowChunklessPreparation(true)
                     .createMediaSource(hlsItem)
             }
@@ -1402,6 +1464,9 @@ class TvPlayerController(
         ytResolveJob?.cancel()
         vodRecoveryJob?.cancel()
         vodHttpRecoveryAttemptedUrl = null
+        vodContainerSkipUrl = ""
+        vodContainerSkipCount = 0
+        vodContainerLastHealthyMs = 0L
         scope.cancel()
         _player?.let { exo ->
             exo.removeListener(playerListener)

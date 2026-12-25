@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.quangln.tv.core.vietsub.SubtitleGenreProfile
@@ -17,7 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -38,6 +41,29 @@ data class ProsodyPlan(
     val pitch: Float,
     val isMale: Boolean,
     val speakerLabel: String
+)
+
+enum class DubbingHandoverAction {
+    IGNORE,
+    PLAY_NOW,
+    QUEUE_AFTER_CURRENT,
+    INTERRUPT_AND_PLAY
+}
+
+private data class PendingDubRequest(
+    val cueKey: String,
+    val rawText: String,
+    val normalizedText: String,
+    val durationMs: Long,
+    val cueStartMs: Long,
+    val config: VodDubbingConfig,
+    val emotionTag: String,
+    val acousticMaleHint: Boolean?,
+    val genre: SubtitleGenreProfile,
+    val nextCueGapMs: Long,
+    val forcedVoiceId: String?,
+    val speakerBadgeOverride: String?,
+    val enqueuedAtMs: Long
 )
 
 class VodDubbingEngine(
@@ -62,11 +88,19 @@ class VodDubbingEngine(
     private var speakJob: Job? = null
     private var duckReleaseJob: Job? = null
     private var activeCueKey: String = ""
+    private var currentNormalizedText: String = ""
+    private var lastSpokenNormalizedText: String = ""
+    private var lastSpokenAtMs: Long = 0L
+    private var currentUtteranceStartedAtMs: Long = 0L
+    private var currentUtteranceExpectedEndMs: Long = 0L
+    private var pendingRequest: PendingDubRequest? = null
     private var prevWasMale: Boolean = false
     private var lastCueStartMs: Long = -1L
 
     @Volatile
     private var ttsPendingDeferred: CompletableDeferred<Unit>? = null
+    @Volatile
+    private var activeUtteranceId: String = ""
 
     private fun ensureTtsInitialized(): Boolean {
         if (tts != null) return ttsReady
@@ -78,16 +112,22 @@ class VodDubbingEngine(
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
                     override fun onDone(utteranceId: String?) {
-                        ttsPendingDeferred?.complete(Unit)
+                        if (utteranceId == null || utteranceId == activeUtteranceId) {
+                            ttsPendingDeferred?.complete(Unit)
+                        }
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        ttsPendingDeferred?.complete(Unit)
+                        if (utteranceId == null || utteranceId == activeUtteranceId) {
+                            ttsPendingDeferred?.complete(Unit)
+                        }
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        ttsPendingDeferred?.complete(Unit)
+                        if (utteranceId == null || utteranceId == activeUtteranceId) {
+                            ttsPendingDeferred?.complete(Unit)
+                        }
                     }
                 })
             }
@@ -207,55 +247,134 @@ class VodDubbingEngine(
         speakerBadgeOverride: String? = null
     ) {
         if (!config.dubbingEnabled) return
-        if (cueKey == activeCueKey) return
-        activeCueKey = cueKey
+        val normalizedText = normalizeForDedup(rawText)
+        if (normalizedText.isEmpty()) return
 
-        val plan = analyzeProsody(
-            rawText = rawText,
-            durationMs = durationMs,
-            config = config,
-            cueStartMs = cueStartMs,
-            emotionTag = emotionTag,
-            acousticMaleHint = acousticMaleHint
+        val nowMs = SystemClock.elapsedRealtime()
+        val isCurrentlySpeaking = speakJob?.isActive == true
+        val elapsedMs = if (isCurrentlySpeaking) (nowMs - currentUtteranceStartedAtMs).coerceAtLeast(0L) else 0L
+        val remainingMs = if (isCurrentlySpeaking) (currentUtteranceExpectedEndMs - nowMs).coerceAtLeast(0L) else 0L
+
+        val action = decideHandover(
+            newCueKey = cueKey,
+            newNormalizedText = normalizedText,
+            activeCueKey = activeCueKey,
+            currentNormalizedText = currentNormalizedText,
+            lastSpokenNormalizedText = lastSpokenNormalizedText,
+            lastSpokenAtMs = lastSpokenAtMs,
+            isCurrentlySpeaking = isCurrentlySpeaking,
+            currentElapsedMs = elapsedMs,
+            currentRemainingMs = remainingMs,
+            nowMs = nowMs
         )
-        if (plan.cleanedText.isBlank()) return
-        val displaySpeaker = speakerBadgeOverride?.takeIf { it.isNotBlank() } ?: plan.speakerLabel
+        if (action == DubbingHandoverAction.IGNORE) return
 
+        val request = PendingDubRequest(
+            cueKey = cueKey,
+            rawText = rawText,
+            normalizedText = normalizedText,
+            durationMs = durationMs,
+            cueStartMs = cueStartMs,
+            config = config,
+            emotionTag = emotionTag,
+            acousticMaleHint = acousticMaleHint,
+            genre = genre,
+            nextCueGapMs = nextCueGapMs,
+            forcedVoiceId = forcedVoiceId,
+            speakerBadgeOverride = speakerBadgeOverride,
+            enqueuedAtMs = nowMs
+        )
+
+        if (action == DubbingHandoverAction.QUEUE_AFTER_CURRENT) {
+            pendingRequest = request
+            return
+        }
+
+        pendingRequest = null
         duckReleaseJob?.cancel()
         speakJob?.cancel()
         stopMediaAndTtsOnly()
 
         speakJob = scope.launch {
+            runSpeakLoop(request)
+        }
+    }
+
+    private suspend fun runSpeakLoop(initial: PendingDubRequest) {
+        var req: PendingDubRequest? = initial
+        var lastDuckLevel = initial.config.duckingLevel
+        var lastGapMs = initial.nextCueGapMs
+        while (req != null && currentCoroutineContext().isActive) {
+            val active = req
+            lastDuckLevel = active.config.duckingLevel
+            lastGapMs = active.nextCueGapMs
+
+            val waitedMs = (SystemClock.elapsedRealtime() - active.enqueuedAtMs).coerceAtLeast(0L)
+            val adjustedDurationMs = if (waitedMs > 0L && active.durationMs > 900L) {
+                (active.durationMs - waitedMs).coerceAtLeast(900L)
+            } else {
+                active.durationMs
+            }
+
+            val plan = analyzeProsody(
+                rawText = active.rawText,
+                durationMs = adjustedDurationMs,
+                config = active.config,
+                cueStartMs = active.cueStartMs,
+                emotionTag = active.emotionTag,
+                acousticMaleHint = active.acousticMaleHint
+            )
+            if (plan.cleanedText.isBlank()) {
+                req = pendingRequest
+                pendingRequest = null
+                continue
+            }
+
+            val words = plan.cleanedText.split(' ').count { it.isNotBlank() }.coerceAtLeast(1)
+            val estPlayMs = (((words / 3.0f) * 1_000f) / plan.rate.coerceAtLeast(0.85f)).toLong().coerceIn(800L, 12_000L)
+            val startAt = SystemClock.elapsedRealtime()
+            activeCueKey = active.cueKey
+            currentNormalizedText = active.normalizedText
+            currentUtteranceStartedAtMs = startAt
+            currentUtteranceExpectedEndMs = startAt + estPlayMs
+
+            val displaySpeaker = active.speakerBadgeOverride?.takeIf { it.isNotBlank() } ?: plan.speakerLabel
             onSpeakingStateChanged(true, displaySpeaker)
             // Pre-duck immediately so the fast 55ms log-dB attack drops original dialogue before syllable 1.
-            onDuckingChanged(true, config.duckingLevel.coerceIn(0.08f, 0.70f))
+            onDuckingChanged(true, active.config.duckingLevel.coerceIn(0.08f, 0.70f))
 
-            val engine = config.resolvedVoiceEngine
+            val engine = active.config.resolvedVoiceEngine
             val playedAudio = when (engine) {
                 VodVoiceEngine.ON_DEVICE_ONNX -> {
-                    playViaOnDeviceOnnx(plan, config, emotionTag, genre, durationMs, forcedVoiceId, speakerBadgeOverride)
+                    playViaOnDeviceOnnx(
+                        plan, active.config, active.emotionTag, active.genre,
+                        adjustedDurationMs, active.forcedVoiceId, active.speakerBadgeOverride
+                    )
                 }
                 VodVoiceEngine.ELEVENLABS -> {
-                    if (config.elevenLabsApiKey.isNotBlank() && config.elevenLabsVoiceId.isNotBlank()) {
-                        playSynthesizedClips(plan, config, VodVoiceEngine.ELEVENLABS, emotionTag, genre)
+                    if (active.config.elevenLabsApiKey.isNotBlank() && active.config.elevenLabsVoiceId.isNotBlank()) {
+                        playSynthesizedClips(plan, active.config, VodVoiceEngine.ELEVENLABS, active.emotionTag, active.genre)
                     } else {
                         false
                     }
                 }
                 VodVoiceEngine.CUSTOM_URL -> {
-                    if (config.customTtsUrl.isNotBlank()) {
-                        playSynthesizedClips(plan, config, VodVoiceEngine.CUSTOM_URL, emotionTag, genre)
+                    if (active.config.customTtsUrl.isNotBlank()) {
+                        playSynthesizedClips(plan, active.config, VodVoiceEngine.CUSTOM_URL, active.emotionTag, active.genre)
                     } else {
                         false
                     }
                 }
-                VodVoiceEngine.NEURAL_ONLINE -> playSynthesizedClips(plan, config, VodVoiceEngine.NEURAL_ONLINE, emotionTag, genre)
+                VodVoiceEngine.NEURAL_ONLINE -> playSynthesizedClips(
+                    plan, active.config, VodVoiceEngine.NEURAL_ONLINE, active.emotionTag, active.genre
+                )
                 VodVoiceEngine.ANDROID_TTS -> false
             }
 
             if (!playedAudio && engine != VodVoiceEngine.ANDROID_TTS && engine != VodVoiceEngine.NEURAL_ONLINE) {
-                // Fallback to free Google MP3 before falling back to local Android TTS
-                val fallbackMp3 = playSynthesizedClips(plan, config, VodVoiceEngine.NEURAL_ONLINE, emotionTag, genre)
+                val fallbackMp3 = playSynthesizedClips(
+                    plan, active.config, VodVoiceEngine.NEURAL_ONLINE, active.emotionTag, active.genre
+                )
                 if (!fallbackMp3) {
                     speakViaAndroidTts(plan)
                 }
@@ -263,9 +382,19 @@ class VodDubbingEngine(
                 speakViaAndroidTts(plan)
             }
 
-            onSpeakingStateChanged(false, "")
-            scheduleSmoothDuckRelease(config.duckingLevel, nextCueGapMs)
+            lastSpokenNormalizedText = active.normalizedText
+            lastSpokenAtMs = SystemClock.elapsedRealtime()
+            val queued = pendingRequest
+            pendingRequest = null
+            if (queued != null && queued.normalizedText == active.normalizedText) {
+                req = null
+            } else {
+                req = queued
+            }
         }
+        currentNormalizedText = ""
+        onSpeakingStateChanged(false, "")
+        scheduleSmoothDuckRelease(lastDuckLevel, lastGapMs)
     }
 
     fun prefetchCue(
@@ -336,6 +465,9 @@ class VodDubbingEngine(
 
     fun stopAndFlush() {
         activeCueKey = ""
+        currentNormalizedText = ""
+        pendingRequest = null
+        activeUtteranceId = ""
         speakJob?.cancel()
         speakJob = null
         duckReleaseJob?.cancel()
@@ -423,7 +555,7 @@ class VodDubbingEngine(
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(4_096)
-        val byteLen = pcm.size * 2
+        val bufferBytes = maxOf(minBuf * 2, 16_384)
         val track = runCatching {
             AudioTrack.Builder()
                 .setAudioAttributes(
@@ -440,24 +572,39 @@ class VodDubbingEngine(
                         .build()
                 )
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(minBuf.coerceAtMost(byteLen.coerceAtLeast(minBuf)))
+                .setBufferSizeInBytes(bufferBytes)
                 .build()
         }.getOrNull() ?: return@withContext false
 
         activeAudioTrack = track
+        var stopped = false
         return@withContext try {
             track.play()
             var offset = 0
-            while (offset < pcm.size && activeAudioTrack === track) {
+            while (offset < pcm.size && activeAudioTrack === track && currentCoroutineContext().isActive) {
                 val chunk = (pcm.size - offset).coerceAtMost(2_048)
                 val written = track.write(pcm, offset, chunk)
                 if (written <= 0) break
                 offset += written
             }
-            val durMs = ((pcm.size.toLong() * 1_000L) / sampleRate).coerceIn(200L, 14_000L)
-            if (activeAudioTrack === track) {
-                // Brief tail so final syllable finishes cleanly before duck release
-                delay((durMs * 0.08f).toLong().coerceIn(80L, 260L))
+            if (offset >= pcm.size && activeAudioTrack === track && currentCoroutineContext().isActive) {
+                // In MODE_STREAM, stop() drains the remaining buffered samples instead of truncating.
+                runCatching { track.stop() }
+                stopped = true
+                val initialHead = runCatching { track.playbackHeadPosition.toLong() and 0xFFFFFFFFL }.getOrDefault(0L)
+                val remainingSamples = (pcm.size.toLong() - initialHead).coerceAtLeast(0L)
+                val drainTimeoutMs = (((remainingSamples * 1_000L) / sampleRate.coerceAtLeast(8_000)) + 600L)
+                    .coerceIn(400L, 8_000L)
+                val waitStart = SystemClock.elapsedRealtime()
+                while (activeAudioTrack === track && currentCoroutineContext().isActive) {
+                    val head = runCatching { track.playbackHeadPosition.toLong() and 0xFFFFFFFFL }.getOrDefault(pcm.size.toLong())
+                    if (head >= pcm.size.toLong()) break
+                    if (SystemClock.elapsedRealtime() - waitStart >= drainTimeoutMs) break
+                    delay(25L)
+                }
+                if (activeAudioTrack === track) {
+                    delay(60L)
+                }
             }
             true
         } catch (_: Throwable) {
@@ -465,7 +612,7 @@ class VodDubbingEngine(
         } finally {
             runCatching {
                 if (activeAudioTrack === track) activeAudioTrack = null
-                track.stop()
+                if (!stopped) track.stop()
                 track.release()
             }
         }
@@ -521,7 +668,7 @@ class VodDubbingEngine(
         }.onFailure {
             done.complete(false)
         }
-        val ok = withTimeoutOrNull(14_000L) { done.await() } ?: false
+        val ok = withTimeoutOrNull(18_000L) { done.await() } ?: false
         runCatching {
             if (activeMediaPlayer === mp) activeMediaPlayer = null
             mp.release()
@@ -550,17 +697,21 @@ class VodDubbingEngine(
         }
 
         val deferred = CompletableDeferred<Unit>()
+        val utteranceId = "vod_dub_${System.nanoTime()}"
+        activeUtteranceId = utteranceId
         ttsPendingDeferred = deferred
-        val utteranceId = "vod_dub_${System.currentTimeMillis()}"
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
         }
         val rc = engine.speak(plan.cleanedText, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
         if (rc == TextToSpeech.SUCCESS) {
-            withTimeoutOrNull(12_000L) { deferred.await() }
+            withTimeoutOrNull(16_000L) { deferred.await() }
         }
         if (ttsPendingDeferred === deferred) {
             ttsPendingDeferred = null
+        }
+        if (activeUtteranceId == utteranceId) {
+            activeUtteranceId = ""
         }
     }
 
@@ -714,5 +865,45 @@ class VodDubbingEngine(
         private val URGENT_CUES_REGEX = Regex("(?i)(?<!\\p{L})(cẩn thận|dừng lại|chạy đi|chạy mau|nhanh lên|nguy hiểm|không thể|cứu)(?!\\p{L})")
         private val FEMALE_CUES_REGEX = Regex("(?i)(?<!\\p{L})(em|chị|cô ấy|bà|mẹ|nàng)(?!\\p{L})")
         private val MALE_CUES_REGEX = Regex("(?i)(?<!\\p{L})(anh|chú|bác|ông|bố|cha|hắn)(?!\\p{L})")
+
+        internal fun normalizeForDedup(rawText: String): String = rawText
+            .replace(STAGE_BRACKETS_REGEX, " ")
+            .replace(MUSIC_NOTE_REGEX, " ")
+            .trimStart('-', '—', ' ')
+            .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+            .lowercase(Locale.ROOT)
+
+        internal fun decideHandover(
+            newCueKey: String,
+            newNormalizedText: String,
+            activeCueKey: String,
+            currentNormalizedText: String,
+            lastSpokenNormalizedText: String,
+            lastSpokenAtMs: Long,
+            isCurrentlySpeaking: Boolean,
+            currentElapsedMs: Long,
+            currentRemainingMs: Long,
+            nowMs: Long
+        ): DubbingHandoverAction {
+            if (newCueKey.isNotEmpty() && newCueKey == activeCueKey) {
+                return DubbingHandoverAction.IGNORE
+            }
+            if (isCurrentlySpeaking && newNormalizedText.isNotEmpty() && newNormalizedText == currentNormalizedText) {
+                return DubbingHandoverAction.IGNORE
+            }
+            if (!isCurrentlySpeaking &&
+                newNormalizedText.isNotEmpty() &&
+                newNormalizedText == lastSpokenNormalizedText &&
+                nowMs - lastSpokenAtMs in 0L..2_499L
+            ) {
+                return DubbingHandoverAction.IGNORE
+            }
+            if (!isCurrentlySpeaking) return DubbingHandoverAction.PLAY_NOW
+            if (currentRemainingMs <= 2_200L || currentElapsedMs < 3_500L) {
+                return DubbingHandoverAction.QUEUE_AFTER_CURRENT
+            }
+            return DubbingHandoverAction.INTERRUPT_AND_PLAY
+        }
     }
 }

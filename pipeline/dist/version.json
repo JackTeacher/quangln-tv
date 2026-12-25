@@ -1,10 +1,24 @@
 {
-  "versionCode": 35,
-  "versionName": "4.3.0",
-  "releaseNotes": "• v4.3.0 (Bản lớn AI 2.0): Vietsub AI 0-API 7 gói ASR ONNX + Streaming ~1s, Phân vai đa nhân vật CAM++ (5 giọng/tập), Dịch Neural Đa ngôn ngữ Offline (5 gói OPUS-MT 100+ tiếng → Việt), WSOLA + Ducking log-dB + SubSync 2.0 + Blur Mask, Thông báo cập nhật thông minh đa phiên bản, sửa phát VOD HTTP & Stremio, bảo mật PIN 6 số LAN Companion & SmartStreamRouter học theo host.",
+  "versionCode": 36,
+  "versionName": "4.3.1",
+  "releaseNotes": "• v4.3.1 (Bản vá & Mở rộng): Sửa lỗi ERROR_CODE_PARSING_CONTAINER_MALFORMED (tách header ảnh giả trước MPEG-TS + tự nhảy đoạn lỗi +6s/+12s/+20s), sửa triệt để thuyết minh bị ngắt cụt câu (xả hết AudioTrack + hàng đợi hoàn tất câu cho cả VOD & Live TV), mở rộng 2 giao thức phát trực tiếp ExoPlayer (VideoAPI REST & Direct HLS), chặn báo xanh ảo khi thêm nguồn HTML rỗng.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 36,
+      "versionName": "4.3.1",
+      "date": "2026-12-26",
+      "title": "Sửa lỗi container HLS, thuyết minh trọn câu & nguồn phát trực tiếp",
+      "category": "fix",
+      "highlights": [
+        "Sửa lỗi ERROR_CODE_PARSING_CONTAINER_MALFORMED giữa phim: tự cắt header ảnh ngụy trang trước MPEG-TS, bật extractor HLS khoan dung và tự nhảy đoạn lỗi (+6s → +12s → +20s).",
+        "Sửa triệt để thuyết minh chưa hết câu đã tự ngắt (VOD & Live TV): xả hết bộ đệm AudioTrack, hàng đợi nối câu mượt (QUEUE_AFTER_CURRENT), ổn định cueKey & chặn onDone trễ Android TTS.",
+        "Hỗ trợ thêm 2 giao thức nguồn phát trực tiếp ExoPlayer (VideoAPI REST & Direct HLS không cần WebView, tuân thủ bộ lọc 18+).",
+        "Chặn báo xanh ảo khi kiểm tra trang HTML rỗng hoặc WordPress không có bài viết."
+      ],
+      "notes": "Bản vá phát video, thuyết minh & mở rộng nguồn trực tiếp: (1) Tự tách header ảnh giả (PNG/JPEG/GIF/BMP) trước gói MPEG-TS trong OkHttpMediaDataSource, dùng DefaultHlsExtractorFactory khoan dung và tự bỏ qua đoạn lỗi container (+6s/+12s/+20s) trong TvPlayerController; (2) Sửa thuyết minh bị ngắt cụt câu bằng cách xả hết AudioTrack (playbackHeadPosition), thêm hàng đợi hoàn tất câu & khử trùng lặp nội dung (VodDubbingEngine), ổn định cueKey theo mốc thời gian và kiểm tra activeUtteranceId; (3) Mở rộng 2 giao thức nguồn phát trực tiếp ExoPlayer (VideoAPI REST & Direct HLS JSON) kèm chặn báo xanh ảo cho trang HTML/WP rỗng; (4) Sửa CI Quality Gate nạp lười numpy trong verify_onnx_contracts.py."
+    },
     {
       "versionCode": 35,
       "versionName": "4.3.0",
@@ -214,7 +228,7 @@
       "notes": "GPU Video Upscaler, 565+ kênh, Đa Hồ sơ & PIN riêng, giao diện TV dọc + EPG, Trung tâm Bóng đá, Lịch + Thời tiết & Cast Mobile → TV."
     }
   ],
-  "releasedAt": "2026-12-25",
-  "mobileSizeBytes": 43965402,
-  "tvSizeBytes": 43371588
+  "releasedAt": "2026-12-26",
+  "mobileSizeBytes": 43982230,
+  "tvSizeBytes": 43385340
 }

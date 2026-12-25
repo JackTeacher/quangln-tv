@@ -19,9 +19,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
+import java.io.SequenceInputStream
 import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
@@ -104,6 +106,66 @@ object VodStreamHttpUtils {
         in 500..599 -> "Lỗi máy chủ HTTP $httpCode"
         in 1..499 -> "Lỗi HTTP $httpCode"
         else -> "Lỗi phát ($errorCodeName)"
+    }
+
+    /**
+     * Detects MacCMS/CDN HLS MPEG-TS segments disguised with a fake image header (PNG/JPEG/GIF/BMP)
+     * and returns the byte offset where 3 consecutive 188-byte MPEG-TS sync bytes (0x47) begin.
+     */
+    fun findDisguisedTsOffset(buf: ByteArray, len: Int, url: String, contentType: String): Int {
+        if (len < 400 || buf[0] == 0x47.toByte()) return 0
+        val ctLower = contentType.lowercase(Locale.US)
+        if ("text/" in ctLower || "mpegurl" in ctLower || "json" in ctLower || "xml" in ctLower) return 0
+        // Skip HLS playlists (#EXTM3U) and MP4 boxes (ftyp at offset 4..8)
+        if (buf[0] == '#'.code.toByte() || buf[0] == '{'.code.toByte() || buf[0] == '<'.code.toByte()) return 0
+        if (len >= 8 &&
+            buf[4] == 'f'.code.toByte() &&
+            buf[5] == 't'.code.toByte() &&
+            buf[6] == 'y'.code.toByte() &&
+            buf[7] == 'p'.code.toByte()
+        ) {
+            return 0
+        }
+
+        val isPng = (buf[0].toInt() and 0xFF) == 0x89 &&
+            buf[1] == 'P'.code.toByte() && buf[2] == 'N'.code.toByte() && buf[3] == 'G'.code.toByte()
+        val isJpeg = (buf[0].toInt() and 0xFF) == 0xFF &&
+            (buf[1].toInt() and 0xFF) == 0xD8 && (buf[2].toInt() and 0xFF) == 0xFF
+        val isGif = buf[0] == 'G'.code.toByte() && buf[1] == 'I'.code.toByte() &&
+            buf[2] == 'F'.code.toByte() && buf[3] == '8'.code.toByte()
+        val isBmp = buf[0] == 'B'.code.toByte() && buf[1] == 'M'.code.toByte()
+        val pathLower = url.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+        val hasCandidateExt = pathLower.endsWith(".ts") ||
+            pathLower.endsWith(".png") ||
+            pathLower.endsWith(".jpg") ||
+            pathLower.endsWith(".jpeg") ||
+            pathLower.endsWith(".gif") ||
+            pathLower.endsWith(".webp") ||
+            pathLower.endsWith(".bmp")
+        if (!isPng && !isJpeg && !isGif && !isBmp && !hasCandidateExt) return 0
+
+        val scanEnd = (len - 377).coerceAtMost(4096)
+        var i = 1
+        while (i <= scanEnd) {
+            if (buf[i] == 0x47.toByte() &&
+                buf[i + 188] == 0x47.toByte() &&
+                buf[i + 376] == 0x47.toByte()
+            ) {
+                return i
+            }
+            i++
+        }
+        return 0
+    }
+
+    /**
+     * Progressive skip offsets for recovering past a corrupted mid-movie HLS/container segment.
+     */
+    fun nextContainerSkipMs(attempt: Int): Long? = when (attempt) {
+        0 -> 6_000L
+        1 -> 12_000L
+        2 -> 20_000L
+        else -> null
     }
 }
 
@@ -234,9 +296,10 @@ class OkHttpMediaDataSource(
             C.LENGTH_UNSET.toLong()
         }
 
+        var activeStream: InputStream = inputStream
         if (bytesToSkip > 0L) {
             try {
-                skipFully(inputStream, bytesToSkip, dataSpec)
+                skipFully(activeStream, bytesToSkip, dataSpec)
             } catch (e: IOException) {
                 closeConnectionQuietly()
                 throw if (e is HttpDataSource.HttpDataSourceException) {
@@ -247,6 +310,52 @@ class OkHttpMediaDataSource(
                         dataSpec,
                         HttpDataSource.HttpDataSourceException.TYPE_OPEN
                     )
+                }
+            }
+        } else if (dataSpec.position == 0L) {
+            val contentType = execResponse.header("Content-Type").orEmpty()
+            val ctLower = contentType.lowercase(Locale.US)
+            val isTextOrPlaylist = "text/" in ctLower || "mpegurl" in ctLower || "json" in ctLower || "xml" in ctLower
+            if (!isTextOrPlaylist) {
+                val peekBuf = ByteArray(4096)
+                var peekLen = 0
+                while (peekLen < peekBuf.size) {
+                    val r = try {
+                        activeStream.read(peekBuf, peekLen, peekBuf.size - peekLen)
+                    } catch (e: IOException) {
+                        closeConnectionQuietly()
+                        throw HttpDataSource.HttpDataSourceException.createForIOException(
+                            e,
+                            dataSpec,
+                            HttpDataSource.HttpDataSourceException.TYPE_OPEN
+                        )
+                    }
+                    if (r < 0) break
+                    peekLen += r
+                    if (peekLen >= 16 && peekBuf[0] == 0x47.toByte()) break
+                    if (peekLen >= 8 &&
+                        peekBuf[4] == 'f'.code.toByte() &&
+                        peekBuf[5] == 't'.code.toByte() &&
+                        peekBuf[6] == 'y'.code.toByte() &&
+                        peekBuf[7] == 'p'.code.toByte()
+                    ) break
+                    if (peekBuf[0] == '#'.code.toByte()) break
+                }
+                if (peekLen > 0) {
+                    val tsOffset = VodStreamHttpUtils.findDisguisedTsOffset(
+                        buf = peekBuf,
+                        len = peekLen,
+                        url = execResponse.request.url.toString(),
+                        contentType = contentType
+                    )
+                    if (tsOffset > 0 && bytesToRead != C.LENGTH_UNSET.toLong()) {
+                        bytesToRead = (bytesToRead - tsOffset).coerceAtLeast(0L)
+                    }
+                    activeStream = SequenceInputStream(
+                        ByteArrayInputStream(peekBuf, tsOffset, peekLen - tsOffset),
+                        activeStream
+                    )
+                    responseByteStream = activeStream
                 }
             }
         }

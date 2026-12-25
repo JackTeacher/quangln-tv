@@ -97,13 +97,14 @@ class SmartUpdateCheckerTest {
         val raw = file.readText(Charsets.UTF_8)
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
         val info = json.decodeFromString<AppVersionInfo>(raw)
-        assertEquals(35, info.versionCode)
-        assertEquals("4.3.0", info.versionName)
+        assertTrue(info.versionCode >= 36)
+        assertTrue(info.versionName.isNotBlank())
         assertTrue(info.history.isNotEmpty())
-        assertEquals(35, info.history.first().versionCode)
+        assertEquals(info.versionCode, info.history.first().versionCode)
+        assertEquals(info.versionName, info.history.first().versionName)
         assertTrue(info.history.first().highlights.isNotEmpty())
 
-        val sensitive = listOf("livecamrips", "stripchat", "chaturbate", "bongacams", "camsoda", "cam4", "pornhub", "xnxx", "xvideos", "javhd")
+        val sensitive = listOf("livecamrips", "stripchat", "chaturbate", "bongacams", "camsoda", "cam4", "pornhub", "pornapi", "xnxx", "xvideos", "javhd")
         val lower = raw.lowercase()
         sensitive.forEach { bad ->
             assertFalse("Sensitive term found in version.json: $bad", bad in lower)

@@ -49,8 +49,11 @@ internal class VodWpRestAdapter(private val client: OkHttpClient) {
         val v2 = "$siteBase/wp-json/wp/v2"
         val postsProbe = runCatching { executeGet("$v2/posts?per_page=1", siteBase) }.getOrNull()
         if (postsProbe != null && postsProbe.code in 200..299 && postsProbe.body.trimStart().startsWith("[")) {
-            restBaseCache[siteBase] = "posts"
-            return true
+            val arr = runCatching { JSONArray(postsProbe.body) }.getOrNull()
+            if (arr != null && arr.length() > 0) {
+                restBaseCache[siteBase] = "posts"
+                return true
+            }
         }
         val typesProbe = runCatching { executeGet("$v2/types", siteBase) }.getOrNull() ?: return false
         if (typesProbe.code !in 200..299 || !typesProbe.body.trimStart().startsWith("{")) return false

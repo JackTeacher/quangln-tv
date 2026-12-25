@@ -10,12 +10,18 @@
 - **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
 - **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
 - **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
-- **Phiên bản đã phát hành trên GitHub**: **`v4.3.0`** (`versionCode = 35`, ngày `2026-12-25`).
-- **Thông số phát hành `v4.3.0`**:
-  - **APK Release**: Mobile **`41.93 MB`** (`43,965,402` bytes), TV **`41.36 MB`** (`43,371,588` bytes); Debug: Mobile `65.61 MB`, TV `64.38 MB`.
-  - **Cổng thanh ghi DEX (`< 235` regs, `0` vi phạm trên cả 4 APK)**: Release Mobile **`179` regs** (`5,834` methods), Release TV **`179` regs** (`5,840` methods), Debug Mobile **`196` regs** (`16,840` methods), Debug TV **`208` regs** (`14,084` methods).
-  - **Unit Test**: **`52/52` PASS** (`ChannelsSeedIntegrityTest: 1`, `ArchitectureHealthTest: 4`, `SmartUpdateCheckerTest: 4`, `ExpandedZeroApiVietsubTest: 19`, `Stage2AiVietsubTest: 7`, `ZeroApiVietsubMathTest: 12`, `StremioAndPlaybackFixTest: 5`).
-- **Thay đổi trong `v4.3.0` (đã phát hành trên GitHub)**:
+- **Phiên bản đã phát hành trên GitHub**: **`v4.3.1`** (`versionCode = 36`, ngày `2026-12-26`).
+- **Thông số phát hành `v4.3.1`**:
+  - **APK Release**: Mobile **`41.94 MB`** (`43,982,230` bytes), TV **`41.38 MB`** (`43,385,340` bytes); Debug: Mobile `65.64 MB`, TV `64.41 MB`.
+  - **Cổng thanh ghi DEX (`< 235` regs, `0` vi phạm trên cả 4 APK)**: Release Mobile **`179` regs** (`5,985` methods), Release TV **`179` regs** (`5,991` methods), Debug Mobile **`196` regs** (`17,007` methods), Debug TV **`209` regs** (`14,251` methods).
+  - **Unit Test**: **`61/61` PASS** (`ChannelsSeedIntegrityTest: 1`, `ArchitectureHealthTest: 4`, `SmartUpdateCheckerTest: 4`, `ExpandedZeroApiVietsubTest: 19`, `Stage2AiVietsubTest: 7`, `ZeroApiVietsubMathTest: 12`, `DirectSourcesAdapterTest: 5`, `PlaybackAndDubbingFixTest: 4`, `StremioAndPlaybackFixTest: 5`).
+- **Thay đổi trong `v4.3.1` (đã phát hành trên GitHub)**:
+  1. **Sửa lỗi phát `ERROR_CODE_PARSING_CONTAINER_MALFORMED` giữa phim**: thêm `VodStreamHttpUtils.findDisguisedTsOffset(...)` tách header ảnh giả (PNG/JPEG/GIF/BMP) trước MPEG-TS trong `OkHttpMediaDataSource.kt`; cấu hình `DefaultHlsExtractorFactory(FLAG_ALLOW_NON_IDR_KEYFRAMES | FLAG_DETECT_ACCESS_UNITS, true)` và cơ chế tự nhảy đoạn lỗi container (`+6s → +12s → +20s`, reset sau `25s` phát ổn định) + mở rộng `VodHttpPlaybackRecovery` trong `TvPlayerController.kt`.
+  2. **Sửa triệt để thuyết minh bị ngắt cụt câu (cả VOD & Live TV)**: `VodDubbingEngine.kt` tăng bộ đệm `AudioTrack` (`MODE_STREAM`), gọi `track.stop()` xả hết buffer & đợi `playbackHeadPosition` tới cuối PCM (+ đuôi `60ms`), thêm `decideHandover(...)` + hàng đợi hoàn tất câu (`QUEUE_AFTER_CURRENT`) & khử trùng lặp văn bản, kiểm tra `activeUtteranceId` của Android TTS và nâng timeout `18s`/`16s`; ổn định `cueKey` theo mốc `startMs / 500L` trong `VodSubtitleController.kt`.
+  3. **Mở rộng 2 giao thức nguồn phát trực tiếp ExoPlayer & chặn báo xanh ảo**: thêm `VodDirectSourcesAdapter.kt` (`VIDEO_LIBRARY_REST` / `VideoAPI` & giao thức `Direct HLS` dùng `kotlinx.serialization.json` không cần WebView, tự tuân thủ bộ lọc 18+), nối `VodModels.kt`, `VodRepository.kt`, `VodViewModel.kt`, sửa `VodWpRestAdapter.probeWpSite()` bỏ qua WP rỗng và chặn báo xanh ảo trang HTML không có API trong `probeSource()`.
+  4. **Sửa `CI Quality Gate`**: nạp lười `numpy` trong `pipeline/verify_onnx_contracts.py --urls-only` (commit `ceb35eb`), thêm `DirectSourcesAdapterTest.kt` (`5/5`) & `PlaybackAndDubbingFixTest.kt` (`4/4`).
+- **Thay đổi trong `v4.3.0` (trước đó)**:
+  - **APK Release `v4.3.0`**: Mobile `41.93 MB` (`43,965,402` bytes), TV `41.36 MB` (`43,371,588` bytes); DEX Release `179` regs; `52/52` unit test PASS.
   0. **Giao diện Thông báo cập nhật thông minh đa phiên bản & sửa `<clinit>` Release**:
      - Mở rộng `ChannelModels.kt` (`date`, `title`, `category`, `highlights` trên `AppVersionHistoryEntry`; `releasedAt`, `mobileSizeBytes`, `tvSizeBytes` trên `AppVersionInfo` — tương thích ngược 100%).
      - Nâng cấp `AppUpdateChecker.kt` (`UpdateVersionEntry`, `buildUpdateResult(...)` gom cộng dồn mọi phiên bản từ bản đang cài đến bản mới nhất, tự tổng hợp chip `summaryTags` & `formatSizeMb`), thêm `SmartUpdateComponents.kt` (`SmartUpdateJourneyHeader`, `SmartUpdateProgressBlock`, `SmartUpdateVersionCard`, `MobileSmartUpdateDialog`, `MobileSmartUpdateSettingsCard`), nối Mobile (`MobileRootScreen.kt`, `MobileSettingsScreen.kt`) & Android TV D-Pad (`TvRootScreen.kt`, `TvOverlays.kt`), thêm `reopenUpdatePrompt()` (`QuanglnViewModel.kt`), cập nhật `release-apk.yml` giữ nguyên `history` và ghi `mobileSizeBytes`/`tvSizeBytes`, bổ sung `SmartUpdateCheckerTest.kt` (`4/4` passed).

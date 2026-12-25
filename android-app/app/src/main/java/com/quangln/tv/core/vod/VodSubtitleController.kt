@@ -199,7 +199,7 @@ class VodSubtitleController(
                         "Nhân vật ${activeCue.speakerClusterId}"
                     } else null
                     dubbingEngine.speakCue(
-                        cueKey = "cue_${activeCue.index}_${line.hashCode()}",
+                        cueKey = "cue_${activeCue.startMs / 500L}_${line.hashCode()}",
                         rawText = line,
                         durationMs = (activeCue.endMs - activeCue.startMs).coerceAtLeast(900L),
                         cueStartMs = activeCue.startMs,
@@ -1110,7 +1110,7 @@ class VodSubtitleController(
                     }
                     if (cfg.dubbingEnabled) {
                         dubbingEngine.speakCue(
-                            cueKey = "rt_${startMs}_${finalVi.hashCode()}",
+                            cueKey = "cue_${startMs / 500L}_${finalVi.hashCode()}",
                             rawText = finalVi,
                             durationMs = 3_000L,
                             cueStartMs = startMs,
