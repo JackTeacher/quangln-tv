@@ -27,7 +27,10 @@ import wave
 from pathlib import Path
 from typing import Any
 
-import numpy as np
+try:
+    import numpy as np  # type: ignore[import-not-found]
+except ImportError:
+    np = None  # type: ignore[assignment]
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -159,17 +162,29 @@ def check_all_urls() -> bool:
     all_ok = True
     for pack, items in PACK_ARTIFACTS.items():
         for fname, min_b, url in items:
-            try:
-                req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "QUANGLN-TV/Verify"})
-                with urllib.request.urlopen(req, timeout=15) as r:
-                    cl = int(r.headers.get("Content-Length") or r.headers.get("X-Linked-Size") or 0)
-                    ok = r.status == 200 and cl >= min_b
-                    if not ok:
-                        all_ok = False
-                    print(f"  [{'OK' if ok else 'FAIL'}] {pack:22s} {fname:54s} size={cl:11d} min={min_b:11d}")
-            except Exception as exc:
+            last_exc: Exception | None = None
+            ok = False
+            cl = 0
+            for attempt in range(2):
+                try:
+                    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "QUANGLN-TV/Verify"})
+                    with urllib.request.urlopen(req, timeout=15) as r:
+                        cl = int(r.headers.get("Content-Length") or r.headers.get("X-Linked-Size") or 0)
+                        ok = r.status == 200 and cl >= min_b
+                        last_exc = None
+                        if ok or attempt == 1:
+                            break
+                except Exception as exc:
+                    last_exc = exc
+                    if attempt == 0:
+                        time.sleep(1.5)
+                        continue
+            if not ok:
                 all_ok = False
-                print(f"  [FAIL] {pack:22s} {fname:54s} err={exc}")
+            if last_exc is not None:
+                print(f"  [FAIL] {pack:22s} {fname:54s} err={last_exc}")
+            else:
+                print(f"  [{'OK' if ok else 'FAIL'}] {pack:22s} {fname:54s} size={cl:11d} min={min_b:11d}")
     return all_ok
 
 
@@ -888,6 +903,9 @@ def main() -> None:
     urls_ok = check_all_urls()
     if args.urls_only:
         raise SystemExit(0 if urls_ok else 1)
+
+    if np is None:
+        raise SystemExit("numpy is required for ONNX inference verification (pip install numpy onnxruntime)")
 
     import onnxruntime as ort  # noqa: PLC0415
 
