@@ -45,7 +45,7 @@ object VodAdultContentFilter {
     private val ADULT_URL_TOKENS = listOf(
         "18+", "jav", "porn", "xxx", "hentai", "nsfw", "adult",
         "xvideo", "xnxx", "phim18", "nguon18", "sexx", "avdb", "erotic",
-        "livecamrips", "camrips", "chaturbate", "stripchat", "bongacams"
+        "livecamrips", "camrips", "chaturbate", "stripchat", "bongacams", "pimpbunny"
     )
 
     fun isAdultText(raw: String): Boolean {

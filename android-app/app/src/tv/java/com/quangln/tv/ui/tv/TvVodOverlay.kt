@@ -79,6 +79,11 @@ import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodRepository
 import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
+import com.quangln.tv.core.vod.VodStripchatAdapter
+import com.quangln.tv.core.vod.VodPimpBunnyAdapter
+import com.quangln.tv.core.vod.filterForLiveCamRipsSource
+import com.quangln.tv.core.vod.filterForPimpBunnySource
+import com.quangln.tv.core.vod.filterForStripchatSource
 import com.quangln.tv.core.vod.findMatchingFavorite
 import com.quangln.tv.core.vod.toFollowedModel
 import com.quangln.tv.core.vod.visibleVodFavorites
@@ -134,6 +139,18 @@ fun TvVodOverlay(
     val visibleFollowedModels = remember(activeProfile.vodFollowedModels, allowAdultVod) {
         activeProfile.vodFollowedModels.visibleVodFollowedModels(allowAdultVod)
     }
+    val sourceFollowedModels = remember(
+        visibleFollowedModels,
+        state.stripchatFilter.enabled,
+        state.pimpBunnyFilter.enabled,
+        state.activeSourceId
+    ) {
+        when {
+            state.pimpBunnyFilter.enabled -> visibleFollowedModels.filterForPimpBunnySource(state.activeSourceId)
+            state.stripchatFilter.enabled -> visibleFollowedModels.filterForStripchatSource(state.activeSourceId)
+            else -> visibleFollowedModels.filterForLiveCamRipsSource()
+        }
+    }
     var favoritesOnly by remember { mutableStateOf(false) }
     var followingOnly by remember { mutableStateOf(false) }
     var followingSelectedModelKey by remember { mutableStateOf<String?>(null) }
@@ -143,6 +160,9 @@ fun TvVodOverlay(
     var showSearchKeyboard by remember { mutableStateOf(false) }
     var showModelSearchKeyboard by remember { mutableStateOf(false) }
     var showYearCombobox by remember { mutableStateOf(false) }
+    var showStripchatFilterDialog by remember { mutableStateOf(false) }
+    var showPimpBunnyFilterDialog by remember { mutableStateOf(false) }
+    var showPbModelKeyboard by remember { mutableStateOf(false) }
     var vlFacetPickerMode by remember { mutableStateOf<String?>(null) }
     var showVlActorKeyboard by remember { mutableStateOf(false) }
     var showSourceModal by remember { mutableStateOf(false) }
@@ -175,17 +195,19 @@ fun TvVodOverlay(
         }
     }
 
-    LaunchedEffect(state.isHtmlNativeSource) {
-        if (!state.isHtmlNativeSource) {
+    LaunchedEffect(state.isHtmlNativeSource, state.stripchatFilter.enabled, state.pimpBunnyFilter.enabled) {
+        if (!state.isHtmlNativeSource && !state.stripchatFilter.enabled && !state.pimpBunnyFilter.enabled) {
             followingOnly = false
             followingSelectedModelKey = null
         }
     }
 
-    LaunchedEffect(followingOnly, followingSelectedModelKey, state.activeSourceId, activeProfile.vodWebFollowingUrl) {
-        if (followingOnly && state.isHtmlNativeSource) {
+    LaunchedEffect(followingOnly, followingSelectedModelKey, state.activeSourceId, activeProfile.vodWebFollowingUrl, state.stripchatFilter.enabled, state.pimpBunnyFilter.enabled) {
+        if (followingOnly && (state.stripchatFilter.enabled || state.pimpBunnyFilter.enabled)) {
+            vodViewModel.loadFollowingFeed(models = sourceFollowedModels)
+        } else if (followingOnly && state.isHtmlNativeSource) {
             vodViewModel.loadFollowingFeed(
-                models = visibleFollowedModels,
+                models = sourceFollowedModels,
                 filterModelId = followingSelectedModelKey,
                 savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
                 onModelsDiscovered = { sId, sUrl, models ->
@@ -258,6 +280,18 @@ fun TvVodOverlay(
                 }
                 showYearCombobox -> {
                     showYearCombobox = false
+                    true
+                }
+                showStripchatFilterDialog -> {
+                    showStripchatFilterDialog = false
+                    true
+                }
+                showPbModelKeyboard -> {
+                    showPbModelKeyboard = false
+                    true
+                }
+                showPimpBunnyFilterDialog -> {
+                    showPimpBunnyFilterDialog = false
                     true
                 }
                 showSourceModal -> {
@@ -375,6 +409,9 @@ fun TvVodOverlay(
                         showModelSearchKeyboard -> { showModelSearchKeyboard = false; true }
                         showVlActorKeyboard -> { showVlActorKeyboard = false; true }
                         vlFacetPickerMode != null -> { vlFacetPickerMode = null; true }
+                        showPbModelKeyboard -> { showPbModelKeyboard = false; true }
+                        showPimpBunnyFilterDialog -> { showPimpBunnyFilterDialog = false; true }
+                        showStripchatFilterDialog -> { showStripchatFilterDialog = false; true }
                         showYearCombobox -> { showYearCombobox = false; true }
                         showSourceModal -> {
                             showSourceModal = false
@@ -453,8 +490,9 @@ fun TvVodOverlay(
                     allSources = allSources,
                     visibleFavorites = visibleFavorites,
                     profileFavorites = profileFavorites,
-                    visibleFollowedModels = visibleFollowedModels,
+                    visibleFollowedModels = sourceFollowedModels,
                     knownSourceIds = knownSourceIds,
+                    vodViewModel = vodViewModel,
                     favoritesOnly = favoritesOnly,
                     followingOnly = followingOnly,
                     followingSelectedModelKey = followingSelectedModelKey,
@@ -543,7 +581,13 @@ fun TvVodOverlay(
                         followingOnly = false
                         vodViewModel.selectVideoLibrarySort(sort)
                     },
-                    onOpenVlFacetPicker = { mode -> vlFacetPickerMode = mode },
+                    onOpenVlFacetPicker = { mode ->
+                        when (mode) {
+                            "sc_filter" -> showStripchatFilterDialog = true
+                            "pb_filter" -> showPimpBunnyFilterDialog = true
+                            else -> vlFacetPickerMode = mode
+                        }
+                    },
                     onClearVlFacet = { kind -> vodViewModel.clearVideoLibraryExtraFilter(kind) },
                     onOpenYearCombobox = { showYearCombobox = true },
                     onResetFilters = { vodViewModel.resetFilters() },
@@ -796,6 +840,62 @@ fun TvVodOverlay(
             )
         }
 
+        // PIMPBUNNY DYNAMIC WEB FILTER DIALOG
+        if (showPimpBunnyFilterDialog && state.pimpBunnyFilter.enabled) {
+            TvVodPimpBunnyFilterDialog(
+                categories = state.categories,
+                selectedCategoryId = state.selectedCategoryId,
+                filterState = state.pimpBunnyFilter,
+                accent = vodAccent,
+                onSelectModelType = { mt -> vodViewModel.loadPimpBunnyModels(mt) },
+                onOpenModelSearchKeyboard = { showPbModelKeyboard = true },
+                onApply = { catId, sort, dur, mPath, mName, tSlug, tLabel ->
+                    favoritesOnly = false
+                    followingOnly = false
+                    vodViewModel.applyPimpBunnyFilters(catId, sort, dur, mPath, mName, tSlug, tLabel)
+                },
+                onDismiss = { showPimpBunnyFilterDialog = false }
+            )
+        }
+
+        if (showPbModelKeyboard) {
+            TvVirtualKeyboardModal(
+                initialText = state.pimpBunnyFilter.modelSearchQuery,
+                onConfirm = { query ->
+                    showPbModelKeyboard = false
+                    vodViewModel.searchPimpBunnyModels(query)
+                },
+                onDismiss = { showPbModelKeyboard = false },
+                title = "Tìm tên Model / Creator",
+                placeholder = "Nhập tên model cần tìm...",
+                maxLength = 48
+            )
+        }
+
+        // STRIPCHAT DYNAMIC WEB FILTER DIALOG
+        if (showStripchatFilterDialog && state.stripchatFilter.enabled) {
+            TvVodStripchatFilterDialog(
+                filterState = state.stripchatFilter,
+                countries = state.countries,
+                selectedCountrySlug = state.selectedCountrySlug,
+                accent = vodAccent,
+                onApply = { primaryTag, tagSlug, tagLabel, countrySlug, onlyHd, onlyPublic, sort ->
+                    favoritesOnly = false
+                    followingOnly = false
+                    vodViewModel.applyStripchatFilters(
+                        primaryTag = primaryTag,
+                        tagSlug = tagSlug,
+                        tagLabel = tagLabel,
+                        countrySlug = countrySlug,
+                        onlyHd = onlyHd,
+                        onlyPublic = onlyPublic,
+                        sort = sort
+                    )
+                },
+                onDismiss = { showStripchatFilterDialog = false }
+            )
+        }
+
         // VIDEOAPI FACET PICKER DIALOG (D-PAD: MODEL / CHANNEL / NETWORK)
         vlFacetPickerMode?.let { mode ->
             TvVodVideoLibraryFacetDialog(
@@ -882,7 +982,11 @@ fun TvVodOverlay(
 
         // FULLSCREEN WEBVIEW EMBED PLAYER (NGUONC / LINK_EMBED FALLBACK)
         webSessionModalUrl?.let { targetUrl ->
-            val isLoginSync = webSessionModalMode == "login_sync"
+            val isLoginSync = webSessionModalMode == "login_sync" ||
+                webSessionModalMode == "sc_login_sync" ||
+                webSessionModalMode == "pb_login_sync"
+            val isStripchatSync = webSessionModalMode == "sc_login_sync"
+            val isPimpBunnySync = webSessionModalMode == "pb_login_sync"
             val isStremioConfigure = webSessionModalMode == "stremio_configure"
             val expectedHost = remember(targetUrl) {
                 runCatching { java.net.URI(targetUrl).host.orEmpty() }.getOrDefault("")
@@ -948,17 +1052,28 @@ fun TvVodOverlay(
                         }
                         isLoginSync -> {
                             webSessionModalUrl = null
-                            val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
-                            val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
-                            vodViewModel.syncWebFollowedModels(
-                                customFollowingUrl = customUrl ?: validSavedUrl,
-                                capturedHtml = pageHtml,
-                                capturedPageUrl = currentUrl,
-                                onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
-                                onMerged = { sId, sUrl, models ->
-                                    viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
-                                }
-                            )
+                            if (isStripchatSync || isPimpBunnySync) {
+                                vodViewModel.syncWebFollowedModels(
+                                    capturedHtml = pageHtml,
+                                    capturedPageUrl = currentUrl,
+                                    onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                                    onMerged = { sId, sUrl, models ->
+                                        viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                                    }
+                                )
+                            } else {
+                                val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                                val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                                vodViewModel.syncWebFollowedModels(
+                                    customFollowingUrl = customUrl ?: validSavedUrl,
+                                    capturedHtml = pageHtml,
+                                    capturedPageUrl = currentUrl,
+                                    onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                                    onMerged = { sId, sUrl, models ->
+                                        viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
+                                    }
+                                )
+                            }
                         }
                         else -> {
                             webSessionModalUrl = null
@@ -1057,6 +1172,7 @@ private fun TvVodBrowseSplitContent(
     profileFavorites: List<VodFavorite>,
     visibleFollowedModels: List<VodFollowedModel>,
     knownSourceIds: Set<String>,
+    vodViewModel: VodViewModel,
     favoritesOnly: Boolean,
     followingOnly: Boolean,
     followingSelectedModelKey: String?,
@@ -1107,7 +1223,7 @@ private fun TvVodBrowseSplitContent(
             selectedCategoryId = state.selectedCategoryId,
             favoritesCount = visibleFavorites.size,
             favoritesOnly = favoritesOnly,
-            showFollowingTab = state.isHtmlNativeSource,
+            showFollowingTab = state.isHtmlNativeSource || state.stripchatFilter.enabled || state.pimpBunnyFilter.enabled,
             followingCount = visibleFollowedModels.size,
             followingOnly = followingOnly,
             onSelectFavoritesOnly = onSelectFavoritesOnly,
@@ -1117,6 +1233,19 @@ private fun TvVodBrowseSplitContent(
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             when {
+                followingOnly && !isKids && (state.pimpBunnyFilter.enabled || state.stripchatFilter.enabled) -> {
+                    TvVodActiveAccountFollowingPanel(
+                        state = state,
+                        activeSource = activeSource,
+                        visibleFollowedModels = visibleFollowedModels,
+                        accent = accent,
+                        vodViewModel = vodViewModel,
+                        onOpenWebSession = onOpenWebSession,
+                        onResyncWeb = onResyncWeb,
+                        onOpenModelProfile = onOpenModelProfile,
+                        onOpenDetail = onOpenDetail
+                    )
+                }
                 followingOnly && !isKids && state.isHtmlNativeSource -> {
                     TvVodFollowingPanel(
                         followedModels = visibleFollowedModels,
@@ -1240,16 +1369,17 @@ private fun TvVodBrowseSplitContent(
                                 onOpenYearCombobox = onOpenYearCombobox,
                                 onResetFilters = onResetFilters
                             )
-                            if (state.videoLibraryFilter.enabled) {
-                                TvVodVideoLibraryFilterRibbon(
-                                    filterState = state.videoLibraryFilter,
-                                    accent = accent,
-                                    onToggle4k = onToggleVl4k,
-                                    onSelectSort = onSelectVlSort,
-                                    onOpenFacetPicker = onOpenVlFacetPicker,
-                                    onClearFacet = onClearVlFacet
-                                )
-                            }
+                            TvVodExtraSourceFilterRibbons(
+                                state = state,
+                                activeSource = activeSource,
+                                accent = accent,
+                                vodViewModel = vodViewModel,
+                                onOpenWebSession = onOpenWebSession,
+                                onToggleVl4k = onToggleVl4k,
+                                onSelectVlSort = onSelectVlSort,
+                                onOpenVlFacetPicker = onOpenVlFacetPicker,
+                                onClearVlFacet = onClearVlFacet
+                            )
                         } else if (state.activeModelFilter != null || state.activeTagFilter != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

@@ -466,7 +466,9 @@ fun VodEmbedPlayerOverlay(
                     webViewClient = object : WebViewClient() {
                         override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                             val safeUrl = url.orEmpty()
-                            if (safeUrl.startsWith("http", ignoreCase = true) && !isBlockedAdHost(safeUrl)) {
+                            if (safeUrl.startsWith("http", ignoreCase = true) &&
+                                !isBlockedAdHost(safeUrl, allowedRootDomain = initialRootDomainHolder[0])
+                            ) {
                                 loadedUrlHolder[0] = safeUrl
                                 val newRoot = extractRootDomain(safeUrl)
                                 if (newRoot.isNotBlank()) initialRootDomainHolder[0] = newRoot
@@ -522,7 +524,16 @@ fun VodEmbedPlayerOverlay(
                                 }, 450L)
                             } else {
                                 val currentUrl = url.orEmpty().ifBlank { loadedUrlHolder[0].orEmpty() }
-                                if (isAntiAdblockEmbedPage(currentUrl)) {
+                                val isStripchatRoom = request.item.id.startsWith("sc_") ||
+                                    isSameTargetSiteFamily(currentUrl, "stripchat.com")
+                                if (isStripchatRoom) {
+                                    view?.evaluateJavascript(JS_STRIPCHAT_PLAYER_HELPER, null)
+                                    mainHandler.postDelayed({
+                                        if (webViewHolder[0] === view) {
+                                            view?.evaluateJavascript(JS_STRIPCHAT_PLAYER_HELPER, null)
+                                        }
+                                    }, 1_600L)
+                                } else if (isAntiAdblockEmbedPage(currentUrl)) {
                                     view?.evaluateJavascript(JS_SOFT_AUTOPLAY, null)
                                 } else {
                                     view?.evaluateJavascript(JS_PLAYER_BOOSTER, null)
@@ -586,13 +597,15 @@ fun VodEmbedPlayerOverlay(
                             }
                             if (scheme != "http" && scheme != "https") return true
                             val targetStr = target.toString()
-                            if (isBlockedAdHost(targetStr)) return true
+                            val allowedRoot = initialRootDomainHolder[0]
+                            if (isBlockedAdHost(targetStr, allowedRootDomain = allowedRoot)) return true
                             if (req.isForMainFrame) {
                                 val targetRoot = extractRootDomain(targetStr)
-                                val allowedRoot = initialRootDomainHolder[0]
+                                val sameFamily = isSameTargetSiteFamily(targetStr, allowedRoot)
                                 if (allowedRoot.isNotBlank() &&
                                     targetRoot.isNotBlank() &&
-                                    targetRoot != allowedRoot
+                                    targetRoot != allowedRoot &&
+                                    !sameFamily
                                 ) {
                                     // Allow legitimate mirror redirects in PLAYER mode (e.g. MixDrop/AbStream domain hops).
                                     val allowMirrorHop = currentMode == VodWebMode.PLAYER &&
@@ -603,6 +616,10 @@ fun VodEmbedPlayerOverlay(
                                         return false
                                     }
                                     return true
+                                }
+                                if (sameFamily && targetRoot.isNotBlank() && targetRoot != allowedRoot) {
+                                    initialRootDomainHolder[0] = targetRoot
+                                    loadedUrlHolder[0] = targetStr
                                 }
                                 if (currentMode == VodWebMode.BROWSE_SPA && onVerifyDone == null && onVerifyDoneWithHtml == null) {
                                     val picker = currentOnBrowseDetailUrlPicked
@@ -622,7 +639,11 @@ fun VodEmbedPlayerOverlay(
                             val reqUrl = req?.url?.toString().orEmpty()
                             val allowGoogleBait = currentMode == VodWebMode.PLAYER
                             if (reqUrl.startsWith("http", ignoreCase = true) &&
-                                isBlockedAdRequest(reqUrl, allowGoogleBait = allowGoogleBait)
+                                isBlockedAdRequest(
+                                    reqUrl,
+                                    allowGoogleBait = allowGoogleBait,
+                                    allowedRootDomain = initialRootDomainHolder[0]
+                                )
                             ) {
                                 val pathLower = reqUrl.substringBefore('?').lowercase(Locale.US)
                                 return if (pathLower.endsWith(".js")) {
@@ -842,15 +863,45 @@ private fun isAntiAdblockEmbedPage(rawUrl: String): Boolean {
         "ophim" in lower
 }
 
-private fun isBlockedAdHost(rawUrl: String): Boolean {
-    val host = runCatching { Uri.parse(rawUrl).host?.lowercase(Locale.US).orEmpty() }.getOrDefault("")
+internal fun isSameTargetSiteFamily(rawUrl: String, allowedRootDomain: String): Boolean {
+    val allowed = allowedRootDomain.trim().lowercase(Locale.US)
+    if (allowed.isBlank()) return false
+    val reqHost = runCatching { java.net.URI(rawUrl).host?.lowercase(Locale.US).orEmpty() }.getOrDefault("")
+    if (reqHost.isBlank()) return false
+    val reqRoot = extractRootDomain(rawUrl)
+    if (reqRoot == allowed) return true
+    val isStripchatFamily = allowed == "stripchat.com" ||
+        allowed == "stripchat.global" ||
+        allowed == "stripchatgirls.com"
+    if (isStripchatFamily) {
+        return reqHost == "stripchat.com" || reqHost.endsWith(".stripchat.com") ||
+            reqHost == "stripchat.global" || reqHost.endsWith(".stripchat.global") ||
+            reqHost == "stripchatgirls.com" || reqHost.endsWith(".stripchatgirls.com") ||
+            reqHost == "strpst.com" || reqHost.endsWith(".strpst.com") ||
+            reqHost.contains(".doppiocdn.") || reqHost.startsWith("doppiocdn.")
+    }
+    if (allowed == "chaturbate.com") {
+        return reqHost == "chaturbate.com" || reqHost.endsWith(".chaturbate.com") ||
+            reqHost == "highwebmedia.com" || reqHost.endsWith(".highwebmedia.com")
+    }
+    return false
+}
+
+internal fun isBlockedAdHost(rawUrl: String, allowedRootDomain: String = ""): Boolean {
+    if (isSameTargetSiteFamily(rawUrl, allowedRootDomain)) return false
+    val host = runCatching { java.net.URI(rawUrl).host?.lowercase(Locale.US).orEmpty() }.getOrDefault("")
     if (host.isBlank()) return false
     return BLOCKED_AD_DOMAINS.any { it in host } || GOOGLE_BAIT_DOMAINS.any { it in host }
 }
 
-private fun isBlockedAdRequest(rawUrl: String, allowGoogleBait: Boolean = false): Boolean {
+internal fun isBlockedAdRequest(
+    rawUrl: String,
+    allowGoogleBait: Boolean = false,
+    allowedRootDomain: String = ""
+): Boolean {
+    if (isSameTargetSiteFamily(rawUrl, allowedRootDomain)) return false
     val lower = rawUrl.lowercase(Locale.US)
-    val host = runCatching { Uri.parse(rawUrl).host?.lowercase(Locale.US).orEmpty() }.getOrDefault("")
+    val host = runCatching { java.net.URI(rawUrl).host?.lowercase(Locale.US).orEmpty() }.getOrDefault("")
     if (host.isNotBlank()) {
         if (BLOCKED_AD_DOMAINS.any { it in host }) return true
         if (!allowGoogleBait && GOOGLE_BAIT_DOMAINS.any { it in host }) return true
@@ -874,7 +925,7 @@ private fun detectSniffedStreamType(rawUrl: String): String? {
     if (!rawUrl.startsWith("http", ignoreCase = true)) return null
     val lower = rawUrl.lowercase(Locale.US)
     val pathOnly = lower.substringBefore('?')
-    if ("/ads/" in lower || "vast" in lower || "preroll" in lower || "doubleclick" in lower) return null
+    if ("/ads/" in lower || "/cpa/" in lower || "advert" in lower || "vast" in lower || "preroll" in lower || "doubleclick" in lower) return null
     return when {
         ".m3u8" in lower || ("/manifest-s1/" in lower && pathOnly.endsWith(".vl")) || pathOnly.endsWith(".vl") -> "hls"
         "googlevideo.com/videoplayback" in lower -> "mp4"
@@ -982,6 +1033,18 @@ private const val JS_BLOCK_POPUPS =
 
 private const val JS_PROBE_VIDEO_SRC =
     "(function(){try{var v=document.querySelector('video');if(!v)return '';var s=v.currentSrc||v.getAttribute('src')||'';if(!s){var srcEl=v.querySelector('source');if(srcEl)s=srcEl.getAttribute('src')||'';}return s;}catch(e){return '';}})();"
+
+private const val JS_STRIPCHAT_PLAYER_HELPER =
+    "(function(){try{" +
+        "try{var ls=window.localStorage;if(ls){ls.setItem('videoQuality','best');ls.setItem('hlsQuality','source');}}catch(e){}" +
+        "var ageBtns=document.querySelectorAll('[data-testid=\"enter-button\"],.visitors-agreement button,.age-gate__confirm,button');" +
+        "for(var i=0;i<ageBtns.length;i++){var b=ageBtns[i];var t=(b.innerText||'').trim();" +
+        "if(b.getAttribute('data-testid')==='enter-button'||(t.length>0&&t.length<45&&/(tôi đủ 18|i am over 18|i'm over 18|enter stripchat|vào trang|đồng ý)/i.test(t))){" +
+        "if(b.offsetParent!==null){try{b.click();break;}catch(e){}}}}" +
+        "var v=document.querySelector('video');if(v){v.muted=false;if(v.paused){try{v.play();}catch(e){}}}" +
+        "var hlsInst=window.__hls||window.hls||null;" +
+        "if(hlsInst&&hlsInst.levels&&hlsInst.levels.length>0){var topIdx=hlsInst.levels.length-1;try{hlsInst.currentLevel=topIdx;hlsInst.loadLevel=topIdx;}catch(e){}}" +
+        "}catch(e){}})();"
 
 private const val JS_SOFT_AUTOPLAY =
     "(function(){try{" +
@@ -1450,13 +1513,31 @@ private val JS_CAPTURE_DOM_AND_INPUTS = """
       if (h) extra.push(h);
     }
   } catch (e) {}
+  try {
+    var ps = window.__PRELOADED_STATE__;
+    if (ps && typeof ps === 'object') {
+      var slim = {
+        user: ps.user || null,
+        favorites: ps.favorites || null,
+        favoriteModels: ps.favoriteModels || null,
+        myFavorites: ps.myFavorites || null,
+        tagPage: ps.tagPage ? { models: (ps.tagPage.models || []).slice(0, 60) } : null,
+        tags: ps.tags || null,
+        tagGroups: ps.tagGroups || null
+      };
+      var sj = JSON.stringify(slim);
+      if (sj && sj.length <= 200000) {
+        extra.push('<!--QLN_SC_STATE:' + sj + '-->');
+      }
+    }
+  } catch (e) {}
   var html = document.documentElement ? document.documentElement.outerHTML : '';
   return extra.length > 0 ? (extra.join('\n') + '\n' + html) : html;
 })();
 """.trimIndent()
 
 private fun extractRootDomain(rawUrl: String): String {
-    val host = runCatching { Uri.parse(rawUrl).host?.lowercase(Locale.US).orEmpty() }
+    val host = runCatching { java.net.URI(rawUrl).host?.lowercase(Locale.US).orEmpty() }
         .getOrDefault("")
     if (host.isBlank()) return ""
     val parts = host.split('.').filter { it.isNotBlank() }

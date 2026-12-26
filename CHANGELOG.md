@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.3.2`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.3.3`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.3.2`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.3.3`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.3.2`** *(Hiện tại)* | `37` | **Bộ lọc 4 nhóm `VideoAPI`, sửa phụ đề Vietsub Live TV đè nhau & mở rộng nguồn trực tiếp**: lọc Quốc gia phía máy chủ (`16` quốc gia, ghép AND `&tag=`), bật/tắt `4K` + `4` chế độ sắp xếp, chọn lọc `Diễn viên / Model`, `Kênh` & `Mạng lưới` (Mobile & D-Pad TV + chip lọc trực tiếp trên trang chi tiết); sửa triệt để phụ đề Vietsub Live TV đè nhau/lẫn lộn (`captionGeneration` + tách Tầng 1/2); tích hợp giao thức `Live Cam` HLS trực tiếp (fallback WebView tự động) & nâng cấp bộ đọc `Direct HLS` 3 tầng kèm tự thử lại và chặn báo xanh ảo nguồn rỗng. |
+| **`v4.3.3`** *(Hiện tại)* | `38` | **Nâng cấp toàn diện `Live Cam` & `Direct MP4` (nền tảng web Astro) Native**: sửa màn hình đen WebView `Live Cam`, luôn phát chất lượng cao nhất + fallback `Web Live`, bộ lọc động từ web (nhóm chính, 18 khu vực, tag, Chỉ HD, Ẩn phòng khóa, 4 kiểu sắp xếp) & đồng bộ tài khoản Web; tự nâng cấp `Direct MP4` khỏi WebView với 29 chuyên mục, 60 tag, bộ lọc máy chủ (sắp xếp, thời lượng, Model 4 nhóm + tìm kiếm), phát MP4 đa chất lượng (`1440p/1080p/720p…`) & đồng bộ 2 chiều Đăng ký Model. |
+| **`v4.3.2`** | `37` | **Bộ lọc 4 nhóm `VideoAPI`, sửa phụ đề Vietsub Live TV đè nhau & mở rộng nguồn trực tiếp**: lọc Quốc gia phía máy chủ (`16` quốc gia, ghép AND `&tag=`), bật/tắt `4K` + `4` chế độ sắp xếp, chọn lọc `Diễn viên / Model`, `Kênh` & `Mạng lưới` (Mobile & D-Pad TV + chip lọc trực tiếp trên trang chi tiết); sửa triệt để phụ đề Vietsub Live TV đè nhau/lẫn lộn (`captionGeneration` + tách Tầng 1/2); tích hợp giao thức `Live Cam` HLS trực tiếp (fallback WebView tự động) & nâng cấp bộ đọc `Direct HLS` 3 tầng kèm tự thử lại và chặn báo xanh ảo nguồn rỗng. |
 | **`v4.3.1`** | `36` | **Bản vá phát video, lồng tiếng & mở rộng nguồn trực tiếp**: sửa lỗi **`ERROR_CODE_PARSING_CONTAINER_MALFORMED`** giữa phim (tự cắt header ảnh ngụy trang MPEG-TS + tự nhảy đoạn lỗi `+6s/+12s/+20s`), **sửa triệt để thuyết minh bị ngắt cụt câu** (xả hết `AudioTrack`, hàng đợi nối câu `QUEUE_AFTER_CURRENT`, ổn định `cueKey` & `activeUtteranceId`), bổ sung 2 giao thức phát trực tiếp ExoPlayer (`VideoAPI` REST & `Direct HLS` đếm ngoặc JSON), **chặn báo xanh ảo** khi thêm nguồn HTML rỗng và sửa `CI Quality Gate` nạp lười `numpy`. |
 | **`v4.3.0`** | `35` | **Bản nâng cấp lớn AI 2.0 & Hệ thống**: **Vietsub AI 0-API Studio** (7 gói ASR ONNX offline, Streaming Zipformer ~1s, từ điển `1,714` mục, MovieHash & 3 nguồn phụ đề), **Phân vai đa nhân vật ONNX (`CAM++ 27 MB`, 5 giọng/tập)**, **Dịch Neural Đa ngôn ngữ Offline (`5` gói OPUS-MT 100+ tiếng → Việt)**, **WSOLA + Ducking log-dB + SubSync 2.0 + Hardsub Blur Mask**, **Thông báo cập nhật thông minh đa phiên bản**, **Sửa phát VOD HTTP & Stremio**, **PIN ghép nối 6 số LAN Companion**, **SmartStreamRouter học theo host** & hạ đỉnh DEX `196`/`209` regs. |
 | **`v4.2.26`** | `34` | **Vietsub cảm xúc giảm trễ (Phương án B)** (ẩn pill trạng thái khi không có phụ đề, cắt âm `2.4s`, dịch song song, biên dịch cảm xúc Groq/Gemini tùy chọn + nâng cấp 0-Key Unicode) và **Lồng tiếng AI ONNX 0-API (Phương án 4)** (`vi_espeak_lexicon.tsv` `19,123` mục, `15` gói / `19` giọng sạch, `AudioTrack` PCM, trạm LAN TTS cổng `8791`/`8800` + dự phòng Google/Android TTS). |
@@ -47,6 +48,19 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.3.3` (`versionCode = 38`) — Nâng cấp `Live Cam` & `Direct MP4` (Astro Native)
+- **Nguồn `Live Cam` (sửa lỗi phát WebView, chất lượng cao nhất, bộ lọc động & đồng bộ tài khoản Web)**:
+  - Khắc phục lỗi màn hình đen WebView (`isSameTargetSiteFamily` giữ nguyên chặn quảng cáo trên các trang phim khác nhưng không tự chặn CDN/tài nguyên hợp lệ của chính nguồn `Live Cam`).
+  - Luôn ưu tiên **chất lượng cao nhất**: lọc bỏ luồng mờ, sắp xếp biến thể HLS giảm dần theo độ phân giải/bitrate, khóa bitrate cao nhất trên ExoPlayer cho luồng `Live Cam`, và tự động fallback sang `Web Live` khi gặp luồng quảng cáo hoặc mã hóa.
+  - Bổ sung **bộ lọc danh mục động lấy trực tiếp từ trang web**: nhóm chính, `18` quốc gia/khu vực, thẻ tag, bật/tắt **`Chỉ HD`**, **`Ẩn phòng khóa`** và `4` kiểu sắp xếp (trên cả Mobile & Android TV D-Pad).
+  - Bổ sung **đồng bộ Model yêu thích từ tài khoản Web** (phiên đăng nhập `CookieManager`, đọc JSON/trạng thái SSR/DOM) và tab `Đã theo dõi` ưu tiên phòng đang `LIVE` lên đầu.
+- **Nguồn `Direct MP4` (nền tảng web Astro) nâng cấp sang Native**:
+  - Tự động nâng cấp khỏi chế độ WebView sang giao thức phát Native tốc độ cao, tuân thủ bộ lọc nội dung 18+.
+  - Tải đầy đủ **`29` chuyên mục** (kèm số lượng video) và **`60` thẻ tag phổ biến**, hỗ trợ bộ lọc phía máy chủ (`3` kiểu sắp xếp, `4` mốc thời lượng, danh bạ `Model` `4` nhóm + tìm kiếm theo tên, lọc theo tag và phân trang thật).
+  - Phát **MP4 trực tiếp đa chất lượng** (`4K/1440p/1080p/720p/480p/360p`, ưu tiên độ phân giải cao nhất, giữ `WebView (Dự phòng)` cuối cùng) kèm storyboard timeline, danh sách tag và video liên quan.
+  - **Đồng bộ tài khoản & tương tác 2 chiều**: đồng bộ Model đã đăng ký, video mới, Playlist/Yêu thích và hỗ trợ Đăng ký/Hủy đăng ký Model trực tiếp từ ứng dụng.
+- **Tối ưu & kiểm thử**: tách các thành phần bộ lọc/tài khoản trên Android TV giúp hạ đỉnh thanh ghi DEX TV từ `227` → `213` regs (`< 235`); bổ sung `9` unit test mới (`DirectSourcesAdapterTest: 17`) → tổng **`74/74` unit test PASS**.
 
 ### `v4.3.2` (`versionCode = 37`) — Bộ lọc 4 nhóm `VideoAPI`, sửa phụ đề Vietsub Live TV đè nhau & giao thức `Live Cam`
 - **Bộ lọc nâng cao 4 nhóm cho nguồn `VideoAPI` (Mobile & Android TV)**:

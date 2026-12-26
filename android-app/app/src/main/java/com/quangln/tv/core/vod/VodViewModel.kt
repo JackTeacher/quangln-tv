@@ -95,13 +95,19 @@ data class VodUiState(
     val modelSearchLoading: Boolean = false,
     val modelSearchError: String? = null,
     val generalSearchMatchedModels: List<VodFollowedModel> = emptyList(),
-    val videoLibraryFilter: VideoLibraryFilterState = VideoLibraryFilterState()
+    val videoLibraryFilter: VideoLibraryFilterState = VideoLibraryFilterState(),
+    val stripchatFilter: StripchatFilterState = StripchatFilterState(),
+    val pimpBunnyFilter: PimpBunnyFilterState = PimpBunnyFilterState()
 ) {
     val canLoadMore: Boolean
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
 
     val hasActiveFilters: Boolean
-        get() = selectedCountrySlug != "all" || selectedYear != "all" || videoLibraryFilter.hasActiveExtraFilters
+        get() = selectedCountrySlug != "all" ||
+            selectedYear != "all" ||
+            videoLibraryFilter.hasActiveExtraFilters ||
+            stripchatFilter.hasActiveExtraFilters ||
+            pimpBunnyFilter.hasActiveExtraFilters
 
     val selectedCountryLabel: String
         get() = countries.firstOrNull { it.slug == selectedCountrySlug }?.shortLabel ?: "Tất cả"
@@ -133,6 +139,10 @@ class VodViewModel(
     private var modelSearchJob: Job? = null
     private var videoLibFacetJob: Job? = null
     private var videoLibActorSearchJob: Job? = null
+    private var stripchatFilterJob: Job? = null
+    private var pbModelsJob: Job? = null
+    private var pbTagsJob: Job? = null
+    private var pbModelSearchJob: Job? = null
     private var discoverModelsJob: Job? = null
     private var followingFeedJob: Job? = null
     private val followingWebPageCache = LinkedHashMap<Int, FollowingFeedPage>()
@@ -274,8 +284,14 @@ class VodViewModel(
         val isSpa = repository.isWebSpaSource(targetSource)
         val isHtmlNative = repository.isHtmlNativeSource(targetSource)
         val isVideoLib = repository.isVideoLibrarySource(targetSource)
+        val isStripchat = repository.isStripchatSource(targetSource)
+        val isPimpBunny = repository.isPimpBunnySource(targetSource)
         videoLibFacetJob?.cancel()
         videoLibActorSearchJob?.cancel()
+        stripchatFilterJob?.cancel()
+        pbModelsJob?.cancel()
+        pbTagsJob?.cancel()
+        pbModelSearchJob?.cancel()
         _state.value = prev.copy(
             activeSourceId = targetSource.id,
             activeSourceName = targetSource.name,
@@ -340,7 +356,9 @@ class VodViewModel(
             modelSearchLoading = false,
             modelSearchError = null,
             generalSearchMatchedModels = emptyList(),
-            videoLibraryFilter = VideoLibraryFilterState(enabled = isVideoLib)
+            videoLibraryFilter = VideoLibraryFilterState(enabled = isVideoLib),
+            stripchatFilter = StripchatFilterState(enabled = isStripchat),
+            pimpBunnyFilter = PimpBunnyFilterState(enabled = isPimpBunny)
         )
         if (isSpa) return
 
@@ -363,6 +381,12 @@ class VodViewModel(
         }
         if (isVideoLib) {
             loadVideoLibraryFacets(targetSource.id, targetSource.baseUrl)
+        }
+        if (isStripchat) {
+            loadStripchatFilterGroups(targetSource.id, targetSource.baseUrl, "girls")
+        }
+        if (isPimpBunny) {
+            loadPimpBunnyPopularTags(targetSource.id, targetSource.baseUrl)
         }
         refresh()
     }
@@ -538,7 +562,9 @@ class VodViewModel(
                 keyword = s.keyword,
                 countrySlug = s.selectedCountrySlug,
                 yearFilter = s.selectedYear,
-                videoLibraryFilter = s.videoLibraryFilter
+                videoLibraryFilter = s.videoLibraryFilter,
+                stripchatFilter = s.stripchatFilter,
+                pimpBunnyFilter = s.pimpBunnyFilter
             )
             val ping = (System.currentTimeMillis() - startedMs).toInt().coerceAtLeast(1)
 
@@ -553,6 +579,15 @@ class VodViewModel(
                     _state.value.videoLibraryFilter.selectedActorSlug != s.videoLibraryFilter.selectedActorSlug ||
                     _state.value.videoLibraryFilter.selectedChannelSlug != s.videoLibraryFilter.selectedChannelSlug ||
                     _state.value.videoLibraryFilter.selectedNetworkSlug != s.videoLibraryFilter.selectedNetworkSlug ||
+                    _state.value.stripchatFilter.primaryTag != s.stripchatFilter.primaryTag ||
+                    _state.value.stripchatFilter.selectedTagSlug != s.stripchatFilter.selectedTagSlug ||
+                    _state.value.stripchatFilter.onlyHd != s.stripchatFilter.onlyHd ||
+                    _state.value.stripchatFilter.onlyPublic != s.stripchatFilter.onlyPublic ||
+                    _state.value.stripchatFilter.sort != s.stripchatFilter.sort ||
+                    _state.value.pimpBunnyFilter.sort != s.pimpBunnyFilter.sort ||
+                    _state.value.pimpBunnyFilter.duration != s.pimpBunnyFilter.duration ||
+                    _state.value.pimpBunnyFilter.selectedModelPath != s.pimpBunnyFilter.selectedModelPath ||
+                    _state.value.pimpBunnyFilter.selectedTagSlug != s.pimpBunnyFilter.selectedTagSlug ||
                     _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
                     _state.value.activeTagFilter != s.activeTagFilter ||
                     _state.value.activeWebsiteFilter != s.activeWebsiteFilter
@@ -716,7 +751,9 @@ class VodViewModel(
                 keyword = s.keyword,
                 countrySlug = s.selectedCountrySlug,
                 yearFilter = s.selectedYear,
-                videoLibraryFilter = s.videoLibraryFilter
+                videoLibraryFilter = s.videoLibraryFilter,
+                stripchatFilter = s.stripchatFilter,
+                pimpBunnyFilter = s.pimpBunnyFilter
             )
             result.onSuccess { page ->
                 if (_state.value.activeSourceId != s.activeSourceId ||
@@ -728,6 +765,15 @@ class VodViewModel(
                     _state.value.videoLibraryFilter.selectedActorSlug != s.videoLibraryFilter.selectedActorSlug ||
                     _state.value.videoLibraryFilter.selectedChannelSlug != s.videoLibraryFilter.selectedChannelSlug ||
                     _state.value.videoLibraryFilter.selectedNetworkSlug != s.videoLibraryFilter.selectedNetworkSlug ||
+                    _state.value.stripchatFilter.primaryTag != s.stripchatFilter.primaryTag ||
+                    _state.value.stripchatFilter.selectedTagSlug != s.stripchatFilter.selectedTagSlug ||
+                    _state.value.stripchatFilter.onlyHd != s.stripchatFilter.onlyHd ||
+                    _state.value.stripchatFilter.onlyPublic != s.stripchatFilter.onlyPublic ||
+                    _state.value.stripchatFilter.sort != s.stripchatFilter.sort ||
+                    _state.value.pimpBunnyFilter.sort != s.pimpBunnyFilter.sort ||
+                    _state.value.pimpBunnyFilter.duration != s.pimpBunnyFilter.duration ||
+                    _state.value.pimpBunnyFilter.selectedModelPath != s.pimpBunnyFilter.selectedModelPath ||
+                    _state.value.pimpBunnyFilter.selectedTagSlug != s.pimpBunnyFilter.selectedTagSlug ||
                     _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
                     _state.value.activeTagFilter != s.activeTagFilter ||
                     _state.value.activeWebsiteFilter != s.activeWebsiteFilter
@@ -769,20 +815,56 @@ class VodViewModel(
     }
 
     fun selectCategory(categoryId: String) {
-        if (_state.value.selectedCategoryId == categoryId &&
-            _state.value.activeTagFilter == null &&
-            _state.value.activeModelFilter == null &&
-            _state.value.activeWebsiteFilter == null &&
-            _state.value.keyword.isBlank()
+        val cur = _state.value
+        if (cur.selectedCategoryId == categoryId &&
+            cur.activeTagFilter == null &&
+            cur.activeModelFilter == null &&
+            cur.activeWebsiteFilter == null &&
+            cur.keyword.isBlank() &&
+            cur.pimpBunnyFilter.selectedModelPath.isBlank() &&
+            cur.pimpBunnyFilter.selectedTagSlug.isBlank()
         ) return
-        _state.value = _state.value.copy(
+        val nextPb = if (cur.pimpBunnyFilter.enabled) {
+            cur.pimpBunnyFilter.copy(
+                selectedModelPath = "",
+                selectedModelName = "",
+                selectedTagSlug = "",
+                selectedTagLabel = ""
+            )
+        } else cur.pimpBunnyFilter
+        val nextStripchat = if (cur.stripchatFilter.enabled) {
+            if (categoryId.startsWith(VodStripchatAdapter.TAG_PREFIX)) {
+                val slug = VodStripchatAdapter.parseTagFromCategoryId(categoryId).orEmpty()
+                val lbl = cur.categories.firstOrNull { it.id == categoryId }?.name ?: slug
+                cur.stripchatFilter.copy(
+                    primaryTag = VodStripchatAdapter.resolvePrimaryTag(categoryId, cur.stripchatFilter),
+                    selectedTagSlug = slug,
+                    selectedTagLabel = lbl
+                )
+            } else {
+                val newPrimary = VodStripchatAdapter.resolvePrimaryTag(categoryId, cur.stripchatFilter)
+                if (newPrimary != cur.stripchatFilter.primaryTag) {
+                    loadStripchatFilterGroups(cur.activeSourceId, cur.customApiUrl, newPrimary)
+                }
+                cur.stripchatFilter.copy(
+                    primaryTag = newPrimary,
+                    selectedTagSlug = "",
+                    selectedTagLabel = ""
+                )
+            }
+        } else {
+            cur.stripchatFilter
+        }
+        _state.value = cur.copy(
             selectedCategoryId = categoryId,
             activeTagFilter = null,
             activeModelFilter = null,
             activeWebsiteFilter = null,
             keyword = "",
             items = emptyList(),
-            page = 0
+            page = 0,
+            stripchatFilter = nextStripchat,
+            pimpBunnyFilter = nextPb
         )
         refresh()
     }
@@ -795,6 +877,14 @@ class VodViewModel(
     fun selectTagFilter(tag: String) {
         val clean = tag.trim().lowercase()
         if (clean.isBlank()) return
+        if (_state.value.stripchatFilter.enabled) {
+            selectStripchatTag(clean, tag.trim())
+            return
+        }
+        if (_state.value.pimpBunnyFilter.enabled) {
+            selectPimpBunnyTag(clean, tag.trim())
+            return
+        }
         if (_state.value.videoLibraryFilter.enabled) {
             val slug = VodVideoLibraryAdapter.slugifyFacet(clean)
             if (slug.isBlank()) return
@@ -871,6 +961,37 @@ class VodViewModel(
     }
 
     fun openModelProfile(model: VodFollowedModel) {
+        val s = _state.value
+        if (s.pimpBunnyFilter.enabled) {
+            val cleanSlug = model.slug.ifBlank { model.displayName }.trim()
+            if (cleanSlug.isEmpty()) return
+            val path = model.category.takeIf { it.startsWith("/") && ("models/" in it || "onlyfans-creators/" in it) }
+                ?: "/models/$cleanSlug/"
+            selectPimpBunnyModel(path, model.displayName.ifBlank { cleanSlug })
+            return
+        }
+        if (s.stripchatFilter.enabled) {
+            val cleanSlug = model.slug.ifBlank { model.displayName }.trim()
+            if (cleanSlug.isEmpty()) return
+            val origin = VodStripchatAdapter.normalizeSiteRoot(s.customApiUrl)
+            openDetail(
+                VodItem(
+                    id = "${VodStripchatAdapter.ITEM_ID_PREFIX}$cleanSlug",
+                    sourceMode = VodSourceMode.CUSTOM_MACCMS,
+                    title = cleanSlug,
+                    posterUrl = model.avatarUrl,
+                    categoryName = "Đang phát trực tiếp",
+                    siteName = "Stripchat",
+                    referer = "$origin/$cleanSlug",
+                    modelId = model.modelId,
+                    modelSlug = cleanSlug,
+                    sourceId = s.activeSourceId,
+                    sourceName = s.activeSourceName,
+                    sourceBaseUrl = s.customApiUrl
+                )
+            )
+            return
+        }
         _state.update {
             it.copy(
                 activeModelFilter = model,
@@ -971,6 +1092,107 @@ class VodViewModel(
         onModelsDiscovered: ((sourceId: String, sourceBaseUrl: String, models: List<VodFollowedModel>) -> Unit)? = null
     ) {
         val s = _state.value
+        if (s.pimpBunnyFilter.enabled && s.customApiUrl.isNotBlank()) {
+            followingFeedJob?.cancel()
+            val reqSeq = ++followingFeedRequestSeq
+            val activeSection = s.pimpBunnyFilter.selectedAccountTab
+            _state.update {
+                it.copy(
+                    followingFeedLoading = true,
+                    followingFeedLoadingMore = false,
+                    followingFeedError = null,
+                    followingSelectedModelName = null,
+                    followingFeedHasMore = false,
+                    followingUsingDirectWebFeed = false
+                )
+            }
+            followingFeedJob = viewModelScope.launch {
+                repository.fetchPimpBunnyAccountFeed(s.customApiUrl, activeSection, models).fold(
+                    onSuccess = { items ->
+                        if (reqSeq == followingFeedRequestSeq && _state.value.activeSourceId == s.activeSourceId) {
+                            val stamped = items.map {
+                                it.copy(
+                                    sourceId = s.activeSourceId,
+                                    sourceName = s.activeSourceName,
+                                    sourceBaseUrl = s.customApiUrl
+                                )
+                            }
+                            _state.update {
+                                it.copy(
+                                    followingFeedItems = stamped,
+                                    followingFeedLoading = false,
+                                    followingFeedError = null,
+                                    followingFeedPage = 1,
+                                    followingFeedTotalPages = 1,
+                                    followingFeedTotalItems = stamped.size
+                                )
+                            }
+                        }
+                    },
+                    onFailure = { err ->
+                        if (reqSeq == followingFeedRequestSeq && _state.value.activeSourceId == s.activeSourceId) {
+                            _state.update {
+                                it.copy(
+                                    followingFeedLoading = false,
+                                    followingFeedError = err.message ?: "Không tải được dữ liệu tài khoản PimpBunny"
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+            return
+        }
+        if (s.stripchatFilter.enabled && s.customApiUrl.isNotBlank()) {
+            followingFeedJob?.cancel()
+            val reqSeq = ++followingFeedRequestSeq
+            _state.update {
+                it.copy(
+                    followingFeedLoading = true,
+                    followingFeedLoadingMore = false,
+                    followingFeedError = null,
+                    followingSelectedModelName = null,
+                    followingFeedHasMore = false,
+                    followingUsingDirectWebFeed = false
+                )
+            }
+            followingFeedJob = viewModelScope.launch {
+                repository.fetchStripchatFollowingFeed(s.customApiUrl, models).fold(
+                    onSuccess = { items ->
+                        if (reqSeq == followingFeedRequestSeq && _state.value.activeSourceId == s.activeSourceId) {
+                            val stamped = items.map {
+                                it.copy(
+                                    sourceId = s.activeSourceId,
+                                    sourceName = s.activeSourceName,
+                                    sourceBaseUrl = s.customApiUrl
+                                )
+                            }
+                            _state.update {
+                                it.copy(
+                                    followingFeedItems = stamped,
+                                    followingFeedLoading = false,
+                                    followingFeedError = null,
+                                    followingFeedPage = 1,
+                                    followingFeedTotalPages = 1,
+                                    followingFeedTotalItems = stamped.size
+                                )
+                            }
+                        }
+                    },
+                    onFailure = { err ->
+                        if (reqSeq == followingFeedRequestSeq && _state.value.activeSourceId == s.activeSourceId) {
+                            _state.update {
+                                it.copy(
+                                    followingFeedLoading = false,
+                                    followingFeedError = err.message ?: "Không tải được danh sách Live đang theo dõi"
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+            return
+        }
         if (!s.isHtmlNativeSource || s.customApiUrl.isBlank()) return
         followingFeedJob?.cancel()
         followingWebPageCache.clear()
@@ -1465,6 +1687,78 @@ class VodViewModel(
         onMerged: (sourceId: String, sourceBaseUrl: String, models: List<VodFollowedModel>) -> Unit
     ) {
         val s = _state.value
+        if (s.pimpBunnyFilter.enabled && s.customApiUrl.isNotBlank() && !s.webFollowSyncing) {
+            _state.update { it.copy(webFollowSyncing = true, webFollowStatusNote = null) }
+            viewModelScope.launch {
+                val res = repository.syncPimpBunnyAccount(
+                    baseUrl = s.customApiUrl,
+                    capturedHtml = capturedHtml,
+                    capturedPageUrl = capturedPageUrl
+                )
+                if (_state.value.activeSourceId != s.activeSourceId || _state.value.customApiUrl != s.customApiUrl) {
+                    return@launch
+                }
+                if (res.loggedIn && res.subscribedModels.isNotEmpty()) {
+                    onMerged(s.activeSourceId, s.customApiUrl, res.subscribedModels)
+                }
+                val stampedVideos = res.subscriptionVideos.map {
+                    it.copy(
+                        sourceId = s.activeSourceId,
+                        sourceName = s.activeSourceName,
+                        sourceBaseUrl = s.customApiUrl
+                    )
+                }
+                _state.update { cur ->
+                    cur.copy(
+                        webFollowSyncing = false,
+                        webFollowLoggedIn = res.loggedIn,
+                        webFollowStatusNote = res.message,
+                        followingFeedItems = if (stampedVideos.isNotEmpty()) stampedVideos else cur.followingFeedItems,
+                        followingFeedTotalItems = if (stampedVideos.isNotEmpty()) stampedVideos.size else cur.followingFeedTotalItems,
+                        pimpBunnyFilter = cur.pimpBunnyFilter.copy(
+                            accountUsername = res.username.ifBlank { cur.pimpBunnyFilter.accountUsername },
+                            accountUserId = res.userId.ifBlank { cur.pimpBunnyFilter.accountUserId },
+                            accountPlaylists = if (res.playlists.isNotEmpty()) res.playlists else cur.pimpBunnyFilter.accountPlaylists
+                        )
+                    )
+                }
+            }
+            return
+        }
+        if (s.stripchatFilter.enabled && s.customApiUrl.isNotBlank() && !s.webFollowSyncing) {
+            _state.update { it.copy(webFollowSyncing = true, webFollowStatusNote = null) }
+            viewModelScope.launch {
+                val res = repository.syncStripchatWebFollowing(
+                    baseUrl = s.customApiUrl,
+                    capturedHtml = capturedHtml,
+                    capturedPageUrl = capturedPageUrl
+                )
+                if (_state.value.activeSourceId != s.activeSourceId || _state.value.customApiUrl != s.customApiUrl) {
+                    return@launch
+                }
+                res.discoveredFollowingUrl?.takeIf { it.isNotBlank() }?.let { foundUrl ->
+                    onFollowingUrlFound?.invoke(foundUrl)
+                }
+                if (res.loggedIn && res.models.isNotEmpty()) {
+                    onMerged(s.activeSourceId, s.customApiUrl, res.models)
+                }
+                val parsedAcct = Regex("@([a-zA-Z0-9._-]+)").find(res.message)?.groupValues?.getOrNull(1).orEmpty()
+                _state.update { cur ->
+                    cur.copy(
+                        webFollowSyncing = false,
+                        webFollowLoggedIn = res.loggedIn,
+                        webFollowStatusNote = res.message,
+                        discoveredFollowingUrl = res.discoveredFollowingUrl ?: cur.discoveredFollowingUrl,
+                        stripchatFilter = if (parsedAcct.isNotBlank()) {
+                            cur.stripchatFilter.copy(accountUsername = parsedAcct)
+                        } else {
+                            cur.stripchatFilter
+                        }
+                    )
+                }
+            }
+            return
+        }
         if (!s.isHtmlNativeSource || s.customApiUrl.isBlank() || s.webFollowSyncing) return
         _state.update { it.copy(webFollowSyncing = true, webFollowStatusNote = null) }
         viewModelScope.launch {
@@ -1579,6 +1873,12 @@ class VodViewModel(
 
     fun syncWebFollowAction(model: VodFollowedModel, follow: Boolean) {
         val s = _state.value
+        if (s.pimpBunnyFilter.enabled && s.webFollowLoggedIn && s.customApiUrl.isNotBlank() && model.modelId.isNotBlank()) {
+            viewModelScope.launch {
+                repository.togglePimpBunnyWebSubscribe(s.customApiUrl, model.modelId, follow)
+            }
+            return
+        }
         if (!s.isHtmlNativeSource || !s.webFollowLoggedIn || s.customApiUrl.isBlank()) return
         if (model.modelId.isBlank()) return
         viewModelScope.launch {
@@ -1634,9 +1934,289 @@ class VodViewModel(
             selectedCountrySlug = "all",
             selectedYear = "all",
             videoLibraryFilter = cur.videoLibraryFilter.clearSelections(),
+            stripchatFilter = cur.stripchatFilter.clearSelections(),
+            pimpBunnyFilter = cur.pimpBunnyFilter.clearSelections(),
             items = emptyList(),
             page = 0
         )
+        refresh()
+    }
+
+    private fun loadPimpBunnyPopularTags(sourceId: String, baseUrl: String) {
+        pbTagsJob?.cancel()
+        pbTagsJob = viewModelScope.launch {
+            val tags = repository.fetchPimpBunnyPopularTags(baseUrl)
+            _state.update { cur ->
+                if (cur.activeSourceId != sourceId || !cur.pimpBunnyFilter.enabled) cur
+                else cur.copy(pimpBunnyFilter = cur.pimpBunnyFilter.copy(popularTags = tags))
+            }
+        }
+    }
+
+    fun loadPimpBunnyModels(modelType: VodPimpBunnyModelType = _state.value.pimpBunnyFilter.modelType) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled || cur.customApiUrl.isBlank()) return
+        pbModelsJob?.cancel()
+        _state.update {
+            it.copy(pimpBunnyFilter = it.pimpBunnyFilter.copy(modelType = modelType, modelsLoading = true))
+        }
+        val srcId = cur.activeSourceId
+        val srcUrl = cur.customApiUrl
+        pbModelsJob = viewModelScope.launch {
+            val list = repository.fetchPimpBunnyModels(srcUrl, modelType, 1)
+            _state.update { st ->
+                if (st.activeSourceId != srcId || !st.pimpBunnyFilter.enabled) st
+                else st.copy(pimpBunnyFilter = st.pimpBunnyFilter.copy(models = list, modelsLoading = false))
+            }
+        }
+    }
+
+    fun searchPimpBunnyModels(query: String) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled || cur.customApiUrl.isBlank()) return
+        val q = query.trim()
+        pbModelSearchJob?.cancel()
+        _state.update {
+            it.copy(
+                pimpBunnyFilter = it.pimpBunnyFilter.copy(
+                    modelSearchQuery = query,
+                    modelSearching = q.length >= 2,
+                    modelSearchResults = if (q.isEmpty()) emptyList() else it.pimpBunnyFilter.modelSearchResults
+                )
+            )
+        }
+        if (q.length < 2) return
+        val srcId = cur.activeSourceId
+        val srcUrl = cur.customApiUrl
+        pbModelSearchJob = viewModelScope.launch {
+            delay(320L)
+            val list = repository.searchPimpBunnyModels(srcUrl, q)
+            _state.update { st ->
+                if (st.activeSourceId != srcId || st.pimpBunnyFilter.modelSearchQuery.trim() != q) st
+                else st.copy(pimpBunnyFilter = st.pimpBunnyFilter.copy(modelSearchResults = list, modelSearching = false))
+            }
+        }
+    }
+
+    fun selectPimpBunnySort(sort: VodPimpBunnySort) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled || cur.pimpBunnyFilter.sort == sort) return
+        _state.value = cur.copy(pimpBunnyFilter = cur.pimpBunnyFilter.copy(sort = sort), items = emptyList(), page = 0)
+        refresh()
+    }
+
+    fun selectPimpBunnyDuration(duration: VodPimpBunnyDuration) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled || cur.pimpBunnyFilter.duration == duration) return
+        _state.value = cur.copy(pimpBunnyFilter = cur.pimpBunnyFilter.copy(duration = duration), items = emptyList(), page = 0)
+        refresh()
+    }
+
+    fun selectPimpBunnyModel(modelPath: String, modelName: String) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled || modelPath.isBlank()) return
+        _state.value = cur.copy(
+            pimpBunnyFilter = cur.pimpBunnyFilter.copy(
+                selectedModelPath = modelPath.trim(),
+                selectedModelName = modelName.trim().ifBlank { modelPath.trim('/').substringAfterLast('/') },
+                selectedTagSlug = "",
+                selectedTagLabel = ""
+            ),
+            keyword = "",
+            detail = null,
+            items = emptyList(),
+            page = 0,
+            error = null
+        )
+        refresh()
+    }
+
+    fun selectPimpBunnyTag(slug: String, label: String) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled || slug.isBlank()) return
+        _state.value = cur.copy(
+            pimpBunnyFilter = cur.pimpBunnyFilter.copy(
+                selectedTagSlug = slug.trim().lowercase(),
+                selectedTagLabel = label.trim().ifBlank { slug.trim() },
+                selectedModelPath = "",
+                selectedModelName = ""
+            ),
+            keyword = "",
+            detail = null,
+            items = emptyList(),
+            page = 0,
+            error = null
+        )
+        refresh()
+    }
+
+    fun clearPimpBunnyExtraFilter(kind: String) {
+        val cur = _state.value
+        val pb = cur.pimpBunnyFilter
+        val next = when (kind) {
+            "model" -> pb.copy(selectedModelPath = "", selectedModelName = "")
+            "tag" -> pb.copy(selectedTagSlug = "", selectedTagLabel = "")
+            "duration" -> pb.copy(duration = VodPimpBunnyDuration.ANY)
+            else -> pb.clearSelections()
+        }
+        if (next == pb) return
+        _state.value = cur.copy(pimpBunnyFilter = next, items = emptyList(), page = 0)
+        refresh()
+    }
+
+    fun applyPimpBunnyFilters(
+        categoryId: String,
+        sort: VodPimpBunnySort,
+        duration: VodPimpBunnyDuration,
+        modelPath: String,
+        modelName: String,
+        tagSlug: String,
+        tagLabel: String
+    ) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled) return
+        _state.value = cur.copy(
+            selectedCategoryId = categoryId.trim().ifBlank { "all" },
+            pimpBunnyFilter = cur.pimpBunnyFilter.copy(
+                sort = sort,
+                duration = duration,
+                selectedModelPath = modelPath.trim(),
+                selectedModelName = modelName.trim(),
+                selectedTagSlug = tagSlug.trim().lowercase(),
+                selectedTagLabel = tagLabel.trim()
+            ),
+            keyword = "",
+            items = emptyList(),
+            page = 0,
+            error = null
+        )
+        refresh()
+    }
+
+    fun selectPimpBunnyAccountTab(tab: String, models: List<VodFollowedModel>) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled) return
+        _state.value = cur.copy(pimpBunnyFilter = cur.pimpBunnyFilter.copy(selectedAccountTab = tab))
+        loadFollowingFeed(models = models)
+    }
+
+    private fun loadStripchatFilterGroups(sourceId: String, baseUrl: String, primaryTag: String) {
+        stripchatFilterJob?.cancel()
+        _state.update { it.copy(stripchatFilter = it.stripchatFilter.copy(loadingFilters = true)) }
+        stripchatFilterJob = viewModelScope.launch {
+            val groups = repository.fetchStripchatFilterGroups(baseUrl, primaryTag)
+            _state.update { cur ->
+                if (cur.activeSourceId != sourceId || !cur.stripchatFilter.enabled) cur
+                else cur.copy(
+                    stripchatFilter = cur.stripchatFilter.copy(
+                        tagGroups = groups,
+                        loadingFilters = false
+                    )
+                )
+            }
+        }
+    }
+
+    fun selectStripchatTag(slug: String, label: String) {
+        val cur = _state.value
+        if (!cur.stripchatFilter.enabled) return
+        val cleanSlug = slug.trim().lowercase()
+        _state.value = cur.copy(
+            stripchatFilter = cur.stripchatFilter.copy(
+                selectedTagSlug = cleanSlug,
+                selectedTagLabel = label.trim().ifBlank { cleanSlug }
+            ),
+            keyword = "",
+            detail = null,
+            items = emptyList(),
+            page = 0,
+            error = null
+        )
+        refresh()
+    }
+
+    fun clearStripchatTagFilter() {
+        val cur = _state.value
+        if (!cur.stripchatFilter.enabled || cur.stripchatFilter.selectedTagSlug.isBlank()) return
+        _state.value = cur.copy(
+            stripchatFilter = cur.stripchatFilter.copy(selectedTagSlug = "", selectedTagLabel = ""),
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun toggleStripchatOnlyHd() {
+        val cur = _state.value
+        if (!cur.stripchatFilter.enabled) return
+        _state.value = cur.copy(
+            stripchatFilter = cur.stripchatFilter.copy(onlyHd = !cur.stripchatFilter.onlyHd),
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun toggleStripchatOnlyPublic() {
+        val cur = _state.value
+        if (!cur.stripchatFilter.enabled) return
+        _state.value = cur.copy(
+            stripchatFilter = cur.stripchatFilter.copy(onlyPublic = !cur.stripchatFilter.onlyPublic),
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun selectStripchatSort(sort: VodStripchatSort) {
+        val cur = _state.value
+        if (!cur.stripchatFilter.enabled || cur.stripchatFilter.sort == sort) return
+        _state.value = cur.copy(
+            stripchatFilter = cur.stripchatFilter.copy(sort = sort),
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun applyStripchatFilters(
+        primaryTag: String,
+        tagSlug: String,
+        tagLabel: String,
+        countrySlug: String,
+        onlyHd: Boolean,
+        onlyPublic: Boolean,
+        sort: VodStripchatSort
+    ) {
+        val cur = _state.value
+        if (!cur.stripchatFilter.enabled) return
+        val normPrimary = VodStripchatAdapter.normalizePrimaryTag(primaryTag)
+        val catId = when (normPrimary) {
+            "couples" -> "sc:couples"
+            "trans" -> "sc:trans"
+            "men" -> "sc:men"
+            else -> "all"
+        }
+        val prevPrimary = cur.stripchatFilter.primaryTag
+        _state.value = cur.copy(
+            selectedCategoryId = catId,
+            selectedCountrySlug = countrySlug.trim().ifBlank { "all" },
+            stripchatFilter = cur.stripchatFilter.copy(
+                primaryTag = normPrimary,
+                selectedTagSlug = tagSlug.trim().lowercase(),
+                selectedTagLabel = tagLabel.trim(),
+                onlyHd = onlyHd,
+                onlyPublic = onlyPublic,
+                sort = sort
+            ),
+            keyword = "",
+            items = emptyList(),
+            page = 0,
+            error = null
+        )
+        if (normPrimary != prevPrimary) {
+            loadStripchatFilterGroups(cur.activeSourceId, cur.customApiUrl, normPrimary)
+        }
         refresh()
     }
 
@@ -2363,7 +2943,8 @@ class VodViewModel(
             val isEnglishProto = proto == CustomVodProtocol.STREMIO_ADDON ||
                 proto == CustomVodProtocol.VIDEO_LIBRARY_REST ||
                 proto == CustomVodProtocol.PORNHUB_HTML ||
-                proto == CustomVodProtocol.STRIPCHAT_LIVE
+                proto == CustomVodProtocol.STRIPCHAT_LIVE ||
+                proto == CustomVodProtocol.PIMPBUNNY_ASTRO
             if (proto == CustomVodProtocol.MACCMS || isEnglishProto) {
                 translator.translateSearchQuery(s.keyword, targetLang)?.let { candidateQueries.add(it) }
                 translator.findOriginalKeywordsForTranslatedQuery(s.keyword, 2).forEach { candidateQueries.add(it) }
@@ -2423,7 +3004,9 @@ class VodViewModel(
                             keyword = q,
                             countrySlug = s.selectedCountrySlug,
                             yearFilter = s.selectedYear,
-                            videoLibraryFilter = s.videoLibraryFilter
+                            videoLibraryFilter = s.videoLibraryFilter,
+                            stripchatFilter = s.stripchatFilter,
+                            pimpBunnyFilter = s.pimpBunnyFilter
                         ).getOrNull()
                     }?.items.orEmpty().map { raw ->
                         translator.localizeItemInstant(raw).copy(
@@ -2451,7 +3034,8 @@ class VodViewModel(
                 p == CustomVodProtocol.STREMIO_ADDON ||
                     p == CustomVodProtocol.VIDEO_LIBRARY_REST ||
                     p == CustomVodProtocol.PORNHUB_HTML ||
-                    p == CustomVodProtocol.STRIPCHAT_LIVE
+                    p == CustomVodProtocol.STRIPCHAT_LIVE ||
+                    p == CustomVodProtocol.PIMPBUNNY_ASTRO
             }
             val zhQuery = if (needZh) translator.translateSearchQuery(s.keyword, "zh-CN") else null
             val enQuery = if (needEn) translator.translateSearchQuery(s.keyword, "en") else null
@@ -2467,7 +3051,8 @@ class VodViewModel(
                             CustomVodProtocol.STREMIO_ADDON,
                             CustomVodProtocol.VIDEO_LIBRARY_REST,
                             CustomVodProtocol.PORNHUB_HTML,
-                            CustomVodProtocol.STRIPCHAT_LIVE -> enQuery?.let { queries.add(it) }
+                            CustomVodProtocol.STRIPCHAT_LIVE,
+                            CustomVodProtocol.PIMPBUNNY_ASTRO -> enQuery?.let { queries.add(it) }
                             else -> Unit
                         }
                         queries.take(2).flatMap { q ->
@@ -2511,7 +3096,8 @@ class VodViewModel(
                 CustomVodProtocol.STREMIO_ADDON,
                 CustomVodProtocol.VIDEO_LIBRARY_REST,
                 CustomVodProtocol.PORNHUB_HTML,
-                CustomVodProtocol.STRIPCHAT_LIVE -> listOf("hidden cam", "voyeur")
+                CustomVodProtocol.STRIPCHAT_LIVE,
+                CustomVodProtocol.PIMPBUNNY_ASTRO -> listOf("hidden cam", "voyeur")
                 else -> listOf("quay lén", "偷拍")
             }
             val localScanned = synchronized(seenTranslatedItems) {
@@ -2606,7 +3192,8 @@ class VodViewModel(
             (state.isMultiSourceResult ||
                 (proto != CustomVodProtocol.KKPHIM_REST &&
                     proto != CustomVodProtocol.NGUONC_REST &&
-                    proto != CustomVodProtocol.VIDEO_LIBRARY_REST))
+                    proto != CustomVodProtocol.VIDEO_LIBRARY_REST &&
+                    proto != CustomVodProtocol.STRIPCHAT_LIVE))
         if (!needYearFilter && !needCountryFilter) return items
 
         val countryFilter = state.countries.firstOrNull { it.slug == state.selectedCountrySlug }

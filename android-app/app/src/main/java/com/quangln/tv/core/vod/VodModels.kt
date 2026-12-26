@@ -22,7 +22,8 @@ enum class CustomVodProtocol {
     LIVECAMRIPS_HTML,
     VIDEO_LIBRARY_REST,
     PORNHUB_HTML,
-    STRIPCHAT_LIVE
+    STRIPCHAT_LIVE,
+    PIMPBUNNY_ASTRO
 }
 
 enum class VodSourceGroup(
@@ -207,6 +208,28 @@ fun List<VodFollowedModel>.visibleVodFollowedModels(allowAdultContent: Boolean):
         filter { it.isActiveFollow }.sortedByDescending { it.followedAtMs }
     }
 
+fun List<VodFollowedModel>.filterForStripchatSource(sourceId: String): List<VodFollowedModel> =
+    filter {
+        it.key.startsWith("sc:") ||
+            (sourceId.isNotBlank() && it.sourceId == sourceId && !it.key.startsWith("pb:")) ||
+            VodStripchatAdapter.isStripchatUrl(it.sourceBaseUrl)
+    }
+
+fun List<VodFollowedModel>.filterForPimpBunnySource(sourceId: String): List<VodFollowedModel> =
+    filter {
+        it.key.startsWith("pb:") ||
+            (sourceId.isNotBlank() && it.sourceId == sourceId) ||
+            VodPimpBunnyAdapter.isPimpBunnyUrl(it.sourceBaseUrl)
+    }
+
+fun List<VodFollowedModel>.filterForLiveCamRipsSource(): List<VodFollowedModel> =
+    filterNot {
+        it.key.startsWith("sc:") ||
+            it.key.startsWith("pb:") ||
+            VodStripchatAdapter.isStripchatUrl(it.sourceBaseUrl) ||
+            VodPimpBunnyAdapter.isPimpBunnyUrl(it.sourceBaseUrl)
+    }
+
 fun VodItem.toFollowedModel(
     followedLocal: Boolean = true,
     followedWeb: Boolean = false,
@@ -215,13 +238,30 @@ fun VodItem.toFollowedModel(
     val cleanSlug = modelSlug.trim()
     val cleanId = modelId.trim()
     if (cleanSlug.isBlank() && cleanId.isBlank()) return null
-    val resolvedKey = if (cleanId.isNotBlank()) "lcr:$cleanId" else "slug:${cleanSlug.lowercase()}"
+    val isPimpBunny = id.startsWith(VodPimpBunnyAdapter.ITEM_ID_PREFIX) ||
+        VodPimpBunnyAdapter.isPimpBunnyUrl(sourceBaseUrl) ||
+        VodPimpBunnyAdapter.isPimpBunnyUrl(referer)
+    val isStripchat = !isPimpBunny && (
+        id.startsWith(VodStripchatAdapter.ITEM_ID_PREFIX) ||
+            VodStripchatAdapter.isStripchatUrl(sourceBaseUrl) ||
+            VodStripchatAdapter.isStripchatUrl(referer)
+        )
+    val resolvedKey = when {
+        isPimpBunny -> "pb:${cleanSlug.ifBlank { cleanId }.lowercase()}"
+        isStripchat -> "sc:${cleanSlug.ifBlank { cleanId }.lowercase()}"
+        cleanId.isNotBlank() -> "lcr:$cleanId"
+        else -> "slug:${cleanSlug.lowercase()}"
+    }
     return VodFollowedModel(
         key = resolvedKey,
         modelId = cleanId,
         slug = cleanSlug.ifBlank { cleanId },
         displayName = cleanSlug.ifBlank { cleanId },
-        site = siteName.ifBlank { area },
+        site = when {
+            isPimpBunny -> "PimpBunny"
+            isStripchat -> siteName.ifBlank { "Stripchat" }
+            else -> siteName.ifBlank { area }
+        },
         category = categoryName,
         sourceId = sourceId,
         sourceBaseUrl = sourceBaseUrl,
@@ -470,5 +510,112 @@ data class VideoLibraryFilterState(
         selectedChannelName = "",
         selectedNetworkSlug = "",
         selectedNetworkName = ""
+    )
+}
+
+enum class VodStripchatSort(val id: String, val label: String, val apiSortBy: String) {
+    POPULAR("popular", "Phổ biến", "stripRanking"),
+    VIEWERS_DESC("viewers", "Đông người xem", "viewersCount"),
+    NEW("new", "Mới lên sóng", "new"),
+    HD_FIRST("hd", "Ưu tiên HD/4K", "hd")
+}
+
+data class VodStripchatTagOption(
+    val slug: String,
+    val label: String,
+    val count: Int = 0
+)
+
+data class VodStripchatTagGroup(
+    val id: String,
+    val title: String,
+    val tags: List<VodStripchatTagOption>
+)
+
+data class StripchatFilterState(
+    val enabled: Boolean = false,
+    val primaryTag: String = "girls",
+    val selectedTagSlug: String = "",
+    val selectedTagLabel: String = "",
+    val onlyHd: Boolean = false,
+    val onlyPublic: Boolean = false,
+    val sort: VodStripchatSort = VodStripchatSort.POPULAR,
+    val tagGroups: List<VodStripchatTagGroup> = emptyList(),
+    val loadingFilters: Boolean = false,
+    val accountUsername: String = ""
+) {
+    val hasActiveExtraFilters: Boolean
+        get() = selectedTagSlug.isNotBlank() || onlyHd || onlyPublic || sort != VodStripchatSort.POPULAR
+
+    fun clearSelections(): StripchatFilterState = copy(
+        selectedTagSlug = "",
+        selectedTagLabel = "",
+        onlyHd = false,
+        onlyPublic = false,
+        sort = VodStripchatSort.POPULAR
+    )
+}
+
+enum class VodPimpBunnySort(val id: String, val apiValue: String, val label: String) {
+    LATEST("latest", "post_date", "Mới nhất"),
+    MOST_VIEWED("views", "video_viewed", "Xem nhiều"),
+    TOP_RATED("rating", "rating", "Đánh giá cao")
+}
+
+enum class VodPimpBunnyDuration(val id: String, val apiValue: String, val label: String) {
+    ANY("any", "", "Mọi thời lượng"),
+    UNDER_3("u3", ";3", "< 3 phút"),
+    MIN_3_10("3_10", "3;10", "3–10 phút"),
+    MIN_10_30("10_30", "10;30", "10–30 phút"),
+    OVER_30("30p", "30;", "30+ phút")
+}
+
+enum class VodPimpBunnyModelType(val id: String, val path: String, val label: String) {
+    VERIFIED("verified", "/models/", "Đã xác minh"),
+    ALL("all", "/onlyfans-creators/", "Tất cả Model"),
+    COLLAB("collab", "/models/?type=collab", "Mở Collab"),
+    MALE("male", "/male-models/", "Model Nam")
+}
+
+data class VodPimpBunnyPlaylist(
+    val id: String,
+    val title: String,
+    val url: String,
+    val count: Int = 0
+)
+
+data class PimpBunnyFilterState(
+    val enabled: Boolean = false,
+    val sort: VodPimpBunnySort = VodPimpBunnySort.LATEST,
+    val duration: VodPimpBunnyDuration = VodPimpBunnyDuration.ANY,
+    val selectedModelPath: String = "",
+    val selectedModelName: String = "",
+    val selectedTagSlug: String = "",
+    val selectedTagLabel: String = "",
+    val modelType: VodPimpBunnyModelType = VodPimpBunnyModelType.VERIFIED,
+    val models: List<VodFollowedModel> = emptyList(),
+    val modelsLoading: Boolean = false,
+    val modelSearchQuery: String = "",
+    val modelSearchResults: List<VodFollowedModel> = emptyList(),
+    val modelSearching: Boolean = false,
+    val popularTags: List<VodFacetOption> = emptyList(),
+    val accountUsername: String = "",
+    val accountUserId: String = "",
+    val accountPlaylists: List<VodPimpBunnyPlaylist> = emptyList(),
+    val selectedAccountTab: String = "subscriptions"
+) {
+    val hasActiveExtraFilters: Boolean
+        get() = sort != VodPimpBunnySort.LATEST ||
+            duration != VodPimpBunnyDuration.ANY ||
+            selectedModelPath.isNotBlank() ||
+            selectedTagSlug.isNotBlank()
+
+    fun clearSelections(): PimpBunnyFilterState = copy(
+        sort = VodPimpBunnySort.LATEST,
+        duration = VodPimpBunnyDuration.ANY,
+        selectedModelPath = "",
+        selectedModelName = "",
+        selectedTagSlug = "",
+        selectedTagLabel = ""
     )
 }

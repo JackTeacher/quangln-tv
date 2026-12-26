@@ -103,6 +103,11 @@ import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodRepository
 import com.quangln.tv.core.vod.VodSourceMode
 import com.quangln.tv.core.vod.VodViewModel
+import com.quangln.tv.core.vod.VodStripchatAdapter
+import com.quangln.tv.core.vod.VodPimpBunnyAdapter
+import com.quangln.tv.core.vod.filterForLiveCamRipsSource
+import com.quangln.tv.core.vod.filterForPimpBunnySource
+import com.quangln.tv.core.vod.filterForStripchatSource
 import com.quangln.tv.core.vod.findMatchingFavorite
 import com.quangln.tv.core.vod.toFollowedModel
 import com.quangln.tv.core.vod.visibleVodFavorites
@@ -159,6 +164,18 @@ fun MobileVodScreen(
     val visibleFollowedModels = remember(activeProfile.vodFollowedModels, allowAdultVod) {
         activeProfile.vodFollowedModels.visibleVodFollowedModels(allowAdultVod)
     }
+    val sourceFollowedModels = remember(
+        visibleFollowedModels,
+        state.stripchatFilter.enabled,
+        state.pimpBunnyFilter.enabled,
+        state.activeSourceId
+    ) {
+        when {
+            state.pimpBunnyFilter.enabled -> visibleFollowedModels.filterForPimpBunnySource(state.activeSourceId)
+            state.stripchatFilter.enabled -> visibleFollowedModels.filterForStripchatSource(state.activeSourceId)
+            else -> visibleFollowedModels.filterForLiveCamRipsSource()
+        }
+    }
 
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var followingOnly by rememberSaveable { mutableStateOf(false) }
@@ -187,17 +204,19 @@ fun MobileVodScreen(
         }
     }
 
-    LaunchedEffect(state.isHtmlNativeSource) {
-        if (!state.isHtmlNativeSource) {
+    LaunchedEffect(state.isHtmlNativeSource, state.stripchatFilter.enabled, state.pimpBunnyFilter.enabled) {
+        if (!state.isHtmlNativeSource && !state.stripchatFilter.enabled && !state.pimpBunnyFilter.enabled) {
             followingOnly = false
             followingSelectedModelKey = null
         }
     }
 
-    LaunchedEffect(followingOnly, followingSelectedModelKey, followingOriginFilter, state.activeSourceId, activeProfile.vodWebFollowingUrl) {
-        if (followingOnly && state.isHtmlNativeSource) {
+    LaunchedEffect(followingOnly, followingSelectedModelKey, followingOriginFilter, state.activeSourceId, activeProfile.vodWebFollowingUrl, state.stripchatFilter.enabled, state.pimpBunnyFilter.enabled) {
+        if (followingOnly && (state.stripchatFilter.enabled || state.pimpBunnyFilter.enabled)) {
+            vodViewModel.loadFollowingFeed(models = sourceFollowedModels)
+        } else if (followingOnly && state.isHtmlNativeSource) {
             vodViewModel.loadFollowingFeed(
-                models = visibleFollowedModels,
+                models = sourceFollowedModels,
                 filterModelId = followingSelectedModelKey,
                 savedWebFollowingUrl = activeProfile.vodWebFollowingUrl,
                 originFilter = followingOriginFilter,
@@ -552,8 +571,8 @@ fun MobileVodScreen(
                             accent = vodAccent,
                             favoritesCount = visibleFavorites.size,
                             favoritesSelected = favoritesOnly,
-                            showFollowingTab = state.isHtmlNativeSource,
-                            followingCount = visibleFollowedModels.size,
+                            showFollowingTab = state.isHtmlNativeSource || state.stripchatFilter.enabled || state.pimpBunnyFilter.enabled,
+                            followingCount = sourceFollowedModels.size,
                             followingSelected = followingOnly,
                             onSelectFavorites = {
                                 favoritesOnly = true
@@ -585,6 +604,46 @@ fun MobileVodScreen(
                             onSelectCountry = { slug -> vodViewModel.selectCountry(slug) },
                             onClearYear = { vodViewModel.selectYear("all") }
                         )
+                    }
+                    if (state.pimpBunnyFilter.enabled) {
+                        item(key = "vod_pb_quick_bar") {
+                            MobileVodPimpBunnyQuickBar(
+                                filterState = state.pimpBunnyFilter,
+                                webLoggedIn = state.webFollowLoggedIn,
+                                webSyncing = state.webFollowSyncing,
+                                accent = vodAccent,
+                                onOpenLoginSync = {
+                                    val origin = VodPimpBunnyAdapter.normalizeSiteRoot(activeSource.baseUrl)
+                                    webSessionModalMode = "pb_login_sync"
+                                    webSessionModalUrl = "$origin/?login"
+                                },
+                                onOpenFilterModal = { showFilterDialog = true },
+                                onSelectSort = { sort -> vodViewModel.selectPimpBunnySort(sort) },
+                                onSelectDuration = { dur -> vodViewModel.selectPimpBunnyDuration(dur) },
+                                onClearModel = { vodViewModel.clearPimpBunnyExtraFilter("model") },
+                                onClearTag = { vodViewModel.clearPimpBunnyExtraFilter("tag") }
+                            )
+                        }
+                    }
+                    if (state.stripchatFilter.enabled) {
+                        item(key = "vod_sc_quick_bar") {
+                            MobileVodStripchatQuickBar(
+                                filterState = state.stripchatFilter,
+                                webLoggedIn = state.webFollowLoggedIn,
+                                webSyncing = state.webFollowSyncing,
+                                accent = vodAccent,
+                                onOpenLoginSync = {
+                                    val origin = VodStripchatAdapter.normalizeSiteRoot(activeSource.baseUrl)
+                                    webSessionModalMode = "sc_login_sync"
+                                    webSessionModalUrl = "$origin/favorites"
+                                },
+                                onOpenFilterModal = { showFilterDialog = true },
+                                onToggleOnlyHd = { vodViewModel.toggleStripchatOnlyHd() },
+                                onToggleOnlyPublic = { vodViewModel.toggleStripchatOnlyPublic() },
+                                onSelectSort = { sort -> vodViewModel.selectStripchatSort(sort) },
+                                onClearTag = { vodViewModel.clearStripchatTagFilter() }
+                            )
+                        }
                     }
                     if (state.videoLibraryFilter.enabled) {
                         item(key = "vod_vl_quick_bar") {
@@ -674,6 +733,82 @@ fun MobileVodScreen(
                 }
 
                 when {
+                    followingOnly && !isKids && state.pimpBunnyFilter.enabled -> {
+                        item(key = "pb_following_panel") {
+                            MobileVodPimpBunnyAccountPanel(
+                                followedModels = sourceFollowedModels,
+                                feedItems = state.followingFeedItems,
+                                filterState = state.pimpBunnyFilter,
+                                webLoggedIn = state.webFollowLoggedIn,
+                                webSyncing = state.webFollowSyncing,
+                                webStatusNote = state.webFollowStatusNote,
+                                feedLoading = state.followingFeedLoading,
+                                feedError = state.followingFeedError,
+                                isTablet = isTablet,
+                                accent = vodAccent,
+                                onOpenWebLogin = {
+                                    val origin = VodPimpBunnyAdapter.normalizeSiteRoot(activeSource?.baseUrl.orEmpty())
+                                    webSessionModalMode = "pb_login_sync"
+                                    webSessionModalUrl = "$origin/?login"
+                                },
+                                onResyncWeb = {
+                                    vodViewModel.syncWebFollowedModels(
+                                        onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                                        onMerged = { sId, sUrl, models ->
+                                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                                        }
+                                    )
+                                },
+                                onSelectAccountTab = { tab ->
+                                    vodViewModel.selectPimpBunnyAccountTab(tab, sourceFollowedModels)
+                                },
+                                onOpenModelVideos = { m ->
+                                    followingOnly = false
+                                    favoritesOnly = false
+                                    vodViewModel.openModelProfile(m)
+                                },
+                                onRefreshFeed = { vodViewModel.loadFollowingFeed(models = sourceFollowedModels) },
+                                onOpenVideoDetail = { vodViewModel.openDetail(it) }
+                            )
+                        }
+                    }
+                    followingOnly && !isKids && state.stripchatFilter.enabled -> {
+                        item(key = "sc_following_panel") {
+                            MobileVodStripchatFollowingPanel(
+                                followedModels = sourceFollowedModels,
+                                feedItems = state.followingFeedItems,
+                                accountUsername = state.stripchatFilter.accountUsername,
+                                webLoggedIn = state.webFollowLoggedIn,
+                                webSyncing = state.webFollowSyncing,
+                                webStatusNote = state.webFollowStatusNote,
+                                feedLoading = state.followingFeedLoading,
+                                feedError = state.followingFeedError,
+                                isTablet = isTablet,
+                                accent = vodAccent,
+                                onOpenWebLogin = {
+                                    val origin = VodStripchatAdapter.normalizeSiteRoot(activeSource?.baseUrl.orEmpty())
+                                    webSessionModalMode = "sc_login_sync"
+                                    webSessionModalUrl = "$origin/favorites"
+                                },
+                                onResyncWeb = {
+                                    vodViewModel.syncWebFollowedModels(
+                                        onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                                        onMerged = { sId, sUrl, models ->
+                                            viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
+                                        }
+                                    )
+                                },
+                                onRefreshFeed = {
+                                    vodViewModel.loadFollowingFeed(models = sourceFollowedModels)
+                                },
+                                onToggleFollowModel = { dm ->
+                                    viewModel.toggleVodFollowedModel(dm)
+                                    vodViewModel.loadFollowingFeed(models = sourceFollowedModels.filterNot { it.key == dm.key })
+                                },
+                                onOpenLiveRoom = { vodViewModel.openDetail(it) }
+                            )
+                        }
+                    }
                     followingOnly && !isKids && state.isHtmlNativeSource -> {
                         item(key = "lcr_following_panel") {
                             MobileVodFollowingPanel(
@@ -1331,7 +1466,11 @@ fun MobileVodScreen(
     }
 
     webSessionModalUrl?.let { targetUrl ->
-        val isLoginSync = webSessionModalMode == "login_sync"
+        val isLoginSync = webSessionModalMode == "login_sync" ||
+            webSessionModalMode == "sc_login_sync" ||
+            webSessionModalMode == "pb_login_sync"
+        val isStripchatSync = webSessionModalMode == "sc_login_sync"
+        val isPimpBunnySync = webSessionModalMode == "pb_login_sync"
         val isStremioConfigure = webSessionModalMode == "stremio_configure"
         val expectedHost = remember(targetUrl) {
             runCatching { java.net.URI(targetUrl).host.orEmpty() }.getOrDefault("")
@@ -1384,17 +1523,28 @@ fun MobileVodScreen(
                     }
                     isLoginSync -> {
                         webSessionModalUrl = null
-                        val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
-                        val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
-                        vodViewModel.syncWebFollowedModels(
-                            customFollowingUrl = customUrl ?: validSavedUrl,
-                            capturedHtml = pageHtml,
-                            capturedPageUrl = currentUrl,
-                            onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
-                            onMerged = { sId, sUrl, models ->
-                                viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
-                            }
-                        )
+                        if (isStripchatSync || isPimpBunnySync) {
+                            vodViewModel.syncWebFollowedModels(
+                                capturedHtml = pageHtml,
+                                capturedPageUrl = currentUrl,
+                                onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                                onMerged = { sId, sUrl, models ->
+                                    viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = true)
+                                }
+                            )
+                        } else {
+                            val customUrl = currentUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                            val validSavedUrl = activeProfile.vodWebFollowingUrl.takeIf { VodLiveCamRipsAdapter.isFollowingPageUrl(it) }
+                            vodViewModel.syncWebFollowedModels(
+                                customFollowingUrl = customUrl ?: validSavedUrl,
+                                capturedHtml = pageHtml,
+                                capturedPageUrl = currentUrl,
+                                onFollowingUrlFound = { viewModel.saveVodWebFollowingUrl(it) },
+                                onMerged = { sId, sUrl, models ->
+                                    viewModel.mergeWebFollowedModels(sId, sUrl, models, additive = false)
+                                }
+                            )
+                        }
                     }
                     else -> {
                         webSessionModalUrl = null
@@ -1461,7 +1611,43 @@ fun MobileVodScreen(
         )
     }
 
-    if (showFilterDialog) {
+    if (showFilterDialog && state.pimpBunnyFilter.enabled) {
+        MobileVodPimpBunnyFilterModal(
+            categories = state.categories,
+            selectedCategoryId = state.selectedCategoryId,
+            filterState = state.pimpBunnyFilter,
+            accent = vodAccent,
+            onSelectModelType = { mt -> vodViewModel.loadPimpBunnyModels(mt) },
+            onSearchModelQueryChange = { q -> vodViewModel.searchPimpBunnyModels(q) },
+            onApply = { catId, sort, dur, mPath, mName, tSlug, tLabel ->
+                favoritesOnly = false
+                followingOnly = false
+                vodViewModel.applyPimpBunnyFilters(catId, sort, dur, mPath, mName, tSlug, tLabel)
+            },
+            onDismiss = { showFilterDialog = false }
+        )
+    } else if (showFilterDialog && state.stripchatFilter.enabled) {
+        MobileVodStripchatFilterModal(
+            filterState = state.stripchatFilter,
+            countries = state.countries,
+            selectedCountrySlug = state.selectedCountrySlug,
+            accent = vodAccent,
+            onApply = { primaryTag, tagSlug, tagLabel, countrySlug, onlyHd, onlyPublic, sort ->
+                favoritesOnly = false
+                followingOnly = false
+                vodViewModel.applyStripchatFilters(
+                    primaryTag = primaryTag,
+                    tagSlug = tagSlug,
+                    tagLabel = tagLabel,
+                    countrySlug = countrySlug,
+                    onlyHd = onlyHd,
+                    onlyPublic = onlyPublic,
+                    sort = sort
+                )
+            },
+            onDismiss = { showFilterDialog = false }
+        )
+    } else if (showFilterDialog) {
         MobileVodAdvancedFilterDialog(
             categories = state.categories,
             countries = state.countries,

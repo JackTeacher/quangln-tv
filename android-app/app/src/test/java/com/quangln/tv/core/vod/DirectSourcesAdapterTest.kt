@@ -1,5 +1,8 @@
 package com.quangln.tv.core.vod
 
+import com.quangln.tv.ui.shared.isBlockedAdHost
+import com.quangln.tv.ui.shared.isBlockedAdRequest
+import com.quangln.tv.ui.shared.isSameTargetSiteFamily
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -370,5 +373,291 @@ class DirectSourcesAdapterTest {
         val item = VodVideoLibraryAdapter.parseListJson(itemJson, "https://pornapi.sbs", 1).items.first()
         assertEquals("Top Studio", item.channelName)
         assertEquals(listOf("Alice", "Bob"), item.actors)
+    }
+
+    @Test
+    fun stripchatWebViewDoesNotBlockOwnTargetDomainButBlocksPopupOnOtherSites() {
+        assertTrue(isSameTargetSiteFamily("https://vi.stripchat.global/api/front/v2/models", "stripchat.global"))
+        assertTrue(isSameTargetSiteFamily("https://edge-hls.doppiocdn.media/hls/123/master/123_auto.m3u8", "stripchat.global"))
+        assertTrue(isSameTargetSiteFamily("https://static-proxy.strpst.com/thumbs/1.webp", "stripchat.com"))
+        assertFalse(isSameTargetSiteFamily("https://stripchat.com/pop", "phimmoi.net"))
+
+        assertFalse(isBlockedAdHost("https://vi.stripchat.global/lalisa", allowedRootDomain = "stripchat.global"))
+        assertFalse(isBlockedAdRequest("https://vi.stripchat.global/api/front/v2/models", allowedRootDomain = "stripchat.global"))
+        assertFalse(isBlockedAdRequest("https://edge-hls.doppiocdn.media/hls/1/master/1_auto.m3u8", allowedRootDomain = "stripchat.global"))
+
+        // Still block Stripchat/Chaturbate popups on unrelated movie sites
+        assertTrue(isBlockedAdHost("https://vi.stripchat.global/pop", allowedRootDomain = "phimmoi.net"))
+        assertTrue(isBlockedAdRequest("https://stripchat.com/banner.js", allowedRootDomain = "phimmoi.net"))
+        assertTrue(isBlockedAdHost("https://chaturbate.com/in/?tour=1", allowedRootDomain = "phimmoi.net"))
+        assertFalse(isBlockedAdHost("https://chaturbate.com/room1", allowedRootDomain = "chaturbate.com"))
+    }
+
+    @Test
+    fun stripchatHlsVariantParserAlwaysPicksHighestQualityNonBlurred() {
+        val master = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=284x160,NAME="160p_blurred"
+            160p_blurred.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=426x240,NAME="240p"
+            https://media-hls.doppiocdn.media/b-hls-02/123/123_240p.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=854x480,NAME="480p"
+            https://media-hls.doppiocdn.media/b-hls-02/123/123_480p.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=5200000,RESOLUTION=1920x1080,NAME="1080p"
+            https://media-hls.doppiocdn.media/b-hls-02/123/123_1080p.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720,NAME="720p"
+            https://media-hls.doppiocdn.media/b-hls-02/123/123_720p.m3u8
+        """.trimIndent()
+        val variants = VodStripchatAdapter.parseHlsVariantsSortedByQuality(
+            master,
+            "https://edge-hls.doppiocdn.media/hls/123/master/123_auto.m3u8"
+        )
+        assertEquals(4, variants.size)
+        assertEquals("1080p", variants[0].label)
+        assertEquals("720p", variants[1].label)
+        assertEquals("480p", variants[2].label)
+        assertEquals("240p", variants[3].label)
+        assertTrue(variants.none { it.label.contains("blurred", ignoreCase = true) })
+    }
+
+    @Test
+    fun stripchatMouflonObfuscatedAndAdvertDetection() {
+        val clean = "#EXTM3U\n#EXTINF:2.0,\nhttps://media-hls.doppiocdn.media/seg_001.ts\n"
+        val advert = "#EXTM3U\n#EXT-X-MOUFLON-ADVERT\n#EXTINF:12.0,\nhttps://media-hls.doppiocdn.media/cpa/v4/ad.ts\n"
+        val obfuscated = """
+            #EXTM3U
+            #EXT-X-MOUFLON:FILE:abc123def456==
+            #EXTINF:2.0,
+            media.mp4
+        """.trimIndent()
+        assertFalse(VodStripchatAdapter.isAdvertPlaylist(clean))
+        assertFalse(VodStripchatAdapter.isObfuscatedMouflonPlaylist(clean))
+        assertTrue(VodStripchatAdapter.isAdvertPlaylist(advert))
+        assertTrue(VodStripchatAdapter.isObfuscatedMouflonPlaylist(obfuscated))
+    }
+
+    @Test
+    fun stripchatCamApiAndDynamicFilterGroupsParsing() {
+        val camJson = """
+            {
+              "user": {
+                "user": {
+                  "id": 281065915,
+                  "username": "lalisa-damdang",
+                  "status": "public",
+                  "isLive": true,
+                  "country": "vn",
+                  "tags": ["vietnamese", "hd", "asian"],
+                  "avatarUrl": "/av/281065915.webp"
+                }
+              },
+              "cam": {
+                "isCamAvailable": true,
+                "streamName": "281065915",
+                "viewersCount": 611,
+                "viewServers": {"flashphoner-hls": "b-hls-05"}
+              }
+            }
+        """.trimIndent()
+        val meta = VodStripchatAdapter.parseCamApiJson(camJson)
+        assertNotNull(meta)
+        assertEquals("281065915", meta!!.streamName)
+        assertEquals("b-hls-05", meta.flashphonerHlsHost)
+        assertTrue(meta.isLive)
+        assertEquals(611, meta.viewersCount)
+        assertEquals("vn", meta.country)
+        assertTrue(meta.tags.contains("vietnamese"))
+
+        val dynamicCfg = """
+            {
+              "tagGroups": [
+                {
+                  "id": "region",
+                  "title": "Khu vực",
+                  "tags": [
+                    {"slug": "vietnamese", "label": "Việt Nam", "count": 42},
+                    {"slug": "japanese", "label": "Nhật Bản", "count": 88}
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val groups = VodStripchatAdapter.parseSiteFilterGroupsJson(dynamicCfg)
+        assertEquals(1, groups.size)
+        assertEquals("region", groups[0].id)
+        assertEquals(2, groups[0].tags.size)
+        assertEquals("vietnamese", groups[0].tags[0].slug)
+        assertEquals(42, groups[0].tags[0].count)
+
+        val ssrHtml = """
+            <script>window.__PRELOADED_STATE__ = {"tagGroups":[{"id":"age","title":"Độ tuổi","tags":[{"slug":"teen","name":"Teen 18+"}]}]};</script>
+        """.trimIndent()
+        val htmlGroups = VodStripchatAdapter.parseSiteFilterGroupsFromHtml(ssrHtml)
+        assertEquals(1, htmlGroups.size)
+        assertEquals("age", htmlGroups[0].id)
+    }
+
+    @Test
+    fun stripchatFavoritesAccountSyncParsesJsonStateAndHtml() {
+        val origin = "https://vi.stripchat.global"
+
+        // 1. JSON API payload
+        val jsonPayload = """
+            {
+              "currentUser": {"username": "quangln"},
+              "favorites": [
+                {"id": 101, "username": "modelOne", "isLive": true, "avatarUrl": "/av/1.webp"},
+                {"id": 102, "username": "modelTwo", "isLive": false, "avatarUrl": "https://static-proxy.strpst.com/av/2.webp"}
+              ]
+            }
+        """.trimIndent()
+        val (acct1, models1) = VodStripchatAdapter.parseFavoritesPayload(jsonPayload, origin)
+        assertEquals("quangln", acct1)
+        assertEquals(2, models1.size)
+        assertEquals("sc:modelone", models1[0].key)
+        assertTrue(models1[0].followedWeb)
+        assertFalse(models1[0].followedLocal)
+        assertEquals("Stripchat", models1[0].site)
+
+        // 2. Slim marker injected by WebView JS
+        val markerPayload = """
+            <!--QLN_SC_STATE:{"user":{"user":{"username":"vipuser"}},"favorites":{"models":[{"id":202,"username":"AliceCam","isLive":true}]}}-->
+            <html></html>
+        """.trimIndent()
+        val (acct2, models2) = VodStripchatAdapter.parseFavoritesPayload(markerPayload, origin)
+        assertEquals("vipuser", acct2)
+        assertEquals(1, models2.size)
+        assertEquals("sc:alicecam", models2[0].key)
+
+        // 3. Rendered DOM HTML fallback
+        val htmlPayload = """
+            <div>
+              <a href="/girls">Girls</a>
+              <a href="/favorites">Favs</a>
+              <a href="/luna_star"><img src="https://static-proxy.strpst.com/thumbs/luna.webp" /></a>
+            </div>
+        """.trimIndent()
+        val (_, models3) = VodStripchatAdapter.parseFavoritesPayload(htmlPayload, origin)
+        assertEquals(1, models3.size)
+        assertEquals("sc:luna_star", models3[0].key)
+
+        // Separate Stripchat vs LiveCamRips followed lists cleanly
+        val lcrModel = VodFollowedModel(key = "lcr:99", modelId = "99", slug = "lcr_one", displayName = "lcr_one", sourceId = "src_lcr")
+        val combined = listOf(models1[0], lcrModel)
+        assertEquals(1, combined.filterForStripchatSource("src_sc").size)
+        assertEquals(1, combined.filterForLiveCamRipsSource().size)
+        assertEquals("sc:modelone", combined.filterForStripchatSource("src_sc")[0].key)
+        assertEquals("lcr:99", combined.filterForLiveCamRipsSource()[0].key)
+    }
+
+    @Test
+    fun pimpBunnyUrlDetectionAndServerFilterUrlBuilder() {
+        assertTrue(VodPimpBunnyAdapter.isPimpBunnyUrl("https://pimpbunny.com"))
+        assertTrue(VodPimpBunnyAdapter.isPimpBunnyUrl("https://www.pimpbunny.com/categories/4k/"))
+        assertFalse(VodPimpBunnyAdapter.isPimpBunnyUrl("https://pornapi.sbs"))
+        assertEquals("https://pimpbunny.com", VodPimpBunnyAdapter.normalizeSiteRoot("https://pimpbunny.com/videos/"))
+        assertTrue(VodAdultContentFilter.isAdultUrl("https://pimpbunny.com"))
+        assertEquals("Direct MP4", VodRepository().detectProtocolLabelSync("https://pimpbunny.com"))
+
+        val filter = PimpBunnyFilterState(
+            enabled = true,
+            sort = VodPimpBunnySort.MOST_VIEWED,
+            duration = VodPimpBunnyDuration.MIN_10_30
+        )
+        assertEquals(
+            "https://pimpbunny.com/categories/4k/2/?sort_by=video_viewed&duration=10%3B30",
+            VodPimpBunnyAdapter.buildListUrl("https://pimpbunny.com", 2, "pbcat:4k", "", filter)
+        )
+        assertEquals(
+            "https://pimpbunny.com/search/asian%20cosplay/?sort_by=rating",
+            VodPimpBunnyAdapter.buildListUrl("https://pimpbunny.com", 1, "all", "asian cosplay", PimpBunnyFilterState(enabled = true, sort = VodPimpBunnySort.TOP_RATED))
+        )
+        assertEquals(
+            "https://pimpbunny.com/models/sweetiefox/2/",
+            VodPimpBunnyAdapter.buildListUrl("https://pimpbunny.com", 2, "all", "", PimpBunnyFilterState(enabled = true, selectedModelPath = "/models/sweetiefox/"))
+        )
+    }
+
+    @Test
+    fun pimpBunnyAstroCategoriesVideoCardsAndModelsParsing() {
+        val catHtml = """
+            <astro-island component-url="/_astro/index.D2whiKb4.js" props="{&quot;href&quot;:[0,&quot;/categories/&quot;],&quot;items&quot;:[1,[[0,{&quot;id&quot;:[0,966],&quot;name&quot;:[0,&quot;4K&quot;],&quot;slug&quot;:[0,&quot;4k&quot;],&quot;total&quot;:[0,6427]}],[0,{&quot;id&quot;:[0,183],&quot;name&quot;:[0,&quot;Blowjob&quot;],&quot;slug&quot;:[0,&quot;blowjob&quot;],&quot;total&quot;:[0,36194]}]]]}"></astro-island>
+        """.trimIndent()
+        val cats = VodPimpBunnyAdapter.parseCategoriesFromHtml(catHtml)
+        assertEquals(3, cats.size)
+        assertEquals("all", cats[0].id)
+        assertEquals("pbcat:4k", cats[1].id)
+        assertEquals("4K (6.4k)", cats[1].name)
+        assertEquals("pbcat:blowjob", cats[2].id)
+
+        val listHtml = """
+            <div>
+              <a class="_link_596rg_7 b6m-video" href="/videos/sample-clip-1/">
+                <img src="https://pimpbunny.com/contents/1.jpg" alt="Sample &amp; Clip 1" />
+                <div class="_duration_596rg_29 text-sm">16:17</div>
+                <div data-preview-url="https://pimpbunny.com/get_video/prev.mp4"></div>
+              </a>
+              <div class="_info_596rg_58">
+                <a href="/onlyfans-creators/alice-creator/">Alice Creator</a>
+                <div class="_stats_596rg_92"><span>125K</span></div>
+              </div>
+              <a href="/videos/3069/">3069</a>
+            </div>
+        """.trimIndent()
+        val page = VodPimpBunnyAdapter.parseVideoListHtml(listHtml, "https://pimpbunny.com", 1)
+        assertEquals(1, page.items.size)
+        assertEquals("pb_sample-clip-1", page.items[0].id)
+        assertEquals("Sample & Clip 1", page.items[0].title)
+        assertEquals("16:17 • 125K xem", page.items[0].remarks)
+        assertEquals("Alice Creator", page.items[0].channelName)
+        assertEquals(3069, page.pageCount)
+
+        val modelsHtml = """
+            <a href="/models/sweetiefox/"><img src="https://pimpbunny.com/contents/models/sf.jpg" alt="Sweetie Fox" /></a>
+        """.trimIndent()
+        val models = VodPimpBunnyAdapter.parseModelsListHtml(modelsHtml, "https://pimpbunny.com")
+        assertEquals(1, models.size)
+        assertEquals("pb:sweetiefox", models[0].key)
+        assertEquals("Sweetie Fox", models[0].displayName)
+        assertEquals("/models/sweetiefox/", models[0].category)
+    }
+
+    @Test
+    fun pimpBunnyOpenPlayerMultiQualityDirectMp4HighestFirst() {
+        val html = """
+            <astro-island component-url="/_astro/OpenPlayer.js" props="{&quot;videoId&quot;:[0,614879],&quot;sources&quot;:[1,[[0,{&quot;name&quot;:[0,&quot;720p&quot;],&quot;quality&quot;:[0,null],&quot;src&quot;:[0,&quot;https://pimpbunny.com/get_video/a/720.mp4?t=1&quot;]}],[0,{&quot;name&quot;:[0,&quot;1440p&quot;],&quot;quality&quot;:[0,&quot;2k&quot;],&quot;src&quot;:[0,&quot;https://pimpbunny.com/get_video/a/1440.mp4?t=1&quot;]}],[0,{&quot;name&quot;:[0,&quot;1080p&quot;],&quot;quality&quot;:[0,&quot;hd&quot;],&quot;src&quot;:[0,&quot;https://pimpbunny.com/get_video/a/1080.mp4?t=1&quot;]}]]],&quot;thumbnails&quot;:[0,{&quot;url&quot;:[0,&quot;https://pimpbunny.com/contents/timelines/&quot;],&quot;count&quot;:[0,98]}]}"></astro-island>
+        """.trimIndent()
+        val eps = VodPimpBunnyAdapter.parseOpenPlayerSources(html, "https://pimpbunny.com")
+        assertEquals(3, eps.size)
+        assertEquals("1440p (MP4)", eps[0].label)
+        assertEquals("1080p (MP4)", eps[1].label)
+        assertEquals("720p (MP4)", eps[2].label)
+        assertEquals("mp4", eps[0].streamType)
+        assertEquals("https://pimpbunny.com/", eps[0].headers["Referer"])
+    }
+
+    @Test
+    fun pimpBunnyAccountUserSubscriptionsAndPlaylistsParsing() {
+        val html = """
+            <astro-island component-url="/_astro/ActionButtons.js" props="{&quot;user&quot;:[0,{&quot;id&quot;:[0,98765],&quot;username&quot;:[0,&quot;jacktv&quot;]}]}"></astro-island>
+            <a href="/my/playlists/favorites/">Favorites</a>
+            <a href="/members/98765/playlists/watch-later/">Watch Later</a>
+        """.trimIndent()
+        val (uid, uname) = VodPimpBunnyAdapter.parseUserFromHtml(html)
+        assertEquals("98765", uid)
+        assertEquals("jacktv", uname)
+
+        val pls = VodPimpBunnyAdapter.parsePlaylistsHtml(html, "https://pimpbunny.com")
+        assertEquals(2, pls.size)
+        assertEquals("favorites", pls[0].id)
+        assertEquals("https://pimpbunny.com/my/playlists/favorites/", pls[0].url)
+        assertEquals("watch-later", pls[1].id)
+
+        val pbModel = VodFollowedModel(key = "pb:sweetiefox", modelId = "1", slug = "sweetiefox", displayName = "Sweetie Fox", sourceId = "src_pb")
+        val scModel = VodFollowedModel(key = "sc:alice", modelId = "2", slug = "alice", displayName = "alice", sourceId = "src_sc")
+        val all = listOf(pbModel, scModel)
+        assertEquals(listOf("pb:sweetiefox"), all.filterForPimpBunnySource("src_pb").map { it.key })
+        assertEquals(listOf("sc:alice"), all.filterForStripchatSource("src_sc").map { it.key })
+        assertTrue(all.filterForLiveCamRipsSource().isEmpty())
     }
 }

@@ -588,9 +588,10 @@ class TvPlayerController(
         }
     }
 
-    private fun applyTrackSelectorParams() {
+    private fun applyTrackSelectorParams(forceHighestOverride: Boolean = false) {
         val ts = trackSelector ?: return
-        val forceHighest = (videoQualityCap == VideoQualityCap.HIGHEST) && !(dataSaver5g && isCellularMode)
+        val isLiveCamChannel = forceHighestOverride || _state.value.channel?.id?.startsWith("vod_sc_") == true
+        val forceHighest = isLiveCamChannel || ((videoQualityCap == VideoQualityCap.HIGHEST) && !(dataSaver5g && isCellularMode))
         val builder = ts.buildUponParameters()
             .setExceedVideoConstraintsIfNecessary(true)
         if (forceHighest) {
@@ -698,7 +699,7 @@ class TvPlayerController(
         currentNetworkProfile = net
         isCellularMode = net.transport == NetworkTransport.CELLULAR
         dataSaver5g = dataSaverOn5g
-        applyTrackSelectorParams()
+        applyTrackSelectorParams(forceHighestOverride = channel.id.startsWith("vod_sc_"))
 
         val streams = channel.streams
         if (streams.isEmpty()) {
@@ -966,7 +967,7 @@ class TvPlayerController(
                 suggestWebViewFallbackUrl = null
             )
         }
-        applyTrackSelectorParams()
+        applyTrackSelectorParams(forceHighestOverride = channel.id.startsWith("vod_sc_"))
 
         runCatching {
             val exo = player

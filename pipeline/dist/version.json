@@ -1,10 +1,24 @@
 {
-  "versionCode": 37,
-  "versionName": "4.3.2",
-  "releaseNotes": "• v4.3.2 (Bộ lọc & Ổn định phụ đề): Bộ lọc 4 nhóm phía máy chủ cho nguồn VideoAPI (16 quốc gia ghép AND &tag=, 4K + 4 chế độ sắp xếp, Diễn viên/Model, Kênh & Mạng lưới trên Mobile & D-Pad TV + chip lọc ở trang chi tiết); sửa triệt để phụ đề Vietsub Live TV đè nhau/lẫn lộn; tích hợp giao thức Live Cam HLS trực tiếp (fallback WebView tự động) & bộ tách Direct HLS 3 tầng kèm chặn báo xanh ảo.",
+  "versionCode": 38,
+  "versionName": "4.3.3",
+  "releaseNotes": "• v4.3.3 (Live Cam & Direct MP4 Native): Sửa màn hình đen WebView Live Cam, luôn phát chất lượng cao nhất + fallback Web Live, bổ sung bộ lọc động từ web (nhóm chính, 18 khu vực, tag, Chỉ HD, Ẩn phòng khóa, 4 kiểu sắp xếp) & đồng bộ Model yêu thích từ tài khoản Web; tự nâng cấp nguồn Direct MP4 (nền tảng web Astro) sang Native với 29 chuyên mục, 60 tag, bộ lọc máy chủ (sắp xếp, thời lượng, Model 4 nhóm + tìm kiếm), phát MP4 đa chất lượng (1440p/1080p/720p…) & đồng bộ 2 chiều Đăng ký Model.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 38,
+      "versionName": "4.3.3",
+      "date": "2026-12-26",
+      "title": "Nâng cấp Live Cam & chuyển nguồn Direct MP4 sang Native",
+      "category": "feature",
+      "highlights": [
+        "Nguồn Live Cam: sửa màn hình đen WebView, luôn phát chất lượng cao nhất (HLS biến thể cao nhất, bỏ preset mờ, khóa bitrate tối đa trên ExoPlayer) và tự fallback Web Live khi gặp luồng quảng cáo/mã hóa.",
+        "Bộ lọc động Live Cam từ web (nhóm chính, 18 quốc gia/khu vực, tag, Chỉ HD, Ẩn phòng khóa, 4 kiểu sắp xếp) & đồng bộ Model yêu thích từ tài khoản Web (tab Đã theo dõi ưu tiên LIVE lên đầu).",
+        "Nguồn Direct MP4 (nền tảng web Astro) tự nâng cấp sang Native: đủ 29 chuyên mục + 60 tag phổ biến, bộ lọc máy chủ (3 kiểu sắp xếp, 4 mốc thời lượng, Model 4 nhóm + tìm Model, phân trang thật) và phát MP4 đa chất lượng (1440p/1080p/720p…).",
+        "Đồng bộ tài khoản Direct MP4 (Model đã đăng ký, video mới, Playlist/Yêu thích) và đồng bộ 2 chiều Đăng ký/Hủy đăng ký Model ngay trong app."
+      ],
+      "notes": "Nâng cấp toàn diện Live Cam & Direct MP4 Native: (1) Sửa màn hình đen WebView Live Cam bằng isSameTargetSiteFamily (không tự chặn CDN hợp lệ của cùng nguồn), ưu tiên HLS chất lượng cao nhất và khóa bitrate cao nhất trên ExoPlayer, tự fallback Web Live cho luồng quảng cáo/mã hóa; (2) Thêm bộ lọc danh mục động Live Cam lấy từ trang web (nhóm chính, 18 khu vực, tag, Chỉ HD, Ẩn phòng khóa, 4 kiểu sắp xếp) và đồng bộ Model yêu thích từ tài khoản Web; (3) Tự nâng cấp nguồn Direct MP4 (nền tảng web Astro) khỏi WebView sang Native với 29 chuyên mục, 60 tag phổ biến, bộ lọc máy chủ (sắp xếp, thời lượng, Model 4 nhóm + tìm kiếm, phân trang thật) và phát MP4 đa chất lượng ưu tiên cao nhất; (4) Đồng bộ tài khoản Direct MP4 (Model đã đăng ký, video mới, Playlist/Yêu thích) và Đăng ký Model 2 chiều; tối ưu tách composable TV giữ DEX 213 regs (< 235) và nâng tổng unit test lên 74/74 PASS."
+    },
     {
       "versionCode": 37,
       "versionName": "4.3.2",
@@ -243,6 +257,6 @@
     }
   ],
   "releasedAt": "2026-12-26",
-  "mobileSizeBytes": 44013038,
-  "tvSizeBytes": 43411548
+  "mobileSizeBytes": 44101188,
+  "tvSizeBytes": 43497400
 }

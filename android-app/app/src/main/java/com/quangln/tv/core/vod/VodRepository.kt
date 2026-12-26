@@ -36,6 +36,7 @@ class VodRepository {
     private val videoLibraryAdapter by lazy { VodVideoLibraryAdapter(client) }
     private val pornhubAdapter by lazy { VodPornhubAdapter(client) }
     private val stripchatAdapter by lazy { VodStripchatAdapter(client) }
+    private val pimpBunnyAdapter by lazy { VodPimpBunnyAdapter(client) }
 
     fun isHtmlNativeSource(source: VodApiSource?): Boolean =
         source != null && VodLiveCamRipsAdapter.isLiveCamRipsUrl(source.baseUrl)
@@ -44,6 +45,96 @@ class VodRepository {
         if (source == null) return false
         return VodVideoLibraryAdapter.isVideoLibraryUrl(source.baseUrl) ||
             protocolCache[normalizeBaseUrl(source.baseUrl)] == CustomVodProtocol.VIDEO_LIBRARY_REST
+    }
+
+    fun isStripchatSource(source: VodApiSource?): Boolean =
+        source != null && VodStripchatAdapter.isStripchatUrl(source.baseUrl)
+
+    fun isPimpBunnySource(source: VodApiSource?): Boolean =
+        source != null && VodPimpBunnyAdapter.isPimpBunnyUrl(source.baseUrl)
+
+    suspend fun fetchPimpBunnyModels(
+        baseUrl: String,
+        modelType: VodPimpBunnyModelType = VodPimpBunnyModelType.VERIFIED,
+        page: Int = 1
+    ): List<VodFollowedModel> = withContext(Dispatchers.IO) {
+        runCatching { pimpBunnyAdapter.fetchModels(normalizeBaseUrl(baseUrl), modelType, page) }
+            .getOrDefault(emptyList())
+    }
+
+    suspend fun searchPimpBunnyModels(baseUrl: String, query: String): List<VodFollowedModel> =
+        withContext(Dispatchers.IO) {
+            runCatching { pimpBunnyAdapter.searchModels(normalizeBaseUrl(baseUrl), query) }
+                .getOrDefault(emptyList())
+        }
+
+    suspend fun fetchPimpBunnyPopularTags(baseUrl: String): List<VodFacetOption> =
+        withContext(Dispatchers.IO) {
+            runCatching { pimpBunnyAdapter.fetchPopularTags(normalizeBaseUrl(baseUrl)) }
+                .getOrDefault(emptyList())
+        }
+
+    suspend fun syncPimpBunnyAccount(
+        baseUrl: String,
+        capturedHtml: String? = null,
+        capturedPageUrl: String? = null
+    ): PimpBunnyAccountSyncResult = withContext(Dispatchers.IO) {
+        runCatching {
+            pimpBunnyAdapter.syncAccountData(normalizeBaseUrl(baseUrl), capturedHtml, capturedPageUrl)
+        }.getOrElse { err ->
+            PimpBunnyAccountSyncResult(loggedIn = false, message = err.message ?: "Không đồng bộ được tài khoản")
+        }
+    }
+
+    suspend fun fetchPimpBunnyAccountFeed(
+        baseUrl: String,
+        section: String,
+        models: List<VodFollowedModel>
+    ): Result<List<VodItem>> = withContext(Dispatchers.IO) {
+        runCatching { pimpBunnyAdapter.fetchAccountSectionVideos(normalizeBaseUrl(baseUrl), section, models) }
+    }
+
+    suspend fun togglePimpBunnyWebSubscribe(baseUrl: String, modelId: String, subscribe: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching { pimpBunnyAdapter.toggleWebSubscribeModel(normalizeBaseUrl(baseUrl), modelId, subscribe) }
+                .getOrDefault(false)
+        }
+
+    suspend fun togglePimpBunnyWebFavorite(baseUrl: String, videoId: String, favorite: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching { pimpBunnyAdapter.toggleWebFavoriteVideo(normalizeBaseUrl(baseUrl), videoId, favorite) }
+                .getOrDefault(false)
+        }
+
+    suspend fun fetchStripchatFilterGroups(
+        baseUrl: String,
+        primaryTag: String = "girls"
+    ): List<VodStripchatTagGroup> = withContext(Dispatchers.IO) {
+        runCatching { stripchatAdapter.fetchSiteFilterGroups(normalizeBaseUrl(baseUrl), primaryTag) }
+            .getOrDefault(emptyList())
+    }
+
+    suspend fun syncStripchatWebFollowing(
+        baseUrl: String,
+        capturedHtml: String? = null,
+        capturedPageUrl: String? = null
+    ): WebFollowSyncResult = withContext(Dispatchers.IO) {
+        runCatching {
+            stripchatAdapter.syncWebFollowedModels(
+                rawUrl = normalizeBaseUrl(baseUrl),
+                capturedHtml = capturedHtml,
+                capturedPageUrl = capturedPageUrl
+            )
+        }.getOrElse { err ->
+            WebFollowSyncResult(loggedIn = false, message = err.message ?: "Không đồng bộ được tài khoản")
+        }
+    }
+
+    suspend fun fetchStripchatFollowingFeed(
+        baseUrl: String,
+        models: List<VodFollowedModel>
+    ): Result<List<VodItem>> = withContext(Dispatchers.IO) {
+        runCatching { stripchatAdapter.fetchFollowedLiveFeed(normalizeBaseUrl(baseUrl), models) }
     }
 
     suspend fun fetchVideoLibraryFacets(
@@ -168,6 +259,7 @@ class VodRepository {
         if (VodVideoLibraryAdapter.isVideoLibraryUrl(source.baseUrl)) return false
         if (VodPornhubAdapter.isPornhubUrl(source.baseUrl)) return false
         if (VodStripchatAdapter.isStripchatUrl(source.baseUrl)) return false
+        if (VodPimpBunnyAdapter.isPimpBunnyUrl(source.baseUrl)) return false
         if (isWebSpaHint(source.protocolHint)) return true
         return protocolCache[normalizeBaseUrl(source.baseUrl)] == CustomVodProtocol.WEB_SPA
     }
@@ -215,6 +307,7 @@ class VodRepository {
             VodVideoLibraryAdapter.isVideoLibraryUrl(lower) -> "VideoAPI"
             VodPornhubAdapter.isPornhubUrl(lower) -> "Direct HLS"
             VodStripchatAdapter.isStripchatUrl(lower) -> "Live Cam"
+            VodPimpBunnyAdapter.isPimpBunnyUrl(lower) -> "Direct MP4"
             "/wp-json" in lower -> "WP-REST"
             "manifest.json" in lower || "stremio" in lower -> "Stremio"
             "nguonc" in lower || "/api/films" in lower || "/api/film" in lower -> "NguonC"
@@ -324,6 +417,7 @@ class VodRepository {
                         CustomVodProtocol.VIDEO_LIBRARY_REST -> "VideoAPI"
                         CustomVodProtocol.PORNHUB_HTML -> "Direct HLS"
                         CustomVodProtocol.STRIPCHAT_LIVE -> "Live Cam"
+                        CustomVodProtocol.PIMPBUNNY_ASTRO -> "Direct MP4"
                         null -> "REST"
                     }
                 }
@@ -350,12 +444,14 @@ class VodRepository {
                         isAdultSampled = detectedProto == CustomVodProtocol.VIDEO_LIBRARY_REST ||
                             detectedProto == CustomVodProtocol.PORNHUB_HTML ||
                             detectedProto == CustomVodProtocol.STRIPCHAT_LIVE ||
+                            detectedProto == CustomVodProtocol.PIMPBUNNY_ASTRO ||
                             VodAdultContentFilter.isAdultUrl(source.baseUrl)
                     )
                 }
                 val isAdultProbe = detectedProto == CustomVodProtocol.VIDEO_LIBRARY_REST ||
                     detectedProto == CustomVodProtocol.PORNHUB_HTML ||
                     detectedProto == CustomVodProtocol.STRIPCHAT_LIVE ||
+                    detectedProto == CustomVodProtocol.PIMPBUNNY_ASTRO ||
                     VodAdultContentFilter.isAdultUrl(source.baseUrl) ||
                     VodAdultContentFilter.isPagePredominantlyAdult(resolvedCats, page.items)
                 VodSourceHealth(
@@ -659,6 +755,7 @@ class VodRepository {
                 CustomVodProtocol.VIDEO_LIBRARY_REST -> videoLibraryAdapter.fetchCategories(clean)
                 CustomVodProtocol.PORNHUB_HTML -> pornhubAdapter.fetchCategories(clean)
                 CustomVodProtocol.STRIPCHAT_LIVE -> stripchatAdapter.fetchCategories(clean)
+                CustomVodProtocol.PIMPBUNNY_ASTRO -> pimpBunnyAdapter.fetchCategories(clean)
             }
         }
     }
@@ -669,6 +766,7 @@ class VodRepository {
             when (resolveProtocol(clean)) {
                 CustomVodProtocol.KKPHIM_REST -> fetchKkPhimCountries(normalizeKkPhimRoot(clean))
                 CustomVodProtocol.VIDEO_LIBRARY_REST -> VodVideoLibraryAdapter.VIDEO_LIBRARY_COUNTRIES
+                CustomVodProtocol.STRIPCHAT_LIVE -> VodStripchatAdapter.STRIPCHAT_COUNTRIES
                 CustomVodProtocol.NGUONC_REST,
                 CustomVodProtocol.MACCMS,
                 CustomVodProtocol.STREMIO_ADDON,
@@ -676,7 +774,7 @@ class VodRepository {
                 CustomVodProtocol.WEB_SPA,
                 CustomVodProtocol.LIVECAMRIPS_HTML,
                 CustomVodProtocol.PORNHUB_HTML,
-                CustomVodProtocol.STRIPCHAT_LIVE -> DEFAULT_VOD_COUNTRIES
+                CustomVodProtocol.PIMPBUNNY_ASTRO -> DEFAULT_VOD_COUNTRIES
             }
         }
     }
@@ -690,6 +788,7 @@ class VodRepository {
             VodVideoLibraryAdapter.isVideoLibraryUrl(lower) -> CustomVodProtocol.VIDEO_LIBRARY_REST
             VodPornhubAdapter.isPornhubUrl(lower) -> CustomVodProtocol.PORNHUB_HTML
             VodStripchatAdapter.isStripchatUrl(lower) -> CustomVodProtocol.STRIPCHAT_LIVE
+            VodPimpBunnyAdapter.isPimpBunnyUrl(lower) -> CustomVodProtocol.PIMPBUNNY_ASTRO
             "/wp-json" in lower -> CustomVodProtocol.WP_REST
             "manifest.json" in lower -> CustomVodProtocol.STREMIO_ADDON
             "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> CustomVodProtocol.MACCMS
@@ -704,7 +803,8 @@ class VodRepository {
         val proto = resolveCachedOrInferredProtocol(baseUrl)
         return proto == CustomVodProtocol.KKPHIM_REST ||
             proto == CustomVodProtocol.NGUONC_REST ||
-            proto == CustomVodProtocol.VIDEO_LIBRARY_REST
+            proto == CustomVodProtocol.VIDEO_LIBRARY_REST ||
+            proto == CustomVodProtocol.STRIPCHAT_LIVE
     }
 
     fun inferSourceSearchTargetLang(baseUrl: String): String = when (resolveCachedOrInferredProtocol(baseUrl)) {
@@ -717,7 +817,8 @@ class VodRepository {
         CustomVodProtocol.LIVECAMRIPS_HTML,
         CustomVodProtocol.VIDEO_LIBRARY_REST,
         CustomVodProtocol.PORNHUB_HTML,
-        CustomVodProtocol.STRIPCHAT_LIVE -> "en"
+        CustomVodProtocol.STRIPCHAT_LIVE,
+        CustomVodProtocol.PIMPBUNNY_ASTRO -> "en"
         null -> "zh-CN"
     }
 
@@ -728,7 +829,9 @@ class VodRepository {
         keyword: String,
         countrySlug: String = "all",
         yearFilter: String = "all",
-        videoLibraryFilter: VideoLibraryFilterState = VideoLibraryFilterState()
+        videoLibraryFilter: VideoLibraryFilterState = VideoLibraryFilterState(),
+        stripchatFilter: StripchatFilterState = StripchatFilterState(),
+        pimpBunnyFilter: PimpBunnyFilterState = PimpBunnyFilterState()
     ): Result<VodPage> = withContext(Dispatchers.IO) {
         runCatching {
             val clean = normalizeBaseUrl(baseUrl)
@@ -763,7 +866,21 @@ class VodRepository {
                     filter = videoLibraryFilter
                 )
                 CustomVodProtocol.PORNHUB_HTML -> pornhubAdapter.fetchList(clean, page, categoryId, keyword)
-                CustomVodProtocol.STRIPCHAT_LIVE -> stripchatAdapter.fetchList(clean, page, categoryId, keyword)
+                CustomVodProtocol.STRIPCHAT_LIVE -> stripchatAdapter.fetchList(
+                    clean,
+                    page,
+                    categoryId,
+                    keyword,
+                    countrySlug = countrySlug,
+                    filter = stripchatFilter
+                )
+                CustomVodProtocol.PIMPBUNNY_ASTRO -> pimpBunnyAdapter.fetchList(
+                    clean,
+                    page,
+                    categoryId,
+                    keyword,
+                    filter = pimpBunnyFilter
+                )
             }
         }
     }
@@ -786,6 +903,7 @@ class VodRepository {
                 CustomVodProtocol.VIDEO_LIBRARY_REST -> videoLibraryAdapter.fetchDetail(clean, item)
                 CustomVodProtocol.PORNHUB_HTML -> pornhubAdapter.fetchDetail(clean, item)
                 CustomVodProtocol.STRIPCHAT_LIVE -> stripchatAdapter.fetchDetail(clean, item)
+                CustomVodProtocol.PIMPBUNNY_ASTRO -> pimpBunnyAdapter.fetchDetail(clean, item)
             }
         }
     }
@@ -798,6 +916,7 @@ class VodRepository {
             VodVideoLibraryAdapter.isVideoLibraryUrl(lower) -> CustomVodProtocol.VIDEO_LIBRARY_REST
             VodPornhubAdapter.isPornhubUrl(lower) -> CustomVodProtocol.PORNHUB_HTML
             VodStripchatAdapter.isStripchatUrl(lower) -> CustomVodProtocol.STRIPCHAT_LIVE
+            VodPimpBunnyAdapter.isPimpBunnyUrl(lower) -> CustomVodProtocol.PIMPBUNNY_ASTRO
             "/wp-json" in lower -> CustomVodProtocol.WP_REST
             "manifest.json" in lower -> CustomVodProtocol.STREMIO_ADDON
             "provide/vod" in lower || "api.php" in lower || "ac=" in lower -> CustomVodProtocol.MACCMS
