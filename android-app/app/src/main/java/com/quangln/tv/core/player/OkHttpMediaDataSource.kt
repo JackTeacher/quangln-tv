@@ -313,10 +313,60 @@ class OkHttpMediaDataSource(
                 }
             }
         } else if (dataSpec.position == 0L) {
+            val finalUrl = execResponse.request.url.toString()
             val contentType = execResponse.header("Content-Type").orEmpty()
             val ctLower = contentType.lowercase(Locale.US)
+            val pathLower = finalUrl.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+            val isMouflonPlaylist = ("mpegurl" in ctLower || pathLower.endsWith(".m3u8")) &&
+                StripchatMouflonDecryptor.isCandidateMouflonUrl(finalUrl)
             val isTextOrPlaylist = "text/" in ctLower || "mpegurl" in ctLower || "json" in ctLower || "xml" in ctLower
-            if (!isTextOrPlaylist) {
+            if (isMouflonPlaylist) {
+                val rawBytes = try {
+                    readUpTo(activeStream, 512 * 1024)
+                } catch (e: IOException) {
+                    closeConnectionQuietly()
+                    throw HttpDataSource.HttpDataSourceException.createForIOException(
+                        e,
+                        dataSpec,
+                        HttpDataSource.HttpDataSourceException.TYPE_OPEN
+                    )
+                }
+                val rawText = String(rawBytes, Charsets.UTF_8)
+                val originHint = execResponse.request.header("Origin")?.takeIf { it.isNotBlank() }
+                    ?: execResponse.request.header("Referer")?.let { ref ->
+                        runCatching {
+                            val u = URI(ref)
+                            if (u.scheme != null && u.host != null) {
+                                val p = if (u.port > 0 && u.port != 80 && u.port != 443) ":${u.port}" else ""
+                                "${u.scheme}://${u.host}$p"
+                            } else {
+                                null
+                            }
+                        }.getOrNull()
+                    }
+                when (val tx = StripchatMouflonDecryptor.transformPlaylistIfNeeded(rawText, finalUrl, callFactory, originHint)) {
+                    is StripchatMouflonDecryptor.TransformResult.Rewritten -> {
+                        val rewrittenBytes = tx.body.toByteArray(Charsets.UTF_8)
+                        activeStream = ByteArrayInputStream(rewrittenBytes)
+                        responseByteStream = activeStream
+                        bytesToRead = rewrittenBytes.size.toLong()
+                    }
+                    is StripchatMouflonDecryptor.TransformResult.KeyMissing -> {
+                        closeConnectionQuietly()
+                        throw HttpDataSource.HttpDataSourceException(
+                            "Không có khóa giải mã luồng Live (pkey=${tx.pkey})",
+                            dataSpec,
+                            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                            HttpDataSource.HttpDataSourceException.TYPE_OPEN
+                        )
+                    }
+                    StripchatMouflonDecryptor.TransformResult.Unchanged -> {
+                        activeStream = ByteArrayInputStream(rawBytes)
+                        responseByteStream = activeStream
+                        bytesToRead = rawBytes.size.toLong()
+                    }
+                }
+            } else if (!isTextOrPlaylist) {
                 val peekBuf = ByteArray(4096)
                 var peekLen = 0
                 while (peekLen < peekBuf.size) {

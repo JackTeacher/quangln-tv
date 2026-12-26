@@ -8,6 +8,7 @@ import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.quangln.tv.core.network.AppSecureDns
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -31,6 +32,7 @@ class QuanglnApp : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         val logoClient = OkHttpClient.Builder()
+            .dns(AppSecureDns)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .addInterceptor { chain ->

@@ -110,7 +110,12 @@ import com.quangln.tv.core.vod.filterForPimpBunnySource
 import com.quangln.tv.core.vod.filterForStripchatSource
 import com.quangln.tv.core.vod.findMatchingFavorite
 import com.quangln.tv.core.vod.toFollowedModel
+import com.quangln.tv.core.vod.VodWatchProgress
+import com.quangln.tv.core.vod.VodWatchProgressRules
 import com.quangln.tv.core.vod.visibleVodFavorites
+import com.quangln.tv.ui.shared.MobileContinueWatchingStrip
+import com.quangln.tv.ui.shared.VodUpNextCountdownOverlay
+import kotlinx.coroutines.delay
 import com.quangln.tv.core.vod.visibleVodFollowedModels
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
@@ -161,6 +166,12 @@ fun MobileVodScreen(
     val visibleFavorites = remember(profileFavorites, allowAdultVod) {
         profileFavorites.visibleVodFavorites(allowAdultVod)
     }
+    val visibleWatchHistory = remember(activeProfile.vodWatchHistory, allowAdultVod) {
+        VodWatchProgressRules.visibleWatchHistory(activeProfile.vodWatchHistory, allowAdultVod)
+    }
+    var pendingResumeWatch by remember { mutableStateOf<VodWatchProgress?>(null) }
+    var upNextCountdownSec by remember { mutableStateOf<Int?>(null) }
+    var upNextCancelledUrl by remember { mutableStateOf<String?>(null) }
     val visibleFollowedModels = remember(activeProfile.vodFollowedModels, allowAdultVod) {
         activeProfile.vodFollowedModels.visibleVodFollowedModels(allowAdultVod)
     }
@@ -353,6 +364,90 @@ fun MobileVodScreen(
         state.detail?.let { viewModel.updateVodFavoriteSnapshot(it) }
     }
 
+    // Resume saved watch progress once detail episodes load
+    LaunchedEffect(state.detail?.id, state.detail?.episodes?.size, pendingResumeWatch?.key) {
+        val pending = pendingResumeWatch ?: return@LaunchedEffect
+        val detail = state.detail ?: return@LaunchedEffect
+        if (detail.id != pending.itemId || detail.episodes.isEmpty()) return@LaunchedEffect
+        val idx = detail.episodes.indexOfFirst { it.url == pending.episodeUrl }
+            .takeIf { it >= 0 }
+            ?: pending.episodeIndex.coerceIn(0, detail.episodes.lastIndex)
+        val ep = detail.episodes[idx]
+        pendingResumeWatch = null
+        if (ep.isEmbed) {
+            activeEpisode = ep
+            activeEpisodeIsExo = false
+        } else {
+            activeEpisode = ep
+            activeEpisodeIsExo = true
+            viewModel.selectChannelWithResume(detail.toPlaybackChannel(ep), pending.positionMs, 0)
+            viewModel.showToast("Tiếp tục từ ${VodWatchProgress.formatClock(pending.positionMs)}")
+        }
+    }
+
+    // Periodically save watch progress while playing ExoPlayer VOD
+    LaunchedEffect(activeEpisodeIsExo, activeEpisode?.url, state.detail?.id) {
+        val ep = activeEpisode ?: return@LaunchedEffect
+        val detail = state.detail ?: return@LaunchedEffect
+        if (!activeEpisodeIsExo) return@LaunchedEffect
+        val epIdx = detail.episodes.indexOfFirst { it.url == ep.url }.coerceAtLeast(0)
+        while (true) {
+            delay(5_000L)
+            val s0 = viewModel.playerUiState.value.slotStates.firstOrNull() ?: continue
+            if (s0.channel?.id?.startsWith("vod_") == true && s0.durationMs > 0L) {
+                viewModel.recordVodWatchProgress(
+                    item = detail,
+                    episodeIndex = epIdx,
+                    episodeLabel = ep.label,
+                    episodeUrl = ep.url,
+                    positionMs = s0.positionMs,
+                    durationMs = s0.durationMs
+                )
+            }
+        }
+    }
+
+    // Auto Up Next countdown when near the end of a multi-episode series
+    val upNextCandidate = remember(state.detail?.episodes, activeEpisode?.url, activeEpisodeIsExo) {
+        val ep = activeEpisode
+        val detail = state.detail
+        if (!activeEpisodeIsExo || ep == null || detail == null) null
+        else VodWatchProgressRules.computeUpNextEpisode(detail.episodes, ep.url)
+    }
+    LaunchedEffect(slot0?.positionMs, slot0?.durationMs, slot0?.isEnded, upNextCandidate?.second?.url, upNextCancelledUrl) {
+        val ep = activeEpisode
+        val cand = upNextCandidate
+        if (ep == null || cand == null || upNextCancelledUrl == ep.url) {
+            if (upNextCountdownSec != null) upNextCountdownSec = null
+            return@LaunchedEffect
+        }
+        val dur = slot0?.durationMs ?: 0L
+        val pos = slot0?.positionMs ?: 0L
+        val nearEnd = (slot0?.isEnded == true) ||
+            (dur > 30_000L && dur - pos in 0L..VodWatchProgressRules.UP_NEXT_TRIGGER_REMAINING_MS)
+        if (nearEnd && upNextCountdownSec == null) {
+            var left = VodWatchProgressRules.UP_NEXT_COUNTDOWN_SEC
+            while (left > 0) {
+                upNextCountdownSec = left
+                delay(1_000L)
+                left--
+            }
+            upNextCountdownSec = null
+            val detail = state.detail ?: return@LaunchedEffect
+            val nextEp = cand.second
+            if (nextEp.isEmbed) {
+                activeEpisode = nextEp
+                activeEpisodeIsExo = false
+            } else {
+                activeEpisode = nextEp
+                activeEpisodeIsExo = true
+                viewModel.selectChannel(detail.toPlaybackChannel(nextEp), 0)
+            }
+        } else if (!nearEnd && upNextCountdownSec != null) {
+            upNextCountdownSec = null
+        }
+    }
+
     LaunchedEffect(activeEpisode != null, state.detail != null) {
         onEmbedPlayingChanged(state.detail != null && activeEpisode != null)
     }
@@ -523,6 +618,22 @@ fun MobileVodScreen(
                             isFavorite = { profileFavorites.findMatchingFavorite(it) != null },
                             onToggleFavorite = { viewModel.toggleVodFavorite(it) },
                             onSelectItem = { vodViewModel.openDetail(it) }
+                        )
+                    }
+                }
+
+                if (!favoritesOnly && !followingOnly && state.keyword.isBlank() && visibleWatchHistory.isNotEmpty()) {
+                    item(key = "vod_continue_watching") {
+                        MobileContinueWatchingStrip(
+                            items = visibleWatchHistory,
+                            accent = vodAccent,
+                            onResume = { entry ->
+                                pendingResumeWatch = entry
+                                vodViewModel.openDetail(entry.toVodItem())
+                            },
+                            onRemove = { entry ->
+                                viewModel.removeVodWatchProgress(entry.key)
+                            }
                         )
                     }
                 }
@@ -1463,6 +1574,37 @@ fun MobileVodScreen(
                 vodViewModel.closeDetail()
             }
         )
+        val curUpNextSec = upNextCountdownSec
+        val curUpNextCand = upNextCandidate
+        if (curUpNextSec != null && curUpNextCand != null && activeEpisodeIsExo) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                VodUpNextCountdownOverlay(
+                    nextEpisodeLabel = curUpNextCand.second.label,
+                    secondsRemaining = curUpNextSec,
+                    accent = vodAccent,
+                    isTv = false,
+                    onPlayNow = {
+                        upNextCountdownSec = null
+                        val nextEp = curUpNextCand.second
+                        if (nextEp.isEmbed) {
+                            activeEpisode = nextEp
+                            activeEpisodeIsExo = false
+                        } else {
+                            activeEpisode = nextEp
+                            activeEpisodeIsExo = true
+                            viewModel.selectChannel(picked.toPlaybackChannel(nextEp), 0)
+                        }
+                    },
+                    onCancel = {
+                        upNextCancelledUrl = activeEpisode?.url
+                        upNextCountdownSec = null
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 10.dp, bottom = 20.dp)
+                )
+            }
+        }
     }
 
     webSessionModalUrl?.let { targetUrl ->

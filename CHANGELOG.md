@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.3.3`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.4.0`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.3.3`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.4.0`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.3.3`** *(Hiện tại)* | `38` | **Nâng cấp toàn diện `Live Cam` & `Direct MP4` (nền tảng web Astro) Native**: sửa màn hình đen WebView `Live Cam`, luôn phát chất lượng cao nhất + fallback `Web Live`, bộ lọc động từ web (nhóm chính, 18 khu vực, tag, Chỉ HD, Ẩn phòng khóa, 4 kiểu sắp xếp) & đồng bộ tài khoản Web; tự nâng cấp `Direct MP4` khỏi WebView với 29 chuyên mục, 60 tag, bộ lọc máy chủ (sắp xếp, thời lượng, Model 4 nhóm + tìm kiếm), phát MP4 đa chất lượng (`1440p/1080p/720p…`) & đồng bộ 2 chiều Đăng ký Model. |
+| **`v4.4.0`** *(Hiện tại)* | `39` | **Bản nâng cấp lớn Chặng 1 + 2 (100% Miễn phí) & Sửa phát `Live Cam` / `Direct MP4`**: **DNS Bảo mật DoH** (`Cloudflare 1.1.1.1` / `Google 8.8.8.8` tùy chọn), **Xem tiếp (Continue Watching)** & **Tự chuyển tập 5 giây (Up Next)** trên Mobile/TV, tái cấu trúc **`VodSourceDriver` + `VodSocialFeedState`**, **Đồng bộ Đám mây E2EE miễn phí** (Cloudflare Workers + D1, `AES-256-GCM`) kèm **Quét QR đăng nhập TV** (`ECDH P-256`), giải mã HLS Mouflon v1/v2 trực tiếp cho `Live Cam` & khắc phục nhiễm cache WebView + Bunny Shield cho `Direct MP4`. |
+| **`v4.3.3`** | `38` | **Nâng cấp toàn diện `Live Cam` & `Direct MP4` (nền tảng web Astro) Native**: sửa màn hình đen WebView `Live Cam`, luôn phát chất lượng cao nhất + fallback `Web Live`, bộ lọc động từ web (nhóm chính, 18 khu vực, tag, Chỉ HD, Ẩn phòng khóa, 4 kiểu sắp xếp) & đồng bộ tài khoản Web; tự nâng cấp `Direct MP4` khỏi WebView với 29 chuyên mục, 60 tag, bộ lọc máy chủ (sắp xếp, thời lượng, Model 4 nhóm + tìm kiếm), phát MP4 đa chất lượng (`1440p/1080p/720p…`) & đồng bộ 2 chiều Đăng ký Model. |
 | **`v4.3.2`** | `37` | **Bộ lọc 4 nhóm `VideoAPI`, sửa phụ đề Vietsub Live TV đè nhau & mở rộng nguồn trực tiếp**: lọc Quốc gia phía máy chủ (`16` quốc gia, ghép AND `&tag=`), bật/tắt `4K` + `4` chế độ sắp xếp, chọn lọc `Diễn viên / Model`, `Kênh` & `Mạng lưới` (Mobile & D-Pad TV + chip lọc trực tiếp trên trang chi tiết); sửa triệt để phụ đề Vietsub Live TV đè nhau/lẫn lộn (`captionGeneration` + tách Tầng 1/2); tích hợp giao thức `Live Cam` HLS trực tiếp (fallback WebView tự động) & nâng cấp bộ đọc `Direct HLS` 3 tầng kèm tự thử lại và chặn báo xanh ảo nguồn rỗng. |
 | **`v4.3.1`** | `36` | **Bản vá phát video, lồng tiếng & mở rộng nguồn trực tiếp**: sửa lỗi **`ERROR_CODE_PARSING_CONTAINER_MALFORMED`** giữa phim (tự cắt header ảnh ngụy trang MPEG-TS + tự nhảy đoạn lỗi `+6s/+12s/+20s`), **sửa triệt để thuyết minh bị ngắt cụt câu** (xả hết `AudioTrack`, hàng đợi nối câu `QUEUE_AFTER_CURRENT`, ổn định `cueKey` & `activeUtteranceId`), bổ sung 2 giao thức phát trực tiếp ExoPlayer (`VideoAPI` REST & `Direct HLS` đếm ngoặc JSON), **chặn báo xanh ảo** khi thêm nguồn HTML rỗng và sửa `CI Quality Gate` nạp lười `numpy`. |
 | **`v4.3.0`** | `35` | **Bản nâng cấp lớn AI 2.0 & Hệ thống**: **Vietsub AI 0-API Studio** (7 gói ASR ONNX offline, Streaming Zipformer ~1s, từ điển `1,714` mục, MovieHash & 3 nguồn phụ đề), **Phân vai đa nhân vật ONNX (`CAM++ 27 MB`, 5 giọng/tập)**, **Dịch Neural Đa ngôn ngữ Offline (`5` gói OPUS-MT 100+ tiếng → Việt)**, **WSOLA + Ducking log-dB + SubSync 2.0 + Hardsub Blur Mask**, **Thông báo cập nhật thông minh đa phiên bản**, **Sửa phát VOD HTTP & Stremio**, **PIN ghép nối 6 số LAN Companion**, **SmartStreamRouter học theo host** & hạ đỉnh DEX `196`/`209` regs. |
@@ -48,6 +49,26 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.4.0` (`versionCode = 39`) — DNS Bảo mật DoH, Xem tiếp & Up Next, `VodSourceDriver`, Đồng bộ Đám mây E2EE & Vá phát trực tiếp
+- **DNS Bảo mật (DoH 100% miễn phí — `SecureDohDns.kt`)**:
+  - Bổ sung `4` chế độ trong Cài đặt Mobile & Android TV (`Hệ thống`, `Tự động`, `Cloudflare 1.1.1.1`, `Google 8.8.8.8`), truy vấn JSON DNS qua IP bootstrap tránh đệ quy, cache RAM theo TTL (`30–600s`), tự bỏ qua IP LAN/localhost và fallback hệ thống khi lỗi mạng.
+  - Áp dụng đồng bộ cho lõi phát Media3, kho phim VOD và trình tải logo kênh; hỗ trợ đồng bộ tùy chọn DoH qua LAN Companion & Cloud Sync.
+- **Tiến độ "Xem tiếp" (Continue Watching) & Tự chuyển tập 5 giây (`VodWatchProgress.kt`, `VodContinueWatchingComponents.kt`)**:
+  - Tự lưu mốc thời gian mỗi `5s` theo từng `UserProfile` (bỏ qua `< 15s`, tự xóa khi xem `>= 93%`, giới hạn `30` mục, bỏ qua hồ sơ Khách & phòng `Live Cam`).
+  - Dải thẻ **Xem tiếp** kèm thanh tiến độ và nút xóa nhanh trên cả Mobile & Android TV; bấm mở lại tự động nhảy đúng tập & đúng giây (`playChannelAtPosition` / `resumePositionMs`).
+  - Đếm ngược **`Tập tiếp theo` (`5 → 0`)** ở `<= 10s` cuối tập hoặc khi kết thúc phim bộ trên cả Mobile & TV (tự bỏ qua mirror chất lượng / `WebView (Dự phòng)`).
+- **Tái cấu trúc kiến trúc `VodSourceDriver` & hạ thanh ghi DEX**:
+  - Gom `5` driver Native về `VodDriverRegistry` (`VodSourceDriver.kt`) để mở rộng nguồn mới gọn nhẹ, nhất quán.
+  - Gom `28` trường social/following/model-search trên `VodUiState` thành `VodSocialFeedState` (giữ nguyên toàn bộ getter tương thích UI), đẩy `VodUiState.<init>` & `.copy` khỏi nhóm đỉnh thanh ghi DEX.
+- **Đồng bộ Đám mây E2EE & Quét QR đăng nhập TV (100% Miễn phí — `CloudSyncEngine.kt`, `cloud-sync-worker/`)**:
+  - Triển khai backend Zero-Knowledge trên **Cloudflare Workers Free + D1 Free** (không phát sinh chi phí, lưu dữ liệu mã hóa hoàn toàn).
+  - Bảo mật đầu-cuối bằng `PBKDF2-HMAC-SHA256` (100.000 vòng) tách khóa xác thực & khóa mã hóa `AES-256-GCM`; **Quét QR đăng nhập TV** dùng trao đổi khóa tạm thời `ECDH P-256` (mã 6 ký tự dùng 1 lần, hết hạn sau `5` phút, không cần gõ mật khẩu trên remote TV).
+  - Merge thông minh xuyên Internet: hồ sơ, kênh yêu thích, nguồn VOD, kho repo, lịch sử **Xem tiếp**, danh sách theo dõi và cài đặt DoH.
+- **Vá triệt để phát trực tiếp `Live Cam` & `Direct MP4`**:
+  - **`Live Cam`**: bổ sung bộ giải mã HLS **Mouflon v1/v2** 3 tầng khóa (tích hợp sẵn, tự cập nhật cộng đồng & trích xuất động từ JS), nối giải mã thời gian thực trong `OkHttpMediaDataSource.kt`, chặn clip quảng cáo mồi `00:12`, và củng cố bộ bắt link WebView (loại bỏ phân đoạn `.mp4` mồi, bỏ tham số LL-HLS).
+  - **`Direct MP4`**: ưu tiên nhận diện giao thức Native trước `protocolCache` (hết lỗi báo chấm xanh `1ms` không ra dữ liệu khi đang bật công tắc WebView), đồng bộ UA/Cookie + lưu `Set-Cookie`, xử lý phiên **Bunny Shield** bằng luồng xác minh WebView trực tiếp, bổ sung `24` tag dự phòng & hỗ trợ `/male-models/`.
+- **Kiểm thử**: thêm `Stage1And2FeaturesTest.kt` và `6` bài test mới cho giải mã HLS & nhận diện Native/Bunny Shield → tổng **`84/84` unit test PASS**.
 
 ### `v4.3.3` (`versionCode = 38`) — Nâng cấp `Live Cam` & `Direct MP4` (Astro Native)
 - **Nguồn `Live Cam` (sửa lỗi phát WebView, chất lượng cao nhất, bộ lọc động & đồng bộ tài khoản Web)**:

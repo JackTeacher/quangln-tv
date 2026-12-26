@@ -36,13 +36,20 @@ import com.quangln.tv.core.data.VideoAspectMode
 import com.quangln.tv.core.data.VideoQualityCap
 import com.quangln.tv.core.data.WeatherInfo
 import com.quangln.tv.core.data.WeatherRepository
+import com.quangln.tv.core.network.AppSecureDns
 import com.quangln.tv.core.network.AppUpdateChecker
+import com.quangln.tv.core.network.CloudSyncClient
+import com.quangln.tv.core.network.CloudSyncCrypto
+import com.quangln.tv.core.network.CloudSyncStateConfig
+import com.quangln.tv.core.network.CloudSyncUiState
+import com.quangln.tv.core.network.DEFAULT_CLOUD_SYNC_URL
 import com.quangln.tv.core.network.DiscoveredTv
 import com.quangln.tv.core.network.MobileCompanionClient
 import com.quangln.tv.core.network.NetworkContextDetector
 import com.quangln.tv.core.network.NetworkProfile
 import com.quangln.tv.core.network.NetworkTransport
 import com.quangln.tv.core.network.OtaDownloadState
+import com.quangln.tv.core.network.SecureDnsMode
 import com.quangln.tv.core.network.TvCompanionServer
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
 import com.quangln.tv.core.vod.VodAdultContentFilter
@@ -61,6 +68,8 @@ import com.quangln.tv.core.vod.VodSourceGroup
 import com.quangln.tv.core.vod.VodSubtitleController
 import com.quangln.tv.core.vod.VodSubtitleTrackOption
 import com.quangln.tv.core.vod.VodSubtitleUiState
+import com.quangln.tv.core.vod.VodWatchProgress
+import com.quangln.tv.core.vod.VodWatchProgressRules
 import com.quangln.tv.core.vod.findMatchingFavorite
 import com.quangln.tv.core.vod.toVodFavorite
 import com.quangln.tv.core.network.UpdateCheckResult
@@ -91,6 +100,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -156,6 +167,20 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     val vodUnlockedSession: StateFlow<Boolean> = _vodUnlockedSession.asStateFlow()
     private val _pendingLockedChannel = MutableStateFlow<Channel?>(null)
     val pendingLockedChannel: StateFlow<Channel?> = _pendingLockedChannel.asStateFlow()
+
+    private val _cloudSyncUiState = MutableStateFlow(CloudSyncUiState())
+    val cloudSyncUiState: StateFlow<CloudSyncUiState> = _cloudSyncUiState.asStateFlow()
+    private val cloudJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val cloudHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .dns(AppSecureDns)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+    private val cloudSyncClient: CloudSyncClient by lazy { CloudSyncClient(cloudHttpClient) }
+    private var tvCloudPairingJob: Job? = null
+    private var cloudAutoPullDone = false
 
     private val _sleepRemainingSeconds = MutableStateFlow(0)
     val sleepRemainingSeconds: StateFlow<Int> = _sleepRemainingSeconds.asStateFlow()
@@ -384,6 +409,11 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             combine(settings, networkProfile, deviceUpscaleProfile) { s, net, hw ->
                 Triple(s, net, hw)
             }.collect { (s, net, hw) ->
+                AppSecureDns.mode = s.secureDnsMode
+                if (!cloudAutoPullDone && s.cloudSyncConfig.isLoggedIn && s.cloudSyncConfig.autoSync) {
+                    cloudAutoPullDone = true
+                    cloudSyncNow(silent = true)
+                }
                 val isAuto = s.upscaleMode == UpscaleMode.AUTO
                 val resolvedMode = if (isAuto) hw.recommendedMode else s.upscaleMode
                 val activeChId = coordinator.uiState.value.slotStates
@@ -555,6 +585,27 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             }
             _isSyncing.value = false
         }
+    }
+
+    fun selectChannelWithResume(
+        channel: Channel,
+        resumePositionMs: Long,
+        slotIndex: Int = 0
+    ) {
+        if (_kidsLockReason.value != KidsLockReason.NONE) {
+            showToast("Hồ sơ Trẻ em đang tạm khóa theo giờ giới hạn")
+            return
+        }
+        val currentSettings = settings.value
+        val cap = resolveQualityCap(currentSettings.channelQualityCaps, channel.id)
+        val ctrl = coordinator.controllers.getOrNull(slotIndex) ?: return
+        ctrl.updateSettings(
+            failFastSec = currentSettings.failFastSeconds,
+            hwDecode = currentSettings.hardwareDecode,
+            qualityCap = cap
+        )
+        ctrl.setVolume(1f)
+        ctrl.playChannelAtPosition(channel, resumePositionMs.coerceAtLeast(0L), 0)
     }
 
     fun selectChannel(channel: Channel, slotIndex: Int = coordinator.uiState.value.activeAudioSlot) {
@@ -782,6 +833,73 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             }
             preferences.saveProfiles(updatedProfiles)
         }
+    }
+
+    fun recordVodWatchProgress(
+        item: VodItem,
+        episodeIndex: Int,
+        episodeLabel: String,
+        episodeUrl: String,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        if (VodWatchProgressRules.shouldSkipRecording(item, durationMs)) return
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: return
+        if (profile.resolvedMode == ProfileMode.GUEST) return
+        val key = VodWatchProgressRules.progressKey(item)
+        if (key.isBlank()) return
+        val incoming = VodWatchProgress(
+            key = key,
+            itemId = item.id,
+            sourceId = item.sourceId,
+            sourceName = item.sourceName,
+            sourceBaseUrl = item.sourceBaseUrl,
+            referer = item.referer,
+            title = item.title.trim(),
+            posterUrl = item.posterUrl,
+            categoryName = item.categoryName,
+            episodeIndex = episodeIndex.coerceAtLeast(0),
+            episodeLabel = episodeLabel.trim(),
+            episodeUrl = episodeUrl.trim(),
+            positionMs = positionMs.coerceAtLeast(0L),
+            durationMs = durationMs.coerceAtLeast(0L),
+            updatedAtMs = System.currentTimeMillis()
+        )
+        val updatedHistory = VodWatchProgressRules.upsertProgress(profile.vodWatchHistory, incoming)
+        if (updatedHistory == profile.vodWatchHistory) return
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodWatchHistory = updatedHistory) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+    }
+
+    fun removeVodWatchProgress(key: String) {
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: return
+        val updated = profile.vodWatchHistory.filterNot { it.key == key }
+        if (updated.size == profile.vodWatchHistory.size) return
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodWatchHistory = updated) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+    }
+
+    fun clearVodWatchHistory() {
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: return
+        if (profile.vodWatchHistory.isEmpty()) return
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodWatchHistory = emptyList()) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+        showToast("Đã xóa lịch sử Xem tiếp")
     }
 
     fun toggleVodFavorite(item: VodItem) {
@@ -1558,6 +1676,11 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     payload.vodDubbingConfig?.let { preferences.setVodDubbingConfig(it) }
                     payload.vodShowAdultContent?.let { preferences.setVodShowAdultContent(it) }
                     payload.liveTvVietsubConfig?.let { preferences.setLiveTvVietsubConfig(it) }
+                    payload.secureDnsModeId?.let {
+                        val dnsMode = SecureDnsMode.fromId(it)
+                        AppSecureDns.mode = dnsMode
+                        preferences.setSecureDnsMode(dnsMode)
+                    }
                     val vodMsg = if (payload.vodSources.isNotEmpty()) ", ${payload.vodSources.size} nguồn VOD" else ""
                     showToast("Đã nhận đồng bộ từ Điện thoại (${payload.profiles.size} hồ sơ, ${payload.favoriteIds.size} Yêu thích$vodMsg)")
                 }
@@ -1691,7 +1814,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             themeModeId = s.themeMode.id,
             profiles = s.profiles,
             vodShowAdultContent = s.vodShowAdultContent,
-            liveTvVietsubConfig = s.liveTvVietsubConfig
+            liveTvVietsubConfig = s.liveTvVietsubConfig,
+            secureDnsModeId = s.secureDnsMode.id
         )
         viewModelScope.launch {
             MobileCompanionClient.pushSyncPayload(savedUrl, payload, pin = pin)
@@ -2816,8 +2940,318 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setSecureDnsMode(mode: SecureDnsMode) {
+        AppSecureDns.mode = mode
+        viewModelScope.launch {
+            preferences.setSecureDnsMode(mode)
+        }
+        showToast("DNS Bảo mật: ${mode.label}")
+    }
+
+    fun setCloudAutoSync(enabled: Boolean) {
+        val cur = settings.value.cloudSyncConfig
+        viewModelScope.launch {
+            preferences.saveCloudSyncConfig(cur.copy(autoSync = enabled))
+        }
+    }
+
+    fun cloudRegister(email: String, password: String, serverUrl: String = DEFAULT_CLOUD_SYNC_URL) {
+        val cleanUrl = serverUrl.trim().ifBlank { DEFAULT_CLOUD_SYNC_URL }
+        _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null, statusMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudSyncClient.register(cleanUrl, email, password).fold(
+                onSuccess = { session ->
+                    val cfg = CloudSyncStateConfig(
+                        serverUrl = cleanUrl,
+                        email = session.email,
+                        token = session.token,
+                        e2eeKeyB64 = session.e2eeKeyB64,
+                        revision = 0,
+                        lastSyncedAtMs = 0L,
+                        autoSync = true
+                    )
+                    preferences.saveCloudSyncConfig(cfg)
+                    _cloudSyncUiState.update { it.copy(syncing = false, statusMessage = "Đã tạo tài khoản E2EE: ${session.email}") }
+                    cloudSyncNow(silent = false)
+                },
+                onFailure = { err ->
+                    _cloudSyncUiState.update { it.copy(syncing = false, errorMessage = err.message ?: "Đăng ký thất bại") }
+                }
+            )
+        }
+    }
+
+    fun cloudLogin(email: String, password: String, serverUrl: String = DEFAULT_CLOUD_SYNC_URL) {
+        val cleanUrl = serverUrl.trim().ifBlank { DEFAULT_CLOUD_SYNC_URL }
+        _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null, statusMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudSyncClient.login(cleanUrl, email, password).fold(
+                onSuccess = { session ->
+                    val cfg = CloudSyncStateConfig(
+                        serverUrl = cleanUrl,
+                        email = session.email,
+                        token = session.token,
+                        e2eeKeyB64 = session.e2eeKeyB64,
+                        revision = 0,
+                        lastSyncedAtMs = 0L,
+                        autoSync = true
+                    )
+                    preferences.saveCloudSyncConfig(cfg)
+                    _cloudSyncUiState.update { it.copy(syncing = false, statusMessage = "Đăng nhập thành công: ${session.email}") }
+                    cloudSyncNow(silent = false)
+                },
+                onFailure = { err ->
+                    _cloudSyncUiState.update { it.copy(syncing = false, errorMessage = err.message ?: "Đăng nhập thất bại") }
+                }
+            )
+        }
+    }
+
+    fun cloudLogout() {
+        val cur = settings.value.cloudSyncConfig
+        tvCloudPairingJob?.cancel()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (cur.token.isNotBlank()) {
+                cloudSyncClient.logout(cur.serverUrl, cur.token)
+            }
+            preferences.saveCloudSyncConfig(CloudSyncStateConfig(serverUrl = cur.serverUrl))
+            _cloudSyncUiState.value = CloudSyncUiState(statusMessage = "Đã đăng xuất đám mây")
+        }
+    }
+
+    fun cloudSyncNow(silent: Boolean = false) {
+        val cfg = settings.value.cloudSyncConfig
+        if (!cfg.isLoggedIn) {
+            if (!silent) showToast("Hãy đăng nhập tài khoản đám mây trước")
+            return
+        }
+        _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val keyBytes = CloudSyncCrypto.decodeKey(cfg.e2eeKeyB64)
+                val remote = cloudSyncClient.pullBlob(cfg.serverUrl, cfg.token).getOrThrow()
+                var baseRev = remote.revision
+                val remotePayload = if (remote.exists && remote.ciphertextB64.isNotBlank() && remote.ivB64.isNotBlank()) {
+                    val plain = CloudSyncCrypto.decryptAesGcm(
+                        com.quangln.tv.core.network.EncryptedBlob(remote.ciphertextB64, remote.ivB64),
+                        keyBytes
+                    )
+                    cloudJson.decodeFromString<CompanionSyncPayload>(plain)
+                } else {
+                    null
+                }
+                val mergedPayload = mergeCloudPayloads(settings.value, remotePayload)
+                applyCloudPayloadLocally(mergedPayload)
+                val plainOut = cloudJson.encodeToString(mergedPayload)
+                val encBlob = CloudSyncCrypto.encryptAesGcm(plainOut, keyBytes)
+                val newRev = cloudSyncClient.pushBlob(cfg.serverUrl, cfg.token, baseRev, encBlob).getOrThrow()
+                val now = System.currentTimeMillis()
+                preferences.saveCloudSyncConfig(cfg.copy(revision = newRev, lastSyncedAtMs = now))
+                _cloudSyncUiState.update {
+                    it.copy(
+                        syncing = false,
+                        errorMessage = null,
+                        statusMessage = "Đồng bộ E2EE hoàn tất (v$newRev)"
+                    )
+                }
+                if (!silent) showToast("Đã đồng bộ đám mây E2EE (v$newRev)")
+            }.onFailure { err ->
+                _cloudSyncUiState.update {
+                    it.copy(syncing = false, errorMessage = if (silent) null else (err.message ?: "Lỗi đồng bộ đám mây"))
+                }
+            }
+        }
+    }
+
+    fun startTvCloudQrPairing() {
+        tvCloudPairingJob?.cancel()
+        val serverUrl = settings.value.cloudSyncConfig.serverUrl.ifBlank { DEFAULT_CLOUD_SYNC_URL }
+        _cloudSyncUiState.update {
+            it.copy(tvPairingActive = true, tvPairingCode = "", tvPairingQrContent = "", errorMessage = null, statusMessage = null)
+        }
+        tvCloudPairingJob = viewModelScope.launch(Dispatchers.IO) {
+            val ecPair = CloudSyncCrypto.generateEcKeyPair()
+            val pubB64 = CloudSyncCrypto.exportPublicKeyB64(ecPair)
+            val startRes = cloudSyncClient.startDevicePairing(serverUrl, pubB64)
+            startRes.fold(
+                onSuccess = { started ->
+                    val qrUri = CloudSyncCrypto.buildTvPairingQrUri(serverUrl, started.userCode)
+                    _cloudSyncUiState.update {
+                        it.copy(
+                            tvPairingActive = true,
+                            tvPairingCode = started.userCode,
+                            tvPairingQrContent = qrUri,
+                            tvPairingExpiresAtMs = started.expiresAtMs
+                        )
+                    }
+                    while (isActive && System.currentTimeMillis() < started.expiresAtMs) {
+                        delay(2_500L)
+                        val poll = cloudSyncClient.pollDevicePairing(serverUrl, started.userCode, started.pollSecret).getOrNull()
+                            ?: continue
+                        if (poll.status == "approved" && poll.wrappedBundle != null && poll.token.isNotBlank()) {
+                            val e2eeKeyBytes = CloudSyncCrypto.unwrapE2eeKeyOnTv(ecPair.private, poll.wrappedBundle)
+                            preferences.saveCloudSyncConfig(
+                                CloudSyncStateConfig(
+                                    serverUrl = serverUrl,
+                                    email = poll.email,
+                                    token = poll.token,
+                                    e2eeKeyB64 = CloudSyncCrypto.encodeKey(e2eeKeyBytes),
+                                    revision = 0,
+                                    lastSyncedAtMs = 0L,
+                                    autoSync = true
+                                )
+                            )
+                            _cloudSyncUiState.update {
+                                it.copy(
+                                    tvPairingActive = false,
+                                    tvPairingCode = "",
+                                    tvPairingQrContent = "",
+                                    statusMessage = "Đăng nhập TV thành công: ${poll.email}"
+                                )
+                            }
+                            showToast("Đã đăng nhập đám mây: ${poll.email}")
+                            cloudSyncNow(silent = true)
+                            return@launch
+                        }
+                    }
+                    _cloudSyncUiState.update {
+                        it.copy(tvPairingActive = false, errorMessage = "Mã QR đã hết hạn, bấm mở lại để tạo mã mới")
+                    }
+                },
+                onFailure = { err ->
+                    _cloudSyncUiState.update {
+                        it.copy(tvPairingActive = false, errorMessage = err.message ?: "Không tạo được mã QR TV")
+                    }
+                }
+            )
+        }
+    }
+
+    fun cancelTvCloudQrPairing() {
+        tvCloudPairingJob?.cancel()
+        _cloudSyncUiState.update { it.copy(tvPairingActive = false, tvPairingCode = "", tvPairingQrContent = "") }
+    }
+
+    fun approveTvPairingInput(rawInput: String) {
+        val cfg = settings.value.cloudSyncConfig
+        if (!cfg.isLoggedIn) {
+            showToast("Hãy đăng nhập tài khoản đám mây trên điện thoại trước")
+            return
+        }
+        val parsed = CloudSyncCrypto.parseTvPairingInput(rawInput)
+        if (parsed == null) {
+            showToast("Mã QR hoặc mã TV 6 ký tự không hợp lệ")
+            return
+        }
+        val targetServer = parsed.serverUrl ?: cfg.serverUrl.ifBlank { DEFAULT_CLOUD_SYNC_URL }
+        _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null, statusMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val info = cloudSyncClient.fetchDeviceInfo(targetServer, parsed.userCode).getOrThrow()
+                val keyBytes = CloudSyncCrypto.decodeKey(cfg.e2eeKeyB64)
+                val bundle = CloudSyncCrypto.wrapE2eeKeyForTv(keyBytes, info.tvPublicKeyB64)
+                cloudSyncClient.approveDevicePairing(targetServer, cfg.token, info.userCode, bundle).getOrThrow()
+                _cloudSyncUiState.update {
+                    it.copy(syncing = false, statusMessage = "Đã xác nhận đăng nhập TV (${info.userCode})")
+                }
+                showToast("TV đã đăng nhập thành công!")
+            }.onFailure { err ->
+                _cloudSyncUiState.update {
+                    it.copy(syncing = false, errorMessage = err.message ?: "Không xác nhận được mã TV")
+                }
+            }
+        }
+    }
+
+    private fun mergeCloudPayloads(
+        local: UserSettings,
+        remote: CompanionSyncPayload?
+    ): CompanionSyncPayload {
+        if (remote == null) {
+            return CompanionSyncPayload(
+                favoriteIds = local.favoriteIds.toList(),
+                parentalPin = local.parentalPin,
+                customChannels = local.customChannels,
+                seniorMode = local.seniorMode,
+                themeModeId = local.themeMode.id,
+                profiles = local.profiles,
+                vodSources = local.vodSources,
+                activeVodSourceId = local.activeVodSourceId,
+                savedVodRepos = local.savedVodRepos,
+                vodDubbingConfig = local.vodDubbingConfig,
+                vodShowAdultContent = local.vodShowAdultContent,
+                liveTvVietsubConfig = local.liveTvVietsubConfig,
+                secureDnsModeId = local.secureDnsMode.id
+            )
+        }
+        val mergedFavs = (local.favoriteIds + remote.favoriteIds).toList()
+        val mergedCustom = (local.customChannels + remote.customChannels).distinctBy { it.id }
+        val localById = local.profiles.associateBy { it.id }
+        val remoteById = remote.profiles.associateBy { it.id }
+        val allProfileIds = (localById.keys + remoteById.keys).distinct()
+        val mergedProfiles = allProfileIds.map { pid ->
+            val lp = localById[pid]
+            val rp = remoteById[pid]
+            when {
+                lp != null && rp != null -> lp.copy(
+                    favoriteIds = (lp.favoriteIds + rp.favoriteIds).distinct(),
+                    vodFavorites = (lp.vodFavorites + rp.vodFavorites)
+                        .sortedByDescending { it.addedAtMs }
+                        .distinctBy { it.key }
+                        .take(500),
+                    vodFollowedModels = (lp.vodFollowedModels + rp.vodFollowedModels)
+                        .sortedByDescending { it.followedAtMs }
+                        .distinctBy { it.key }
+                        .take(500),
+                    vodWatchHistory = (lp.vodWatchHistory + rp.vodWatchHistory)
+                        .sortedByDescending { it.updatedAtMs }
+                        .distinctBy { it.key }
+                        .take(VodWatchProgressRules.MAX_HISTORY_ITEMS),
+                    vodWebFollowingUrl = lp.vodWebFollowingUrl.ifBlank { rp.vodWebFollowingUrl }
+                )
+                lp != null -> lp
+                else -> rp!!
+            }
+        }
+        val mergedSources = (local.vodSources + remote.vodSources)
+            .distinctBy { it.baseUrl.trim().trimEnd('/').lowercase(Locale.US) }
+        val mergedRepos = (local.savedVodRepos + remote.savedVodRepos)
+            .distinctBy { it.repoUrl.trim().trimEnd('/').lowercase(Locale.US) }
+        return CompanionSyncPayload(
+            favoriteIds = mergedFavs,
+            parentalPin = local.parentalPin.ifBlank { remote.parentalPin },
+            customChannels = mergedCustom,
+            seniorMode = local.seniorMode,
+            themeModeId = local.themeMode.id,
+            profiles = mergedProfiles.ifEmpty { local.profiles },
+            vodSources = mergedSources,
+            activeVodSourceId = local.activeVodSourceId.ifBlank { remote.activeVodSourceId.orEmpty() },
+            savedVodRepos = mergedRepos,
+            vodDubbingConfig = local.vodDubbingConfig,
+            vodShowAdultContent = local.vodShowAdultContent,
+            liveTvVietsubConfig = local.liveTvVietsubConfig,
+            secureDnsModeId = local.secureDnsMode.id
+        )
+    }
+
+    private suspend fun applyCloudPayloadLocally(payload: CompanionSyncPayload) {
+        if (payload.favoriteIds.isNotEmpty()) preferences.setFavorites(payload.favoriteIds.toSet())
+        if (payload.customChannels.isNotEmpty()) preferences.saveCustomChannels(payload.customChannels)
+        if (payload.profiles.isNotEmpty()) preferences.saveProfiles(payload.profiles)
+        if (payload.vodSources.isNotEmpty()) {
+            preferences.saveVodSources(payload.vodSources, payload.activeVodSourceId.orEmpty())
+        }
+        if (payload.savedVodRepos.isNotEmpty()) preferences.saveVodRepos(payload.savedVodRepos)
+        payload.secureDnsModeId?.let {
+            val m = SecureDnsMode.fromId(it)
+            AppSecureDns.mode = m
+            preferences.setSecureDnsMode(m)
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        tvCloudPairingJob?.cancel()
         stopTvCompanionServer()
         if (!BuildConfig.IS_TV_FLAVOR) {
             PlaybackKeepAliveService.stop(getApplication())

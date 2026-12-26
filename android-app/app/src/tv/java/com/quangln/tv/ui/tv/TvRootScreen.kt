@@ -95,6 +95,9 @@ import com.quangln.tv.ui.shared.LiveTvVietsubCaptionOverlay
 import com.quangln.tv.ui.shared.LunarCalendarUtil
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.core.vod.VodEmbedRequest
+import com.quangln.tv.core.vod.VodWatchProgress
+import com.quangln.tv.core.vod.VodWatchProgressRules
+import com.quangln.tv.ui.shared.VodUpNextCountdownOverlay
 import com.quangln.tv.ui.shared.VideoSlotSurface
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.shared.VodSubtitleCaptionBar
@@ -200,16 +203,23 @@ fun TvRootScreen(
     val playVodSessionAt: (TvVodPlaybackSession, Int) -> Unit = { session, idx ->
         val ep = session.episodes.getOrNull(idx)
         if (ep != null) {
-            activeVodSession = session.copy(currentIndex = idx)
+            val resumeMs = if (idx == session.currentIndex) session.resumePositionMs else 0L
+            activeVodSession = session.copy(currentIndex = idx, resumePositionMs = 0L)
             showVodEpisodePicker = false
             showVodQualityPicker = false
-            viewModel.selectChannel(session.item.toPlaybackChannel(ep))
+            if (resumeMs > 1_000L) {
+                viewModel.selectChannelWithResume(session.item.toPlaybackChannel(ep), resumeMs, 0)
+            } else {
+                viewModel.selectChannel(session.item.toPlaybackChannel(ep))
+            }
             overlayMode = TvOverlayMode.NONE
             showChannelOsd = true
             vodHudInteractionTick++
             vodActionHint = "▶ ${ep.label.substringAfter("] ").trim()}"
         }
     }
+    var tvUpNextSec by remember { mutableStateOf<Int?>(null) }
+    var tvUpNextCancelledUrl by remember { mutableStateOf<String?>(null) }
 
     val rootFocusRequester = remember { FocusRequester() }
     val vodPlayPauseFocus = remember { FocusRequester() }
@@ -243,6 +253,56 @@ fun TvRootScreen(
         if (vodActionHint != null) {
             delay(2000)
             vodActionHint = null
+        }
+    }
+
+    LaunchedEffect(activeVodSession?.item?.id, activeVodSession?.currentIndex, isVodPlayback) {
+        val sess = activeVodSession ?: return@LaunchedEffect
+        val ep = sess.episodes.getOrNull(sess.currentIndex) ?: return@LaunchedEffect
+        if (!isVodPlayback) return@LaunchedEffect
+        while (true) {
+            delay(5_000L)
+            val s0 = viewModel.playerUiState.value.slotStates.firstOrNull() ?: continue
+            if (s0.channel?.id?.startsWith("vod_") == true && s0.durationMs > 0L) {
+                viewModel.recordVodWatchProgress(
+                    item = sess.item,
+                    episodeIndex = sess.currentIndex,
+                    episodeLabel = ep.label,
+                    episodeUrl = ep.url,
+                    positionMs = s0.positionMs,
+                    durationMs = s0.durationMs
+                )
+            }
+        }
+    }
+
+    val tvUpNextPair = remember(activeVodSession?.episodes, activeVodSession?.currentIndex) {
+        val sess = activeVodSession ?: return@remember null
+        val curEp = sess.episodes.getOrNull(sess.currentIndex) ?: return@remember null
+        VodWatchProgressRules.computeUpNextEpisode(sess.episodes, curEp.url)
+    }
+    LaunchedEffect(activeSlotState.positionMs, activeSlotState.durationMs, activeSlotState.isEnded, tvUpNextPair?.second?.url, tvUpNextCancelledUrl, isVodPlayback) {
+        val sess = activeVodSession
+        val curEp = sess?.episodes?.getOrNull(sess.currentIndex)
+        val cand = tvUpNextPair
+        if (!isVodPlayback || sess == null || curEp == null || cand == null || tvUpNextCancelledUrl == curEp.url) {
+            if (tvUpNextSec != null) tvUpNextSec = null
+            return@LaunchedEffect
+        }
+        val dur = activeSlotState.durationMs
+        val pos = activeSlotState.positionMs
+        val nearEnd = activeSlotState.isEnded || (dur > 30_000L && dur - pos in 0L..VodWatchProgressRules.UP_NEXT_TRIGGER_REMAINING_MS)
+        if (nearEnd && tvUpNextSec == null) {
+            var left = VodWatchProgressRules.UP_NEXT_COUNTDOWN_SEC
+            while (left > 0) {
+                tvUpNextSec = left
+                delay(1_000L)
+                left--
+            }
+            tvUpNextSec = null
+            playVodSessionAt(sess, cand.first)
+        } else if (!nearEnd && tvUpNextSec != null) {
+            tvUpNextSec = null
         }
     }
 
@@ -923,6 +983,27 @@ fun TvRootScreen(
         }
 
         // 5.1 Kho Phim VOD (MacCMS + KKPhim + NguonC + OPhim API)
+        if (tvUpNextSec != null && tvUpNextPair != null && activeVodSession != null && overlayMode == TvOverlayMode.NONE) {
+            val sess = activeVodSession!!
+            val curEpUrl = sess.episodes.getOrNull(sess.currentIndex)?.url
+            VodUpNextCountdownOverlay(
+                nextEpisodeLabel = tvUpNextPair.second.label,
+                secondsRemaining = tvUpNextSec ?: 0,
+                accent = colors.accent,
+                isTv = true,
+                onPlayNow = {
+                    tvUpNextSec = null
+                    playVodSessionAt(sess, tvUpNextPair.first)
+                },
+                onCancel = {
+                    tvUpNextCancelledUrl = curEpUrl
+                    tvUpNextSec = null
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 28.dp, bottom = 92.dp)
+            )
+        }
         if (overlayMode == TvOverlayMode.VOD) {
             val lazyVodVm = remember { getVodViewModel() }
             TvVodOverlay(

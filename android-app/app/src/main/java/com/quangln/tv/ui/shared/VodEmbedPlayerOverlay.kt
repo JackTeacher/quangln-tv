@@ -79,6 +79,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.player.StripchatMouflonDecryptor
 import com.quangln.tv.core.vod.VodEmbedRequest
 import com.quangln.tv.core.vod.VodEpisode
 import com.quangln.tv.core.vod.VodItem
@@ -294,6 +295,7 @@ fun VodEmbedPlayerOverlay(
                     }
                 },
                 onSwitchToExoPlayer = { directUrl ->
+                    val normalizedUrl = StripchatMouflonDecryptor.normalizeSniffedUrl(directUrl)
                     val currentPageUrl = webViewHolder[0]?.url.orEmpty().ifBlank { loadedUrlHolder[0].orEmpty() }.ifBlank { request.episode.url }
                     val wvUa = webViewHolder[0]?.settings?.userAgentString.orEmpty().ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
                     val effectiveHdrs = detectedStreamHeaders.ifEmpty {
@@ -302,7 +304,7 @@ fun VodEmbedPlayerOverlay(
                             reqHeaders = emptyMap(),
                             currentPageUrl = currentPageUrl,
                             webViewUserAgent = wvUa,
-                            reqUrl = directUrl
+                            reqUrl = normalizedUrl
                         )
                     }
                     val explicitRef = effectiveHdrs.entries
@@ -311,7 +313,7 @@ fun VodEmbedPlayerOverlay(
                         ?: extractOriginUrl(currentPageUrl).ifBlank { currentPageUrl }
                     val directChannel = request.item.toPlaybackChannel(
                         episode = request.episode.copy(
-                            url = directUrl,
+                            url = normalizedUrl,
                             streamType = detectedStreamType,
                             headers = effectiveHdrs,
                             skipDefaultReferer = true
@@ -656,8 +658,18 @@ fun VodEmbedPlayerOverlay(
                                     WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                                 }
                             }
+                            val pathLowerForJs = reqUrl.substringBefore('?').lowercase(Locale.US)
+                            if (pathLowerForJs.endsWith(".js") && reqUrl.contains("doppio", ignoreCase = true)) {
+                                StripchatMouflonDecryptor.rememberDoppioJsUrl(reqUrl)
+                            }
                             val sniffedType = detectSniffedStreamType(reqUrl)
-                            if (sniffedType != null && (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffedType == "hls"))) {
+                            val shouldUpdateSniff = sniffedType != null && shouldReplaceSniffedStream(
+                                currentUrl = detectedM3u8Url,
+                                currentType = detectedStreamType,
+                                candidateUrl = reqUrl,
+                                candidateType = sniffedType
+                            )
+                            if (shouldUpdateSniff) {
                                 val pageUrl = loadedUrlHolder[0].orEmpty().ifBlank { request.episode.url }
                                 val wvUa = customUserAgent.ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
                                 val mergedHdrs = mergeSniffedHeaders(
@@ -668,7 +680,13 @@ fun VodEmbedPlayerOverlay(
                                     reqUrl = reqUrl
                                 )
                                 mainHandler.post {
-                                    if (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffedType == "hls")) {
+                                    if (shouldReplaceSniffedStream(
+                                            currentUrl = detectedM3u8Url,
+                                            currentType = detectedStreamType,
+                                            candidateUrl = reqUrl,
+                                            candidateType = sniffedType!!
+                                        )
+                                    ) {
                                         detectedM3u8Url = reqUrl
                                         detectedStreamType = sniffedType
                                         detectedStreamHeaders = mergedHdrs
@@ -763,6 +781,7 @@ fun VodEmbedPlayerOverlay(
                 hasRotateToggle = onToggleFullscreen != null,
                 onRotate = { handleRotateAction() },
                 onSwitchToExoPlayer = { directUrl ->
+                    val normalizedUrl = StripchatMouflonDecryptor.normalizeSniffedUrl(directUrl)
                     val currentPageUrl = webViewHolder[0]?.url.orEmpty().ifBlank { loadedUrlHolder[0].orEmpty() }.ifBlank { request.episode.url }
                     val wvUa = webViewHolder[0]?.settings?.userAgentString.orEmpty().ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
                     val effectiveHdrs = detectedStreamHeaders.ifEmpty {
@@ -771,7 +790,7 @@ fun VodEmbedPlayerOverlay(
                             reqHeaders = emptyMap(),
                             currentPageUrl = currentPageUrl,
                             webViewUserAgent = wvUa,
-                            reqUrl = directUrl
+                            reqUrl = normalizedUrl
                         )
                     }
                     val explicitRef = effectiveHdrs.entries
@@ -780,7 +799,7 @@ fun VodEmbedPlayerOverlay(
                         ?: extractOriginUrl(currentPageUrl).ifBlank { currentPageUrl }
                     val directChannel = request.item.toPlaybackChannel(
                         episode = request.episode.copy(
-                            url = directUrl,
+                            url = normalizedUrl,
                             streamType = detectedStreamType,
                             headers = effectiveHdrs,
                             skipDefaultReferer = true
@@ -921,19 +940,56 @@ internal fun isBlockedAdRequest(
         "okfun88" in lower
 }
 
-private fun detectSniffedStreamType(rawUrl: String): String? {
+internal fun detectSniffedStreamType(rawUrl: String): String? {
     if (!rawUrl.startsWith("http", ignoreCase = true)) return null
     val lower = rawUrl.lowercase(Locale.US)
-    val pathOnly = lower.substringBefore('?')
+    val pathOnly = lower.substringBefore('?').substringBefore('#')
     if ("/ads/" in lower || "/cpa/" in lower || "advert" in lower || "vast" in lower || "preroll" in lower || "doubleclick" in lower) return null
     return when {
         ".m3u8" in lower || ("/manifest-s1/" in lower && pathOnly.endsWith(".vl")) || pathOnly.endsWith(".vl") -> "hls"
         "googlevideo.com/videoplayback" in lower -> "mp4"
         pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm") -> {
-            if ("thumb" in lower || "preview" in lower || "ad_" in lower) null else "mp4"
+            if ("thumb" in lower ||
+                "preview" in lower ||
+                "ad_" in lower ||
+                pathOnly.endsWith("/media.mp4") ||
+                pathOnly == "media.mp4" ||
+                "_init_" in pathOnly ||
+                "_init." in pathOnly ||
+                ".doppiocdn." in lower
+            ) {
+                null
+            } else {
+                "mp4"
+            }
         }
         else -> null
     }
+}
+
+private fun shouldReplaceSniffedStream(
+    currentUrl: String?,
+    currentType: String,
+    candidateUrl: String,
+    candidateType: String
+): Boolean {
+    if (currentUrl == null) return true
+    if (currentType != "hls" && candidateType == "hls") return true
+    if (currentType == "hls" && candidateType == "hls") {
+        val curLower = currentUrl.lowercase(Locale.US)
+        val candLower = candidateUrl.lowercase(Locale.US)
+        if (".doppiocdn." in curLower && ".doppiocdn." in candLower) {
+            fun score(u: String): Int {
+                var s = 0
+                if ("blurred" !in u) s += 10
+                if ("/master/" in u) s += 4
+                if ("psch=" in u && "pkey=" in u) s += 3
+                return s
+            }
+            return score(candLower) > score(curLower)
+        }
+    }
+    return false
 }
 
 private fun isLikelyEmbedPlayerUrl(rawUrl: String): Boolean {

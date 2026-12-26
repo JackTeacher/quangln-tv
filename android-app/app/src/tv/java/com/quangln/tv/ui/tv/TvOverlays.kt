@@ -101,6 +101,7 @@ fun TvSettingsOverlay(
     val tvCompanionUrl by viewModel.tvCompanionUrl.collectAsStateWithLifecycle()
 
     var showQrModal by remember { mutableStateOf(false) }
+    var showCloudQrModal by remember { mutableStateOf(false) }
     var vodPinFlow by remember { mutableStateOf<String?>(null) }
     val firstFocus = remember { FocusRequester() }
     val modalCloseFocus = remember { FocusRequester() }
@@ -112,9 +113,13 @@ fun TvSettingsOverlay(
         }
     }
 
-    BackHandler(enabled = showQrModal || vodPinFlow != null) {
+    BackHandler(enabled = showQrModal || showCloudQrModal || vodPinFlow != null) {
         when {
             vodPinFlow != null -> vodPinFlow = null
+            showCloudQrModal -> {
+                viewModel.cancelTvCloudQrPairing()
+                showCloudQrModal = false
+            }
             showQrModal -> showQrModal = false
         }
     }
@@ -459,6 +464,21 @@ fun TvSettingsOverlay(
                 }
 
                 item {
+                    TvSecureDnsSection(
+                        currentMode = settings.secureDnsMode,
+                        onSelectMode = { viewModel.setSecureDnsMode(it) }
+                    )
+                }
+
+                item {
+                    TvCloudSyncSection(
+                        viewModel = viewModel,
+                        config = settings.cloudSyncConfig,
+                        onOpenQrLogin = { showCloudQrModal = true }
+                    )
+                }
+
+                item {
                     TvMenuActionRow(
                         title = "Kết nối Điện thoại (Mã QR & Remote Wi-Fi)",
                         subtitle = "Quét QR hoặc nhập IP từ điện thoại cùng Wi-Fi để điều khiển D-Pad & đồng bộ Yêu thích",
@@ -580,6 +600,14 @@ fun TvSettingsOverlay(
                 }
             }
             }
+        }
+
+        if (showCloudQrModal) {
+            TvCloudQrLoginDialog(
+                viewModel = viewModel,
+                isLoggedIn = settings.cloudSyncConfig.isLoggedIn,
+                onClose = { showCloudQrModal = false }
+            )
         }
 
         if (showQrModal) {

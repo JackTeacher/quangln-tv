@@ -15,6 +15,11 @@ import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+internal class PimpBunnySessionRequiredException(
+    val targetUrl: String,
+    message: String
+) : java.io.IOException(message)
+
 data class PimpBunnyAccountSyncResult(
     val loggedIn: Boolean,
     val userId: String = "",
@@ -49,8 +54,9 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
         val parsed = if (html.isNotEmpty()) parsePopularTagsFromHtml(html) else emptyList()
         if (parsed.isNotEmpty()) {
             tagsCache[origin] = parsed
+            return parsed
         }
-        return parsed
+        return FALLBACK_POPULAR_TAGS
     }
 
     fun fetchList(
@@ -63,7 +69,7 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
         val origin = normalizeSiteRoot(rawUrl)
         val safePage = page.coerceAtLeast(1)
         val url = buildListUrl(origin, safePage, categoryId, keyword, filter)
-        val html = getHtml(url, origin)
+        val (_, html) = getHtmlWithFinalUrl(url, origin, throwOnChallenge = true)
         if (html.isEmpty()) {
             error("Không kết nối được PimpBunny (có thể bị chặn mạng hoặc HTTP 403)")
         }
@@ -268,33 +274,74 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
         parts.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }.getOrDefault("")
 
-    private fun getHtml(url: String, origin: String): String = getHtmlWithFinalUrl(url, origin).second
+    private fun getHtml(url: String, origin: String): String =
+        getHtmlWithFinalUrl(url, origin, throwOnChallenge = false).second
 
-    private fun getHtmlWithFinalUrl(url: String, origin: String): Pair<String, String> {
-        val builder = Request.Builder()
-            .url(url)
-            .header("User-Agent", DESKTOP_CHROME_UA)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .header("Accept-Language", "en-US,en;q=0.9")
-            .header("Referer", "$origin/")
+    private fun saveResponseCookies(finalUrl: String, cookies: List<String>) {
+        if (cookies.isEmpty()) return
+        runCatching {
+            val cm = CookieManager.getInstance()
+            cookies.forEach { cookie ->
+                if (cookie.isNotBlank()) cm.setCookie(finalUrl, cookie)
+            }
+        }
+    }
+
+    private fun getHtmlWithFinalUrl(
+        url: String,
+        origin: String,
+        throwOnChallenge: Boolean = false
+    ): Pair<String, String> {
         val cookies = readWebViewCookies(url, origin)
-        if (cookies.isNotBlank()) builder.header("Cookie", cookies)
-        val req = builder.build()
-        for (attempt in 0..1) {
-            val res = runCatching {
+        val primaryUa = if (cookies.isNotBlank()) VodWebPageResolver.MOBILE_CHROME_UA else DESKTOP_CHROME_UA
+        val altUa = if (primaryUa == VodWebPageResolver.MOBILE_CHROME_UA) DESKTOP_CHROME_UA else VodWebPageResolver.MOBILE_CHROME_UA
+        val uaPlan = listOf(primaryUa, altUa)
+
+        var lastChallengeUrl: String? = null
+        for ((attempt, ua) in uaPlan.withIndex()) {
+            val builder = Request.Builder()
+                .url(url)
+                .header("User-Agent", ua)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .header("Referer", "$origin/")
+            if (cookies.isNotBlank()) builder.header("Cookie", cookies)
+            val req = builder.build()
+            val outcome = runCatching {
                 client.newCall(req).execute().use { resp ->
                     val finalUrl = resp.request.url.toString()
-                    if (resp.isSuccessful) {
-                        finalUrl to resp.body?.string().orEmpty()
-                    } else if (resp.code in 500..599 && attempt == 0) {
-                        null
-                    } else {
-                        finalUrl to ""
+                    val code = resp.code
+                    val challengeHdr = resp.header("CDN-Challenge").orEmpty()
+                    val setCookies = resp.headers("Set-Cookie")
+                    val body = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful || setCookies.any { it.contains("bunny_shield_id_", ignoreCase = true) }) {
+                        saveResponseCookies(finalUrl, setCookies)
+                    }
+                    when {
+                        isBunnyShieldChallenge(code, challengeHdr, body) -> {
+                            lastChallengeUrl = finalUrl.ifBlank { url }
+                            Triple(finalUrl, "", true)
+                        }
+                        resp.isSuccessful && body.isNotEmpty() -> {
+                            Triple(finalUrl, body, false)
+                        }
+                        else -> Triple(finalUrl, "", false)
                     }
                 }
             }.getOrNull()
-            if (res != null && res.second.isNotEmpty()) return res
-            if (attempt == 0) runCatching { Thread.sleep(350L) }
+            if (outcome != null && outcome.second.isNotEmpty()) {
+                return outcome.first to outcome.second
+            }
+            if (outcome?.third == true) {
+                break
+            }
+            if (attempt == 0) runCatching { Thread.sleep(300L) }
+        }
+        if (throwOnChallenge && lastChallengeUrl != null) {
+            throw PimpBunnySessionRequiredException(
+                targetUrl = lastChallengeUrl!!,
+                message = "Trang cần xác minh trình duyệt (Bunny Shield) — bấm Mở trình duyệt xác minh để tiếp tục"
+            )
         }
         return url to ""
     }
@@ -338,7 +385,7 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
             RegexOption.IGNORE_CASE
         )
         private val MODEL_ANCHOR_REGEX = Regex(
-            """<a[^>]+href="(/(?:models|onlyfans-creators)/([a-z0-9\-_]+)/)"[^>]*>([\s\S]{0,900}?)</a>""",
+            """<a[^>]+href="(/(?:models|onlyfans-creators|male-models)/([a-z0-9\-_]+)/)"[^>]*>([\s\S]{0,900}?)</a>""",
             RegexOption.IGNORE_CASE
         )
         private val IMG_SRC_REGEX = Regex("""<img[^>]+src="([^"]+)"""", RegexOption.IGNORE_CASE)
@@ -375,6 +422,46 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
             VodCategory("pbcat:anal", "Anal"),
             VodCategory("pbcat:outdoor", "Outdoor")
         )
+
+        internal val FALLBACK_POPULAR_TAGS: List<VodFacetOption> = listOf(
+            VodFacetOption("4k", "4K"),
+            VodFacetOption("exclusive", "Exclusive"),
+            VodFacetOption("asian", "Asian"),
+            VodFacetOption("big-boobs", "Big Boobs"),
+            VodFacetOption("blowjob", "Blowjob"),
+            VodFacetOption("cosplay", "Cosplay"),
+            VodFacetOption("latina", "Latina"),
+            VodFacetOption("lesbian", "Lesbian"),
+            VodFacetOption("milf", "MILF"),
+            VodFacetOption("anal", "Anal"),
+            VodFacetOption("outdoor", "Outdoor"),
+            VodFacetOption("teen", "Teen"),
+            VodFacetOption("blonde", "Blonde"),
+            VodFacetOption("brunette", "Brunette"),
+            VodFacetOption("pov", "POV"),
+            VodFacetOption("solo", "Solo"),
+            VodFacetOption("threesome", "Threesome"),
+            VodFacetOption("creampie", "Creampie"),
+            VodFacetOption("lingerie", "Lingerie"),
+            VodFacetOption("massage", "Massage"),
+            VodFacetOption("redhead", "Redhead"),
+            VodFacetOption("petite", "Petite"),
+            VodFacetOption("ebony", "Ebony"),
+            VodFacetOption("squirt", "Squirt")
+        )
+
+        internal fun isBunnyShieldChallenge(
+            statusCode: Int,
+            challengeHeader: String,
+            body: String
+        ): Boolean {
+            if (challengeHeader.trim().equals("true", ignoreCase = true)) return true
+            if (statusCode != 403) return false
+            val lower = body.lowercase(Locale.US)
+            return "bunny-shield" in lower ||
+                "shield-challenge" in lower ||
+                "establishing a secure connection" in lower
+        }
 
         fun isPimpBunnyUrl(rawUrl: String): Boolean {
             val lower = rawUrl.trim().lowercase(Locale.US)

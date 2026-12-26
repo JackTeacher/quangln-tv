@@ -16,6 +16,37 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 const val FOLLOWING_GRID_PAGE_SIZE = 16
 
+data class VodSocialFeedState(
+    val discoverModels: List<VodFollowedModel> = emptyList(),
+    val discoverModelsLoading: Boolean = false,
+    val discoverModelsPage: Int = 0,
+    val discoverModelsHasMore: Boolean = false,
+    val discoverModelsLoadingMore: Boolean = false,
+    val followingFeedItems: List<VodItem> = emptyList(),
+    val followingFeedLoading: Boolean = false,
+    val followingFeedError: String? = null,
+    val followingFeedPage: Int = 0,
+    val followingFeedTotalPages: Int = 1,
+    val followingFeedTotalItems: Int = 0,
+    val followingSelectedModelName: String? = null,
+    val followingFeedHasMore: Boolean = false,
+    val followingFeedNextUrl: String? = null,
+    val followingFeedLoadingMore: Boolean = false,
+    val followingUsingDirectWebFeed: Boolean = false,
+    val followingLastScannedPage: Int = 1,
+    val followingFeedLastHtmlHash: Int? = null,
+    val followingScanningBatch: Boolean = false,
+    val webFollowSyncing: Boolean = false,
+    val webFollowLoggedIn: Boolean = false,
+    val webFollowStatusNote: String? = null,
+    val discoveredFollowingUrl: String? = null,
+    val modelSearchQuery: String = "",
+    val modelSearchResults: List<VodFollowedModel> = emptyList(),
+    val modelSearchLoading: Boolean = false,
+    val modelSearchError: String? = null,
+    val generalSearchMatchedModels: List<VodFollowedModel> = emptyList()
+)
+
 data class VodUiState(
     val activeSourceId: String = "",
     val activeSourceName: String = "",
@@ -67,38 +98,41 @@ data class VodUiState(
     val activeModelFilter: VodFollowedModel? = null,
     val activeWebsiteFilter: String? = null,
     val availableWebsites: List<String> = DEFAULT_LCR_WEBSITES,
-    val discoverModels: List<VodFollowedModel> = emptyList(),
-    val discoverModelsLoading: Boolean = false,
-    val discoverModelsPage: Int = 0,
-    val discoverModelsHasMore: Boolean = false,
-    val discoverModelsLoadingMore: Boolean = false,
-    val followingFeedItems: List<VodItem> = emptyList(),
-    val followingFeedLoading: Boolean = false,
-    val followingFeedError: String? = null,
-    val followingFeedPage: Int = 0,
-    val followingFeedTotalPages: Int = 1,
-    val followingFeedTotalItems: Int = 0,
-    val followingSelectedModelName: String? = null,
-    val followingFeedHasMore: Boolean = false,
-    val followingFeedNextUrl: String? = null,
-    val followingFeedLoadingMore: Boolean = false,
-    val followingUsingDirectWebFeed: Boolean = false,
-    val followingLastScannedPage: Int = 1,
-    val followingFeedLastHtmlHash: Int? = null,
-    val followingScanningBatch: Boolean = false,
-    val webFollowSyncing: Boolean = false,
-    val webFollowLoggedIn: Boolean = false,
-    val webFollowStatusNote: String? = null,
-    val discoveredFollowingUrl: String? = null,
-    val modelSearchQuery: String = "",
-    val modelSearchResults: List<VodFollowedModel> = emptyList(),
-    val modelSearchLoading: Boolean = false,
-    val modelSearchError: String? = null,
-    val generalSearchMatchedModels: List<VodFollowedModel> = emptyList(),
+    val social: VodSocialFeedState = VodSocialFeedState(),
     val videoLibraryFilter: VideoLibraryFilterState = VideoLibraryFilterState(),
     val stripchatFilter: StripchatFilterState = StripchatFilterState(),
     val pimpBunnyFilter: PimpBunnyFilterState = PimpBunnyFilterState()
 ) {
+
+    val discoverModels: List<VodFollowedModel> get() = social.discoverModels
+    val discoverModelsLoading: Boolean get() = social.discoverModelsLoading
+    val discoverModelsPage: Int get() = social.discoverModelsPage
+    val discoverModelsHasMore: Boolean get() = social.discoverModelsHasMore
+    val discoverModelsLoadingMore: Boolean get() = social.discoverModelsLoadingMore
+    val followingFeedItems: List<VodItem> get() = social.followingFeedItems
+    val followingFeedLoading: Boolean get() = social.followingFeedLoading
+    val followingFeedError: String? get() = social.followingFeedError
+    val followingFeedPage: Int get() = social.followingFeedPage
+    val followingFeedTotalPages: Int get() = social.followingFeedTotalPages
+    val followingFeedTotalItems: Int get() = social.followingFeedTotalItems
+    val followingSelectedModelName: String? get() = social.followingSelectedModelName
+    val followingFeedHasMore: Boolean get() = social.followingFeedHasMore
+    val followingFeedNextUrl: String? get() = social.followingFeedNextUrl
+    val followingFeedLoadingMore: Boolean get() = social.followingFeedLoadingMore
+    val followingUsingDirectWebFeed: Boolean get() = social.followingUsingDirectWebFeed
+    val followingLastScannedPage: Int get() = social.followingLastScannedPage
+    val followingFeedLastHtmlHash: Int? get() = social.followingFeedLastHtmlHash
+    val followingScanningBatch: Boolean get() = social.followingScanningBatch
+    val webFollowSyncing: Boolean get() = social.webFollowSyncing
+    val webFollowLoggedIn: Boolean get() = social.webFollowLoggedIn
+    val webFollowStatusNote: String? get() = social.webFollowStatusNote
+    val discoveredFollowingUrl: String? get() = social.discoveredFollowingUrl
+    val modelSearchQuery: String get() = social.modelSearchQuery
+    val modelSearchResults: List<VodFollowedModel> get() = social.modelSearchResults
+    val modelSearchLoading: Boolean get() = social.modelSearchLoading
+    val modelSearchError: String? get() = social.modelSearchError
+    val generalSearchMatchedModels: List<VodFollowedModel> get() = social.generalSearchMatchedModels
+
     val canLoadMore: Boolean
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
 
@@ -249,34 +283,36 @@ class VodViewModel(
                 searchingAlternatives = false,
                 activeWebsiteFilter = null,
                 availableWebsites = DEFAULT_LCR_WEBSITES,
-                discoverModels = emptyList(),
-                discoverModelsLoading = false,
-                discoverModelsPage = 0,
-                discoverModelsHasMore = false,
-                discoverModelsLoadingMore = false,
-                followingFeedItems = emptyList(),
-                followingFeedLoading = false,
-                followingFeedError = null,
-                followingFeedPage = 0,
-                followingFeedTotalPages = 1,
-                followingFeedTotalItems = 0,
-                followingSelectedModelName = null,
-                followingFeedHasMore = false,
-                followingFeedNextUrl = null,
-                followingFeedLoadingMore = false,
-                followingUsingDirectWebFeed = false,
-                followingLastScannedPage = 1,
-                followingFeedLastHtmlHash = null,
-                followingScanningBatch = false,
-                webFollowSyncing = false,
-                webFollowLoggedIn = false,
-                webFollowStatusNote = null,
-                discoveredFollowingUrl = null,
-                modelSearchQuery = "",
-                modelSearchResults = emptyList(),
-                modelSearchLoading = false,
-                modelSearchError = null,
-                generalSearchMatchedModels = emptyList()
+                social = prev.social.copy(
+                    discoverModels = emptyList(),
+                    discoverModelsLoading = false,
+                    discoverModelsPage = 0,
+                    discoverModelsHasMore = false,
+                    discoverModelsLoadingMore = false,
+                    followingFeedItems = emptyList(),
+                    followingFeedLoading = false,
+                    followingFeedError = null,
+                    followingFeedPage = 0,
+                    followingFeedTotalPages = 1,
+                    followingFeedTotalItems = 0,
+                    followingSelectedModelName = null,
+                    followingFeedHasMore = false,
+                    followingFeedNextUrl = null,
+                    followingFeedLoadingMore = false,
+                    followingUsingDirectWebFeed = false,
+                    followingLastScannedPage = 1,
+                    followingFeedLastHtmlHash = null,
+                    followingScanningBatch = false,
+                    webFollowSyncing = false,
+                    webFollowLoggedIn = false,
+                    webFollowStatusNote = null,
+                    discoveredFollowingUrl = null,
+                    modelSearchQuery = "",
+                    modelSearchResults = emptyList(),
+                    modelSearchLoading = false,
+                    modelSearchError = null,
+                    generalSearchMatchedModels = emptyList()
+                )
             )
             return
         }
@@ -328,37 +364,39 @@ class VodViewModel(
             activeModelFilter = null,
             activeWebsiteFilter = null,
             availableWebsites = DEFAULT_LCR_WEBSITES,
-            discoverModels = emptyList(),
-            discoverModelsLoading = false,
-            discoverModelsPage = 0,
-            discoverModelsHasMore = false,
-            discoverModelsLoadingMore = false,
-            followingFeedItems = emptyList(),
-            followingFeedLoading = false,
-            followingFeedError = null,
-            followingFeedPage = 0,
-            followingFeedTotalPages = 1,
-            followingFeedTotalItems = 0,
-            followingSelectedModelName = null,
-            followingFeedHasMore = false,
-            followingFeedNextUrl = null,
-            followingFeedLoadingMore = false,
-            followingUsingDirectWebFeed = false,
-            followingLastScannedPage = 1,
-            followingFeedLastHtmlHash = null,
-            followingScanningBatch = false,
-            webFollowSyncing = false,
-            webFollowLoggedIn = false,
-            webFollowStatusNote = null,
-            discoveredFollowingUrl = null,
-            modelSearchQuery = "",
-            modelSearchResults = emptyList(),
-            modelSearchLoading = false,
-            modelSearchError = null,
-            generalSearchMatchedModels = emptyList(),
             videoLibraryFilter = VideoLibraryFilterState(enabled = isVideoLib),
             stripchatFilter = StripchatFilterState(enabled = isStripchat),
-            pimpBunnyFilter = PimpBunnyFilterState(enabled = isPimpBunny)
+            pimpBunnyFilter = PimpBunnyFilterState(enabled = isPimpBunny),
+            social = prev.social.copy(
+                discoverModels = emptyList(),
+                discoverModelsLoading = false,
+                discoverModelsPage = 0,
+                discoverModelsHasMore = false,
+                discoverModelsLoadingMore = false,
+                followingFeedItems = emptyList(),
+                followingFeedLoading = false,
+                followingFeedError = null,
+                followingFeedPage = 0,
+                followingFeedTotalPages = 1,
+                followingFeedTotalItems = 0,
+                followingSelectedModelName = null,
+                followingFeedHasMore = false,
+                followingFeedNextUrl = null,
+                followingFeedLoadingMore = false,
+                followingUsingDirectWebFeed = false,
+                followingLastScannedPage = 1,
+                followingFeedLastHtmlHash = null,
+                followingScanningBatch = false,
+                webFollowSyncing = false,
+                webFollowLoggedIn = false,
+                webFollowStatusNote = null,
+                discoveredFollowingUrl = null,
+                modelSearchQuery = "",
+                modelSearchResults = emptyList(),
+                modelSearchLoading = false,
+                modelSearchError = null,
+                generalSearchMatchedModels = emptyList()
+            )
         )
         if (isSpa) return
 
@@ -387,6 +425,7 @@ class VodViewModel(
         }
         if (isPimpBunny) {
             loadPimpBunnyPopularTags(targetSource.id, targetSource.baseUrl)
+            loadPimpBunnyModels(VodPimpBunnyModelType.VERIFIED)
         }
         refresh()
     }
@@ -501,7 +540,9 @@ class VodViewModel(
                 loadingMore = false,
                 items = emptyList(),
                 error = null,
-                generalSearchMatchedModels = emptyList()
+                social = s.social.copy(
+                    generalSearchMatchedModels = emptyList()
+                )
             )
             return
         }
@@ -516,7 +557,9 @@ class VodViewModel(
             loadingMore = false,
             error = null,
             isMultiSourceResult = useMultiSearch,
-            generalSearchMatchedModels = emptyList()
+            social = s.social.copy(
+                generalSearchMatchedModels = emptyList()
+            )
         )
 
         if (useMultiSearch) {
@@ -608,15 +651,25 @@ class VodViewModel(
                     _state.value.categories
                 }
                 val updatedCats = maybeAppendScannedQuayLenCategory(baseCats, instantItems)
-                val updatedHealth = VodSourceHealth(
-                    sourceId = s.activeSourceId,
-                    status = if (ping <= 950) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
-                    pingMs = ping,
-                    protocolLabel = repository.detectProtocolLabelSync(s.customApiUrl).ifBlank { "MacCMS" },
-                    totalItems = page.total.coerceAtLeast(page.items.size),
-                    categoryCount = updatedCats.size,
-                    checkedAtMs = System.currentTimeMillis()
-                )
+                val isEmptyDefaultHome = s.keyword.isBlank() &&
+                    s.selectedCategoryId == "all" &&
+                    page.items.isEmpty() &&
+                    page.total == 0 &&
+                    updatedCats.size <= 1
+                val nextHealthMap = if (!isEmptyDefaultHome) {
+                    val updatedHealth = VodSourceHealth(
+                        sourceId = s.activeSourceId,
+                        status = if (ping <= 950) VodHealthStatus.ALIVE else VodHealthStatus.SLOW,
+                        pingMs = ping,
+                        protocolLabel = repository.detectProtocolLabelSync(s.customApiUrl).ifBlank { "MacCMS" },
+                        totalItems = page.total.coerceAtLeast(page.items.size),
+                        categoryCount = updatedCats.size,
+                        checkedAtMs = System.currentTimeMillis()
+                    )
+                    _state.value.healthMap + (s.activeSourceId to updatedHealth)
+                } else {
+                    _state.value.healthMap
+                }
                 val mergedWebsites = if (s.isHtmlNativeSource) {
                     val existingLower = _state.value.availableWebsites.mapTo(HashSet()) { it.lowercase() }
                     val extras = instantItems.mapNotNull { it.siteName.trim().takeIf(String::isNotBlank) }
@@ -635,7 +688,7 @@ class VodViewModel(
                     error = null,
                     sessionVerificationUrl = null,
                     availableWebsites = mergedWebsites,
-                    healthMap = _state.value.healthMap + (s.activeSourceId to updatedHealth)
+                    healthMap = nextHealthMap
                 )
                 if (!s.isHtmlNativeSource) {
                     if (shouldUpdateCats || updatedCats.any { translator.detectForeignScriptLang(it.name) != null }) {
@@ -649,6 +702,16 @@ class VodViewModel(
                         it.copy(
                             loading = false,
                             error = null,
+                            sessionVerificationUrl = err.targetUrl
+                        )
+                    }
+                    return@launch
+                }
+                if (err is PimpBunnySessionRequiredException) {
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            error = err.message,
                             sessionVerificationUrl = err.targetUrl
                         )
                     }
@@ -805,10 +868,16 @@ class VodViewModel(
                     launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, instantPageItems)
                 }
             }.onFailure { err ->
-                if (err is LiveCamRipsSessionRequiredException) {
-                    _state.update { it.copy(loadingMore = false, sessionVerificationUrl = err.targetUrl) }
-                } else {
-                    _state.value = _state.value.copy(loadingMore = false)
+                when (err) {
+                    is LiveCamRipsSessionRequiredException -> {
+                        _state.update { it.copy(loadingMore = false, sessionVerificationUrl = err.targetUrl) }
+                    }
+                    is PimpBunnySessionRequiredException -> {
+                        _state.update { it.copy(loadingMore = false, sessionVerificationUrl = err.targetUrl) }
+                    }
+                    else -> {
+                        _state.value = _state.value.copy(loadingMore = false)
+                    }
                 }
             }
         }
@@ -944,11 +1013,13 @@ class VodViewModel(
                 activeTagFilter = null,
                 activeModelFilter = null,
                 keyword = "",
-                generalSearchMatchedModels = emptyList(),
                 detail = null,
                 items = emptyList(),
                 page = 0,
-                error = null
+                error = null,
+                social = it.social.copy(
+                    generalSearchMatchedModels = emptyList()
+                )
             )
         }
         refresh()
@@ -998,11 +1069,13 @@ class VodViewModel(
                 activeTagFilter = null,
                 activeWebsiteFilter = null,
                 keyword = "",
-                generalSearchMatchedModels = emptyList(),
                 detail = null,
                 items = emptyList(),
                 page = 0,
-                error = null
+                error = null,
+                social = it.social.copy(
+                    generalSearchMatchedModels = emptyList()
+                )
             )
         }
         refresh()
@@ -1021,8 +1094,10 @@ class VodViewModel(
         discoverModelsJob?.cancel()
         _state.update {
             it.copy(
-                discoverModelsLoading = safePage <= 1,
-                discoverModelsLoadingMore = safePage > 1
+                social = it.social.copy(
+                    discoverModelsLoading = safePage <= 1,
+                    discoverModelsLoadingMore = safePage > 1
+                )
             )
         }
         discoverModelsJob = viewModelScope.launch {
@@ -1042,12 +1117,14 @@ class VodViewModel(
                         }
                         val addedNew = merged.size > cur.discoverModels.size
                         cur.copy(
-                            discoverModels = merged,
-                            discoverModelsPage = res.page,
-                            discoverModelsHasMore = res.hasMore && (safePage <= 1 || addedNew),
-                            discoverModelsLoading = false,
-                            discoverModelsLoadingMore = false,
-                            sessionVerificationUrl = null
+                            sessionVerificationUrl = null,
+                            social = cur.social.copy(
+                                discoverModels = merged,
+                                discoverModelsPage = res.page,
+                                discoverModelsHasMore = res.hasMore && (safePage <= 1 || addedNew),
+                                discoverModelsLoading = false,
+                                discoverModelsLoadingMore = false
+                            )
                         )
                     }
                 },
@@ -1058,16 +1135,20 @@ class VodViewModel(
                     if (err is LiveCamRipsSessionRequiredException) {
                         _state.update {
                             it.copy(
-                                discoverModelsLoading = false,
-                                discoverModelsLoadingMore = false,
-                                sessionVerificationUrl = err.targetUrl
+                                sessionVerificationUrl = err.targetUrl,
+                                social = it.social.copy(
+                                    discoverModelsLoading = false,
+                                    discoverModelsLoadingMore = false
+                                )
                             )
                         }
                     } else {
                         _state.update {
                             it.copy(
-                                discoverModelsLoading = false,
-                                discoverModelsLoadingMore = false
+                                social = it.social.copy(
+                                    discoverModelsLoading = false,
+                                    discoverModelsLoadingMore = false
+                                )
                             )
                         }
                     }
@@ -1098,12 +1179,14 @@ class VodViewModel(
             val activeSection = s.pimpBunnyFilter.selectedAccountTab
             _state.update {
                 it.copy(
-                    followingFeedLoading = true,
-                    followingFeedLoadingMore = false,
-                    followingFeedError = null,
-                    followingSelectedModelName = null,
-                    followingFeedHasMore = false,
-                    followingUsingDirectWebFeed = false
+                    social = it.social.copy(
+                        followingFeedLoading = true,
+                        followingFeedLoadingMore = false,
+                        followingFeedError = null,
+                        followingSelectedModelName = null,
+                        followingFeedHasMore = false,
+                        followingUsingDirectWebFeed = false
+                    )
                 )
             }
             followingFeedJob = viewModelScope.launch {
@@ -1119,12 +1202,14 @@ class VodViewModel(
                             }
                             _state.update {
                                 it.copy(
-                                    followingFeedItems = stamped,
-                                    followingFeedLoading = false,
-                                    followingFeedError = null,
-                                    followingFeedPage = 1,
-                                    followingFeedTotalPages = 1,
-                                    followingFeedTotalItems = stamped.size
+                                    social = it.social.copy(
+                                        followingFeedItems = stamped,
+                                        followingFeedLoading = false,
+                                        followingFeedError = null,
+                                        followingFeedPage = 1,
+                                        followingFeedTotalPages = 1,
+                                        followingFeedTotalItems = stamped.size
+                                    )
                                 )
                             }
                         }
@@ -1133,8 +1218,10 @@ class VodViewModel(
                         if (reqSeq == followingFeedRequestSeq && _state.value.activeSourceId == s.activeSourceId) {
                             _state.update {
                                 it.copy(
-                                    followingFeedLoading = false,
-                                    followingFeedError = err.message ?: "Không tải được dữ liệu tài khoản PimpBunny"
+                                    social = it.social.copy(
+                                        followingFeedLoading = false,
+                                        followingFeedError = err.message ?: "Không tải được dữ liệu tài khoản PimpBunny"
+                                    )
                                 )
                             }
                         }
@@ -1148,12 +1235,14 @@ class VodViewModel(
             val reqSeq = ++followingFeedRequestSeq
             _state.update {
                 it.copy(
-                    followingFeedLoading = true,
-                    followingFeedLoadingMore = false,
-                    followingFeedError = null,
-                    followingSelectedModelName = null,
-                    followingFeedHasMore = false,
-                    followingUsingDirectWebFeed = false
+                    social = it.social.copy(
+                        followingFeedLoading = true,
+                        followingFeedLoadingMore = false,
+                        followingFeedError = null,
+                        followingSelectedModelName = null,
+                        followingFeedHasMore = false,
+                        followingUsingDirectWebFeed = false
+                    )
                 )
             }
             followingFeedJob = viewModelScope.launch {
@@ -1169,12 +1258,14 @@ class VodViewModel(
                             }
                             _state.update {
                                 it.copy(
-                                    followingFeedItems = stamped,
-                                    followingFeedLoading = false,
-                                    followingFeedError = null,
-                                    followingFeedPage = 1,
-                                    followingFeedTotalPages = 1,
-                                    followingFeedTotalItems = stamped.size
+                                    social = it.social.copy(
+                                        followingFeedItems = stamped,
+                                        followingFeedLoading = false,
+                                        followingFeedError = null,
+                                        followingFeedPage = 1,
+                                        followingFeedTotalPages = 1,
+                                        followingFeedTotalItems = stamped.size
+                                    )
                                 )
                             }
                         }
@@ -1183,8 +1274,10 @@ class VodViewModel(
                         if (reqSeq == followingFeedRequestSeq && _state.value.activeSourceId == s.activeSourceId) {
                             _state.update {
                                 it.copy(
-                                    followingFeedLoading = false,
-                                    followingFeedError = err.message ?: "Không tải được danh sách Live đang theo dõi"
+                                    social = it.social.copy(
+                                        followingFeedLoading = false,
+                                        followingFeedError = err.message ?: "Không tải được danh sách Live đang theo dõi"
+                                    )
                                 )
                             }
                         }
@@ -1211,36 +1304,40 @@ class VodViewModel(
             if (targetModel == null) {
                 _state.update {
                     it.copy(
-                        followingFeedItems = emptyList(),
-                        followingFeedLoading = false,
-                        followingFeedLoadingMore = false,
-                        followingFeedError = null,
-                        followingFeedPage = 0,
-                        followingFeedTotalPages = 1,
-                        followingFeedTotalItems = 0,
-                        followingSelectedModelName = null,
-                        followingFeedHasMore = false,
-                        followingFeedNextUrl = null,
-                        followingFeedLastHtmlHash = null,
-                        followingUsingDirectWebFeed = false
+                        social = it.social.copy(
+                            followingFeedItems = emptyList(),
+                            followingFeedLoading = false,
+                            followingFeedLoadingMore = false,
+                            followingFeedError = null,
+                            followingFeedPage = 0,
+                            followingFeedTotalPages = 1,
+                            followingFeedTotalItems = 0,
+                            followingSelectedModelName = null,
+                            followingFeedHasMore = false,
+                            followingFeedNextUrl = null,
+                            followingFeedLastHtmlHash = null,
+                            followingUsingDirectWebFeed = false
+                        )
                     )
                 }
                 return
             }
             _state.update {
                 it.copy(
-                    followingFeedItems = emptyList(),
-                    followingFeedLoading = true,
-                    followingFeedLoadingMore = false,
-                    followingFeedError = null,
-                    followingFeedPage = 1,
-                    followingFeedTotalPages = 1,
-                    followingFeedTotalItems = 0,
-                    followingSelectedModelName = targetModel.displayName,
-                    followingFeedHasMore = false,
-                    followingFeedNextUrl = null,
-                    followingFeedLastHtmlHash = null,
-                    followingUsingDirectWebFeed = false
+                    social = it.social.copy(
+                        followingFeedItems = emptyList(),
+                        followingFeedLoading = true,
+                        followingFeedLoadingMore = false,
+                        followingFeedError = null,
+                        followingFeedPage = 1,
+                        followingFeedTotalPages = 1,
+                        followingFeedTotalItems = 0,
+                        followingSelectedModelName = targetModel.displayName,
+                        followingFeedHasMore = false,
+                        followingFeedNextUrl = null,
+                        followingFeedLastHtmlHash = null,
+                        followingUsingDirectWebFeed = false
+                    )
                 )
             }
             followingFeedJob = viewModelScope.launch {
@@ -1268,18 +1365,22 @@ class VodViewModel(
                             if (err is LiveCamRipsSessionRequiredException) {
                                 _state.update {
                                     it.copy(
-                                        followingFeedLoading = false,
-                                        followingFeedLoadingMore = false,
-                                        followingFeedError = err.message,
-                                        sessionVerificationUrl = err.targetUrl
+                                        sessionVerificationUrl = err.targetUrl,
+                                        social = it.social.copy(
+                                            followingFeedLoading = false,
+                                            followingFeedLoadingMore = false,
+                                            followingFeedError = err.message
+                                        )
                                     )
                                 }
                             } else {
                                 _state.update {
                                     it.copy(
-                                        followingFeedLoading = false,
-                                        followingFeedLoadingMore = false,
-                                        followingFeedError = err?.message ?: "Không tải được video của ${targetModel.displayName}"
+                                        social = it.social.copy(
+                                            followingFeedLoading = false,
+                                            followingFeedLoadingMore = false,
+                                            followingFeedError = err?.message ?: "Không tải được video của ${targetModel.displayName}"
+                                        )
                                     )
                                 }
                             }
@@ -1308,15 +1409,17 @@ class VodViewModel(
                     val morePagesToCrawl = res.hasMore && pageNum < maxPages
                     _state.update {
                         it.copy(
-                            followingFeedItems = slice,
-                            followingFeedLoading = false,
-                            followingFeedLoadingMore = morePagesToCrawl,
-                            followingFeedError = null,
-                            followingFeedPage = curPage,
-                            followingFeedTotalPages = totalPages,
-                            followingFeedTotalItems = accumulated.size,
-                            followingFeedHasMore = curPage < totalPages,
-                            sessionVerificationUrl = null
+                            sessionVerificationUrl = null,
+                            social = it.social.copy(
+                                followingFeedItems = slice,
+                                followingFeedLoading = false,
+                                followingFeedLoadingMore = morePagesToCrawl,
+                                followingFeedError = null,
+                                followingFeedPage = curPage,
+                                followingFeedTotalPages = totalPages,
+                                followingFeedTotalItems = accumulated.size,
+                                followingFeedHasMore = curPage < totalPages
+                            )
                         )
                     }
                     prevHash = res.htmlHash
@@ -1327,7 +1430,12 @@ class VodViewModel(
                     _state.value.activeSourceId == s.activeSourceId &&
                     _state.value.customApiUrl == s.customApiUrl
                 ) {
-                    _state.update { it.copy(followingFeedLoading = false, followingFeedLoadingMore = false) }
+                    _state.update { it.copy(
+                        social = it.social.copy(
+                            followingFeedLoading = false,
+                            followingFeedLoadingMore = false
+                        )
+                    ) }
                 }
             }
             return
@@ -1338,18 +1446,20 @@ class VodViewModel(
         if (useDirectWebFeed) {
             _state.update {
                 it.copy(
-                    followingFeedLoading = true,
-                    followingFeedLoadingMore = false,
-                    followingFeedError = null,
-                    followingFeedPage = 1,
-                    followingFeedTotalPages = 1,
-                    followingFeedTotalItems = 0,
-                    followingSelectedModelName = null,
-                    followingFeedHasMore = false,
-                    followingFeedNextUrl = null,
-                    followingFeedLastHtmlHash = null,
-                    followingUsingDirectWebFeed = true,
-                    discoveredFollowingUrl = effectiveFollowingUrl
+                    social = it.social.copy(
+                        followingFeedLoading = true,
+                        followingFeedLoadingMore = false,
+                        followingFeedError = null,
+                        followingFeedPage = 1,
+                        followingFeedTotalPages = 1,
+                        followingFeedTotalItems = 0,
+                        followingSelectedModelName = null,
+                        followingFeedHasMore = false,
+                        followingFeedNextUrl = null,
+                        followingFeedLastHtmlHash = null,
+                        followingUsingDirectWebFeed = true,
+                        discoveredFollowingUrl = effectiveFollowingUrl
+                    )
                 )
             }
             loadDirectWebFollowingPage(
@@ -1369,34 +1479,38 @@ class VodViewModel(
         if (models.isEmpty()) {
             _state.update {
                 it.copy(
-                    followingFeedItems = emptyList(),
-                    followingFeedLoading = false,
-                    followingFeedLoadingMore = false,
-                    followingFeedError = null,
-                    followingFeedPage = 0,
-                    followingFeedTotalPages = 1,
-                    followingFeedTotalItems = 0,
-                    followingSelectedModelName = null,
-                    followingFeedHasMore = false,
-                    followingFeedNextUrl = null,
-                    followingFeedLastHtmlHash = null,
-                    followingUsingDirectWebFeed = false
+                    social = it.social.copy(
+                        followingFeedItems = emptyList(),
+                        followingFeedLoading = false,
+                        followingFeedLoadingMore = false,
+                        followingFeedError = null,
+                        followingFeedPage = 0,
+                        followingFeedTotalPages = 1,
+                        followingFeedTotalItems = 0,
+                        followingSelectedModelName = null,
+                        followingFeedHasMore = false,
+                        followingFeedNextUrl = null,
+                        followingFeedLastHtmlHash = null,
+                        followingUsingDirectWebFeed = false
+                    )
                 )
             }
             return
         }
         _state.update {
             it.copy(
-                followingFeedLoading = true,
-                followingFeedLoadingMore = false,
-                followingFeedError = null,
-                followingUsingDirectWebFeed = false,
-                followingSelectedModelName = null,
-                followingFeedTotalPages = 1,
-                followingFeedTotalItems = 0,
-                followingFeedHasMore = false,
-                followingFeedNextUrl = null,
-                followingFeedLastHtmlHash = null
+                social = it.social.copy(
+                    followingFeedLoading = true,
+                    followingFeedLoadingMore = false,
+                    followingFeedError = null,
+                    followingUsingDirectWebFeed = false,
+                    followingSelectedModelName = null,
+                    followingFeedTotalPages = 1,
+                    followingFeedTotalItems = 0,
+                    followingFeedHasMore = false,
+                    followingFeedNextUrl = null,
+                    followingFeedLastHtmlHash = null
+                )
             )
         }
         followingFeedJob = viewModelScope.launch {
@@ -1411,16 +1525,18 @@ class VodViewModel(
                         val slice = stamped.take(FOLLOWING_GRID_PAGE_SIZE)
                         _state.update {
                             it.copy(
-                                followingFeedItems = slice,
-                                followingFeedLoading = false,
-                                followingFeedError = null,
-                                followingFeedPage = 1,
-                                followingFeedTotalPages = totalPages,
-                                followingFeedTotalItems = stamped.size,
-                                followingFeedHasMore = totalPages > 1,
-                                followingFeedNextUrl = null,
-                                followingFeedLastHtmlHash = null,
-                                sessionVerificationUrl = null
+                                sessionVerificationUrl = null,
+                                social = it.social.copy(
+                                    followingFeedItems = slice,
+                                    followingFeedLoading = false,
+                                    followingFeedError = null,
+                                    followingFeedPage = 1,
+                                    followingFeedTotalPages = totalPages,
+                                    followingFeedTotalItems = stamped.size,
+                                    followingFeedHasMore = totalPages > 1,
+                                    followingFeedNextUrl = null,
+                                    followingFeedLastHtmlHash = null
+                                )
                             )
                         }
                     }
@@ -1430,16 +1546,20 @@ class VodViewModel(
                         if (err is LiveCamRipsSessionRequiredException) {
                             _state.update {
                                 it.copy(
-                                    followingFeedLoading = false,
-                                    followingFeedError = err.message,
-                                    sessionVerificationUrl = err.targetUrl
+                                    sessionVerificationUrl = err.targetUrl,
+                                    social = it.social.copy(
+                                        followingFeedLoading = false,
+                                        followingFeedError = err.message
+                                    )
                                 )
                             }
                         } else {
                             _state.update {
                                 it.copy(
-                                    followingFeedLoading = false,
-                                    followingFeedError = err.message ?: "Không tải được feed đang theo dõi"
+                                    social = it.social.copy(
+                                        followingFeedLoading = false,
+                                        followingFeedError = err.message ?: "Không tải được feed đang theo dõi"
+                                    )
                                 )
                             }
                         }
@@ -1469,18 +1589,20 @@ class VodViewModel(
                 val canPaginate = cached.hasMore && stamped.isNotEmpty()
                 val nextTotal = maxOf(cur.followingFeedTotalPages, if (canPaginate) safePage + 1 else safePage)
                 cur.copy(
-                    followingFeedItems = stamped,
-                    followingFeedLoading = false,
-                    followingFeedLoadingMore = false,
-                    followingFeedError = null,
-                    followingFeedPage = safePage,
-                    followingFeedTotalPages = nextTotal,
-                    followingFeedTotalItems = stamped.size,
-                    followingFeedHasMore = canPaginate,
-                    followingFeedNextUrl = if (canPaginate) cached.nextPageUrl else null,
-                    followingFeedLastHtmlHash = cached.htmlHash,
-                    discoveredFollowingUrl = cached.resolvedFollowingUrl ?: cur.discoveredFollowingUrl,
-                    sessionVerificationUrl = null
+                    sessionVerificationUrl = null,
+                    social = cur.social.copy(
+                        followingFeedItems = stamped,
+                        followingFeedLoading = false,
+                        followingFeedLoadingMore = false,
+                        followingFeedError = null,
+                        followingFeedPage = safePage,
+                        followingFeedTotalPages = nextTotal,
+                        followingFeedTotalItems = stamped.size,
+                        followingFeedHasMore = canPaginate,
+                        followingFeedNextUrl = if (canPaginate) cached.nextPageUrl else null,
+                        followingFeedLastHtmlHash = cached.htmlHash,
+                        discoveredFollowingUrl = cached.resolvedFollowingUrl ?: cur.discoveredFollowingUrl
+                    )
                 )
             }
             return
@@ -1507,10 +1629,12 @@ class VodViewModel(
                         _state.update { cur ->
                             if (stamped.isEmpty() && safePage > 1) {
                                 cur.copy(
-                                    followingFeedLoading = false,
-                                    followingFeedLoadingMore = false,
-                                    followingFeedHasMore = false,
-                                    followingFeedTotalPages = (safePage - 1).coerceAtLeast(1)
+                                    social = cur.social.copy(
+                                        followingFeedLoading = false,
+                                        followingFeedLoadingMore = false,
+                                        followingFeedHasMore = false,
+                                        followingFeedTotalPages = (safePage - 1).coerceAtLeast(1)
+                                    )
                                 )
                             } else {
                                 val canPaginate = feedPage.hasMore && stamped.isNotEmpty()
@@ -1520,21 +1644,23 @@ class VodViewModel(
                                     maxOf(cur.followingFeedTotalPages, if (canPaginate) safePage + 1 else safePage)
                                 }
                                 cur.copy(
-                                    followingFeedItems = stamped,
-                                    followingFeedLoading = false,
-                                    followingFeedLoadingMore = false,
-                                    followingFeedError = null,
-                                    followingFeedPage = feedPage.page,
-                                    followingFeedTotalPages = nextTotal,
-                                    followingFeedTotalItems = stamped.size,
-                                    followingFeedHasMore = canPaginate,
-                                    followingFeedNextUrl = if (canPaginate) feedPage.nextPageUrl else null,
-                                    followingFeedLastHtmlHash = feedPage.htmlHash,
-                                    followingUsingDirectWebFeed = true,
-                                    discoveredFollowingUrl = feedPage.resolvedFollowingUrl ?: cur.discoveredFollowingUrl,
-                                    followingLastScannedPage = maxOf(cur.followingLastScannedPage, feedPage.page),
-                                    webFollowLoggedIn = true,
-                                    sessionVerificationUrl = null
+                                    sessionVerificationUrl = null,
+                                    social = cur.social.copy(
+                                        followingFeedItems = stamped,
+                                        followingFeedLoading = false,
+                                        followingFeedLoadingMore = false,
+                                        followingFeedError = null,
+                                        followingFeedPage = feedPage.page,
+                                        followingFeedTotalPages = nextTotal,
+                                        followingFeedTotalItems = stamped.size,
+                                        followingFeedHasMore = canPaginate,
+                                        followingFeedNextUrl = if (canPaginate) feedPage.nextPageUrl else null,
+                                        followingFeedLastHtmlHash = feedPage.htmlHash,
+                                        followingUsingDirectWebFeed = true,
+                                        discoveredFollowingUrl = feedPage.resolvedFollowingUrl ?: cur.discoveredFollowingUrl,
+                                        followingLastScannedPage = maxOf(cur.followingLastScannedPage, feedPage.page),
+                                        webFollowLoggedIn = true
+                                    )
                                 )
                             }
                         }
@@ -1545,18 +1671,22 @@ class VodViewModel(
                         if (err is LiveCamRipsSessionRequiredException) {
                             _state.update {
                                 it.copy(
-                                    followingFeedLoading = false,
-                                    followingFeedLoadingMore = false,
-                                    followingFeedError = err.message,
-                                    sessionVerificationUrl = err.targetUrl
+                                    sessionVerificationUrl = err.targetUrl,
+                                    social = it.social.copy(
+                                        followingFeedLoading = false,
+                                        followingFeedLoadingMore = false,
+                                        followingFeedError = err.message
+                                    )
                                 )
                             }
                         } else {
                             _state.update {
                                 it.copy(
-                                    followingFeedLoading = false,
-                                    followingFeedLoadingMore = false,
-                                    followingFeedError = if (safePage == 1) (err.message ?: "Không tải được feed đang theo dõi") else it.followingFeedError
+                                    social = it.social.copy(
+                                        followingFeedLoading = false,
+                                        followingFeedLoadingMore = false,
+                                        followingFeedError = if (safePage == 1) (err.message ?: "Không tải được feed đang theo dõi") else it.followingFeedError
+                                    )
                                 )
                             }
                         }
@@ -1583,11 +1713,13 @@ class VodViewModel(
                 .take(FOLLOWING_GRID_PAGE_SIZE)
             _state.update {
                 it.copy(
-                    followingFeedItems = slice,
-                    followingFeedPage = clamped,
-                    followingFeedTotalPages = totalPages,
-                    followingFeedTotalItems = followingClientAllItems.size,
-                    followingFeedHasMore = clamped < totalPages
+                    social = it.social.copy(
+                        followingFeedItems = slice,
+                        followingFeedPage = clamped,
+                        followingFeedTotalPages = totalPages,
+                        followingFeedTotalItems = followingClientAllItems.size,
+                        followingFeedHasMore = clamped < totalPages
+                    )
                 )
             }
             return
@@ -1599,7 +1731,11 @@ class VodViewModel(
         val reqSeq = followingFeedRequestSeq
         if (!followingWebPageCache.containsKey(safePage)) {
             followingFeedJob?.cancel()
-            _state.update { it.copy(followingFeedLoadingMore = true) }
+            _state.update { it.copy(
+                social = it.social.copy(
+                    followingFeedLoadingMore = true
+                )
+            ) }
         }
         loadDirectWebFollowingPage(
             reqSeq = reqSeq,
@@ -1637,7 +1773,11 @@ class VodViewModel(
             ?: savedWebFollowingUrl.takeIf { it.isNotBlank() }
             ?: return
         val startPage = (s.followingLastScannedPage + 1).coerceAtLeast(2)
-        _state.update { it.copy(followingScanningBatch = true) }
+        _state.update { it.copy(
+            social = it.social.copy(
+                followingScanningBatch = true
+            )
+        ) }
         viewModelScope.launch {
             repository.scanLiveCamRipsFollowingBatch(
                 baseUrl = s.customApiUrl,
@@ -1654,14 +1794,16 @@ class VodViewModel(
                     }
                     _state.update {
                         it.copy(
-                            followingScanningBatch = false,
-                            followingLastScannedPage = maxOf(it.followingLastScannedPage, lastPage),
                             sessionVerificationUrl = null,
-                            webFollowStatusNote = if (models.isNotEmpty()) {
+                            social = it.social.copy(
+                                followingScanningBatch = false,
+                                followingLastScannedPage = maxOf(it.followingLastScannedPage, lastPage),
+                                webFollowStatusNote = if (models.isNotEmpty()) {
                                 "Đã quét tới trang $lastPage (+${models.size} model gặp)."
                             } else {
                                 "Đã quét tới trang $lastPage (hết trang)."
                             }
+                            )
                         )
                     }
                 },
@@ -1670,9 +1812,18 @@ class VodViewModel(
                         return@fold
                     }
                     if (err is LiveCamRipsSessionRequiredException) {
-                        _state.update { it.copy(followingScanningBatch = false, sessionVerificationUrl = err.targetUrl) }
+                        _state.update { it.copy(
+                            sessionVerificationUrl = err.targetUrl,
+                            social = it.social.copy(
+                                followingScanningBatch = false
+                            )
+                        ) }
                     } else {
-                        _state.update { it.copy(followingScanningBatch = false) }
+                        _state.update { it.copy(
+                            social = it.social.copy(
+                                followingScanningBatch = false
+                            )
+                        ) }
                     }
                 }
             )
@@ -1688,7 +1839,12 @@ class VodViewModel(
     ) {
         val s = _state.value
         if (s.pimpBunnyFilter.enabled && s.customApiUrl.isNotBlank() && !s.webFollowSyncing) {
-            _state.update { it.copy(webFollowSyncing = true, webFollowStatusNote = null) }
+            _state.update { it.copy(
+                social = it.social.copy(
+                    webFollowSyncing = true,
+                    webFollowStatusNote = null
+                )
+            ) }
             viewModelScope.launch {
                 val res = repository.syncPimpBunnyAccount(
                     baseUrl = s.customApiUrl,
@@ -1710,15 +1866,17 @@ class VodViewModel(
                 }
                 _state.update { cur ->
                     cur.copy(
-                        webFollowSyncing = false,
-                        webFollowLoggedIn = res.loggedIn,
-                        webFollowStatusNote = res.message,
-                        followingFeedItems = if (stampedVideos.isNotEmpty()) stampedVideos else cur.followingFeedItems,
-                        followingFeedTotalItems = if (stampedVideos.isNotEmpty()) stampedVideos.size else cur.followingFeedTotalItems,
                         pimpBunnyFilter = cur.pimpBunnyFilter.copy(
                             accountUsername = res.username.ifBlank { cur.pimpBunnyFilter.accountUsername },
                             accountUserId = res.userId.ifBlank { cur.pimpBunnyFilter.accountUserId },
                             accountPlaylists = if (res.playlists.isNotEmpty()) res.playlists else cur.pimpBunnyFilter.accountPlaylists
+                        ),
+                        social = cur.social.copy(
+                            webFollowSyncing = false,
+                            webFollowLoggedIn = res.loggedIn,
+                            webFollowStatusNote = res.message,
+                            followingFeedItems = if (stampedVideos.isNotEmpty()) stampedVideos else cur.followingFeedItems,
+                            followingFeedTotalItems = if (stampedVideos.isNotEmpty()) stampedVideos.size else cur.followingFeedTotalItems
                         )
                     )
                 }
@@ -1726,7 +1884,12 @@ class VodViewModel(
             return
         }
         if (s.stripchatFilter.enabled && s.customApiUrl.isNotBlank() && !s.webFollowSyncing) {
-            _state.update { it.copy(webFollowSyncing = true, webFollowStatusNote = null) }
+            _state.update { it.copy(
+                social = it.social.copy(
+                    webFollowSyncing = true,
+                    webFollowStatusNote = null
+                )
+            ) }
             viewModelScope.launch {
                 val res = repository.syncStripchatWebFollowing(
                     baseUrl = s.customApiUrl,
@@ -1745,22 +1908,29 @@ class VodViewModel(
                 val parsedAcct = Regex("@([a-zA-Z0-9._-]+)").find(res.message)?.groupValues?.getOrNull(1).orEmpty()
                 _state.update { cur ->
                     cur.copy(
-                        webFollowSyncing = false,
-                        webFollowLoggedIn = res.loggedIn,
-                        webFollowStatusNote = res.message,
-                        discoveredFollowingUrl = res.discoveredFollowingUrl ?: cur.discoveredFollowingUrl,
                         stripchatFilter = if (parsedAcct.isNotBlank()) {
                             cur.stripchatFilter.copy(accountUsername = parsedAcct)
                         } else {
                             cur.stripchatFilter
-                        }
+                        },
+                        social = cur.social.copy(
+                            webFollowSyncing = false,
+                            webFollowLoggedIn = res.loggedIn,
+                            webFollowStatusNote = res.message,
+                            discoveredFollowingUrl = res.discoveredFollowingUrl ?: cur.discoveredFollowingUrl
+                        )
                     )
                 }
             }
             return
         }
         if (!s.isHtmlNativeSource || s.customApiUrl.isBlank() || s.webFollowSyncing) return
-        _state.update { it.copy(webFollowSyncing = true, webFollowStatusNote = null) }
+        _state.update { it.copy(
+            social = it.social.copy(
+                webFollowSyncing = true,
+                webFollowStatusNote = null
+            )
+        ) }
         viewModelScope.launch {
             val res = repository.syncLiveCamRipsWebFollowing(
                 baseUrl = s.customApiUrl,
@@ -1774,11 +1944,13 @@ class VodViewModel(
             if (res.sessionRequiredUrl != null) {
                 _state.update {
                     it.copy(
-                        webFollowSyncing = false,
-                        webFollowLoggedIn = res.loggedIn,
-                        webFollowStatusNote = res.message,
-                        discoveredFollowingUrl = res.discoveredFollowingUrl ?: it.discoveredFollowingUrl,
-                        sessionVerificationUrl = res.sessionRequiredUrl
+                        sessionVerificationUrl = res.sessionRequiredUrl,
+                        social = it.social.copy(
+                            webFollowSyncing = false,
+                            webFollowLoggedIn = res.loggedIn,
+                            webFollowStatusNote = res.message,
+                            discoveredFollowingUrl = res.discoveredFollowingUrl ?: it.discoveredFollowingUrl
+                        )
                     )
                 }
                 return@launch
@@ -1792,10 +1964,12 @@ class VodViewModel(
             }
             _state.update {
                 it.copy(
-                    webFollowSyncing = false,
-                    webFollowLoggedIn = res.loggedIn,
-                    webFollowStatusNote = res.message,
-                    discoveredFollowingUrl = res.discoveredFollowingUrl ?: it.discoveredFollowingUrl
+                    social = it.social.copy(
+                        webFollowSyncing = false,
+                        webFollowLoggedIn = res.loggedIn,
+                        webFollowStatusNote = res.message,
+                        discoveredFollowingUrl = res.discoveredFollowingUrl ?: it.discoveredFollowingUrl
+                    )
                 )
             }
         }
@@ -1812,10 +1986,12 @@ class VodViewModel(
         modelSearchJob?.cancel()
         _state.update {
             it.copy(
-                modelSearchQuery = clean,
-                modelSearchResults = emptyList(),
-                modelSearchLoading = true,
-                modelSearchError = null
+                social = it.social.copy(
+                    modelSearchQuery = clean,
+                    modelSearchResults = emptyList(),
+                    modelSearchLoading = true,
+                    modelSearchError = null
+                )
             )
         }
         modelSearchJob = viewModelScope.launch {
@@ -1831,10 +2007,12 @@ class VodViewModel(
                     }
                     _state.update {
                         it.copy(
-                            modelSearchResults = stamped,
-                            modelSearchLoading = false,
-                            modelSearchError = if (stamped.isEmpty()) "Không tìm thấy model \"$clean\"" else null,
-                            sessionVerificationUrl = null
+                            sessionVerificationUrl = null,
+                            social = it.social.copy(
+                                modelSearchResults = stamped,
+                                modelSearchLoading = false,
+                                modelSearchError = if (stamped.isEmpty()) "Không tìm thấy model \"$clean\"" else null
+                            )
                         )
                     }
                 },
@@ -1842,16 +2020,20 @@ class VodViewModel(
                     if (err is LiveCamRipsSessionRequiredException) {
                         _state.update {
                             it.copy(
-                                modelSearchLoading = false,
-                                modelSearchError = err.message,
-                                sessionVerificationUrl = err.targetUrl
+                                sessionVerificationUrl = err.targetUrl,
+                                social = it.social.copy(
+                                    modelSearchLoading = false,
+                                    modelSearchError = err.message
+                                )
                             )
                         }
                     } else {
                         _state.update {
                             it.copy(
-                                modelSearchLoading = false,
-                                modelSearchError = err.message ?: "Không tìm được model \"$clean\""
+                                social = it.social.copy(
+                                    modelSearchLoading = false,
+                                    modelSearchError = err.message ?: "Không tìm được model \"$clean\""
+                                )
                             )
                         }
                     }
@@ -1863,12 +2045,23 @@ class VodViewModel(
     fun clearModelSearch() {
         modelSearchJob?.cancel()
         _state.update {
-            it.copy(modelSearchQuery = "", modelSearchResults = emptyList(), modelSearchLoading = false, modelSearchError = null)
+            it.copy(
+                social = it.social.copy(
+                    modelSearchQuery = "",
+                    modelSearchResults = emptyList(),
+                    modelSearchLoading = false,
+                    modelSearchError = null
+                )
+            )
         }
     }
 
     fun clearGeneralSearchMatchedModels() {
-        _state.update { it.copy(generalSearchMatchedModels = emptyList()) }
+        _state.update { it.copy(
+            social = it.social.copy(
+                generalSearchMatchedModels = emptyList()
+            )
+        ) }
     }
 
     fun syncWebFollowAction(model: VodFollowedModel, follow: Boolean) {
@@ -2544,6 +2737,14 @@ class VodViewModel(
                             stremioConfigureUrl = null
                         )
                     }
+                    is PimpBunnySessionRequiredException -> {
+                        _state.value = _state.value.copy(
+                            detailLoading = false,
+                            detailError = err.message,
+                            sessionVerificationUrl = err.targetUrl,
+                            stremioConfigureUrl = null
+                        )
+                    }
                     is StremioConfigRequiredException -> {
                         _state.value = _state.value.copy(
                             detailLoading = false,
@@ -2906,10 +3107,12 @@ class VodViewModel(
                             page = res.page,
                             pageCount = res.pageCount,
                             total = res.total,
-                            generalSearchMatchedModels = matchedModels,
                             sessionVerificationUrl = null,
                             loading = false,
-                            error = if (finalItems.isEmpty()) "Không tìm thấy video/model \"${s.keyword}\"" else null
+                            error = if (finalItems.isEmpty()) "Không tìm thấy video/model \"${s.keyword}\"" else null,
+                            social = it.social.copy(
+                                generalSearchMatchedModels = matchedModels
+                            )
                         )
                     }
                 }.onFailure { err ->
@@ -2983,9 +3186,11 @@ class VodViewModel(
                 page = 1,
                 pageCount = 1,
                 total = finalItems.size,
-                generalSearchMatchedModels = matchedModels,
                 loading = false,
-                error = if (finalItems.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" (tiếng Việt & tên gốc)" else null
+                error = if (finalItems.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" (tiếng Việt & tên gốc)" else null,
+                social = _state.value.social.copy(
+                    generalSearchMatchedModels = matchedModels
+                )
             )
             launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, finalItems)
         }
@@ -3076,9 +3281,11 @@ class VodViewModel(
                 page = 1,
                 pageCount = 1,
                 total = merged.size,
-                generalSearchMatchedModels = emptyList(),
                 loading = false,
-                error = if (merged.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" ở các nguồn đang bật" else null
+                error = if (merged.isEmpty()) "Không tìm thấy phim \"${s.keyword}\" ở các nguồn đang bật" else null,
+                social = _state.value.social.copy(
+                    generalSearchMatchedModels = emptyList()
+                )
             )
             launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, merged)
         }

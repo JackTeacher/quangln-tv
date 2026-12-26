@@ -43,6 +43,7 @@ import com.quangln.tv.core.data.M3uParser
 import com.quangln.tv.core.data.StreamSource
 import com.quangln.tv.core.data.UpscaleMode
 import com.quangln.tv.core.data.VideoQualityCap
+import com.quangln.tv.core.network.AppSecureDns
 import com.quangln.tv.core.network.NetworkProfile
 import com.quangln.tv.core.network.NetworkTransport
 import com.quangln.tv.core.network.SmartStreamRouter
@@ -71,6 +72,7 @@ data class SlotPlaybackState(
     val isBuffering: Boolean = false,
     val isPaused: Boolean = false,
     val isReady: Boolean = false,
+    val isEnded: Boolean = false,
     val isYouTubeMode: Boolean = false,
     val youtubeUrl: String = "",
     val youtubeVideoId: String? = null,
@@ -155,6 +157,7 @@ class TvPlayerController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val httpClient = OkHttpClient.Builder()
+        .dns(AppSecureDns)
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -343,7 +346,7 @@ class TvPlayerController(
                     if (endedId.startsWith("vod_")) {
                         cancelWatchdog()
                         onLog(LogLevel.INFO, "[VOD] Đã phát xong ${_state.value.channel?.name.orEmpty()}")
-                        _state.update { it.copy(isBuffering = false, isPaused = true) }
+                        _state.update { it.copy(isBuffering = false, isPaused = true, isEnded = true) }
                     } else if (isSlotActive && !_state.value.isYouTubeMode) {
                         onLog(LogLevel.WARN, "[Slot ${slotIndex + 1}] Luồng kết thúc bất ngờ, kích hoạt Failover.")
                         advanceToNextStream("Luồng kết thúc")
@@ -791,6 +794,16 @@ class TvPlayerController(
         return false
     }
 
+    fun playChannelAtPosition(
+        channel: Channel,
+        startPositionMs: Long,
+        startStreamIndex: Int = 0
+    ) {
+        pendingResumePositionMs = startPositionMs.coerceAtLeast(0L)
+        pendingResumePaused = false
+        playChannel(channel, startStreamIndex)
+    }
+
     fun playChannel(
         channel: Channel,
         startStreamIndex: Int = 0,
@@ -957,6 +970,7 @@ class TvPlayerController(
                 youtubeVideoId = null,
                 isBuffering = true,
                 isReady = false,
+                isEnded = false,
                 isPaused = resumePaused,
                 playbackSpeed = currentPlaybackSpeed,
                 availableVideoHeights = emptyList(),
@@ -1281,7 +1295,7 @@ class TvPlayerController(
         if (exo.playbackState == Player.STATE_ENDED) {
             exo.seekTo(0L)
             exo.playWhenReady = true
-            _state.update { it.copy(isPaused = false, positionMs = 0L) }
+            _state.update { it.copy(isPaused = false, isEnded = false, positionMs = 0L) }
             return
         }
         val willPause = exo.isPlaying || exo.playWhenReady
@@ -1346,7 +1360,7 @@ class TvPlayerController(
         val target = (exo.currentPosition + deltaMs).coerceAtLeast(0L)
         val clamped = if (duration != C.TIME_UNSET && duration > 0) target.coerceAtMost(duration) else target
         exo.seekTo(clamped)
-        _state.update { it.copy(positionMs = clamped) }
+        _state.update { it.copy(positionMs = clamped, isEnded = false) }
     }
 
     fun seekToPositionMs(positionMs: Long) {
@@ -1356,7 +1370,7 @@ class TvPlayerController(
         val safe = positionMs.coerceAtLeast(0L)
         val clamped = if (duration != C.TIME_UNSET && duration > 0L) safe.coerceAtMost(duration) else safe
         exo.seekTo(clamped)
-        _state.update { it.copy(positionMs = clamped) }
+        _state.update { it.copy(positionMs = clamped, isEnded = false) }
     }
 
     fun seekToLiveEdge() {

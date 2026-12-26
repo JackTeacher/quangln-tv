@@ -1,6 +1,7 @@
 package com.quangln.tv.core.vod
 
 import android.webkit.CookieManager
+import com.quangln.tv.core.player.StripchatMouflonDecryptor
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -245,7 +246,17 @@ internal class VodStripchatAdapter(private val client: OkHttpClient) {
             )
         }
 
-        val streamId = meta?.streamName?.ifBlank { item.modelId }.orEmpty().ifBlank { item.modelId }.trim()
+        var streamId = meta?.streamName?.ifBlank { item.modelId }.orEmpty().ifBlank { item.modelId }.trim()
+        if (streamId.isEmpty()) {
+            val userIdBody = getText(
+                "$origin/api/front/users/user-ids/${URLEncoder.encode(username, "UTF-8")}",
+                origin,
+                attachCookies = true
+            )
+            if (userIdBody.trimStart().startsWith("{")) {
+                streamId = parseJsonObjectOrNull(userIdBody)?.jStr("id")?.trim().orEmpty()
+            }
+        }
         val candidates = LinkedHashSet<String>()
         meta?.hlsUrl?.trim()?.takeIf { it.startsWith("http") && ".m3u8" in it }?.let { candidates.add(it) }
         if (streamId.isNotEmpty()) {
@@ -271,14 +282,39 @@ internal class VodStripchatAdapter(private val client: OkHttpClient) {
         for (candidateUrl in candidates) {
             val playlistBody = getText(candidateUrl, origin, attachCookies = false)
             if (playlistBody.isBlank() || "#EXTM3U" !in playlistBody) continue
-            if (isAdvertPlaylist(playlistBody) || isObfuscatedMouflonPlaylist(playlistBody)) continue
+            if (isAdvertPlaylist(playlistBody)) continue
 
             if (playlistBody.contains("#EXT-X-STREAM-INF", ignoreCase = true)) {
+                val schemes = StripchatMouflonDecryptor.parseSchemes(playlistBody)
+                val resolvedScheme = if (schemes.isNotEmpty()) {
+                    StripchatMouflonDecryptor.resolveSchemeWithKey(schemes, client, origin)?.first
+                        ?: continue
+                } else {
+                    null
+                }
                 val sortedVariants = parseHlsVariantsSortedByQuality(playlistBody, candidateUrl)
                 val topVariant = sortedVariants.firstOrNull()
                 if (topVariant != null) {
-                    val vBody = getText(topVariant.url, origin, attachCookies = false)
-                    if (vBody.isBlank() || isAdvertPlaylist(vBody) || isObfuscatedMouflonPlaylist(vBody)) {
+                    val topVariantUrl = if (resolvedScheme != null) {
+                        StripchatMouflonDecryptor.appendMouflonQuery(
+                            topVariant.url,
+                            resolvedScheme.version,
+                            resolvedScheme.pkey
+                        )
+                    } else {
+                        topVariant.url
+                    }
+                    val vBody = getText(topVariantUrl, origin, attachCookies = false)
+                    if (vBody.isBlank() || isAdvertPlaylist(vBody)) {
+                        continue
+                    }
+                    val tx = StripchatMouflonDecryptor.decryptMediaPlaylist(vBody, topVariantUrl, client, origin)
+                    if (tx is StripchatMouflonDecryptor.TransformResult.KeyMissing) {
+                        continue
+                    }
+                    if (tx is StripchatMouflonDecryptor.TransformResult.Unchanged &&
+                        StripchatMouflonDecryptor.isDecoyOnlyPlaylist(vBody)
+                    ) {
                         continue
                     }
                     val bestQualityLabel = topVariant.label.ifBlank { "HD" }
@@ -293,7 +329,7 @@ internal class VodStripchatAdapter(private val client: OkHttpClient) {
                         episodes = listOf(
                             VodEpisode(
                                 label = "LIVE $bestQualityLabel (Cao nhất)",
-                                url = topVariant.url,
+                                url = topVariantUrl,
                                 streamType = "hls",
                                 headers = hlsHeaders,
                                 skipDefaultReferer = true
@@ -315,6 +351,15 @@ internal class VodStripchatAdapter(private val client: OkHttpClient) {
                         )
                     )
                 }
+                continue
+            }
+
+            val tx = StripchatMouflonDecryptor.decryptMediaPlaylist(playlistBody, candidateUrl, client, origin)
+            if (tx is StripchatMouflonDecryptor.TransformResult.KeyMissing) continue
+            if (tx is StripchatMouflonDecryptor.TransformResult.Unchanged &&
+                StripchatMouflonDecryptor.isDecoyOnlyPlaylist(playlistBody)
+            ) {
+                continue
             }
 
             return enrichedItem.copy(
@@ -723,6 +768,7 @@ internal class VodStripchatAdapter(private val client: OkHttpClient) {
             "doppiocdn.media",
             "doppiocdn.org",
             "doppiocdn.com",
+            "doppiocdn.net",
             "doppiocdn.live"
         )
 
@@ -814,7 +860,9 @@ internal class VodStripchatAdapter(private val client: OkHttpClient) {
             playlistBody.contains("EXT-X-MOUFLON-ADVERT", ignoreCase = true)
 
         internal fun isObfuscatedMouflonPlaylist(playlistBody: String): Boolean {
-            if (!playlistBody.contains("#EXT-X-MOUFLON:FILE:", ignoreCase = true)) return false
+            val hasMouflonTag = playlistBody.contains("#EXT-X-MOUFLON:FILE:", ignoreCase = true) ||
+                playlistBody.contains("#EXT-X-MOUFLON:URI:", ignoreCase = true)
+            if (!hasMouflonTag) return false
             val hasStandardSegment = playlistBody.lineSequence()
                 .map { it.trim() }
                 .filter { it.isNotEmpty() && !it.startsWith("#") }

@@ -1,0 +1,18 @@
+{
+  "name": "quangln-tv-sync",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-26",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "quangln-tv-sync-db",
+      "database_id": "323fbb81-7c86-40e5-aef7-e92fb2ce1225"
+    }
+  ]
+}

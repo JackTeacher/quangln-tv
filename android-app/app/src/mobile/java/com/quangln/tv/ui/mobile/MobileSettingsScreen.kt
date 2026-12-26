@@ -886,6 +886,22 @@ fun MobileSettingsScreen(
             }
         }
 
+        // DoH Secure DNS (100% Free)
+        item {
+            MobileSecureDnsCard(
+                currentMode = settings.secureDnsMode,
+                onSelectMode = { viewModel.setSecureDnsMode(it) }
+            )
+        }
+
+        // E2EE Cloud Sync & TV QR Login (100% Free Cloudflare Workers + D1)
+        item {
+            MobileCloudSyncCard(
+                viewModel = viewModel,
+                config = settings.cloudSyncConfig
+            )
+        }
+
         // Diagnostic Console
         item {
             Surface(

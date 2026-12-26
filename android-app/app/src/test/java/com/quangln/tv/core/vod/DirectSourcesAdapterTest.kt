@@ -1,5 +1,7 @@
 package com.quangln.tv.core.vod
 
+import com.quangln.tv.core.player.StripchatMouflonDecryptor
+import com.quangln.tv.ui.shared.detectSniffedStreamType
 import com.quangln.tv.ui.shared.isBlockedAdHost
 import com.quangln.tv.ui.shared.isBlockedAdRequest
 import com.quangln.tv.ui.shared.isSameTargetSiteFamily
@@ -659,5 +661,188 @@ class DirectSourcesAdapterTest {
         assertEquals(listOf("pb:sweetiefox"), all.filterForPimpBunnySource("src_pb").map { it.key })
         assertEquals(listOf("sc:alice"), all.filterForStripchatSource("src_sc").map { it.key })
         assertTrue(all.filterForLiveCamRipsSource().isEmpty())
+    }
+
+    private fun encodeMouflonTokenForTest(plain: String, pdkey: String): String {
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(pdkey.toByteArray(Charsets.UTF_8))
+        val plainBytes = plain.toByteArray(Charsets.UTF_8)
+        val xored = ByteArray(plainBytes.size) { i ->
+            (plainBytes[i].toInt() xor hash[i % hash.size].toInt()).toByte()
+        }
+        return java.util.Base64.getEncoder().encodeToString(xored).trimEnd('=')
+    }
+
+    @Test
+    fun mouflonV1DecryptsFileTagAndRemovesTag() {
+        val pkey = "Zokee2OhPh9kugh4"
+        val pdkey = "Quean4cai9boJa5a"
+        val realFile = "281065915_1735200000_0042.mp4"
+        val enc = encodeMouflonTokenForTest(realFile, pdkey)
+        val mediaPlaylist = """
+            #EXTM3U
+            #EXT-X-VERSION:6
+            #EXT-X-MOUFLON:PSCH:v1:$pkey
+            #EXT-X-MOUFLON:FILE:$enc
+            #EXTINF:2.0,
+            https://media-hls.doppiocdn.org/b-hls-05/281065915/media.mp4
+        """.trimIndent()
+        val tx = StripchatMouflonDecryptor.decryptMediaPlaylist(
+            mediaBody = mediaPlaylist,
+            requestUrl = "https://media-hls.doppiocdn.org/b-hls-05/281065915/281065915.m3u8",
+            callFactory = null
+        )
+        assertTrue(tx is StripchatMouflonDecryptor.TransformResult.Rewritten)
+        val body = (tx as StripchatMouflonDecryptor.TransformResult.Rewritten).body
+        assertFalse(body.contains("#EXT-X-MOUFLON:FILE:"))
+        assertFalse(body.contains("media.mp4"))
+        assertTrue(body.contains("https://media-hls.doppiocdn.org/b-hls-05/281065915/$realFile"))
+    }
+
+    @Test
+    fun mouflonV2DecryptsUriTagForSegmentsAndLlHlsParts() {
+        val pkey = "Zokee2OhPh9kugh4"
+        val pdkey = "Quean4cai9boJa5a"
+        val secretPart = "seg42part"
+        val encReversed = encodeMouflonTokenForTest(secretPart, pdkey).reversed()
+        val fullEncryptedUri = "https://media-hls.doppiocdn.media/b-hls-07/12345/12345_${encReversed}_720p.mp4"
+        val expectedRealUri = "https://media-hls.doppiocdn.media/b-hls-07/12345/12345_${secretPart}_720p.mp4"
+        val mediaPlaylist = """
+            #EXTM3U
+            #EXT-X-VERSION:9
+            #EXT-X-MOUFLON:URI:$fullEncryptedUri
+            #EXT-X-PART:DURATION=0.5,URI="https://media-hls.doppiocdn.media/b-hls-07/12345/media.mp4"
+            #EXT-X-MOUFLON:URI:$fullEncryptedUri
+            #EXTINF:2.0,
+            https://media-hls.doppiocdn.media/b-hls-07/12345/media.mp4
+        """.trimIndent()
+        val tx = StripchatMouflonDecryptor.decryptMediaPlaylist(
+            mediaBody = mediaPlaylist,
+            requestUrl = "https://media-hls.doppiocdn.media/b-hls-07/12345/12345_720p.m3u8?psch=v2&pkey=$pkey",
+            callFactory = null
+        )
+        assertTrue(tx is StripchatMouflonDecryptor.TransformResult.Rewritten)
+        val body = (tx as StripchatMouflonDecryptor.TransformResult.Rewritten).body
+        assertFalse(body.contains("#EXT-X-MOUFLON:URI:"))
+        assertFalse(body.contains("media.mp4"))
+        assertTrue(body.contains("""#EXT-X-PART:DURATION=0.5,URI="$expectedRealUri""""))
+        assertTrue(body.lines().any { it.trim() == expectedRealUri })
+    }
+
+    @Test
+    fun mouflonMasterPlaylistAppendsSchemeParamsAndDropsBlurred() {
+        val pkey = "Zokee2OhPh9kugh4"
+        val master = """
+            #EXTM3U
+            #EXT-X-MOUFLON:PSCH:v2:$pkey
+            #EXT-X-STREAM-INF:BANDWIDTH=4500000,RESOLUTION=1920x1080,NAME="1080p"
+            https://media-hls.doppiocdn.org/b-hls-05/999/999_1080p.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=640x360,NAME="360p_blurred"
+            https://media-hls.doppiocdn.org/b-hls-05/999/999_360p_blurred.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720,NAME="720p"
+            https://media-hls.doppiocdn.org/b-hls-05/999/999_720p.m3u8?playlistType=standard
+        """.trimIndent()
+        val tx = StripchatMouflonDecryptor.rewriteMasterPlaylist(
+            masterBody = master,
+            masterUrl = "https://edge-hls.doppiocdn.org/hls/999/master/999_auto.m3u8",
+            callFactory = null
+        )
+        assertTrue(tx is StripchatMouflonDecryptor.TransformResult.Rewritten)
+        val body = (tx as StripchatMouflonDecryptor.TransformResult.Rewritten).body
+        assertFalse(body.contains("blurred"))
+        assertTrue(body.contains("999_1080p.m3u8?psch=v2&pkey=$pkey"))
+        assertTrue(body.contains("999_720p.m3u8?playlistType=standard&psch=v2&pkey=$pkey"))
+    }
+
+    @Test
+    fun mouflonMissingKeyAndDecoyPlaylistSafety() {
+        val unknownPkey = "UnknownPkey999999"
+        val decoyOnly = """
+            #EXTM3U
+            #EXT-X-VERSION:6
+            #EXTINF:6.0,
+            https://media-hls.doppiocdn.org/b-hls-05/999/media.mp4
+            #EXTINF:6.0,
+            https://media-hls.doppiocdn.org/b-hls-05/999/media.mp4
+        """.trimIndent()
+        assertTrue(StripchatMouflonDecryptor.isDecoyOnlyPlaylist(decoyOnly))
+        val decoyTx = StripchatMouflonDecryptor.decryptMediaPlaylist(
+            mediaBody = decoyOnly,
+            requestUrl = "https://media-hls.doppiocdn.org/b-hls-05/999/999.m3u8",
+            callFactory = null
+        )
+        assertTrue(decoyTx is StripchatMouflonDecryptor.TransformResult.KeyMissing)
+
+        val encryptedUnknown = """
+            #EXTM3U
+            #EXT-X-MOUFLON:PSCH:v2:$unknownPkey
+            #EXT-X-MOUFLON:URI:https://media-hls.doppiocdn.org/b-hls-05/999/999_abcd_720p.mp4
+            #EXTINF:2.0,
+            https://media-hls.doppiocdn.org/b-hls-05/999/media.mp4
+        """.trimIndent()
+        val unknownTx = StripchatMouflonDecryptor.decryptMediaPlaylist(
+            mediaBody = encryptedUnknown,
+            requestUrl = "https://media-hls.doppiocdn.org/b-hls-05/999/999.m3u8",
+            callFactory = null
+        )
+        assertTrue(unknownTx is StripchatMouflonDecryptor.TransformResult.KeyMissing)
+        assertEquals(unknownPkey, (unknownTx as StripchatMouflonDecryptor.TransformResult.KeyMissing).pkey)
+    }
+
+    @Test
+    fun mouflonJsExtractionUrlNormalizationAndSnifferFiltering() {
+        val sampleJs = """var k=["abc123:secretVal99",'Foo.Bar:Val+2'];"""
+        assertEquals("secretVal99", StripchatMouflonDecryptor.extractKeyFromDoppioJs(sampleJs, "abc123"))
+        assertEquals("Val+2", StripchatMouflonDecryptor.extractKeyFromDoppioJs(sampleJs, "Foo.Bar"))
+        assertNull(StripchatMouflonDecryptor.extractKeyFromDoppioJs(sampleJs, "missing"))
+
+        val rawLlUrl = "https://media-hls.doppiocdn.org/b-hls-05/123/123_720p.m3u8?playlistType=lowLatency&_HLS_msn=10&_HLS_part=2&_HLS_skip=YES&psch=v2&pkey=Zokee2OhPh9kugh4"
+        assertEquals(
+            "https://media-hls.doppiocdn.org/b-hls-05/123/123_720p.m3u8?playlistType=standard&psch=v2&pkey=Zokee2OhPh9kugh4",
+            StripchatMouflonDecryptor.normalizeSniffedUrl(rawLlUrl)
+        )
+
+        assertNull(detectSniffedStreamType("https://media-hls.doppiocdn.org/b-hls-05/123/media.mp4"))
+        assertNull(detectSniffedStreamType("https://media-hls.doppiocdn.org/b-hls-05/123/123_init_720p.mp4"))
+        assertNull(detectSniffedStreamType("https://media-hls.doppiocdn.org/b-hls-05/123/123_seg1.mp4"))
+        assertEquals("hls", detectSniffedStreamType("https://edge-hls.doppiocdn.org/hls/123/master/123_auto.m3u8"))
+        assertEquals("mp4", detectSniffedStreamType("https://cdn.example.com/videos/movie_1080p.mp4"))
+    }
+
+    @Test
+    fun pimpBunnyNativeOverridesWebViewHintAndDetectsBunnyShield() {
+        val repo = VodRepository()
+        val pbWithWebViewHint = VodApiSource(
+            id = "pb_src",
+            name = "Pimpbunny",
+            baseUrl = "https://pimpbunny.com",
+            protocolHint = "webview"
+        )
+        assertFalse(repo.isWebSpaSource(pbWithWebViewHint))
+        assertTrue(repo.isPimpBunnySource(pbWithWebViewHint))
+        assertEquals(CustomVodProtocol.PIMPBUNNY_ASTRO, repo.resolveCachedOrInferredProtocol("https://pimpbunny.com"))
+
+        // Bunny Shield detection
+        assertTrue(VodPimpBunnyAdapter.isBunnyShieldChallenge(403, "true", ""))
+        assertTrue(
+            VodPimpBunnyAdapter.isBunnyShieldChallenge(
+                403,
+                "",
+                "<html><head><title>Establishing a secure connection ...</title><script src=\"/.bunny-shield/assets/shield-challenge.js\"></script></head></html>"
+            )
+        )
+        assertFalse(VodPimpBunnyAdapter.isBunnyShieldChallenge(200, "", "<html><body>Normal page</body></html>"))
+        assertFalse(VodPimpBunnyAdapter.isBunnyShieldChallenge(403, "", "<html><body>Forbidden</body></html>"))
+
+        // Fallback tags & male-models/onlyfans-creators parsing
+        assertTrue(VodPimpBunnyAdapter.FALLBACK_POPULAR_TAGS.size >= 20)
+        val mixedModelsHtml = """
+            <a href="/male-models/johnny-sins/"><img src="https://pimpbunny.com/contents/m1.jpg" alt="Johnny Sins" /></a>
+            <a href="/onlyfans-creators/alice-star/"><img src="https://pimpbunny.com/contents/m2.jpg" alt="Alice Star" /></a>
+        """.trimIndent()
+        val parsedModels = VodPimpBunnyAdapter.parseModelsListHtml(mixedModelsHtml, "https://pimpbunny.com")
+        assertEquals(2, parsedModels.size)
+        assertEquals("pb:johnny-sins", parsedModels[0].key)
+        assertEquals("pb:alice-star", parsedModels[1].key)
     }
 }

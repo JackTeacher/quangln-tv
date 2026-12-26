@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.quangln.tv.core.network.CloudSyncStateConfig
+import com.quangln.tv.core.network.SecureDnsMode
 import com.quangln.tv.core.player.LiveTvVietsubConfig
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodDubbingConfig
@@ -69,7 +71,9 @@ data class UserSettings(
     val vodMultiSourceSearch: Boolean = true,
     val vodDubbingConfig: VodDubbingConfig = VodDubbingConfig(),
     val vodShowAdultContent: Boolean = false,
-    val liveTvVietsubConfig: LiveTvVietsubConfig = LiveTvVietsubConfig()
+    val liveTvVietsubConfig: LiveTvVietsubConfig = LiveTvVietsubConfig(),
+    val secureDnsMode: SecureDnsMode = SecureDnsMode.OFF,
+    val cloudSyncConfig: CloudSyncStateConfig = CloudSyncStateConfig()
 ) {
     companion object {
         const val DEFAULT_PLAYLIST_URL =
@@ -195,6 +199,8 @@ class AppPreferences(private val context: Context) {
         val VOD_DUBBING_CONFIG_JSON = stringPreferencesKey("vod_dubbing_config_json")
         val VOD_SHOW_ADULT_CONTENT = booleanPreferencesKey("vod_show_adult_content")
         val LIVE_TV_VIETSUB_JSON = stringPreferencesKey("live_tv_vietsub_json")
+        val SECURE_DNS_MODE = stringPreferencesKey("secure_dns_mode")
+        val CLOUD_SYNC_CONFIG_JSON = stringPreferencesKey("cloud_sync_config_json")
     }
 
     val settingsFlow: Flow<UserSettings> = context.quanglnDataStore.data
@@ -280,7 +286,11 @@ class AppPreferences(private val context: Context) {
                     vodShowAdultContent = prefs[Keys.VOD_SHOW_ADULT_CONTENT] ?: false,
                     liveTvVietsubConfig = prefs[Keys.LIVE_TV_VIETSUB_JSON]?.let { raw ->
                         runCatching { json.decodeFromString<LiveTvVietsubConfig>(raw) }.getOrNull()
-                    } ?: LiveTvVietsubConfig()
+                    } ?: LiveTvVietsubConfig(),
+                    secureDnsMode = SecureDnsMode.fromId(prefs[Keys.SECURE_DNS_MODE] ?: "off"),
+                    cloudSyncConfig = prefs[Keys.CLOUD_SYNC_CONFIG_JSON]?.let { raw ->
+                        runCatching { json.decodeFromString<CloudSyncStateConfig>(raw) }.getOrNull()
+                    } ?: CloudSyncStateConfig()
                 )
             }.getOrElse { UserSettings() }
         }
@@ -555,6 +565,18 @@ class AppPreferences(private val context: Context) {
     suspend fun setVodShowAdultContent(show: Boolean) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.VOD_SHOW_ADULT_CONTENT] = show
+        }
+    }
+
+    suspend fun setSecureDnsMode(mode: SecureDnsMode) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.SECURE_DNS_MODE] = mode.id
+        }
+    }
+
+    suspend fun saveCloudSyncConfig(config: CloudSyncStateConfig) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.CLOUD_SYNC_CONFIG_JSON] = json.encodeToString(config)
         }
     }
 

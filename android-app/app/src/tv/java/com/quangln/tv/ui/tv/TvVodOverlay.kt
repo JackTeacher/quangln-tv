@@ -86,8 +86,11 @@ import com.quangln.tv.core.vod.filterForPimpBunnySource
 import com.quangln.tv.core.vod.filterForStripchatSource
 import com.quangln.tv.core.vod.findMatchingFavorite
 import com.quangln.tv.core.vod.toFollowedModel
+import com.quangln.tv.core.vod.VodWatchProgress
+import com.quangln.tv.core.vod.VodWatchProgressRules
 import com.quangln.tv.core.vod.visibleVodFavorites
 import com.quangln.tv.core.vod.visibleVodFollowedModels
+import com.quangln.tv.ui.shared.TvContinueWatchingStrip
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VodEmbedPlayerOverlay
 import com.quangln.tv.ui.shared.VodWebMode
@@ -136,6 +139,10 @@ fun TvVodOverlay(
     val visibleFavorites = remember(profileFavorites, allowAdultVod) {
         profileFavorites.visibleVodFavorites(allowAdultVod)
     }
+    val visibleWatchHistory = remember(activeProfile.vodWatchHistory, allowAdultVod) {
+        VodWatchProgressRules.visibleWatchHistory(activeProfile.vodWatchHistory, allowAdultVod)
+    }
+    var pendingResumeWatch by remember { mutableStateOf<VodWatchProgress?>(null) }
     val visibleFollowedModels = remember(activeProfile.vodFollowedModels, allowAdultVod) {
         activeProfile.vodFollowedModels.visibleVodFollowedModels(allowAdultVod)
     }
@@ -482,6 +489,18 @@ fun TvVodOverlay(
                     onClose = onClose
                 )
             } else {
+                if (!favoritesOnly && !followingOnly && state.keyword.isBlank() && visibleWatchHistory.isNotEmpty()) {
+                    TvContinueWatchingStrip(
+                        items = visibleWatchHistory,
+                        accent = vodAccent,
+                        onResume = { entry ->
+                            pendingResumeWatch = entry
+                            vodViewModel.openDetail(entry.toVodItem())
+                        },
+                        onRemove = { entry -> viewModel.removeVodWatchProgress(entry.key) },
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+                }
                 TvVodBrowseSplitContent(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     isKids = isKids,
@@ -604,6 +623,28 @@ fun TvVodOverlay(
 
         // 10-FOOT FULLSCREEN DETAIL OVERLAY
         val picked = state.detail
+        LaunchedEffect(picked?.id, picked?.episodes?.size, pendingResumeWatch?.key) {
+            val pending = pendingResumeWatch ?: return@LaunchedEffect
+            val detail = picked ?: return@LaunchedEffect
+            if (detail.id != pending.itemId || detail.episodes.isEmpty()) return@LaunchedEffect
+            val idx = detail.episodes.indexOfFirst { it.url == pending.episodeUrl }
+                .takeIf { it >= 0 }
+                ?: pending.episodeIndex.coerceIn(0, detail.episodes.lastIndex)
+            val ep = detail.episodes[idx]
+            pendingResumeWatch = null
+            if (!ep.isEmbed) {
+                viewModel.showToast("Tiếp tục từ ${VodWatchProgress.formatClock(pending.positionMs)}")
+                onPlayVodSession(
+                    TvVodPlaybackSession(
+                        item = detail,
+                        episodes = detail.episodes,
+                        currentIndex = idx,
+                        serverName = detail.sourceName,
+                        resumePositionMs = pending.positionMs
+                    )
+                )
+            }
+        }
         if (picked != null) {
             val previewContext = LocalContext.current
             val firstPreviewEp = picked.episodes.firstOrNull { !it.isLazyStremio && it.url.isNotBlank() }

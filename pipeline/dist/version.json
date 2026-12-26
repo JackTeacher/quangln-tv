@@ -1,10 +1,25 @@
 {
-  "versionCode": 38,
-  "versionName": "4.3.3",
-  "releaseNotes": "• v4.3.3 (Live Cam & Direct MP4 Native): Sửa màn hình đen WebView Live Cam, luôn phát chất lượng cao nhất + fallback Web Live, bổ sung bộ lọc động từ web (nhóm chính, 18 khu vực, tag, Chỉ HD, Ẩn phòng khóa, 4 kiểu sắp xếp) & đồng bộ Model yêu thích từ tài khoản Web; tự nâng cấp nguồn Direct MP4 (nền tảng web Astro) sang Native với 29 chuyên mục, 60 tag, bộ lọc máy chủ (sắp xếp, thời lượng, Model 4 nhóm + tìm kiếm), phát MP4 đa chất lượng (1440p/1080p/720p…) & đồng bộ 2 chiều Đăng ký Model.",
+  "versionCode": 39,
+  "versionName": "4.4.0",
+  "releaseNotes": "• v4.4.0 (Chặng 1 + 2 Miễn phí & Vá phát trực tiếp): DNS Bảo mật DoH tùy chọn (Cloudflare 1.1.1.1 / Google 8.8.8.8); Xem tiếp (Continue Watching) & Tự chuyển tập 5 giây (Up Next) trên Mobile/TV; Đồng bộ Đám mây E2EE miễn phí (Cloudflare Workers + D1, AES-256-GCM) kèm Quét QR đăng nhập TV (ECDH P-256); tái cấu trúc VodSourceDriver & VodSocialFeedState hạ đỉnh DEX; giải mã HLS Mouflon v1/v2 cho Live Cam & sửa lỗi nhiễm cache WebView + Bunny Shield cho Direct MP4.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 39,
+      "versionName": "4.4.0",
+      "date": "2026-12-26",
+      "title": "DNS Bảo mật DoH, Xem tiếp & Up Next, Đồng bộ E2EE QR TV & Vá Live Cam / Direct MP4",
+      "category": "major",
+      "highlights": [
+        "DNS Bảo mật (DoH 100% miễn phí): 4 chế độ (Hệ thống, Tự động, Cloudflare 1.1.1.1, Google 8.8.8.8) tích hợp trực tiếp trong Media3, VOD và tải logo kênh.",
+        "Xem tiếp (Continue Watching) & Tự chuyển tập 5 giây (Up Next): lưu mốc xem mỗi 5s theo từng hồ sơ, bấm mở lại đúng tập/đúng giây trên Mobile & Android TV.",
+        "Đồng bộ Đám mây E2EE miễn phí (Cloudflare Workers + D1, AES-256-GCM) & Quét QR đăng nhập TV (ECDH P-256, mã 6 ký tự dùng 1 lần, không cần gõ mật khẩu trên TV).",
+        "Tái cấu trúc VodSourceDriver (gom 5 driver Native) & VodSocialFeedState (gom 28 trường) hạ mạnh thanh ghi DEX cho VodUiState.",
+        "Sửa phát Live Cam (giải mã HLS Mouflon v1/v2 thời gian thực, chặn clip mồi 00:12, lọc sniffer WebView) & sửa Direct MP4 (ưu tiên Native trước cache WebView, đồng bộ UA/Cookie, xử lý Bunny Shield, 24 tag dự phòng)."
+      ],
+      "notes": "Bản nâng cấp lớn Chặng 1 + 2 (100% miễn phí) & vá lỗi phát trực tiếp: (1) DNS Bảo mật DoH (Cloudflare 1.1.1.1 / Google 8.8.8.8) dùng IP bootstrap tránh đệ quy DNS; (2) Tiến độ Xem tiếp (Continue Watching) theo UserProfile & đếm ngược Tự chuyển tập 5s (Up Next) trên Mobile & Android TV; (3) Tái cấu trúc VodSourceDriver & VodSocialFeedState giúp gọn lõi và hạ mạnh thanh ghi DEX VodUiState; (4) Đồng bộ Đám mây E2EE Zero-Knowledge miễn phí trên Cloudflare Workers + D1 (PBKDF2 + AES-256-GCM) kèm Quét QR đăng nhập TV (ECDH P-256); (5) Giải mã HLS Mouflon v1/v2 cho Live Cam & khắc phục lỗi nhiễm cache WebView + Bunny Shield cho Direct MP4; 84/84 unit test PASS."
+    },
     {
       "versionCode": 38,
       "versionName": "4.3.3",
@@ -257,6 +272,6 @@
     }
   ],
   "releasedAt": "2026-12-26",
-  "mobileSizeBytes": 44101188,
-  "tvSizeBytes": 43497400
+  "mobileSizeBytes": 44158028,
+  "tvSizeBytes": 43551116
 }

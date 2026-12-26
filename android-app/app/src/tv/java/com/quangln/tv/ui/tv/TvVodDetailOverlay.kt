@@ -75,7 +75,8 @@ data class TvVodPlaybackSession(
     val serverName: String,
     val episodes: List<VodEpisode>,
     val currentIndex: Int,
-    val isMultiStreamMirror: Boolean = false
+    val isMultiStreamMirror: Boolean = false,
+    val resumePositionMs: Long = 0L
 )
 
 internal data class TvVodEpisodeDisplay(
