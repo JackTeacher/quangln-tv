@@ -898,7 +898,7 @@ fun MobileSettingsScreen(
         item {
             MobileCloudSyncCard(
                 viewModel = viewModel,
-                config = settings.cloudSyncConfig
+                settings = settings
             )
         }
 

@@ -153,14 +153,27 @@ fun TvRootScreen(
     val vodSubState by viewModel.vodSubtitleState.collectAsStateWithLifecycle()
     val liveSubState by viewModel.liveTvVietsubState.collectAsStateWithLifecycle()
 
+    val lockedProfile = remember(settings.lockedProfileId, settings.profiles) {
+        settings.lockedProfileId.takeIf { it.isNotBlank() }
+            ?.let { lid -> settings.profiles.firstOrNull { it.id == lid } }
+    }
     var overlayMode by remember {
         mutableStateOf(
-            if (settings.askProfileOnLaunch && !hasSelectedProfileThisSession) {
+            if (settings.askProfileOnLaunch && !hasSelectedProfileThisSession && lockedProfile == null) {
                 TvOverlayMode.PROFILE_PICKER
             } else {
                 TvOverlayMode.HOME
             }
         )
+    }
+    LaunchedEffect(lockedProfile?.id) {
+        val lp = lockedProfile ?: return@LaunchedEffect
+        if (settings.activeProfileId != lp.id) {
+            viewModel.selectProfile(lp, lp.pin.ifBlank { null })
+        }
+        if (overlayMode == TvOverlayMode.PROFILE_PICKER) {
+            overlayMode = TvOverlayMode.HOME
+        }
     }
     var miniEpgNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(overlayMode) {

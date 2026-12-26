@@ -233,7 +233,8 @@ data class UserProfile(
     val watchedDateKey: String = "",
     val bedtimeEnabled: Boolean = false,
     val bedtimeStartHHmm: String = "21:30",
-    val bedtimeBonusMinutes: Int = 0
+    val bedtimeBonusMinutes: Int = 0,
+    val updatedAtMs: Long = 0L
 ) {
     val resolvedMode: ProfileMode
         get() = ProfileMode.fromId(mode, fallbackKids = isKids)
@@ -308,7 +309,8 @@ data class CompanionSyncPayload(
     val vodDubbingConfig: com.quangln.tv.core.vod.VodDubbingConfig? = null,
     val vodShowAdultContent: Boolean? = null,
     val liveTvVietsubConfig: com.quangln.tv.core.player.LiveTvVietsubConfig? = null,
-    val secureDnsModeId: String? = null
+    val secureDnsModeId: String? = null,
+    val deletedProfileIds: List<String> = emptyList()
 )
 
 @Serializable

@@ -50,3 +50,4 @@
 -keep class com.quangln.tv.core.player.LiveAsrEngine** { *; }
 -keep class com.quangln.tv.core.player.LiveVietsubMode** { *; }
 -keep class com.quangln.tv.core.player.LiveSourceLanguage** { *; }
+-keep class com.quangln.tv.core.network.CloudSyncStateConfig** { *; }

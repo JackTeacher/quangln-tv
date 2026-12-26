@@ -73,7 +73,9 @@ data class UserSettings(
     val vodShowAdultContent: Boolean = false,
     val liveTvVietsubConfig: LiveTvVietsubConfig = LiveTvVietsubConfig(),
     val secureDnsMode: SecureDnsMode = SecureDnsMode.OFF,
-    val cloudSyncConfig: CloudSyncStateConfig = CloudSyncStateConfig()
+    val cloudSyncConfig: CloudSyncStateConfig = CloudSyncStateConfig(),
+    val deletedProfileIds: Set<String> = emptySet(),
+    val lockedProfileId: String = ""
 ) {
     companion object {
         const val DEFAULT_PLAYLIST_URL =
@@ -201,6 +203,8 @@ class AppPreferences(private val context: Context) {
         val LIVE_TV_VIETSUB_JSON = stringPreferencesKey("live_tv_vietsub_json")
         val SECURE_DNS_MODE = stringPreferencesKey("secure_dns_mode")
         val CLOUD_SYNC_CONFIG_JSON = stringPreferencesKey("cloud_sync_config_json")
+        val DELETED_PROFILE_IDS = stringSetPreferencesKey("deleted_profile_ids")
+        val LOCKED_PROFILE_ID = stringPreferencesKey("locked_profile_id")
     }
 
     val settingsFlow: Flow<UserSettings> = context.quanglnDataStore.data
@@ -290,7 +294,9 @@ class AppPreferences(private val context: Context) {
                     secureDnsMode = SecureDnsMode.fromId(prefs[Keys.SECURE_DNS_MODE] ?: "off"),
                     cloudSyncConfig = prefs[Keys.CLOUD_SYNC_CONFIG_JSON]?.let { raw ->
                         runCatching { json.decodeFromString<CloudSyncStateConfig>(raw) }.getOrNull()
-                    } ?: CloudSyncStateConfig()
+                    } ?: CloudSyncStateConfig(),
+                    deletedProfileIds = prefs[Keys.DELETED_PROFILE_IDS] ?: emptySet(),
+                    lockedProfileId = prefs[Keys.LOCKED_PROFILE_ID].orEmpty()
                 )
             }.getOrElse { UserSettings() }
         }
@@ -408,6 +414,18 @@ class AppPreferences(private val context: Context) {
     suspend fun setAskProfileOnLaunch(enabled: Boolean) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.ASK_PROFILE_ON_LAUNCH] = enabled
+        }
+    }
+
+    suspend fun saveDeletedProfileIds(ids: Set<String>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.DELETED_PROFILE_IDS] = ids.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
+    }
+
+    suspend fun setLockedProfileId(profileId: String) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.LOCKED_PROFILE_ID] = profileId.trim()
         }
     }
 

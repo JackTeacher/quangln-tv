@@ -1,5 +1,6 @@
 package com.quangln.tv.core.network
 
+import com.quangln.tv.core.data.UserProfile
 import com.quangln.tv.core.vod.CustomVodProtocol
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodEpisode
@@ -155,5 +156,67 @@ class Stage1And2FeaturesTest {
         assertNotNull(parsedManual)
         assertEquals("9K7M2P", parsedManual!!.userCode)
         assertNull(parsedManual.serverUrl)
+    }
+
+    @Test
+    fun cloudIdentifierNormalizationPhoneAndEmail() {
+        assertEquals(CloudIdentifierKind.PHONE to "+84912345678", CloudIdentifierUtils.normalizeIdentifier("0912345678"))
+        assertEquals(CloudIdentifierKind.PHONE to "+84912345678", CloudIdentifierUtils.normalizeIdentifier("0912 345 678"))
+        assertEquals(CloudIdentifierKind.PHONE to "+84912345678", CloudIdentifierUtils.normalizeIdentifier("84912345678"))
+        assertEquals(CloudIdentifierKind.PHONE to "+84912345678", CloudIdentifierUtils.normalizeIdentifier("+84912345678"))
+        assertEquals(CloudIdentifierKind.EMAIL to "quangln@gmail.com", CloudIdentifierUtils.normalizeIdentifier("  QuangLN@Gmail.COM "))
+        assertEquals(CloudIdentifierKind.UNKNOWN to "", CloudIdentifierUtils.normalizeIdentifier("abc"))
+        assertEquals(CloudIdentifierKind.UNKNOWN to "", CloudIdentifierUtils.normalizeIdentifier("1234"))
+        assertEquals("+84 912 345 678", CloudIdentifierUtils.formatDisplayIdentifier("+84912345678"))
+        assertEquals("quangln@gmail.com", CloudIdentifierUtils.formatDisplayIdentifier("quangln@gmail.com"))
+        assertEquals("Google", CloudIdentifierUtils.providerBadgeLabel("google", "a@gmail.com"))
+        assertEquals("SĐT", CloudIdentifierUtils.providerBadgeLabel("phone", "+84912345678"))
+        assertEquals("Email", CloudIdentifierUtils.providerBadgeLabel("password", "a@gmail.com"))
+    }
+
+    @Test
+    fun cloudProfileTwoWayMergeHandlesEditsAndDeletes() {
+        val localDad = UserProfile(
+            id = "p_dad", name = "Bố (cũ)", favoriteIds = listOf("vtv1"),
+            vodWatchHistory = listOf(
+                VodWatchProgress(key = "m1", itemId = "1", title = "Phim 1", positionMs = 30_000L, durationMs = 100_000L, updatedAtMs = 10L)
+            ),
+            updatedAtMs = 100L
+        )
+        val remoteDad = UserProfile(
+            id = "p_dad", name = "Bố (mới)", favoriteIds = listOf("vtv3"),
+            vodWatchHistory = listOf(
+                VodWatchProgress(key = "m2", itemId = "2", title = "Phim 2", positionMs = 45_000L, durationMs = 100_000L, updatedAtMs = 20L)
+            ),
+            updatedAtMs = 200L
+        )
+        val localKid = UserProfile(
+            id = "p_kid", name = "Bé Na", isKids = true, mode = "kids",
+            bedtimeEnabled = true, bedtimeStartHHmm = "21:00", updatedAtMs = 150L
+        )
+        val remoteDeletedProfile = UserProfile(id = "p_old", name = "Khách cũ", updatedAtMs = 50L)
+
+        val (merged, deleted) = CloudSyncMergeUtils.mergeProfiles(
+            localProfiles = listOf(localDad, localKid),
+            localDeletedIds = setOf("p_old"),
+            remoteProfiles = listOf(remoteDad, remoteDeletedProfile),
+            remoteDeletedIds = emptySet()
+        )
+        assertEquals(2, merged.size)
+        assertTrue(deleted.contains("p_old"))
+        val dad = merged.first { it.id == "p_dad" }
+        assertEquals("Bố (mới)", dad.name)
+        assertEquals(listOf("vtv1", "vtv3"), dad.favoriteIds)
+        assertEquals(2, dad.vodWatchHistory.size)
+
+        // Never leave profile list completely empty
+        val (fallbackMerged, fallbackDeleted) = CloudSyncMergeUtils.mergeProfiles(
+            localProfiles = listOf(localKid),
+            localDeletedIds = setOf("p_kid"),
+            remoteProfiles = emptyList(),
+            remoteDeletedIds = emptySet()
+        )
+        assertEquals(1, fallbackMerged.size)
+        assertFalse(fallbackDeleted.contains("p_kid"))
     }
 }

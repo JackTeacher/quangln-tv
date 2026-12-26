@@ -1,10 +1,28 @@
 {
-  "versionCode": 39,
-  "versionName": "4.4.0",
-  "releaseNotes": "• v4.4.0 (Chặng 1 + 2 Miễn phí & Vá phát trực tiếp): DNS Bảo mật DoH tùy chọn (Cloudflare 1.1.1.1 / Google 8.8.8.8); Xem tiếp (Continue Watching) & Tự chuyển tập 5 giây (Up Next) trên Mobile/TV; Đồng bộ Đám mây E2EE miễn phí (Cloudflare Workers + D1, AES-256-GCM) kèm Quét QR đăng nhập TV (ECDH P-256); tái cấu trúc VodSourceDriver & VodSocialFeedState hạ đỉnh DEX; giải mã HLS Mouflon v1/v2 cho Live Cam & sửa lỗi nhiễm cache WebView + Bunny Shield cho Direct MP4.",
+  "versionCode": 40,
+  "versionName": "4.5.0",
+  "releasedAt": "2026-12-26",
+  "mobileSizeBytes": 44188784,
+  "tvSizeBytes": 43565112,
+  "releaseNotes": "• v4.5.0 (Đăng nhập Google 1 chạm, SĐT +84 & Quản lý gia đình E2EE): Hỗ trợ đăng nhập Đồng bộ Đám mây bằng Google OAuth2 miễn phí (tùy chọn PIN 6 số E2EE hoặc 1 chạm không PIN, đổi PIN bất cứ lúc nào); đăng ký/đăng nhập bằng Số điện thoại Việt Nam (+84, miễn phí 0đ SMS) hoặc Email; quản lý thành viên gia đình ngay trong thẻ Tài khoản với đồng bộ 2 chiều thêm/sửa/xóa hồ sơ và tính năng Khóa thiết bị (Mobile/TV) vào 1 hồ sơ cố định; nâng cấp giao diện QR đăng nhập TV 2 cột 10-foot.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 40,
+      "versionName": "4.5.0",
+      "date": "2026-12-26",
+      "title": "Đăng nhập Google 1 chạm, SĐT (+84) & Quản lý gia đình E2EE",
+      "category": "major",
+      "highlights": [
+        "Đăng nhập bằng Google OAuth2 miễn phí (1 chạm qua trình duyệt + deep link quay lại app), tùy chọn Mã PIN đồng bộ 6 số E2EE hoặc Đồng bộ nhanh 1 chạm không dùng PIN, hỗ trợ đặt/đổi PIN bất cứ lúc nào.",
+        "Hỗ trợ đăng ký & đăng nhập bằng Số điện thoại Việt Nam (+84, tự chuẩn hóa 09xx/849xx, 0đ SMS) hoặc Email chung trên 1 ô nhập thông minh.",
+        "Quản lý thành viên gia đình (Mức gọn) ngay trong thẻ Tài khoản: đồng bộ 2 chiều thêm/sửa/xóa hồ sơ (deletedProfileIds + updatedAtMs), tự đồng bộ nền sau khi chỉnh sửa.",
+        "Khóa thiết bị (Mobile & Android TV) vào 1 hồ sơ cố định (tiện khóa TV phòng ngủ trẻ em, yêu cầu PIN phụ huynh khi mở khóa hồ sơ Trẻ em).",
+        "Nâng cấp giao diện hộp thoại Quét QR đăng nhập Android TV 2 cột 10-foot hiển thị rõ Google / SĐT (+84) / Email E2EE và hướng dẫn 3 bước."
+      ],
+      "notes": "Bản nâng cấp lớn Đồng bộ Đám mây & Hồ sơ gia đình (100% miễn phí): (1) Tích hợp Google OAuth2 qua Cloudflare Worker quangln-tv-sync v1.1.0 + deep link quanglntv://auth/google, chọn PIN 6 số E2EE hoặc Đồng bộ nhanh 1 chạm và đổi PIN E2EE; (2) Hỗ trợ đăng ký/đăng nhập bằng Số điện thoại Việt Nam (+84, 0đ SMS) hoặc Email trên cùng ô nhập có nhận diện tự động; (3) Đồng bộ 2 chiều thêm/sửa/xóa hồ sơ gia đình (updatedAtMs + deletedProfileIds) kèm bảng thành viên và tính năng Khóa thiết bị vào 1 hồ sơ cố định trên Mobile & D-Pad Android TV; (4) Nâng cấp hộp thoại QR đăng nhập TV 2 cột 10-foot; 86/86 unit test PASS, DEX Release 122 regs (< 235)."
+    },
     {
       "versionCode": 39,
       "versionName": "4.4.0",

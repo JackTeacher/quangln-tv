@@ -473,7 +473,7 @@ fun TvSettingsOverlay(
                 item {
                     TvCloudSyncSection(
                         viewModel = viewModel,
-                        config = settings.cloudSyncConfig,
+                        settings = settings,
                         onOpenQrLogin = { showCloudQrModal = true }
                     )
                 }

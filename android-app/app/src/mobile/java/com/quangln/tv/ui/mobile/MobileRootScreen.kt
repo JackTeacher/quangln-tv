@@ -179,7 +179,17 @@ fun MobileRootScreen(
         return
     }
 
-    if (settings.askProfileOnLaunch && !hasSelectedProfileThisSession) {
+    val lockedProfile = remember(settings.lockedProfileId, settings.profiles) {
+        settings.lockedProfileId.takeIf { it.isNotBlank() }
+            ?.let { lid -> settings.profiles.firstOrNull { it.id == lid } }
+    }
+    LaunchedEffect(lockedProfile?.id) {
+        val lp = lockedProfile ?: return@LaunchedEffect
+        if (settings.activeProfileId != lp.id) {
+            viewModel.selectProfile(lp, lp.pin.ifBlank { null })
+        }
+    }
+    if (settings.askProfileOnLaunch && !hasSelectedProfileThisSession && lockedProfile == null) {
         MobileProfilePickerScreen(viewModel = viewModel)
         return
     }

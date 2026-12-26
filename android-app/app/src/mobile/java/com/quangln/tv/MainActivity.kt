@@ -4,6 +4,7 @@ import android.app.PictureInPictureParams
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.graphics.Rect
@@ -90,6 +91,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         applySystemBarAppearance(isDark = true, immersive = false)
+        viewModel.handleGoogleAuthCallbackUri(intent?.data)
         val previousCrash = QuanglnApp.readLastCrash(this)
 
         setContent {
@@ -210,6 +212,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.handleGoogleAuthCallbackUri(intent.data)
     }
 
     override fun onUserLeaveHint() {

@@ -40,6 +40,7 @@ import com.quangln.tv.core.network.AppSecureDns
 import com.quangln.tv.core.network.AppUpdateChecker
 import com.quangln.tv.core.network.CloudSyncClient
 import com.quangln.tv.core.network.CloudSyncCrypto
+import com.quangln.tv.core.network.CloudSyncMergeUtils
 import com.quangln.tv.core.network.CloudSyncStateConfig
 import com.quangln.tv.core.network.CloudSyncUiState
 import com.quangln.tv.core.network.DEFAULT_CLOUD_SYNC_URL
@@ -49,6 +50,7 @@ import com.quangln.tv.core.network.NetworkContextDetector
 import com.quangln.tv.core.network.NetworkProfile
 import com.quangln.tv.core.network.NetworkTransport
 import com.quangln.tv.core.network.OtaDownloadState
+import com.quangln.tv.core.network.PendingGoogleAuthState
 import com.quangln.tv.core.network.SecureDnsMode
 import com.quangln.tv.core.network.TvCompanionServer
 import com.quangln.tv.core.vod.VOD_PRESET_SOURCES
@@ -259,6 +261,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     private var footballLoadJob: Job? = null
 
     private var tvCompanionServer: TvCompanionServer? = null
+    private var pendingGoogleOAuthState: String = ""
+    private var cloudAutoSyncJob: Job? = null
     @Volatile
     private var remoteMuted: Boolean = false
     private val firedReminderKeys = mutableSetOf<String>()
@@ -1194,13 +1198,62 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun reopenProfilePicker() {
+        val s = settings.value
+        val lockedProfile = s.lockedProfileId.takeIf { it.isNotBlank() }
+            ?.let { lid -> s.profiles.firstOrNull { it.id == lid } }
+        if (lockedProfile != null) {
+            showToast("Thiết bị đang khóa vào hồ sơ ${lockedProfile.name} (mở khóa tại Cài đặt → Đồng bộ Đám mây)")
+            return
+        }
         coordinator.pauseAll()
         _hasSelectedProfileThisSession.value = false
         _vodUnlockedSession.value = false
     }
 
+    fun setDeviceLockedProfile(profileId: String, enteredPin: String? = null): Boolean {
+        val s = settings.value
+        val cleanTarget = profileId.trim()
+        val currentLocked = s.lockedProfileId.takeIf { it.isNotBlank() }
+            ?.let { lid -> s.profiles.firstOrNull { it.id == lid } }
+        if (currentLocked?.resolvedMode == ProfileMode.KIDS && cleanTarget != currentLocked.id) {
+            if (enteredPin != null && !isParentPinValid(enteredPin)) {
+                showToast("Mã PIN phụ huynh không đúng")
+                return false
+            }
+        }
+        viewModelScope.launch {
+            preferences.setLockedProfileId(cleanTarget)
+            if (cleanTarget.isNotBlank()) {
+                val target = s.profiles.firstOrNull { it.id == cleanTarget }
+                if (target != null) {
+                    preferences.setActiveProfileId(target.id)
+                    preferences.setFavorites(target.favoriteIds.toSet())
+                    preferences.setLastChannel(target.lastChannelId)
+                    preferences.setSeniorMode(target.resolvedMode == ProfileMode.SENIOR)
+                    _hasSelectedProfileThisSession.value = true
+                    evaluateKidsLockNow(target)
+                    showToast("Đã khóa thiết bị vào hồ sơ: ${target.name}")
+                }
+            } else {
+                showToast("Đã mở khóa chọn hồ sơ trên thiết bị này")
+            }
+        }
+        return true
+    }
+
     fun setAskProfileOnLaunch(enabled: Boolean) {
         viewModelScope.launch { preferences.setAskProfileOnLaunch(enabled) }
+    }
+
+    private fun scheduleCloudAutoSync() {
+        cloudAutoSyncJob?.cancel()
+        cloudAutoSyncJob = viewModelScope.launch {
+            delay(2_200L)
+            val cfg = settings.value.cloudSyncConfig
+            if (cfg.isLoggedIn && cfg.autoSync) {
+                cloudSyncNow(silent = true)
+            }
+        }
     }
 
     fun upsertProfile(
@@ -1228,7 +1281,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val effectiveKids = mode == ProfileMode.KIDS
         val safeQuota = if (effectiveKids) dailyQuotaMinutes.coerceAtLeast(0) else 0
         val safeBedtime = if (effectiveKids) bedtimeEnabled else false
+        val nowMs = System.currentTimeMillis()
         val s = settings.value
+        val savedId = if (id != null && s.profiles.any { it.id == id }) id else "profile_$nowMs"
         val updated = if (id != null && s.profiles.any { it.id == id }) {
             s.profiles.map { p ->
                 if (p.id == id) {
@@ -1241,13 +1296,14 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         startupMode = startupMode,
                         dailyQuotaMinutes = safeQuota,
                         bedtimeEnabled = safeBedtime,
-                        bedtimeStartHHmm = bedtimeStartHHmm.ifBlank { "21:30" }
+                        bedtimeStartHHmm = bedtimeStartHHmm.ifBlank { "21:30" },
+                        updatedAtMs = nowMs
                     )
                 } else p
             }
         } else {
             val newProfile = UserProfile(
-                id = "profile_${System.currentTimeMillis()}",
+                id = savedId,
                 name = cleanName,
                 avatarId = avatarId,
                 isKids = effectiveKids,
@@ -1256,17 +1312,22 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 startupMode = startupMode,
                 dailyQuotaMinutes = safeQuota,
                 bedtimeEnabled = safeBedtime,
-                bedtimeStartHHmm = bedtimeStartHHmm.ifBlank { "21:30" }
+                bedtimeStartHHmm = bedtimeStartHHmm.ifBlank { "21:30" },
+                updatedAtMs = nowMs
             )
             s.profiles + newProfile
         }
         viewModelScope.launch {
             preferences.saveProfiles(updated)
+            if (savedId in s.deletedProfileIds) {
+                preferences.saveDeletedProfileIds(s.deletedProfileIds - savedId)
+            }
             if (id != null && id == s.activeProfileId) {
                 preferences.setSeniorMode(mode == ProfileMode.SENIOR)
                 updated.firstOrNull { it.id == id }?.let { evaluateKidsLockNow(it) }
             }
             showToast("Đã lưu hồ sơ: $cleanName")
+            scheduleCloudAutoSync()
         }
     }
 
@@ -1279,10 +1340,15 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val updated = s.profiles.filterNot { it.id == profileId }
         viewModelScope.launch {
             preferences.saveProfiles(updated)
+            preferences.saveDeletedProfileIds(s.deletedProfileIds + profileId)
+            if (s.lockedProfileId == profileId) {
+                preferences.setLockedProfileId("")
+            }
             if (s.activeProfileId == profileId && updated.isNotEmpty()) {
                 preferences.setActiveProfileId(updated.first().id)
             }
             showToast("Đã xóa hồ sơ")
+            scheduleCloudAutoSync()
         }
     }
 
@@ -2955,6 +3021,245 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun refreshCloudProviders(serverUrl: String = settings.value.cloudSyncConfig.serverUrl) {
+        val cleanUrl = serverUrl.trim().ifBlank { DEFAULT_CLOUD_SYNC_URL }
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudSyncClient.fetchProviders(cleanUrl).onSuccess { status ->
+                _cloudSyncUiState.update { it.copy(googleAvailable = status.google) }
+            }
+        }
+    }
+
+    fun buildGoogleAuthLaunchUrl(serverUrl: String = settings.value.cloudSyncConfig.serverUrl): String {
+        val cleanUrl = serverUrl.trim().ifBlank { DEFAULT_CLOUD_SYNC_URL }
+        val state = CloudSyncCrypto.generateSaltB64(16)
+            .replace('+', '-')
+            .replace('/', '_')
+            .trimEnd('=')
+        pendingGoogleOAuthState = state
+        return cloudSyncClient.buildGoogleStartUrl(cleanUrl, state)
+    }
+
+    fun handleGoogleAuthCallbackUri(uri: android.net.Uri?) {
+        if (uri == null) return
+        if (!uri.scheme.equals("quanglntv", ignoreCase = true) || !uri.host.equals("auth", ignoreCase = true)) return
+        val oauthError = uri.getQueryParameter("error").orEmpty().trim()
+        val returnedState = uri.getQueryParameter("state").orEmpty().trim()
+        if (pendingGoogleOAuthState.isNotBlank() && returnedState.isNotBlank() && returnedState != pendingGoogleOAuthState) {
+            _cloudSyncUiState.update { it.copy(errorMessage = "Phiên đăng nhập Google không khớp, vui lòng thử lại") }
+            return
+        }
+        if (oauthError.isNotBlank()) {
+            pendingGoogleOAuthState = ""
+            val msg = when (oauthError) {
+                "google_not_configured" -> "Máy chủ chưa gắn Google OAuth Client ID. Hãy cấu hình secret miễn phí hoặc dùng Email / SĐT."
+                "access_denied" -> "Bạn đã hủy đăng nhập bằng Google"
+                else -> "Đăng nhập Google thất bại ($oauthError)"
+            }
+            _cloudSyncUiState.update { it.copy(syncing = false, errorMessage = msg) }
+            return
+        }
+        val exchangeCode = uri.getQueryParameter("code").orEmpty().trim()
+        if (exchangeCode.isBlank()) return
+        pendingGoogleOAuthState = ""
+        val serverUrl = settings.value.cloudSyncConfig.serverUrl.ifBlank { DEFAULT_CLOUD_SYNC_URL }
+        _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null, statusMessage = "Đang xác thực tài khoản Google...") }
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudSyncClient.completeGoogleLogin(serverUrl, exchangeCode).fold(
+                onSuccess = { res ->
+                    when {
+                        res.e2eeMode == "quick" && res.quickE2eeKeyB64.isNotBlank() -> {
+                            val cfg = CloudSyncStateConfig(
+                                serverUrl = serverUrl,
+                                email = res.email,
+                                token = res.token,
+                                e2eeKeyB64 = res.quickE2eeKeyB64,
+                                revision = 0,
+                                lastSyncedAtMs = 0L,
+                                autoSync = true,
+                                authProvider = "google",
+                                displayName = res.displayName,
+                                e2eeMode = "quick"
+                            )
+                            preferences.saveCloudSyncConfig(cfg)
+                            _cloudSyncUiState.update {
+                                it.copy(syncing = false, pendingGoogleAuth = null, statusMessage = "Đăng nhập Google thành công: ${res.email}")
+                            }
+                            cloudSyncNow(silent = false)
+                        }
+                        res.e2eeMode == "pin" && res.kdfSaltB64.isNotBlank() -> {
+                            _cloudSyncUiState.update {
+                                it.copy(
+                                    syncing = false,
+                                    statusMessage = null,
+                                    pendingGoogleAuth = PendingGoogleAuthState(
+                                        email = res.email,
+                                        displayName = res.displayName,
+                                        token = res.token,
+                                        serverUrl = serverUrl,
+                                        requiresExistingPin = true,
+                                        kdfSaltB64 = res.kdfSaltB64
+                                    )
+                                )
+                            }
+                        }
+                        else -> {
+                            _cloudSyncUiState.update {
+                                it.copy(
+                                    syncing = false,
+                                    statusMessage = null,
+                                    pendingGoogleAuth = PendingGoogleAuthState(
+                                        email = res.email,
+                                        displayName = res.displayName,
+                                        token = res.token,
+                                        serverUrl = serverUrl,
+                                        requiresExistingPin = false
+                                    )
+                                )
+                            }
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _cloudSyncUiState.update {
+                        it.copy(syncing = false, errorMessage = err.message ?: "Không hoàn tất được đăng nhập Google")
+                    }
+                }
+            )
+        }
+    }
+
+    fun completePendingGoogleWithPin(pin: String) {
+        val pending = _cloudSyncUiState.value.pendingGoogleAuth ?: return
+        val cleanPin = pin.filter(Char::isDigit)
+        if (cleanPin.length != 6) {
+            _cloudSyncUiState.update { it.copy(errorMessage = "Mã PIN đồng bộ phải gồm đúng 6 chữ số") }
+            return
+        }
+        _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val salt = if (pending.requiresExistingPin && pending.kdfSaltB64.isNotBlank()) {
+                    pending.kdfSaltB64
+                } else {
+                    CloudSyncCrypto.generateSaltB64(16)
+                }
+                val derived = CloudSyncCrypto.deriveKeys(cleanPin, salt)
+                if (pending.requiresExistingPin) {
+                    cloudSyncClient.verifyCloudPin(pending.serverUrl, pending.token, derived.authVerifierB64).getOrThrow()
+                } else {
+                    cloudSyncClient.setupGoogleE2ee(
+                        serverUrl = pending.serverUrl,
+                        token = pending.token,
+                        mode = "pin",
+                        kdfSaltB64 = salt,
+                        pinVerifierB64 = derived.authVerifierB64
+                    ).getOrThrow()
+                }
+                val cfg = CloudSyncStateConfig(
+                    serverUrl = pending.serverUrl,
+                    email = pending.email,
+                    token = pending.token,
+                    e2eeKeyB64 = CloudSyncCrypto.encodeKey(derived.e2eeKeyBytes),
+                    revision = 0,
+                    lastSyncedAtMs = 0L,
+                    autoSync = true,
+                    authProvider = "google",
+                    displayName = pending.displayName,
+                    e2eeMode = "pin"
+                )
+                preferences.saveCloudSyncConfig(cfg)
+                _cloudSyncUiState.update {
+                    it.copy(syncing = false, pendingGoogleAuth = null, statusMessage = "Đã kích hoạt PIN E2EE cho ${pending.email}")
+                }
+                cloudSyncNow(silent = false)
+            }.onFailure { err ->
+                _cloudSyncUiState.update {
+                    it.copy(syncing = false, errorMessage = err.message ?: "Không thiết lập được PIN E2EE")
+                }
+            }
+        }
+    }
+
+    fun completePendingGoogleQuickSync() {
+        val pending = _cloudSyncUiState.value.pendingGoogleAuth ?: return
+        _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val quickKey = CloudSyncCrypto.generateRandomKeyB64(32)
+                cloudSyncClient.setupGoogleE2ee(
+                    serverUrl = pending.serverUrl,
+                    token = pending.token,
+                    mode = "quick",
+                    quickE2eeKeyB64 = quickKey
+                ).getOrThrow()
+                val cfg = CloudSyncStateConfig(
+                    serverUrl = pending.serverUrl,
+                    email = pending.email,
+                    token = pending.token,
+                    e2eeKeyB64 = quickKey,
+                    revision = 0,
+                    lastSyncedAtMs = 0L,
+                    autoSync = true,
+                    authProvider = "google",
+                    displayName = pending.displayName,
+                    e2eeMode = "quick"
+                )
+                preferences.saveCloudSyncConfig(cfg)
+                _cloudSyncUiState.update {
+                    it.copy(syncing = false, pendingGoogleAuth = null, statusMessage = "Đã bật đồng bộ nhanh 1 chạm với Google")
+                }
+                cloudSyncNow(silent = false)
+            }.onFailure { err ->
+                _cloudSyncUiState.update {
+                    it.copy(syncing = false, errorMessage = err.message ?: "Không bật được đồng bộ nhanh")
+                }
+            }
+        }
+    }
+
+    fun dismissPendingGoogleAuth() {
+        _cloudSyncUiState.update { it.copy(pendingGoogleAuth = null, errorMessage = null) }
+    }
+
+    fun changeCloudGooglePin(newPin: String) {
+        val cfg = settings.value.cloudSyncConfig
+        if (!cfg.isLoggedIn) return
+        val cleanPin = newPin.filter(Char::isDigit)
+        if (cleanPin.length != 6) {
+            _cloudSyncUiState.update { it.copy(errorMessage = "Mã PIN đồng bộ mới phải gồm 6 chữ số") }
+            return
+        }
+        _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val salt = CloudSyncCrypto.generateSaltB64(16)
+                val derived = CloudSyncCrypto.deriveKeys(cleanPin, salt)
+                cloudSyncClient.setupGoogleE2ee(
+                    serverUrl = cfg.serverUrl,
+                    token = cfg.token,
+                    mode = "pin",
+                    kdfSaltB64 = salt,
+                    pinVerifierB64 = derived.authVerifierB64
+                ).getOrThrow()
+                val updatedCfg = cfg.copy(
+                    e2eeKeyB64 = CloudSyncCrypto.encodeKey(derived.e2eeKeyBytes),
+                    e2eeMode = "pin"
+                )
+                preferences.saveCloudSyncConfig(updatedCfg)
+                val remote = cloudSyncClient.pullBlob(cfg.serverUrl, cfg.token).getOrThrow()
+                val payload = mergeCloudPayloads(settings.value, null)
+                val enc = CloudSyncCrypto.encryptAesGcm(cloudJson.encodeToString(payload), derived.e2eeKeyBytes)
+                val newRev = cloudSyncClient.pushBlob(cfg.serverUrl, cfg.token, remote.revision, enc).getOrThrow()
+                preferences.saveCloudSyncConfig(updatedCfg.copy(revision = newRev, lastSyncedAtMs = System.currentTimeMillis()))
+                _cloudSyncUiState.update { it.copy(syncing = false, statusMessage = "Đã đổi mã PIN đồng bộ E2EE (v$newRev)") }
+                showToast("Đã cập nhật mã PIN đồng bộ 6 số")
+            }.onFailure { err ->
+                _cloudSyncUiState.update { it.copy(syncing = false, errorMessage = err.message ?: "Không đổi được mã PIN E2EE") }
+            }
+        }
+    }
+
     fun cloudRegister(email: String, password: String, serverUrl: String = DEFAULT_CLOUD_SYNC_URL) {
         val cleanUrl = serverUrl.trim().ifBlank { DEFAULT_CLOUD_SYNC_URL }
         _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null, statusMessage = null) }
@@ -2968,7 +3273,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         e2eeKeyB64 = session.e2eeKeyB64,
                         revision = 0,
                         lastSyncedAtMs = 0L,
-                        autoSync = true
+                        autoSync = true,
+                        authProvider = session.authProvider,
+                        displayName = session.displayName,
+                        e2eeMode = session.e2eeMode
                     )
                     preferences.saveCloudSyncConfig(cfg)
                     _cloudSyncUiState.update { it.copy(syncing = false, statusMessage = "Đã tạo tài khoản E2EE: ${session.email}") }
@@ -2994,7 +3302,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         e2eeKeyB64 = session.e2eeKeyB64,
                         revision = 0,
                         lastSyncedAtMs = 0L,
-                        autoSync = true
+                        autoSync = true,
+                        authProvider = session.authProvider,
+                        displayName = session.displayName,
+                        e2eeMode = session.e2eeMode
                     )
                     preferences.saveCloudSyncConfig(cfg)
                     _cloudSyncUiState.update { it.copy(syncing = false, statusMessage = "Đăng nhập thành công: ${session.email}") }
@@ -3098,7 +3409,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                                     e2eeKeyB64 = CloudSyncCrypto.encodeKey(e2eeKeyBytes),
                                     revision = 0,
                                     lastSyncedAtMs = 0L,
-                                    autoSync = true
+                                    autoSync = true,
+                                    authProvider = poll.authProvider,
+                                    displayName = poll.displayName,
+                                    e2eeMode = poll.e2eeMode
                                 )
                             )
                             _cloudSyncUiState.update {
@@ -3181,38 +3495,18 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 vodDubbingConfig = local.vodDubbingConfig,
                 vodShowAdultContent = local.vodShowAdultContent,
                 liveTvVietsubConfig = local.liveTvVietsubConfig,
-                secureDnsModeId = local.secureDnsMode.id
+                secureDnsModeId = local.secureDnsMode.id,
+                deletedProfileIds = local.deletedProfileIds.toList()
             )
         }
         val mergedFavs = (local.favoriteIds + remote.favoriteIds).toList()
         val mergedCustom = (local.customChannels + remote.customChannels).distinctBy { it.id }
-        val localById = local.profiles.associateBy { it.id }
-        val remoteById = remote.profiles.associateBy { it.id }
-        val allProfileIds = (localById.keys + remoteById.keys).distinct()
-        val mergedProfiles = allProfileIds.map { pid ->
-            val lp = localById[pid]
-            val rp = remoteById[pid]
-            when {
-                lp != null && rp != null -> lp.copy(
-                    favoriteIds = (lp.favoriteIds + rp.favoriteIds).distinct(),
-                    vodFavorites = (lp.vodFavorites + rp.vodFavorites)
-                        .sortedByDescending { it.addedAtMs }
-                        .distinctBy { it.key }
-                        .take(500),
-                    vodFollowedModels = (lp.vodFollowedModels + rp.vodFollowedModels)
-                        .sortedByDescending { it.followedAtMs }
-                        .distinctBy { it.key }
-                        .take(500),
-                    vodWatchHistory = (lp.vodWatchHistory + rp.vodWatchHistory)
-                        .sortedByDescending { it.updatedAtMs }
-                        .distinctBy { it.key }
-                        .take(VodWatchProgressRules.MAX_HISTORY_ITEMS),
-                    vodWebFollowingUrl = lp.vodWebFollowingUrl.ifBlank { rp.vodWebFollowingUrl }
-                )
-                lp != null -> lp
-                else -> rp!!
-            }
-        }
+        val (mergedProfiles, mergedDeleted) = CloudSyncMergeUtils.mergeProfiles(
+            localProfiles = local.profiles,
+            localDeletedIds = local.deletedProfileIds,
+            remoteProfiles = remote.profiles,
+            remoteDeletedIds = remote.deletedProfileIds.toSet()
+        )
         val mergedSources = (local.vodSources + remote.vodSources)
             .distinctBy { it.baseUrl.trim().trimEnd('/').lowercase(Locale.US) }
         val mergedRepos = (local.savedVodRepos + remote.savedVodRepos)
@@ -3230,14 +3524,26 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             vodDubbingConfig = local.vodDubbingConfig,
             vodShowAdultContent = local.vodShowAdultContent,
             liveTvVietsubConfig = local.liveTvVietsubConfig,
-            secureDnsModeId = local.secureDnsMode.id
+            secureDnsModeId = local.secureDnsMode.id,
+            deletedProfileIds = mergedDeleted.toList()
         )
     }
 
     private suspend fun applyCloudPayloadLocally(payload: CompanionSyncPayload) {
         if (payload.favoriteIds.isNotEmpty()) preferences.setFavorites(payload.favoriteIds.toSet())
         if (payload.customChannels.isNotEmpty()) preferences.saveCustomChannels(payload.customChannels)
-        if (payload.profiles.isNotEmpty()) preferences.saveProfiles(payload.profiles)
+        if (payload.profiles.isNotEmpty()) {
+            preferences.saveProfiles(payload.profiles)
+            val activeId = settings.value.activeProfileId
+            if (payload.profiles.none { it.id == activeId }) {
+                preferences.setActiveProfileId(payload.profiles.first().id)
+            }
+            val lockedId = settings.value.lockedProfileId
+            if (lockedId.isNotBlank() && payload.profiles.none { it.id == lockedId }) {
+                preferences.setLockedProfileId("")
+            }
+        }
+        preferences.saveDeletedProfileIds(payload.deletedProfileIds.toSet())
         if (payload.vodSources.isNotEmpty()) {
             preferences.saveVodSources(payload.vodSources, payload.activeVodSourceId.orEmpty())
         }
@@ -3251,6 +3557,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onCleared() {
         super.onCleared()
+        cloudAutoSyncJob?.cancel()
         tvCloudPairingJob?.cancel()
         stopTvCompanionServer()
         if (!BuildConfig.IS_TV_FLAVOR) {

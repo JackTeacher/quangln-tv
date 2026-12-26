@@ -1,5 +1,7 @@
 package com.quangln.tv.core.network
 
+import com.quangln.tv.core.data.UserProfile
+import com.quangln.tv.core.vod.VodWatchProgressRules
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -32,6 +34,127 @@ import javax.crypto.spec.SecretKeySpec
 
 const val DEFAULT_CLOUD_SYNC_URL = "https://quangln-tv-sync.quangln1502.workers.dev"
 
+enum class CloudIdentifierKind {
+    EMAIL,
+    PHONE,
+    UNKNOWN
+}
+
+object CloudIdentifierUtils {
+    private val emailRegex = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+    private val vnLocalPhoneRegex = Regex("^0\\d{8,10}$")
+    private val vnIntlDigitsRegex = Regex("^84\\d{8,10}$")
+    private val e164PhoneRegex = Regex("^\\+\\d{8,15}$")
+
+    fun normalizeIdentifier(raw: String): Pair<CloudIdentifierKind, String> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.length > 160) return CloudIdentifierKind.UNKNOWN to ""
+        if (emailRegex.matches(trimmed)) {
+            return CloudIdentifierKind.EMAIL to trimmed.lowercase(Locale.US)
+        }
+        val compact = trimmed.replace(Regex("[\\s.\\-()]"), "")
+        return when {
+            vnLocalPhoneRegex.matches(compact) -> CloudIdentifierKind.PHONE to ("+84" + compact.substring(1))
+            vnIntlDigitsRegex.matches(compact) -> CloudIdentifierKind.PHONE to ("+" + compact)
+            e164PhoneRegex.matches(compact) -> CloudIdentifierKind.PHONE to compact
+            else -> CloudIdentifierKind.UNKNOWN to ""
+        }
+    }
+
+    fun formatDisplayIdentifier(identifier: String): String {
+        val clean = identifier.trim()
+        if (clean.startsWith("+84") && clean.length in 11..13) {
+            val rest = clean.substring(3)
+            return buildString {
+                append("+84 ")
+                if (rest.length == 9) {
+                    append(rest.substring(0, 3)).append(' ')
+                    append(rest.substring(3, 6)).append(' ')
+                    append(rest.substring(6))
+                } else if (rest.length == 10) {
+                    append(rest.substring(0, 3)).append(' ')
+                    append(rest.substring(3, 6)).append(' ')
+                    append(rest.substring(6))
+                } else {
+                    append(rest)
+                }
+            }
+        }
+        return clean
+    }
+
+    fun providerBadgeLabel(authProvider: String, identifier: String): String = when {
+        authProvider.equals("google", ignoreCase = true) -> "Google"
+        authProvider.equals("phone", ignoreCase = true) || identifier.trim().startsWith("+") -> "SĐT"
+        else -> "Email"
+    }
+
+    fun e2eeModeLabel(e2eeMode: String): String = when (e2eeMode.lowercase(Locale.US)) {
+        "pin" -> "PIN 6 số E2EE"
+        "quick" -> "1 chạm Google"
+        else -> "Mật khẩu E2EE"
+    }
+}
+
+object CloudSyncMergeUtils {
+    fun mergeProfiles(
+        localProfiles: List<UserProfile>,
+        localDeletedIds: Set<String>,
+        remoteProfiles: List<UserProfile>,
+        remoteDeletedIds: Set<String>
+    ): Pair<List<UserProfile>, Set<String>> {
+        val allDeleted = (localDeletedIds + remoteDeletedIds)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toMutableSet()
+        val localById = localProfiles.associateBy { it.id }
+        val remoteById = remoteProfiles.associateBy { it.id }
+        val orderedIds = (localProfiles.map { it.id } + remoteProfiles.map { it.id }).distinct()
+
+        val merged = mutableListOf<UserProfile>()
+        for (pid in orderedIds) {
+            if (pid in allDeleted) continue
+            val lp = localById[pid]
+            val rp = remoteById[pid]
+            val item = when {
+                lp != null && rp != null -> {
+                    val base = if (rp.updatedAtMs > lp.updatedAtMs) rp else lp
+                    base.copy(
+                        favoriteIds = (lp.favoriteIds + rp.favoriteIds).distinct(),
+                        vodFavorites = (lp.vodFavorites + rp.vodFavorites)
+                            .sortedByDescending { it.addedAtMs }
+                            .distinctBy { it.key }
+                            .take(500),
+                        vodFollowedModels = (lp.vodFollowedModels + rp.vodFollowedModels)
+                            .sortedByDescending { it.followedAtMs }
+                            .distinctBy { it.key }
+                            .take(500),
+                        vodWatchHistory = (lp.vodWatchHistory + rp.vodWatchHistory)
+                            .sortedByDescending { it.updatedAtMs }
+                            .distinctBy { it.key }
+                            .take(VodWatchProgressRules.MAX_HISTORY_ITEMS),
+                        vodWebFollowingUrl = base.vodWebFollowingUrl.ifBlank {
+                            if (base === lp) rp.vodWebFollowingUrl else lp.vodWebFollowingUrl
+                        },
+                        updatedAtMs = maxOf(lp.updatedAtMs, rp.updatedAtMs)
+                    )
+                }
+                lp != null -> lp
+                else -> rp!!
+            }
+            merged.add(item)
+        }
+        if (merged.isEmpty()) {
+            val fallback = localProfiles.firstOrNull() ?: remoteProfiles.firstOrNull()
+            if (fallback != null) {
+                merged.add(fallback)
+                allDeleted.remove(fallback.id)
+            }
+        }
+        return merged to allDeleted
+    }
+}
+
 @Serializable
 data class CloudSyncStateConfig(
     val serverUrl: String = DEFAULT_CLOUD_SYNC_URL,
@@ -40,11 +163,40 @@ data class CloudSyncStateConfig(
     val e2eeKeyB64: String = "",
     val revision: Int = 0,
     val lastSyncedAtMs: Long = 0L,
-    val autoSync: Boolean = true
+    val autoSync: Boolean = true,
+    val authProvider: String = "password",
+    val displayName: String = "",
+    val e2eeMode: String = "password"
 ) {
     val isLoggedIn: Boolean
         get() = email.isNotBlank() && token.isNotBlank() && e2eeKeyB64.isNotBlank()
 }
+
+data class PendingGoogleAuthState(
+    val email: String,
+    val displayName: String,
+    val token: String,
+    val serverUrl: String,
+    val requiresExistingPin: Boolean,
+    val kdfSaltB64: String = ""
+)
+
+data class CloudProvidersStatus(
+    val google: Boolean = false,
+    val phone: Boolean = true,
+    val email: Boolean = true
+)
+
+data class CloudGoogleCompleteResponse(
+    val email: String,
+    val displayName: String,
+    val authProvider: String,
+    val token: String,
+    val isNewUser: Boolean,
+    val e2eeMode: String,
+    val kdfSaltB64: String,
+    val quickE2eeKeyB64: String
+)
 
 data class CloudSyncUiState(
     val syncing: Boolean = false,
@@ -53,7 +205,9 @@ data class CloudSyncUiState(
     val tvPairingActive: Boolean = false,
     val tvPairingCode: String = "",
     val tvPairingQrContent: String = "",
-    val tvPairingExpiresAtMs: Long = 0L
+    val tvPairingExpiresAtMs: Long = 0L,
+    val googleAvailable: Boolean = true,
+    val pendingGoogleAuth: PendingGoogleAuthState? = null
 )
 
 data class DerivedCloudKeys(
@@ -95,6 +249,8 @@ object CloudSyncCrypto {
         secureRandom.nextBytes(buf)
         return b64Enc.encodeToString(buf)
     }
+
+    fun generateRandomKeyB64(bytes: Int = 32): String = generateSaltB64(bytes)
 
     fun deriveKeys(password: String, kdfSaltB64: String): DerivedCloudKeys {
         val salt = b64Dec.decode(kdfSaltB64.trim())
@@ -226,7 +382,10 @@ data class CloudAuthSession(
     val email: String,
     val token: String,
     val kdfSaltB64: String,
-    val e2eeKeyB64: String
+    val e2eeKeyB64: String,
+    val authProvider: String = "password",
+    val displayName: String = "",
+    val e2eeMode: String = "password"
 )
 
 data class CloudSyncBlobResponse(
@@ -253,7 +412,10 @@ data class CloudDevicePollResponse(
     val status: String,
     val email: String = "",
     val token: String = "",
-    val wrappedBundle: WrappedKeyBundle? = null
+    val wrappedBundle: WrappedKeyBundle? = null,
+    val authProvider: String = "password",
+    val displayName: String = "",
+    val e2eeMode: String = "password"
 )
 
 class CloudSyncClient(private val client: OkHttpClient) {
@@ -263,14 +425,82 @@ class CloudSyncClient(private val client: OkHttpClient) {
     private fun normBase(serverUrl: String): String =
         serverUrl.trim().ifBlank { DEFAULT_CLOUD_SYNC_URL }.trimEnd('/')
 
+    fun fetchProviders(serverUrl: String): Result<CloudProvidersStatus> = runCatching {
+        val base = normBase(serverUrl)
+        val res = getJson("$base/v1/auth/providers", token = null)
+        val obj = parseObj(res.second)
+        if (res.first !in 200..299) error(obj.str("error").ifBlank { "Không kiểm tra được phương thức đăng nhập" })
+        CloudProvidersStatus(
+            google = obj.str("google").equals("true", true),
+            phone = !obj.str("phone").equals("false", true),
+            email = !obj.str("email").equals("false", true)
+        )
+    }
+
+    fun buildGoogleStartUrl(serverUrl: String, state: String): String {
+        val base = normBase(serverUrl)
+        val enc = URLEncoder.encode(state, "UTF-8")
+        return "$base/v1/auth/google/start?state=$enc"
+    }
+
+    fun completeGoogleLogin(serverUrl: String, exchangeCode: String): Result<CloudGoogleCompleteResponse> = runCatching {
+        val base = normBase(serverUrl)
+        val body = json.encodeToString(mapOf("exchangeCode" to exchangeCode.trim()))
+        val res = postJson("$base/v1/auth/google/complete", body, token = null)
+        val obj = parseObj(res.second)
+        if (res.first !in 200..299) error(obj.str("error").ifBlank { "Đăng nhập Google thất bại (HTTP ${res.first})" })
+        CloudGoogleCompleteResponse(
+            email = obj.str("email"),
+            displayName = obj.str("displayName"),
+            authProvider = obj.str("authProvider").ifBlank { "google" },
+            token = obj.str("token").ifBlank { error("Thiếu token đăng nhập Google") },
+            isNewUser = obj.str("isNewUser").equals("true", true),
+            e2eeMode = obj.str("e2eeMode"),
+            kdfSaltB64 = obj.str("kdfSalt"),
+            quickE2eeKeyB64 = obj.str("quickE2eeKey")
+        )
+    }
+
+    fun setupGoogleE2ee(
+        serverUrl: String,
+        token: String,
+        mode: String,
+        kdfSaltB64: String = "",
+        pinVerifierB64: String = "",
+        quickE2eeKeyB64: String = ""
+    ): Result<String> = runCatching {
+        val base = normBase(serverUrl)
+        val payload = if (mode == "pin") {
+            mapOf("mode" to "pin", "kdfSalt" to kdfSaltB64, "pinVerifier" to pinVerifierB64)
+        } else {
+            mapOf("mode" to "quick", "quickE2eeKey" to quickE2eeKeyB64)
+        }
+        val res = postJson("$base/v1/auth/e2ee-setup", json.encodeToString(payload), token = token)
+        val obj = parseObj(res.second)
+        if (res.first !in 200..299) error(obj.str("error").ifBlank { "Không lưu được chế độ bảo mật E2EE" })
+        obj.str("e2eeMode").ifBlank { mode }
+    }
+
+    fun verifyCloudPin(serverUrl: String, token: String, pinVerifierB64: String): Result<Unit> = runCatching {
+        val base = normBase(serverUrl)
+        val body = json.encodeToString(mapOf("pinVerifier" to pinVerifierB64))
+        val res = postJson("$base/v1/auth/pin/verify", body, token = token)
+        val obj = parseObj(res.second)
+        if (res.first !in 200..299) error(obj.str("error").ifBlank { "Mã PIN đồng bộ 6 số không đúng" })
+    }
+
     fun register(serverUrl: String, email: String, password: String): Result<CloudAuthSession> = runCatching {
         val base = normBase(serverUrl)
-        val cleanEmail = email.trim().lowercase(Locale.US)
+        val (kind, normalized) = CloudIdentifierUtils.normalizeIdentifier(email)
+        if (kind == CloudIdentifierKind.UNKNOWN || normalized.isBlank()) {
+            error("Vui lòng nhập Email hợp lệ hoặc Số điện thoại (VD: 0912345678)")
+        }
         val salt = CloudSyncCrypto.generateSaltB64(16)
         val derived = CloudSyncCrypto.deriveKeys(password, salt)
         val body = json.encodeToString(
             mapOf(
-                "email" to cleanEmail,
+                "identifier" to normalized,
+                "email" to normalized,
                 "kdfSalt" to salt,
                 "authVerifier" to derived.authVerifierB64
             )
@@ -279,35 +509,46 @@ class CloudSyncClient(private val client: OkHttpClient) {
         val obj = parseObj(res.second)
         if (res.first !in 200..299) error(obj.str("error").ifBlank { "Đăng ký thất bại (HTTP ${res.first})" })
         CloudAuthSession(
-            email = obj.str("email").ifBlank { cleanEmail },
+            email = obj.str("email").ifBlank { normalized },
             token = obj.str("token").ifBlank { error("Thiếu token đăng nhập") },
             kdfSaltB64 = salt,
-            e2eeKeyB64 = CloudSyncCrypto.encodeKey(derived.e2eeKeyBytes)
+            e2eeKeyB64 = CloudSyncCrypto.encodeKey(derived.e2eeKeyBytes),
+            authProvider = obj.str("authProvider").ifBlank { if (kind == CloudIdentifierKind.PHONE) "phone" else "password" },
+            displayName = obj.str("displayName"),
+            e2eeMode = obj.str("e2eeMode").ifBlank { "password" }
         )
     }
 
     fun login(serverUrl: String, email: String, password: String): Result<CloudAuthSession> = runCatching {
         val base = normBase(serverUrl)
-        val cleanEmail = email.trim().lowercase(Locale.US)
-        val saltRes = postJson("$base/v1/auth/salt", json.encodeToString(mapOf("email" to cleanEmail)), null)
+        val (kind, normalized) = CloudIdentifierUtils.normalizeIdentifier(email)
+        if (kind == CloudIdentifierKind.UNKNOWN || normalized.isBlank()) {
+            error("Vui lòng nhập Email hợp lệ hoặc Số điện thoại (VD: 0912345678)")
+        }
+        val saltPayload = json.encodeToString(mapOf("identifier" to normalized, "email" to normalized))
+        val saltRes = postJson("$base/v1/auth/salt", saltPayload, null)
         val saltObj = parseObj(saltRes.second)
         if (saltRes.first !in 200..299) error(saltObj.str("error").ifBlank { "Không tìm thấy tài khoản" })
         val kdfSalt = saltObj.str("kdfSalt").ifBlank { error("Thiếu khóa muối KDF") }
         val derived = CloudSyncCrypto.deriveKeys(password, kdfSalt)
         val loginBody = json.encodeToString(
             mapOf(
-                "email" to cleanEmail,
+                "identifier" to normalized,
+                "email" to normalized,
                 "authVerifier" to derived.authVerifierB64
             )
         )
         val loginRes = postJson("$base/v1/auth/login", loginBody, token = null)
         val loginObj = parseObj(loginRes.second)
-        if (loginRes.first !in 200..299) error(loginObj.str("error").ifBlank { "Sai email hoặc mật khẩu" })
+        if (loginRes.first !in 200..299) error(loginObj.str("error").ifBlank { "Sai tài khoản hoặc mật khẩu" })
         CloudAuthSession(
-            email = loginObj.str("email").ifBlank { cleanEmail },
+            email = loginObj.str("email").ifBlank { normalized },
             token = loginObj.str("token").ifBlank { error("Thiếu token đăng nhập") },
             kdfSaltB64 = kdfSalt,
-            e2eeKeyB64 = CloudSyncCrypto.encodeKey(derived.e2eeKeyBytes)
+            e2eeKeyB64 = CloudSyncCrypto.encodeKey(derived.e2eeKeyBytes),
+            authProvider = loginObj.str("authProvider").ifBlank { if (kind == CloudIdentifierKind.PHONE) "phone" else "password" },
+            displayName = loginObj.str("displayName"),
+            e2eeMode = loginObj.str("e2eeMode").ifBlank { "password" }
         )
     }
 
@@ -417,7 +658,10 @@ class CloudSyncClient(private val client: OkHttpClient) {
                     wrappedKeyB64 = obj.str("wrappedKey"),
                     ephemeralPubB64 = obj.str("ephemeralPub"),
                     ivB64 = obj.str("iv")
-                )
+                ),
+                authProvider = obj.str("authProvider").ifBlank { "password" },
+                displayName = obj.str("displayName"),
+                e2eeMode = obj.str("e2eeMode").ifBlank { "password" }
             )
         } else {
             CloudDevicePollResponse(status = status.ifBlank { "pending" })
