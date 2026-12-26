@@ -71,7 +71,9 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.vod.DEFAULT_VOD_YEARS
+import com.quangln.tv.core.vod.VideoLibraryFilterState
 import com.quangln.tv.core.vod.VodApiSource
+import com.quangln.tv.core.vod.VodVideoLibrarySort
 import com.quangln.tv.core.vod.VodCategory
 import com.quangln.tv.core.vod.VodCountryFilter
 import com.quangln.tv.core.vod.VodHealthStatus
@@ -594,6 +596,21 @@ internal fun MobileVodAdvancedFilterDialog(
     selectedCountrySlug: String,
     selectedYear: String,
     accent: Color,
+    videoLibraryFilter: VideoLibraryFilterState? = null,
+    onSearchActorQueryChange: (String) -> Unit = {},
+    onApplyVideoLibrary: ((
+        categoryId: String,
+        countrySlug: String,
+        year: String,
+        only4k: Boolean,
+        sort: VodVideoLibrarySort,
+        actorSlug: String,
+        actorName: String,
+        channelSlug: String,
+        channelName: String,
+        networkSlug: String,
+        networkName: String
+    ) -> Unit)? = null,
     onApply: (categoryId: String, countrySlug: String, year: String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -601,6 +618,14 @@ internal fun MobileVodAdvancedFilterDialog(
     var tempCat by remember(selectedCategoryId) { mutableStateOf(selectedCategoryId) }
     var tempCountry by remember(selectedCountrySlug) { mutableStateOf(selectedCountrySlug) }
     var tempYear by remember(selectedYear) { mutableStateOf(selectedYear) }
+    var tempOnly4k by remember(videoLibraryFilter?.only4k) { mutableStateOf(videoLibraryFilter?.only4k == true) }
+    var tempSort by remember(videoLibraryFilter?.sort) { mutableStateOf(videoLibraryFilter?.sort ?: VodVideoLibrarySort.LATEST) }
+    var tempActorSlug by remember(videoLibraryFilter?.selectedActorSlug) { mutableStateOf(videoLibraryFilter?.selectedActorSlug.orEmpty()) }
+    var tempActorName by remember(videoLibraryFilter?.selectedActorName) { mutableStateOf(videoLibraryFilter?.selectedActorName.orEmpty()) }
+    var tempChannelSlug by remember(videoLibraryFilter?.selectedChannelSlug) { mutableStateOf(videoLibraryFilter?.selectedChannelSlug.orEmpty()) }
+    var tempChannelName by remember(videoLibraryFilter?.selectedChannelName) { mutableStateOf(videoLibraryFilter?.selectedChannelName.orEmpty()) }
+    var tempNetworkSlug by remember(videoLibraryFilter?.selectedNetworkSlug) { mutableStateOf(videoLibraryFilter?.selectedNetworkSlug.orEmpty()) }
+    var tempNetworkName by remember(videoLibraryFilter?.selectedNetworkName) { mutableStateOf(videoLibraryFilter?.selectedNetworkName.orEmpty()) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -650,6 +675,14 @@ internal fun MobileVodAdvancedFilterDialog(
                                     tempCat = "all"
                                     tempCountry = "all"
                                     tempYear = "all"
+                                    tempOnly4k = false
+                                    tempSort = VodVideoLibrarySort.LATEST
+                                    tempActorSlug = ""
+                                    tempActorName = ""
+                                    tempChannelSlug = ""
+                                    tempChannelName = ""
+                                    tempNetworkSlug = ""
+                                    tempNetworkName = ""
                                 }
                             ) {
                                 Text("Đặt lại", color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
@@ -668,6 +701,48 @@ internal fun MobileVodAdvancedFilterDialog(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        if (videoLibraryFilter?.enabled == true) {
+                            MobileVodVideoLibraryFilterSections(
+                                filterState = videoLibraryFilter,
+                                tempOnly4k = tempOnly4k,
+                                tempSort = tempSort,
+                                tempActorSlug = tempActorSlug,
+                                tempActorName = tempActorName,
+                                tempChannelSlug = tempChannelSlug,
+                                tempChannelName = tempChannelName,
+                                tempNetworkSlug = tempNetworkSlug,
+                                tempNetworkName = tempNetworkName,
+                                accent = accent,
+                                onToggle4k = { tempOnly4k = !tempOnly4k },
+                                onSelectSort = { tempSort = it },
+                                onSearchActorQueryChange = onSearchActorQueryChange,
+                                onPickActor = { slug, name ->
+                                    tempActorSlug = slug
+                                    tempActorName = name
+                                    if (slug.isNotBlank()) {
+                                        tempChannelSlug = ""; tempChannelName = ""
+                                        tempNetworkSlug = ""; tempNetworkName = ""
+                                    }
+                                },
+                                onPickChannel = { slug, name ->
+                                    tempChannelSlug = slug
+                                    tempChannelName = name
+                                    if (slug.isNotBlank()) {
+                                        tempActorSlug = ""; tempActorName = ""
+                                        tempNetworkSlug = ""; tempNetworkName = ""
+                                    }
+                                },
+                                onPickNetwork = { slug, name ->
+                                    tempNetworkSlug = slug
+                                    tempNetworkName = name
+                                    if (slug.isNotBlank()) {
+                                        tempActorSlug = ""; tempActorName = ""
+                                        tempChannelSlug = ""; tempChannelName = ""
+                                    }
+                                }
+                            )
+                        }
+
                         FilterSectionHeader("Quốc gia")
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -715,7 +790,19 @@ internal fun MobileVodAdvancedFilterDialog(
                     }
 
                     Button(
-                        onClick = { onApply(tempCat, tempCountry, tempYear) },
+                        onClick = {
+                            if (videoLibraryFilter?.enabled == true && onApplyVideoLibrary != null) {
+                                onApplyVideoLibrary(
+                                    tempCat, tempCountry, tempYear,
+                                    tempOnly4k, tempSort,
+                                    tempActorSlug, tempActorName,
+                                    tempChannelSlug, tempChannelName,
+                                    tempNetworkSlug, tempNetworkName
+                                )
+                            } else {
+                                onApply(tempCat, tempCountry, tempYear)
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier

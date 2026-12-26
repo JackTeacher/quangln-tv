@@ -91,6 +91,10 @@ class LiveTvVietsubController(
     private var partialUpdatedAtMs: Long = 0L
     private var lastPartialTranslateAtMs: Long = 0L
     private var lastPartialRaw: String = ""
+    @Volatile
+    private var captionGeneration: Long = 0L
+    @Volatile
+    private var lastCommittedAtMs: Long = 0L
 
     private var tier1Job: Job? = null
     private var tier2WorkerJob: Job? = null
@@ -295,6 +299,9 @@ class LiveTvVietsubController(
         isForeign: Boolean,
         nowMs: Long
     ) {
+        partialUpdatedAtMs = 0L
+        lastPartialRaw = ""
+        captionGeneration++
         _state.update {
             it.copy(
                 enabled = true,
@@ -302,6 +309,8 @@ class LiveTvVietsubController(
                 statusBadge = "Tầng 1 • Phụ đề gốc → Việt",
                 hasEmbeddedTextTrack = slotState.hasEmbeddedSubtitles,
                 activeChannelIsForeign = isForeign,
+                partialVietnameseLine = "",
+                partialOriginalLine = "",
                 speechLevel = 0f,
                 lastError = null
             )
@@ -461,6 +470,14 @@ class LiveTvVietsubController(
                     }
                 }
                 if (item.channelId != lastChannelId) continue
+                val nowCheck = SystemClock.elapsedRealtime()
+                if (cfg.resolvedMode != LiveVietsubMode.AUDIO_AI_ONLY &&
+                    lastEmbeddedCueAtMs > 0L &&
+                    nowCheck - lastEmbeddedCueAtMs < 6_000L
+                ) {
+                    _state.update { it.copy(isProcessingAudio = false) }
+                    continue
+                }
                 if (vi.isNotBlank() || orig.isNotBlank()) {
                     val nowElapsed = SystemClock.elapsedRealtime()
                     val stableMale = liveSpeakerStabilizer.stabilize(item.inferredMale, item.medianF0Hz, nowElapsed)
@@ -507,11 +524,18 @@ class LiveTvVietsubController(
                 }
             }
         }
-        captionUpdatedAtMs = SystemClock.elapsedRealtime()
+        val nowCommit = SystemClock.elapsedRealtime()
+        captionUpdatedAtMs = nowCommit
+        lastCommittedAtMs = nowCommit
+        partialUpdatedAtMs = 0L
+        lastPartialRaw = ""
+        captionGeneration++
         _state.update {
             it.copy(
                 vietnameseLine = cleanVi,
-                originalLine = cleanOrig
+                originalLine = cleanOrig,
+                partialVietnameseLine = "",
+                partialOriginalLine = ""
             )
         }
         if (config.liveDubbingEnabled && !isPaused && cleanVi.isNotBlank()) {
@@ -570,7 +594,12 @@ class LiveTvVietsubController(
                     }
                     val partial = upd.partialText.trim()
                     val now = SystemClock.elapsedRealtime()
-                    if (partial.isNotEmpty() && partial != lastPartialRaw && now - lastPartialTranslateAtMs >= 650L) {
+                    if (partial.isNotEmpty() &&
+                        partial != lastPartialRaw &&
+                        now - lastPartialTranslateAtMs >= 650L &&
+                        now - lastCommittedAtMs >= 450L
+                    ) {
+                        val genSnapshot = captionGeneration
                         lastPartialRaw = partial
                         lastPartialTranslateAtMs = now
                         val fastVi = translationCache[partial] ?: kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -584,8 +613,20 @@ class LiveTvVietsubController(
                                 preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate
                             )[partial] ?: partial
                         }
-                        if (chSnapshot == lastChannelId) {
-                            partialUpdatedAtMs = SystemClock.elapsedRealtime()
+                        val afterNow = SystemClock.elapsedRealtime()
+                        val needsTr = translator.needsTranslation(partial, translateLatin = true)
+                        val allowShow = shouldDisplayPartial(
+                            sameChannel = chSnapshot == lastChannelId,
+                            genAtStart = genSnapshot,
+                            currentGen = captionGeneration,
+                            nowMs = afterNow,
+                            lastCommittedAtMs = lastCommittedAtMs,
+                            rawPartial = partial,
+                            translatedPartial = fastVi,
+                            needsTranslation = needsTr
+                        )
+                        if (allowShow) {
+                            partialUpdatedAtMs = afterNow
                             _state.update {
                                 it.copy(
                                     partialVietnameseLine = fastVi,
@@ -614,6 +655,8 @@ class LiveTvVietsubController(
         partialUpdatedAtMs = 0L
         lastPartialRaw = ""
         lastPartialTranslateAtMs = 0L
+        lastCommittedAtMs = 0L
+        captionGeneration++
         sentenceStitcher.reset()
         liveSpeakerStabilizer.reset()
         tier1Job?.cancel()
@@ -657,7 +700,10 @@ class LiveTvVietsubController(
             recentContextLines.clear()
             lastSpokenKey = ""
             captionUpdatedAtMs = 0L
+            partialUpdatedAtMs = 0L
             lastPartialRaw = ""
+            lastCommittedAtMs = 0L
+            captionGeneration++
             sentenceStitcher.reset()
             dubbingEngine.stopAndFlush()
             localRuntime?.zipformer?.resetStream()
@@ -695,6 +741,27 @@ class LiveTvVietsubController(
     }
 
     companion object {
+        internal fun shouldDisplayPartial(
+            sameChannel: Boolean,
+            genAtStart: Long,
+            currentGen: Long,
+            nowMs: Long,
+            lastCommittedAtMs: Long,
+            rawPartial: String,
+            translatedPartial: String,
+            needsTranslation: Boolean
+        ): Boolean {
+            if (!sameChannel) return false
+            if (genAtStart != currentGen) return false
+            if (lastCommittedAtMs > 0L && nowMs - lastCommittedAtMs in 0L..449L) return false
+            val cleanRaw = rawPartial.trim()
+            val cleanTr = translatedPartial.trim()
+            if (cleanTr.isEmpty()) return false
+            // Never flash untranslated foreign text on top of or in place of Vietnamese captions.
+            if (needsTranslation && cleanTr.equals(cleanRaw, ignoreCase = true)) return false
+            return true
+        }
+
         private val FOREIGN_CHANNEL_KEYWORDS = listOf(
             "nhk", "bbc", "cnn", "bloomberg", "cnbc", "al jazeera", "dw", "france 24",
             "kbs", "arirang", "cctv", "cgtn", "cna", "euronews", "fox", "espn", "sky news",

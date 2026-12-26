@@ -21,7 +21,8 @@ enum class CustomVodProtocol {
     WEB_SPA,
     LIVECAMRIPS_HTML,
     VIDEO_LIBRARY_REST,
-    PORNHUB_HTML
+    PORNHUB_HTML,
+    STRIPCHAT_LIVE
 }
 
 enum class VodSourceGroup(
@@ -364,7 +365,9 @@ data class VodItem(
     val siteName: String = "",
     val tags: List<String> = emptyList(),
     val detailRelatedItems: List<VodItem> = emptyList(),
-    val previewStoryboardUrl: String = ""
+    val previewStoryboardUrl: String = "",
+    val actors: List<String> = emptyList(),
+    val channelName: String = ""
 ) {
     val displayMeta: String
         get() = listOf(year, area, categoryName, remarks)
@@ -414,3 +417,58 @@ data class VodPage(
     val total: Int,
     val dynamicCategories: List<VodCategory> = emptyList()
 )
+
+data class VodFacetOption(
+    val slug: String,
+    val name: String,
+    val count: Int = 0
+)
+
+enum class VodVideoLibrarySort(
+    val id: String,
+    val orderBy: String,
+    val order: String,
+    val label: String
+) {
+    LATEST("latest", "release_date", "desc", "Mới phát hành"),
+    MOST_VIEWED("views", "views", "desc", "Xem nhiều"),
+    LONGEST("duration", "duration", "desc", "Dài nhất"),
+    UPDATED("updated", "updated", "desc", "Mới cập nhật")
+}
+
+data class VideoLibraryFilterState(
+    val enabled: Boolean = false,
+    val only4k: Boolean = false,
+    val sort: VodVideoLibrarySort = VodVideoLibrarySort.LATEST,
+    val selectedActorSlug: String = "",
+    val selectedActorName: String = "",
+    val selectedChannelSlug: String = "",
+    val selectedChannelName: String = "",
+    val selectedNetworkSlug: String = "",
+    val selectedNetworkName: String = "",
+    val actors: List<VodFacetOption> = emptyList(),
+    val channels: List<VodFacetOption> = emptyList(),
+    val networks: List<VodFacetOption> = emptyList(),
+    val facetLoading: Boolean = false,
+    val actorSearchQuery: String = "",
+    val actorSearchResults: List<VodFacetOption> = emptyList(),
+    val actorSearching: Boolean = false
+) {
+    val hasActiveExtraFilters: Boolean
+        get() = only4k ||
+            sort != VodVideoLibrarySort.LATEST ||
+            selectedActorSlug.isNotBlank() ||
+            selectedChannelSlug.isNotBlank() ||
+            selectedNetworkSlug.isNotBlank()
+
+    fun clearSelections(): VideoLibraryFilterState = copy(
+        only4k = false,
+        sort = VodVideoLibrarySort.LATEST,
+        selectedActorSlug = "",
+        selectedActorName = "",
+        selectedChannelSlug = "",
+        selectedChannelName = "",
+        selectedNetworkSlug = "",
+        selectedNetworkName = ""
+    )
+}

@@ -1,10 +1,24 @@
 {
-  "versionCode": 36,
-  "versionName": "4.3.1",
-  "releaseNotes": "• v4.3.1 (Bản vá & Mở rộng): Sửa lỗi ERROR_CODE_PARSING_CONTAINER_MALFORMED (tách header ảnh giả trước MPEG-TS + tự nhảy đoạn lỗi +6s/+12s/+20s), sửa triệt để thuyết minh bị ngắt cụt câu (xả hết AudioTrack + hàng đợi hoàn tất câu cho cả VOD & Live TV), mở rộng 2 giao thức phát trực tiếp ExoPlayer (VideoAPI REST & Direct HLS), chặn báo xanh ảo khi thêm nguồn HTML rỗng.",
+  "versionCode": 37,
+  "versionName": "4.3.2",
+  "releaseNotes": "• v4.3.2 (Bộ lọc & Ổn định phụ đề): Bộ lọc 4 nhóm phía máy chủ cho nguồn VideoAPI (16 quốc gia ghép AND &tag=, 4K + 4 chế độ sắp xếp, Diễn viên/Model, Kênh & Mạng lưới trên Mobile & D-Pad TV + chip lọc ở trang chi tiết); sửa triệt để phụ đề Vietsub Live TV đè nhau/lẫn lộn; tích hợp giao thức Live Cam HLS trực tiếp (fallback WebView tự động) & bộ tách Direct HLS 3 tầng kèm chặn báo xanh ảo.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 37,
+      "versionName": "4.3.2",
+      "date": "2026-12-26",
+      "title": "Bộ lọc 4 nhóm VideoAPI, sửa phụ đề Live TV đè nhau & Live Cam",
+      "category": "feature",
+      "highlights": [
+        "Bộ lọc 4 nhóm cho nguồn VideoAPI (Mobile & D-Pad TV): lọc Quốc gia phía máy chủ (16 quốc gia ghép AND &tag=), bật/tắt 4K + 4 kiểu sắp xếp, lọc Diễn viên/Model (có tìm kiếm), Kênh & Mạng lưới.",
+        "Chip Model, Kênh & Tag bấm lọc trực tiếp ngay trên màn chi tiết phim (Mobile & Android TV).",
+        "Sửa triệt để phụ đề Vietsub Live TV đè nhau/lẫn lộn: tách rõ Tầng 1 (CC) & Tầng 2 (AI âm thanh), chặn bản tạm chưa dịch và tránh xếp chồng dòng tạm lên câu đã chốt.",
+        "Tích hợp giao thức Live Cam HLS trực tiếp (tự fallback WebView khi phòng khóa hoặc gặp quảng cáo), nâng cấp bộ tách Direct HLS 3 tầng & chặn báo chấm xanh/cam ảo khi nguồn rỗng."
+      ],
+      "notes": "Nâng cấp bộ lọc & ổn định phụ đề: (1) Bộ lọc 4 nhóm phía máy chủ cho VideoAPI gồm Quốc gia (16 nước ghép AND &tag=), nút 4K + 4 chế độ sắp xếp, chọn lọc Diễn viên/Model (có tìm kiếm trực tiếp), Kênh & Mạng lưới trên cả Mobile & Android TV D-Pad kèm chip lọc trực tiếp trên màn chi tiết phim; (2) Sửa phụ đề Vietsub Live TV đè nhau/lẫn lộn bằng bộ đếm captionGeneration & lastCommittedAtMs, chặn kết quả Tầng 2 cũ và không xếp chồng partialVi dưới câu đã chốt; (3) Tích hợp giao thức Live Cam phát HLS trực tiếp (4 nhóm + 8 thẻ nhanh, fallback WebView cho phòng khóa/quảng cáo), nâng cấp bộ đọc Direct HLS 3 tầng kèm tự thử lại mạng và chặn báo xanh/cam ảo khi nguồn không phải Stremio trả về 0 phim."
+    },
     {
       "versionCode": 36,
       "versionName": "4.3.1",
@@ -229,6 +243,6 @@
     }
   ],
   "releasedAt": "2026-12-26",
-  "mobileSizeBytes": 43982230,
-  "tvSizeBytes": 43385340
+  "mobileSizeBytes": 44013038,
+  "tvSizeBytes": 43411548
 }

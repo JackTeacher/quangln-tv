@@ -143,6 +143,8 @@ fun TvVodOverlay(
     var showSearchKeyboard by remember { mutableStateOf(false) }
     var showModelSearchKeyboard by remember { mutableStateOf(false) }
     var showYearCombobox by remember { mutableStateOf(false) }
+    var vlFacetPickerMode by remember { mutableStateOf<String?>(null) }
+    var showVlActorKeyboard by remember { mutableStateOf(false) }
     var showSourceModal by remember { mutableStateOf(false) }
     var sourceKeyboardField by remember { mutableStateOf<String?>(null) }
     var lastEditedSourceField by remember { mutableStateOf<String?>(null) }
@@ -371,6 +373,8 @@ fun TvVodOverlay(
                         }
                         showSearchKeyboard -> { showSearchKeyboard = false; true }
                         showModelSearchKeyboard -> { showModelSearchKeyboard = false; true }
+                        showVlActorKeyboard -> { showVlActorKeyboard = false; true }
+                        vlFacetPickerMode != null -> { vlFacetPickerMode = null; true }
                         showYearCombobox -> { showYearCombobox = false; true }
                         showSourceModal -> {
                             showSourceModal = false
@@ -529,6 +533,18 @@ fun TvVodOverlay(
                         followingOnly = false
                         vodViewModel.selectCountry(slug)
                     },
+                    onToggleVl4k = {
+                        favoritesOnly = false
+                        followingOnly = false
+                        vodViewModel.toggleVideoLibrary4k()
+                    },
+                    onSelectVlSort = { sort ->
+                        favoritesOnly = false
+                        followingOnly = false
+                        vodViewModel.selectVideoLibrarySort(sort)
+                    },
+                    onOpenVlFacetPicker = { mode -> vlFacetPickerMode = mode },
+                    onClearVlFacet = { kind -> vodViewModel.clearVideoLibraryExtraFilter(kind) },
                     onOpenYearCombobox = { showYearCombobox = true },
                     onResetFilters = { vodViewModel.resetFilters() },
                     onToggleFavorite = { item -> viewModel.toggleVodFavorite(item) },
@@ -621,6 +637,16 @@ fun TvVodOverlay(
                     followingOnly = false
                     favoritesOnly = false
                     vodViewModel.selectTagFilter(tag)
+                },
+                onSelectActor = { actor ->
+                    followingOnly = false
+                    favoritesOnly = false
+                    vodViewModel.selectVideoLibraryActor("", actor)
+                },
+                onSelectChannel = { chan ->
+                    followingOnly = false
+                    favoritesOnly = false
+                    vodViewModel.selectVideoLibraryChannel("", chan)
                 },
                 accent = vodAccent,
                 firstFocusRequester = detailFirstFocus,
@@ -767,6 +793,46 @@ fun TvVodOverlay(
                     showYearCombobox = false
                 },
                 onDismiss = { showYearCombobox = false }
+            )
+        }
+
+        // VIDEOAPI FACET PICKER DIALOG (D-PAD: MODEL / CHANNEL / NETWORK)
+        vlFacetPickerMode?.let { mode ->
+            TvVodVideoLibraryFacetDialog(
+                mode = mode,
+                filterState = state.videoLibraryFilter,
+                accent = vodAccent,
+                onSelectActor = { slug, name ->
+                    favoritesOnly = false
+                    if (slug.isBlank()) vodViewModel.clearVideoLibraryExtraFilter("actor")
+                    else vodViewModel.selectVideoLibraryActor(slug, name)
+                },
+                onSelectChannel = { slug, name ->
+                    favoritesOnly = false
+                    if (slug.isBlank()) vodViewModel.clearVideoLibraryExtraFilter("channel")
+                    else vodViewModel.selectVideoLibraryChannel(slug, name)
+                },
+                onSelectNetwork = { slug, name ->
+                    favoritesOnly = false
+                    if (slug.isBlank()) vodViewModel.clearVideoLibraryExtraFilter("network")
+                    else vodViewModel.selectVideoLibraryNetwork(slug, name)
+                },
+                onOpenActorKeyboard = { showVlActorKeyboard = true },
+                onDismiss = { vlFacetPickerMode = null }
+            )
+        }
+
+        if (showVlActorKeyboard) {
+            TvVirtualKeyboardModal(
+                initialText = state.videoLibraryFilter.actorSearchQuery,
+                onConfirm = { query ->
+                    showVlActorKeyboard = false
+                    vodViewModel.searchVideoLibraryActors(query)
+                },
+                onDismiss = { showVlActorKeyboard = false },
+                title = "Tìm tên Model / Diễn viên",
+                placeholder = "Nhập tên diễn viên cần tìm...",
+                maxLength = 48
             )
         }
 
@@ -1017,6 +1083,10 @@ private fun TvVodBrowseSplitContent(
     onRetrySessionVerify: () -> Unit,
     onSelectCategory: (String) -> Unit,
     onSelectCountry: (String) -> Unit,
+    onToggleVl4k: () -> Unit = {},
+    onSelectVlSort: (com.quangln.tv.core.vod.VodVideoLibrarySort) -> Unit = {},
+    onOpenVlFacetPicker: (String) -> Unit = {},
+    onClearVlFacet: (String) -> Unit = {},
     onOpenYearCombobox: () -> Unit,
     onResetFilters: () -> Unit,
     onToggleFavorite: (VodItem) -> Unit,
@@ -1170,6 +1240,16 @@ private fun TvVodBrowseSplitContent(
                                 onOpenYearCombobox = onOpenYearCombobox,
                                 onResetFilters = onResetFilters
                             )
+                            if (state.videoLibraryFilter.enabled) {
+                                TvVodVideoLibraryFilterRibbon(
+                                    filterState = state.videoLibraryFilter,
+                                    accent = accent,
+                                    onToggle4k = onToggleVl4k,
+                                    onSelectSort = onSelectVlSort,
+                                    onOpenFacetPicker = onOpenVlFacetPicker,
+                                    onClearFacet = onClearVlFacet
+                                )
+                            }
                         } else if (state.activeModelFilter != null || state.activeTagFilter != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

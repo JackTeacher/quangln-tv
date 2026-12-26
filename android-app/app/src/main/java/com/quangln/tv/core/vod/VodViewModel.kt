@@ -94,13 +94,14 @@ data class VodUiState(
     val modelSearchResults: List<VodFollowedModel> = emptyList(),
     val modelSearchLoading: Boolean = false,
     val modelSearchError: String? = null,
-    val generalSearchMatchedModels: List<VodFollowedModel> = emptyList()
+    val generalSearchMatchedModels: List<VodFollowedModel> = emptyList(),
+    val videoLibraryFilter: VideoLibraryFilterState = VideoLibraryFilterState()
 ) {
     val canLoadMore: Boolean
         get() = !isMultiSourceResult && !loading && !loadingMore && page in 1 until pageCount
 
     val hasActiveFilters: Boolean
-        get() = selectedCountrySlug != "all" || selectedYear != "all"
+        get() = selectedCountrySlug != "all" || selectedYear != "all" || videoLibraryFilter.hasActiveExtraFilters
 
     val selectedCountryLabel: String
         get() = countries.firstOrNull { it.slug == selectedCountrySlug }?.shortLabel ?: "Tất cả"
@@ -130,6 +131,8 @@ class VodViewModel(
     private var probeJob: Job? = null
     private var repoJob: Job? = null
     private var modelSearchJob: Job? = null
+    private var videoLibFacetJob: Job? = null
+    private var videoLibActorSearchJob: Job? = null
     private var discoverModelsJob: Job? = null
     private var followingFeedJob: Job? = null
     private val followingWebPageCache = LinkedHashMap<Int, FollowingFeedPage>()
@@ -270,6 +273,9 @@ class VodViewModel(
 
         val isSpa = repository.isWebSpaSource(targetSource)
         val isHtmlNative = repository.isHtmlNativeSource(targetSource)
+        val isVideoLib = repository.isVideoLibrarySource(targetSource)
+        videoLibFacetJob?.cancel()
+        videoLibActorSearchJob?.cancel()
         _state.value = prev.copy(
             activeSourceId = targetSource.id,
             activeSourceName = targetSource.name,
@@ -333,7 +339,8 @@ class VodViewModel(
             modelSearchResults = emptyList(),
             modelSearchLoading = false,
             modelSearchError = null,
-            generalSearchMatchedModels = emptyList()
+            generalSearchMatchedModels = emptyList(),
+            videoLibraryFilter = VideoLibraryFilterState(enabled = isVideoLib)
         )
         if (isSpa) return
 
@@ -353,6 +360,9 @@ class VodViewModel(
                     _state.update { it.copy(countries = list) }
                 }
             }
+        }
+        if (isVideoLib) {
+            loadVideoLibraryFacets(targetSource.id, targetSource.baseUrl)
         }
         refresh()
     }
@@ -527,7 +537,8 @@ class VodViewModel(
                 categoryId = effectiveCategoryId,
                 keyword = s.keyword,
                 countrySlug = s.selectedCountrySlug,
-                yearFilter = s.selectedYear
+                yearFilter = s.selectedYear,
+                videoLibraryFilter = s.videoLibraryFilter
             )
             val ping = (System.currentTimeMillis() - startedMs).toInt().coerceAtLeast(1)
 
@@ -537,6 +548,11 @@ class VodViewModel(
                     _state.value.selectedCountrySlug != s.selectedCountrySlug ||
                     _state.value.selectedYear != s.selectedYear ||
                     _state.value.keyword != s.keyword ||
+                    _state.value.videoLibraryFilter.only4k != s.videoLibraryFilter.only4k ||
+                    _state.value.videoLibraryFilter.sort != s.videoLibraryFilter.sort ||
+                    _state.value.videoLibraryFilter.selectedActorSlug != s.videoLibraryFilter.selectedActorSlug ||
+                    _state.value.videoLibraryFilter.selectedChannelSlug != s.videoLibraryFilter.selectedChannelSlug ||
+                    _state.value.videoLibraryFilter.selectedNetworkSlug != s.videoLibraryFilter.selectedNetworkSlug ||
                     _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
                     _state.value.activeTagFilter != s.activeTagFilter ||
                     _state.value.activeWebsiteFilter != s.activeWebsiteFilter
@@ -699,13 +715,19 @@ class VodViewModel(
                 categoryId = effectiveCategoryId,
                 keyword = s.keyword,
                 countrySlug = s.selectedCountrySlug,
-                yearFilter = s.selectedYear
+                yearFilter = s.selectedYear,
+                videoLibraryFilter = s.videoLibraryFilter
             )
             result.onSuccess { page ->
                 if (_state.value.activeSourceId != s.activeSourceId ||
                     _state.value.selectedCountrySlug != s.selectedCountrySlug ||
                     _state.value.selectedYear != s.selectedYear ||
                     _state.value.keyword != s.keyword ||
+                    _state.value.videoLibraryFilter.only4k != s.videoLibraryFilter.only4k ||
+                    _state.value.videoLibraryFilter.sort != s.videoLibraryFilter.sort ||
+                    _state.value.videoLibraryFilter.selectedActorSlug != s.videoLibraryFilter.selectedActorSlug ||
+                    _state.value.videoLibraryFilter.selectedChannelSlug != s.videoLibraryFilter.selectedChannelSlug ||
+                    _state.value.videoLibraryFilter.selectedNetworkSlug != s.videoLibraryFilter.selectedNetworkSlug ||
                     _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
                     _state.value.activeTagFilter != s.activeTagFilter ||
                     _state.value.activeWebsiteFilter != s.activeWebsiteFilter
@@ -773,6 +795,22 @@ class VodViewModel(
     fun selectTagFilter(tag: String) {
         val clean = tag.trim().lowercase()
         if (clean.isBlank()) return
+        if (_state.value.videoLibraryFilter.enabled) {
+            val slug = VodVideoLibraryAdapter.slugifyFacet(clean)
+            if (slug.isBlank()) return
+            _state.update {
+                it.copy(
+                    selectedCategoryId = "${VodVideoLibraryAdapter.TAG_CATEGORY_PREFIX}$slug",
+                    keyword = "",
+                    detail = null,
+                    items = emptyList(),
+                    page = 0,
+                    error = null
+                )
+            }
+            refresh()
+            return
+        }
         _state.update {
             it.copy(
                 activeTagFilter = clean,
@@ -1595,6 +1633,208 @@ class VodViewModel(
         _state.value = cur.copy(
             selectedCountrySlug = "all",
             selectedYear = "all",
+            videoLibraryFilter = cur.videoLibraryFilter.clearSelections(),
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    private fun loadVideoLibraryFacets(sourceId: String, baseUrl: String) {
+        videoLibFacetJob?.cancel()
+        _state.update { it.copy(videoLibraryFilter = it.videoLibraryFilter.copy(facetLoading = true)) }
+        videoLibFacetJob = viewModelScope.launch {
+            val (actors, channels, networks) = repository.fetchVideoLibraryFacets(baseUrl)
+            _state.update { cur ->
+                if (cur.activeSourceId != sourceId || !cur.videoLibraryFilter.enabled) cur
+                else cur.copy(
+                    videoLibraryFilter = cur.videoLibraryFilter.copy(
+                        actors = actors,
+                        channels = channels,
+                        networks = networks,
+                        facetLoading = false
+                    )
+                )
+            }
+        }
+    }
+
+    fun toggleVideoLibrary4k() {
+        val cur = _state.value
+        if (!cur.videoLibraryFilter.enabled) return
+        _state.value = cur.copy(
+            videoLibraryFilter = cur.videoLibraryFilter.copy(only4k = !cur.videoLibraryFilter.only4k),
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun selectVideoLibrarySort(sort: VodVideoLibrarySort) {
+        val cur = _state.value
+        if (!cur.videoLibraryFilter.enabled || cur.videoLibraryFilter.sort == sort) return
+        _state.value = cur.copy(
+            videoLibraryFilter = cur.videoLibraryFilter.copy(sort = sort),
+            items = emptyList(),
+            page = 0
+        )
+        refresh()
+    }
+
+    fun selectVideoLibraryActor(slug: String, name: String) {
+        val cleanName = name.trim()
+        val cleanSlug = slug.trim().ifBlank { VodVideoLibraryAdapter.slugifyFacet(cleanName) }
+        val cur = _state.value
+        if (!cur.videoLibraryFilter.enabled || cleanSlug.isBlank()) return
+        _state.value = cur.copy(
+            videoLibraryFilter = cur.videoLibraryFilter.copy(
+                selectedActorSlug = cleanSlug,
+                selectedActorName = cleanName.ifBlank { cleanSlug },
+                selectedChannelSlug = "",
+                selectedChannelName = "",
+                selectedNetworkSlug = "",
+                selectedNetworkName = ""
+            ),
+            keyword = "",
+            detail = null,
+            items = emptyList(),
+            page = 0,
+            error = null
+        )
+        refresh()
+    }
+
+    fun selectVideoLibraryChannel(slug: String, name: String) {
+        val cleanName = name.trim()
+        val cleanSlug = slug.trim().ifBlank { VodVideoLibraryAdapter.slugifyFacet(cleanName) }
+        val cur = _state.value
+        if (!cur.videoLibraryFilter.enabled || cleanSlug.isBlank()) return
+        _state.value = cur.copy(
+            videoLibraryFilter = cur.videoLibraryFilter.copy(
+                selectedActorSlug = "",
+                selectedActorName = "",
+                selectedChannelSlug = cleanSlug,
+                selectedChannelName = cleanName.ifBlank { cleanSlug },
+                selectedNetworkSlug = "",
+                selectedNetworkName = ""
+            ),
+            keyword = "",
+            detail = null,
+            items = emptyList(),
+            page = 0,
+            error = null
+        )
+        refresh()
+    }
+
+    fun selectVideoLibraryNetwork(slug: String, name: String) {
+        val cleanName = name.trim()
+        val cleanSlug = slug.trim().ifBlank { VodVideoLibraryAdapter.slugifyFacet(cleanName) }
+        val cur = _state.value
+        if (!cur.videoLibraryFilter.enabled || cleanSlug.isBlank()) return
+        _state.value = cur.copy(
+            videoLibraryFilter = cur.videoLibraryFilter.copy(
+                selectedActorSlug = "",
+                selectedActorName = "",
+                selectedChannelSlug = "",
+                selectedChannelName = "",
+                selectedNetworkSlug = cleanSlug,
+                selectedNetworkName = cleanName.ifBlank { cleanSlug }
+            ),
+            keyword = "",
+            detail = null,
+            items = emptyList(),
+            page = 0,
+            error = null
+        )
+        refresh()
+    }
+
+    fun clearVideoLibraryExtraFilter(kind: String) {
+        val cur = _state.value
+        val vf = cur.videoLibraryFilter
+        val next = when (kind) {
+            "actor" -> vf.copy(selectedActorSlug = "", selectedActorName = "")
+            "channel" -> vf.copy(selectedChannelSlug = "", selectedChannelName = "")
+            "network" -> vf.copy(selectedNetworkSlug = "", selectedNetworkName = "")
+            else -> vf.clearSelections()
+        }
+        if (next == vf) return
+        _state.value = cur.copy(videoLibraryFilter = next, items = emptyList(), page = 0)
+        refresh()
+    }
+
+    fun searchVideoLibraryActors(query: String) {
+        val cur = _state.value
+        if (!cur.videoLibraryFilter.enabled) return
+        val q = query.trim()
+        val localFiltered = if (q.isEmpty()) {
+            emptyList()
+        } else {
+            cur.videoLibraryFilter.actors.filter {
+                it.name.contains(q, ignoreCase = true) || it.slug.contains(q, ignoreCase = true)
+            }
+        }
+        videoLibActorSearchJob?.cancel()
+        _state.update {
+            it.copy(
+                videoLibraryFilter = it.videoLibraryFilter.copy(
+                    actorSearchQuery = query,
+                    actorSearchResults = localFiltered,
+                    actorSearching = q.length >= 2
+                )
+            )
+        }
+        if (q.length < 2) return
+        val srcId = cur.activeSourceId
+        val srcUrl = cur.customApiUrl
+        videoLibActorSearchJob = viewModelScope.launch {
+            delay(320L)
+            val remote = repository.searchVideoLibraryActors(srcUrl, q)
+            _state.update { st ->
+                if (st.activeSourceId != srcId || st.videoLibraryFilter.actorSearchQuery.trim() != q) {
+                    st
+                } else {
+                    val merged = (remote + st.videoLibraryFilter.actorSearchResults).distinctBy { it.slug }
+                    st.copy(
+                        videoLibraryFilter = st.videoLibraryFilter.copy(
+                            actorSearchResults = merged,
+                            actorSearching = false
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun applyVideoLibraryFilters(
+        categoryId: String,
+        countrySlug: String,
+        year: String,
+        only4k: Boolean,
+        sort: VodVideoLibrarySort,
+        actorSlug: String,
+        actorName: String,
+        channelSlug: String,
+        channelName: String,
+        networkSlug: String,
+        networkName: String
+    ) {
+        val cur = _state.value
+        _state.value = cur.copy(
+            selectedCategoryId = categoryId.trim().ifBlank { "all" },
+            selectedCountrySlug = countrySlug.trim().ifBlank { "all" },
+            selectedYear = year.trim().ifBlank { "all" },
+            videoLibraryFilter = cur.videoLibraryFilter.copy(
+                only4k = only4k,
+                sort = sort,
+                selectedActorSlug = actorSlug.trim(),
+                selectedActorName = actorName.trim(),
+                selectedChannelSlug = channelSlug.trim(),
+                selectedChannelName = channelName.trim(),
+                selectedNetworkSlug = networkSlug.trim(),
+                selectedNetworkName = networkName.trim()
+            ),
             items = emptyList(),
             page = 0
         )
@@ -2122,7 +2362,8 @@ class VodViewModel(
             candidateQueries.add(s.keyword.trim())
             val isEnglishProto = proto == CustomVodProtocol.STREMIO_ADDON ||
                 proto == CustomVodProtocol.VIDEO_LIBRARY_REST ||
-                proto == CustomVodProtocol.PORNHUB_HTML
+                proto == CustomVodProtocol.PORNHUB_HTML ||
+                proto == CustomVodProtocol.STRIPCHAT_LIVE
             if (proto == CustomVodProtocol.MACCMS || isEnglishProto) {
                 translator.translateSearchQuery(s.keyword, targetLang)?.let { candidateQueries.add(it) }
                 translator.findOriginalKeywordsForTranslatedQuery(s.keyword, 2).forEach { candidateQueries.add(it) }
@@ -2181,7 +2422,8 @@ class VodViewModel(
                             categoryId = "all",
                             keyword = q,
                             countrySlug = s.selectedCountrySlug,
-                            yearFilter = s.selectedYear
+                            yearFilter = s.selectedYear,
+                            videoLibraryFilter = s.videoLibraryFilter
                         ).getOrNull()
                     }?.items.orEmpty().map { raw ->
                         translator.localizeItemInstant(raw).copy(
@@ -2208,7 +2450,8 @@ class VodViewModel(
                 val p = repository.resolveCachedOrInferredProtocol(src.baseUrl)
                 p == CustomVodProtocol.STREMIO_ADDON ||
                     p == CustomVodProtocol.VIDEO_LIBRARY_REST ||
-                    p == CustomVodProtocol.PORNHUB_HTML
+                    p == CustomVodProtocol.PORNHUB_HTML ||
+                    p == CustomVodProtocol.STRIPCHAT_LIVE
             }
             val zhQuery = if (needZh) translator.translateSearchQuery(s.keyword, "zh-CN") else null
             val enQuery = if (needEn) translator.translateSearchQuery(s.keyword, "en") else null
@@ -2223,7 +2466,8 @@ class VodViewModel(
                             CustomVodProtocol.MACCMS -> zhQuery?.let { queries.add(it) }
                             CustomVodProtocol.STREMIO_ADDON,
                             CustomVodProtocol.VIDEO_LIBRARY_REST,
-                            CustomVodProtocol.PORNHUB_HTML -> enQuery?.let { queries.add(it) }
+                            CustomVodProtocol.PORNHUB_HTML,
+                            CustomVodProtocol.STRIPCHAT_LIVE -> enQuery?.let { queries.add(it) }
                             else -> Unit
                         }
                         queries.take(2).flatMap { q ->
@@ -2266,7 +2510,8 @@ class VodViewModel(
                 CustomVodProtocol.MACCMS -> listOf("偷拍", "quay lén")
                 CustomVodProtocol.STREMIO_ADDON,
                 CustomVodProtocol.VIDEO_LIBRARY_REST,
-                CustomVodProtocol.PORNHUB_HTML -> listOf("hidden cam", "voyeur")
+                CustomVodProtocol.PORNHUB_HTML,
+                CustomVodProtocol.STRIPCHAT_LIVE -> listOf("hidden cam", "voyeur")
                 else -> listOf("quay lén", "偷拍")
             }
             val localScanned = synchronized(seenTranslatedItems) {
@@ -2358,7 +2603,10 @@ class VodViewModel(
         val needYearFilter = state.selectedYear != "all" && proto != CustomVodProtocol.KKPHIM_REST &&
             !(proto == CustomVodProtocol.NGUONC_REST && state.selectedCountrySlug == "all" && state.selectedCategoryId == "all" && state.keyword.isBlank())
         val needCountryFilter = state.selectedCountrySlug != "all" &&
-            (state.isMultiSourceResult || (proto != CustomVodProtocol.KKPHIM_REST && proto != CustomVodProtocol.NGUONC_REST))
+            (state.isMultiSourceResult ||
+                (proto != CustomVodProtocol.KKPHIM_REST &&
+                    proto != CustomVodProtocol.NGUONC_REST &&
+                    proto != CustomVodProtocol.VIDEO_LIBRARY_REST))
         if (!needYearFilter && !needCountryFilter) return items
 
         val countryFilter = state.countries.firstOrNull { it.slug == state.selectedCountrySlug }

@@ -272,6 +272,8 @@ fun TvVodDetailOverlay(
     onToggleFollowModel: () -> Unit = {},
     onOpenModelProfile: () -> Unit = {},
     onSelectTag: (String) -> Unit = {},
+    onSelectActor: (String) -> Unit = {},
+    onSelectChannel: (String) -> Unit = {},
     accent: Color,
     firstFocusRequester: FocusRequester,
     onPlayEpisode: (item: VodItem, serverName: String, serverEpisodes: List<VodEpisode>, episodeIndex: Int) -> Unit,
@@ -381,7 +383,17 @@ fun TvVodDetailOverlay(
                 }
             }
 
-            if (item.modelSlug.isNotBlank() || item.tags.isNotEmpty()) {
+            if (item.actors.isNotEmpty() || item.channelName.isNotBlank()) {
+                item(key = "tv_detail_vl_actors_and_channels") {
+                    TvVodDetailActorsAndChannelsRow(
+                        item = item,
+                        accent = accent,
+                        onSelectActor = onSelectActor,
+                        onSelectChannel = onSelectChannel,
+                        onSelectTag = onSelectTag
+                    )
+                }
+            } else if (item.modelSlug.isNotBlank() || item.tags.isNotEmpty()) {
                 item(key = "tv_detail_model_follow") {
                     TvVodDetailModelFollowRow(
                         item = item,

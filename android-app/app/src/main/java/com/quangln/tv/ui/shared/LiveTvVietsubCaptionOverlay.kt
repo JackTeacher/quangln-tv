@@ -156,13 +156,13 @@ fun LiveTvVietsubCaptionOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    if (orig.isNotEmpty()) {
+                    if (orig.isNotEmpty() && vi.isNotEmpty()) {
                         Text(
                             text = orig,
                             color = Color(0xFFCBD5E1),
                             fontSize = (fontSizeSp - 3f).coerceIn(10f, 18f).sp,
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -173,7 +173,7 @@ fun LiveTvVietsubCaptionOverlay(
                                 color = Color.White,
                                 fontSize = fontSizeSp.coerceIn(13f, 24f).sp,
                                 fontWeight = FontWeight.SemiBold,
-                                lineHeight = (fontSizeSp.coerceIn(13f, 24f) * 1.3f).sp,
+                                lineHeight = (fontSizeSp.coerceIn(13f, 24f) * 1.28f).sp,
                                 textAlign = TextAlign.Center,
                                 shadow = Shadow(
                                     color = Color.Black,
@@ -181,15 +181,24 @@ fun LiveTvVietsubCaptionOverlay(
                                     blurRadius = 3f
                                 )
                             ),
-                            maxLines = 3,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    if (partialVi.isNotEmpty() && partialVi != vi) {
+                    } else if (partialVi.isNotEmpty()) {
+                        if (partialOrig.isNotEmpty() && !partialOrig.equals(partialVi, ignoreCase = true)) {
+                            Text(
+                                text = partialOrig,
+                                color = Color(0xAACBD5E1),
+                                fontSize = (fontSizeSp - 3f).coerceIn(10f, 17f).sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
-                            text = if (partialOrig.isNotEmpty()) "$partialOrig • $partialVi…" else "$partialVi…",
-                            color = Color(0xCC7DD3FC),
-                            fontSize = (fontSizeSp - (if (vi.isNotEmpty()) 2.5f else 0f)).coerceIn(11f, 20f).sp,
+                            text = "$partialVi…",
+                            color = Color(0xE67DD3FC),
+                            fontSize = fontSizeSp.coerceIn(12.5f, 22f).sp,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             maxLines = 2,

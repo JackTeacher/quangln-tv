@@ -1,8 +1,11 @@
 package com.quangln.tv.core.vod
 
+import com.quangln.tv.core.player.LiveTvVietsubController
 import com.quangln.tv.core.player.VodStreamHttpUtils
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackAndDubbingFixTest {
@@ -166,6 +169,62 @@ class PlaybackAndDubbingFixTest {
                 currentElapsedMs = 0L,
                 currentRemainingMs = 0L,
                 nowMs = 5_000L
+            )
+        )
+    }
+
+    @Test
+    fun shouldDisplayPartial_blocksStaleUntranslatedAndRecentCommitCollisions() {
+        // Valid fresh translated partial
+        assertTrue(
+            LiveTvVietsubController.shouldDisplayPartial(
+                sameChannel = true,
+                genAtStart = 5L,
+                currentGen = 5L,
+                nowMs = 10_000L,
+                lastCommittedAtMs = 9_000L,
+                rawPartial = "Equal to my love",
+                translatedPartial = "Bằng tình yêu của tôi",
+                needsTranslation = true
+            )
+        )
+        // Stale generation (committed line published during translation)
+        assertFalse(
+            LiveTvVietsubController.shouldDisplayPartial(
+                sameChannel = true,
+                genAtStart = 5L,
+                currentGen = 6L,
+                nowMs = 10_000L,
+                lastCommittedAtMs = 9_000L,
+                rawPartial = "Equal to my love",
+                translatedPartial = "Bằng tình yêu của tôi",
+                needsTranslation = true
+            )
+        )
+        // Within 450ms of committed sentence
+        assertFalse(
+            LiveTvVietsubController.shouldDisplayPartial(
+                sameChannel = true,
+                genAtStart = 6L,
+                currentGen = 6L,
+                nowMs = 9_300L,
+                lastCommittedAtMs = 9_000L,
+                rawPartial = "Hello",
+                translatedPartial = "Xin chào",
+                needsTranslation = true
+            )
+        )
+        // Untranslated foreign fallback must not flash on screen
+        assertFalse(
+            LiveTvVietsubController.shouldDisplayPartial(
+                sameChannel = true,
+                genAtStart = 6L,
+                currentGen = 6L,
+                nowMs = 10_000L,
+                lastCommittedAtMs = 9_000L,
+                rawPartial = "Equal to my love",
+                translatedPartial = "Equal to my love",
+                needsTranslation = true
             )
         )
     }

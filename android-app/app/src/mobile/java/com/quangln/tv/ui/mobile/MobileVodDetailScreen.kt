@@ -124,6 +124,8 @@ fun MobileVodDetailScreen(
     onToggleFollowModel: () -> Unit = {},
     onOpenModelProfile: () -> Unit = {},
     onSelectTag: (String) -> Unit = {},
+    onSelectActor: (String) -> Unit = {},
+    onSelectChannel: (String) -> Unit = {},
     accent: Color,
     isLandscape: Boolean,
     isEmbedFullscreen: Boolean,
@@ -508,7 +510,17 @@ fun MobileVodDetailScreen(
                 }
             }
 
-            if (item.modelSlug.isNotBlank() || item.tags.isNotEmpty()) {
+            if (item.actors.isNotEmpty() || item.channelName.isNotBlank()) {
+                item(key = "detail_vl_actors_and_channels") {
+                    MobileVodDetailActorsAndChannelsBar(
+                        item = item,
+                        accent = accent,
+                        onSelectActor = onSelectActor,
+                        onSelectChannel = onSelectChannel,
+                        onSelectTag = onSelectTag
+                    )
+                }
+            } else if (item.modelSlug.isNotBlank() || item.tags.isNotEmpty()) {
                 item(key = "detail_model_and_tags") {
                     MobileVodDetailTagsAndModelBar(
                         item = item,

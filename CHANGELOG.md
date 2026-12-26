@@ -1,6 +1,6 @@
-# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.3.1`)
+# Lịch sử phiên bản — QUANGLN TV (`v3.0.0` → `v4.3.2`)
 
-Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.3.1`).
+Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp của ứng dụng **QUANGLN TV** (`com.quangln.tv` — Tác giả: **Lương Ngọc Quảng**) cho **Android Mobile / Tablet** và **Android TV / TV Box**, từ phiên bản Android đầu tiên (`v3.0.0`) đến phiên bản hiện tại (`v4.3.2`).
 
 ---
 
@@ -8,7 +8,8 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 
 | Phiên bản | `versionCode` | Điểm nhấn chính |
 | :--- | :---: | :--- |
-| **`v4.3.1`** *(Hiện tại)* | `36` | **Bản vá phát video, lồng tiếng & mở rộng nguồn trực tiếp**: sửa lỗi **`ERROR_CODE_PARSING_CONTAINER_MALFORMED`** giữa phim (tự cắt header ảnh ngụy trang MPEG-TS + tự nhảy đoạn lỗi `+6s/+12s/+20s`), **sửa triệt để thuyết minh bị ngắt cụt câu** (xả hết `AudioTrack`, hàng đợi nối câu `QUEUE_AFTER_CURRENT`, ổn định `cueKey` & `activeUtteranceId`), bổ sung 2 giao thức phát trực tiếp ExoPlayer (`VideoAPI` REST & `Direct HLS` đếm ngoặc JSON), **chặn báo xanh ảo** khi thêm nguồn HTML rỗng và sửa `CI Quality Gate` nạp lười `numpy`. |
+| **`v4.3.2`** *(Hiện tại)* | `37` | **Bộ lọc 4 nhóm `VideoAPI`, sửa phụ đề Vietsub Live TV đè nhau & mở rộng nguồn trực tiếp**: lọc Quốc gia phía máy chủ (`16` quốc gia, ghép AND `&tag=`), bật/tắt `4K` + `4` chế độ sắp xếp, chọn lọc `Diễn viên / Model`, `Kênh` & `Mạng lưới` (Mobile & D-Pad TV + chip lọc trực tiếp trên trang chi tiết); sửa triệt để phụ đề Vietsub Live TV đè nhau/lẫn lộn (`captionGeneration` + tách Tầng 1/2); tích hợp giao thức `Live Cam` HLS trực tiếp (fallback WebView tự động) & nâng cấp bộ đọc `Direct HLS` 3 tầng kèm tự thử lại và chặn báo xanh ảo nguồn rỗng. |
+| **`v4.3.1`** | `36` | **Bản vá phát video, lồng tiếng & mở rộng nguồn trực tiếp**: sửa lỗi **`ERROR_CODE_PARSING_CONTAINER_MALFORMED`** giữa phim (tự cắt header ảnh ngụy trang MPEG-TS + tự nhảy đoạn lỗi `+6s/+12s/+20s`), **sửa triệt để thuyết minh bị ngắt cụt câu** (xả hết `AudioTrack`, hàng đợi nối câu `QUEUE_AFTER_CURRENT`, ổn định `cueKey` & `activeUtteranceId`), bổ sung 2 giao thức phát trực tiếp ExoPlayer (`VideoAPI` REST & `Direct HLS` đếm ngoặc JSON), **chặn báo xanh ảo** khi thêm nguồn HTML rỗng và sửa `CI Quality Gate` nạp lười `numpy`. |
 | **`v4.3.0`** | `35` | **Bản nâng cấp lớn AI 2.0 & Hệ thống**: **Vietsub AI 0-API Studio** (7 gói ASR ONNX offline, Streaming Zipformer ~1s, từ điển `1,714` mục, MovieHash & 3 nguồn phụ đề), **Phân vai đa nhân vật ONNX (`CAM++ 27 MB`, 5 giọng/tập)**, **Dịch Neural Đa ngôn ngữ Offline (`5` gói OPUS-MT 100+ tiếng → Việt)**, **WSOLA + Ducking log-dB + SubSync 2.0 + Hardsub Blur Mask**, **Thông báo cập nhật thông minh đa phiên bản**, **Sửa phát VOD HTTP & Stremio**, **PIN ghép nối 6 số LAN Companion**, **SmartStreamRouter học theo host** & hạ đỉnh DEX `196`/`209` regs. |
 | **`v4.2.26`** | `34` | **Vietsub cảm xúc giảm trễ (Phương án B)** (ẩn pill trạng thái khi không có phụ đề, cắt âm `2.4s`, dịch song song, biên dịch cảm xúc Groq/Gemini tùy chọn + nâng cấp 0-Key Unicode) và **Lồng tiếng AI ONNX 0-API (Phương án 4)** (`vi_espeak_lexicon.tsv` `19,123` mục, `15` gói / `19` giọng sạch, `AudioTrack` PCM, trạm LAN TTS cổng `8791`/`8800` + dự phòng Google/Android TTS). |
 | **`v4.2.25.3`** *(Fix)* | `33` | **Bổ sung & kiểm tra sống logo cho `1,150 / 1,155` kênh IPTV (`99,6%`)** (từ `560/1,155`, thay 3 logo Love Nature lỗi, gỡ 1 URL chết, tự làm mới cache) và **chống lỗi `HTTP 429` Wikimedia** trong `QuanglnApp.kt` (giãn nhịp `150ms` + tự thử lại). |
@@ -46,6 +47,22 @@ Tài liệu tổng hợp toàn bộ quá trình phát triển và nâng cấp c�
 ---
 
 ## Chi tiết nâng cấp theo từng phiên bản
+
+### `v4.3.2` (`versionCode = 37`) — Bộ lọc 4 nhóm `VideoAPI`, sửa phụ đề Vietsub Live TV đè nhau & giao thức `Live Cam`
+- **Bộ lọc nâng cao 4 nhóm cho nguồn `VideoAPI` (Mobile & Android TV)**:
+  - Lọc **Quốc gia phía máy chủ** (`16` quốc gia, ghép chuẩn AND `&tag=thể-loại,quốc-gia,4k` không làm lệch số trang).
+  - Bật/tắt nhanh chất lượng **`4K`** kèm **`4` chế độ sắp xếp** (`Mới nhất`, `Xem nhiều nhất`, `Đánh giá cao`, `Thời lượng dài`).
+  - Bộ chọn lọc **`Diễn viên / Model`**, **`Kênh (Channel)`** và **`Mạng lưới (Network)`** kèm tìm kiếm Model trực tiếp trên Mobile (`MobileVodVideoLibraryComponents.kt`) và hộp thoại tối ưu D-Pad trên Android TV (`TvVodVideoLibraryComponents.kt`), có fallback tìm theo tên nếu máy chủ trả rỗng cho `?actor=`.
+  - Hiển thị dải chip **Model / Kênh / Tag** bấm lọc trực tiếp ngay trên màn hình chi tiết phim (`MobileVodDetailScreen.kt`, `TvVodDetailOverlay.kt`).
+- **Sửa triệt để lỗi phụ đề Vietsub Live TV đè nhau / lẫn lộn (`LiveTvVietsubController.kt`, `LiveTvVietsubCaptionOverlay.kt`)**:
+  - Thêm bộ đếm thế hệ `captionGeneration` và `lastCommittedAtMs`, tự xóa sạch bản tạm khi chốt câu hoặc khi chuyển sang Tầng 1 (CC gốc).
+  - Loại bỏ kết quả Tầng 2 (AI âm thanh) cũ trong vòng `6s` sau khi có CC gốc; chặn hiển thị bản tạm chưa dịch hoặc quá sát câu vừa chốt (`< 450ms`).
+  - Không xếp chồng dòng tạm `partialVi…` dưới câu tiếng Việt đã hiển thị, rút gọn giới hạn dòng (`orig`: 1 dòng, `vi`: 2 dòng) cho màn hình gọn gàng, dễ đọc.
+- **Mở rộng giao thức `Live Cam` & nâng cấp bộ tách `Direct HLS` (`VodDirectSourcesAdapter.kt`, `VodRepository.kt`)**:
+  - Tích hợp giao thức `Live Cam` phát HLS trực tiếp (`4` nhóm + `8` thẻ nhanh, tìm kiếm ưu tiên phòng trực tiếp, `4` host CDN dự phòng), tự động fallback sang WebView khi gặp phòng khóa (`🔒`) hoặc luồng chứa thẻ quảng cáo `EXT-X-MOUFLON-ADVERT`.
+  - Nâng cấp bộ tách HTML **`Direct HLS` 3 tầng** (thẻ desktop → `data-video-vkey` mobile → liên kết `view_video.php?viewkey=`, fallback `/video/get_media`) kèm Desktop UA, tự thử lại mạng `1` lần (`300ms`) cho cả `VideoAPI` & `Direct HLS`.
+  - Chặn báo chấm xanh/cam ảo trong `probeSource()` đối với mọi nguồn không phải Stremio trả về `0` phim, `0` tổng và `<= 1` danh mục.
+- **Kiểm thử**: bổ sung 4 unit test mới (`DirectSourcesAdapterTest: 8`, `PlaybackAndDubbingFixTest: 5`) → tổng **`65/65` unit test PASS**.
 
 ### `v4.3.1` (`versionCode = 36`) — Sửa lỗi phát container HLS, lồng tiếng trọn câu & mở rộng nguồn phát trực tiếp
 - **Sửa lỗi `ERROR_CODE_PARSING_CONTAINER_MALFORMED` giữa phim (`OkHttpMediaDataSource.kt`, `TvPlayerController.kt`)**:

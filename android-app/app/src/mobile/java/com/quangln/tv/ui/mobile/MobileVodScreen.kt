@@ -586,6 +586,20 @@ fun MobileVodScreen(
                             onClearYear = { vodViewModel.selectYear("all") }
                         )
                     }
+                    if (state.videoLibraryFilter.enabled) {
+                        item(key = "vod_vl_quick_bar") {
+                            MobileVodVideoLibraryQuickBar(
+                                filterState = state.videoLibraryFilter,
+                                accent = vodAccent,
+                                onToggle4k = { vodViewModel.toggleVideoLibrary4k() },
+                                onSelectSort = { sort -> vodViewModel.selectVideoLibrarySort(sort) },
+                                onClearActor = { vodViewModel.clearVideoLibraryExtraFilter("actor") },
+                                onClearChannel = { vodViewModel.clearVideoLibraryExtraFilter("channel") },
+                                onClearNetwork = { vodViewModel.clearVideoLibraryExtraFilter("network") },
+                                onOpenFilterModal = { showFilterDialog = true }
+                            )
+                        }
+                    }
                 }
 
                 if (!isKids && !favoritesOnly && !followingOnly && state.isHtmlNativeSource && activeSource != null) {
@@ -1150,6 +1164,16 @@ fun MobileVodScreen(
                 favoritesOnly = false
                 vodViewModel.selectTagFilter(tag)
             },
+            onSelectActor = { actor ->
+                followingOnly = false
+                favoritesOnly = false
+                vodViewModel.selectVideoLibraryActor("", actor)
+            },
+            onSelectChannel = { chan ->
+                followingOnly = false
+                favoritesOnly = false
+                vodViewModel.selectVideoLibraryChannel("", chan)
+            },
             accent = vodAccent,
             isLandscape = isLandscape,
             isEmbedFullscreen = isEmbedFullscreen,
@@ -1445,6 +1469,25 @@ fun MobileVodScreen(
             selectedCountrySlug = state.selectedCountrySlug,
             selectedYear = state.selectedYear,
             accent = vodAccent,
+            videoLibraryFilter = state.videoLibraryFilter,
+            onSearchActorQueryChange = { q -> vodViewModel.searchVideoLibraryActors(q) },
+            onApplyVideoLibrary = { catId, countrySlug, year, only4k, sort, actorSlug, actorName, chanSlug, chanName, netSlug, netName ->
+                favoritesOnly = false
+                vodViewModel.applyVideoLibraryFilters(
+                    categoryId = catId,
+                    countrySlug = countrySlug,
+                    year = year,
+                    only4k = only4k,
+                    sort = sort,
+                    actorSlug = actorSlug,
+                    actorName = actorName,
+                    channelSlug = chanSlug,
+                    channelName = chanName,
+                    networkSlug = netSlug,
+                    networkName = netName
+                )
+                showFilterDialog = false
+            },
             onApply = { catId, countrySlug, year ->
                 favoritesOnly = false
                 vodViewModel.applyFilters(catId, countrySlug, year)
