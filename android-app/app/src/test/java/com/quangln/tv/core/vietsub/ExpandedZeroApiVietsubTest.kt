@@ -650,4 +650,92 @@ class ExpandedZeroApiVietsubTest {
             tmpDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun vietsubModelManagerAndRouterRespectPerLibraryEnableToggle() {
+        val tmpDir = Files.createTempDirectory("vietsub_toggle_check").toFile()
+        try {
+            val mgr1 = VietsubModelManager(
+                rootDirProvider = { tmpDir },
+                totalRamMbProvider = { 4_096L }
+            )
+            // Seed fake files meeting minBytes for Silero VAD, 2 ASR packs, CAM++, and OPUS EN->VI
+            fun fillMin(f: java.io.File, size: Long) {
+                f.parentFile?.mkdirs()
+                java.io.RandomAccessFile(f, "rw").use { it.setLength(size) }
+            }
+            fillMin(mgr1.sileroVadFile(), 600_000L)
+            mgr1.packArtifacts(OnDeviceAsrPackId.MOONSHINE_TINY_EN).forEach { fillMin(it.targetFile, it.minBytes) }
+            mgr1.packArtifacts(OnDeviceAsrPackId.MOONSHINE_BASE_EN).forEach { fillMin(it.targetFile, it.minBytes) }
+            fillMin(mgr1.speakerArtifact().targetFile, mgr1.speakerArtifact().minBytes)
+            mgr1.translatePackArtifacts(OnDeviceTranslatePackId.OPUS_EN_VI).forEach { fillMin(it.targetFile, it.minBytes) }
+
+            mgr1.setPackIdEnabled(VietsubModelManager.VAD_PACK_ID, false)
+            mgr1.setPackIdEnabled(OnDeviceAsrPackId.MOONSHINE_BASE_EN.id, false)
+            mgr1.setPackIdEnabled(VietsubModelManager.SPEAKER_PACK_ID, false)
+            mgr1.setPackIdEnabled(OnDeviceTranslatePackId.OPUS_EN_VI.id, false)
+
+            // Live streaming auto-selection prefers fast lightweight MOONSHINE_TINY_EN over MOONSHINE_BASE_EN
+            val pickedLive = AsrEngineRouter.selectPackFor(
+                langHint = "en",
+                preferredId = "auto",
+                isLiveStreaming = true,
+                installedPacks = setOf(OnDeviceAsrPackId.MOONSHINE_BASE_EN.id, OnDeviceAsrPackId.MOONSHINE_TINY_EN.id)
+            )
+            assertEquals(OnDeviceAsrPackId.MOONSHINE_TINY_EN, pickedLive)
+
+            // Re-open manager to verify persistence on disk
+            mgr1.release()
+            val mgr2 = VietsubModelManager(
+                rootDirProvider = { tmpDir },
+                totalRamMbProvider = { 4_096L }
+            )
+            val st = mgr2.state.value
+            assertTrue(st.vadReady)
+            assertFalse(st.vadEnabled)
+            assertTrue(st.speakerDiarizationReady)
+            assertFalse(st.speakerDiarizationEnabled)
+            assertEquals(setOf(OnDeviceAsrPackId.MOONSHINE_TINY_EN.id), mgr2.enabledInstalledPackIds())
+            assertTrue(mgr2.enabledTranslatePackIds().isEmpty())
+            assertFalse(st.offlineNeuralEnViReady)
+            assertTrue(st.fullOfflineAsrReady)
+            mgr2.release()
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun dubbingVoiceManagerRespectsPerPackEnableToggle() {
+        val tmpDir = Files.createTempDirectory("dubbing_toggle_check").toFile()
+        try {
+            val recommended = DubbingVoiceCatalog.packs.take(2)
+            assertTrue("Need at least 2 voice packs for toggle test", recommended.size == 2)
+            val p1 = recommended[0]
+            val p2 = recommended[1]
+            fun fill(f: java.io.File, size: Long) {
+                f.parentFile?.mkdirs()
+                java.io.RandomAccessFile(f, "rw").use { it.setLength(size) }
+            }
+            val vm1 = DubbingVoiceManager(rootDirProvider = { tmpDir }, totalRamMbProvider = { 4_096L })
+            fill(vm1.onnxFile(p1.packId), p1.minBytes)
+            fill(vm1.configFile(p1.packId), 2_000L)
+            fill(vm1.onnxFile(p2.packId), p2.minBytes)
+            fill(vm1.configFile(p2.packId), 2_000L)
+
+            vm1.setPackEnabled(p1.packId, false)
+            vm1.release()
+
+            val vm2 = DubbingVoiceManager(rootDirProvider = { tmpDir }, totalRamMbProvider = { 4_096L })
+            val st = vm2.state.value
+            assertEquals(setOf(p1.packId, p2.packId), st.installedPackIds)
+            assertEquals(setOf(p2.packId), st.enabledPackIds)
+            assertFalse(st.isPackEnabled(p1.packId))
+            assertTrue(st.isPackEnabled(p2.packId))
+            assertTrue(st.hasAnyVoiceInstalled)
+            vm2.release()
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
 }

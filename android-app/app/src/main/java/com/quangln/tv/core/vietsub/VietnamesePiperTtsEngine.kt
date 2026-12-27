@@ -133,7 +133,7 @@ class VietnamesePiperTtsEngine(
         autoDirectorEnabled: Boolean = true,
         forcedVoiceId: String? = null
     ): PiperAudioResult? {
-        val installedIds = voiceManager.state.value.installedPackIds
+        val installedIds = voiceManager.state.value.enabledPackIds
         if (installedIds.isEmpty()) return null
 
         val normalized = VietnameseTextNormalizer.normalizeForSpeech(rawText)

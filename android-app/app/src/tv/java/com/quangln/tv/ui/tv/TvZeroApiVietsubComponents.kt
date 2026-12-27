@@ -45,9 +45,11 @@ fun TvOnDeviceAiModelPanel(
     onDownloadSpeakerPack: (() -> Unit)? = null,
     onDeleteSpeakerPack: (() -> Unit)? = null,
     onDownloadTranslatePack: ((OnDeviceTranslatePackId) -> Unit)? = null,
-    onDeleteTranslatePack: ((OnDeviceTranslatePackId) -> Unit)? = null
+    onDeleteTranslatePack: ((OnDeviceTranslatePackId) -> Unit)? = null,
+    onToggleLibraryEnabled: ((packId: String, enabled: Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
+    val enabledCount = modelsState.enabledInstalledPackIds.size
     val installedCount = modelsState.installedPackIds.size
     M3Surface(
         color = colors.background950,
@@ -60,8 +62,8 @@ fun TvOnDeviceAiModelPanel(
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = if (modelsState.fullOfflineAsrReady) {
-                    "✓ AI Offline sẵn sàng ($installedCount/${OnDeviceAsrPackId.entries.size} gói • 0 Key)"
+                text = if (installedCount > 0) {
+                    "AI Offline: bật $enabledCount/$installedCount gói đã tải (0 Key)"
                 } else {
                     "Kho AI Offline: Silero VAD + 7 gói ONNX tùy chọn"
                 },
@@ -69,6 +71,15 @@ fun TvOnDeviceAiModelPanel(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
+            if (modelsState.vadReady && onToggleLibraryEnabled != null) {
+                val vadOn = modelsState.vadEnabled
+                TvFocusButton(
+                    label = if (vadOn) "✓ Silero VAD (2MB): BẬT" else "Silero VAD (2MB): TẮT (Energy)",
+                    selected = vadOn,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onToggleLibraryEnabled(VietsubModelManager.VAD_PACK_ID, !vadOn) }
+                )
+            }
             if (modelsState.isLowRamDevice) {
                 Text(
                     text = "Gợi ý: TV RAM ${modelsState.ramTotalMb} MB — nên dùng Zipformer EN (69MB) hoặc bật \"Trạm AI Wi-Fi\" trên điện thoại.",
@@ -120,11 +131,13 @@ fun TvOnDeviceAiModelPanel(
                         TvAsrPackRow(
                             pack = pack,
                             installed = modelsState.isPackInstalled(pack),
+                            enabled = modelsState.isPackEnabled(pack),
                             downloadingThis = modelsState.downloading && modelsState.downloadingPackId == pack.id,
                             anyDownloading = modelsState.downloading,
                             ramTotalMb = modelsState.ramTotalMb,
                             onDownload = { onDownloadPack(pack) },
-                            onDelete = { onDeletePack(pack) }
+                            onDelete = { onDeletePack(pack) },
+                            onToggleEnabled = onToggleLibraryEnabled?.let { cb -> { en -> cb(pack.id, en) } }
                         )
                     }
                 }
@@ -135,7 +148,8 @@ fun TvOnDeviceAiModelPanel(
                     onDownloadSpeakerPack = onDownloadSpeakerPack,
                     onDeleteSpeakerPack = onDeleteSpeakerPack,
                     onDownloadTranslatePack = onDownloadTranslatePack,
-                    onDeleteTranslatePack = onDeleteTranslatePack
+                    onDeleteTranslatePack = onDeleteTranslatePack,
+                    onToggleLibraryEnabled = onToggleLibraryEnabled
                 )
             }
             if (diagnosticsState != null && onRunSelfTest != null) {
@@ -157,7 +171,8 @@ private fun TvStage2AiPacksSection(
     onDownloadSpeakerPack: (() -> Unit)?,
     onDeleteSpeakerPack: (() -> Unit)?,
     onDownloadTranslatePack: ((OnDeviceTranslatePackId) -> Unit)?,
-    onDeleteTranslatePack: ((OnDeviceTranslatePackId) -> Unit)?
+    onDeleteTranslatePack: ((OnDeviceTranslatePackId) -> Unit)?,
+    onToggleLibraryEnabled: ((packId: String, enabled: Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -166,11 +181,13 @@ private fun TvStage2AiPacksSection(
                 title = "CAM++ Phân vai đa nhân vật",
                 subtitle = "27MB • Tách tối đa 5 giọng/tập",
                 installed = modelsState.speakerDiarizationReady,
+                enabled = modelsState.speakerDiarizationEnabled,
                 downloadingThis = modelsState.downloading && modelsState.downloadingPackId == VietsubModelManager.SPEAKER_PACK_ID,
                 anyDownloading = modelsState.downloading,
                 sizeLabel = "27MB",
                 onDownload = onDownloadSpeakerPack,
-                onDelete = onDeleteSpeakerPack
+                onDelete = onDeleteSpeakerPack,
+                onToggleEnabled = onToggleLibraryEnabled?.let { cb -> { en -> cb(VietsubModelManager.SPEAKER_PACK_ID, en) } }
             )
         }
         if (onDownloadTranslatePack != null && onDeleteTranslatePack != null) {
@@ -184,11 +201,13 @@ private fun TvStage2AiPacksSection(
                     title = pack.displayName,
                     subtitle = "${pack.languagesSummary} • ${pack.sizeMb}MB",
                     installed = modelsState.isTranslatePackInstalled(pack),
+                    enabled = modelsState.isTranslatePackEnabled(pack),
                     downloadingThis = modelsState.downloading && modelsState.downloadingPackId == pack.id,
                     anyDownloading = modelsState.downloading,
                     sizeLabel = "${pack.sizeMb}MB",
                     onDownload = { onDownloadTranslatePack(pack) },
-                    onDelete = { onDeleteTranslatePack(pack) }
+                    onDelete = { onDeleteTranslatePack(pack) },
+                    onToggleEnabled = onToggleLibraryEnabled?.let { cb -> { en -> cb(pack.id, en) } }
                 )
             }
         }
@@ -200,13 +219,16 @@ private fun TvCompactPackActionRow(
     title: String,
     subtitle: String,
     installed: Boolean,
+    enabled: Boolean,
     downloadingThis: Boolean,
     anyDownloading: Boolean,
     sizeLabel: String,
     onDownload: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onToggleEnabled: ((Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
+    val active = installed && enabled
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -214,8 +236,16 @@ private fun TvCompactPackActionRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (installed) "✓ $title" else title,
-                color = if (installed) Color(0xFF34D399) else Color.White,
+                text = when {
+                    active -> "✓ $title"
+                    installed -> "○ $title (Đã tắt)"
+                    else -> title
+                },
+                color = when {
+                    active -> Color(0xFF34D399)
+                    installed -> colors.textSecondary
+                    else -> Color.White
+                },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -230,7 +260,16 @@ private fun TvCompactPackActionRow(
             )
         }
         when {
-            installed -> TvFocusButton(label = "Xóa", onClick = onDelete)
+            installed -> {
+                if (onToggleEnabled != null) {
+                    TvFocusButton(
+                        label = if (enabled) "BẬT" else "TẮT",
+                        selected = enabled,
+                        onClick = { onToggleEnabled(!enabled) }
+                    )
+                }
+                TvFocusButton(label = "Xóa", onClick = onDelete)
+            }
             downloadingThis -> TvFocusButton(label = "Đang tải...", onClick = {})
             else -> TvFocusButton(
                 label = if (anyDownloading) "Chờ..." else "⬇ $sizeLabel",
@@ -290,13 +329,16 @@ private fun TvPreferredAsrRow(
 private fun TvAsrPackRow(
     pack: OnDeviceAsrPackId,
     installed: Boolean,
+    enabled: Boolean,
     downloadingThis: Boolean,
     anyDownloading: Boolean,
     ramTotalMb: Long,
     onDownload: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onToggleEnabled: ((Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
+    val active = installed && enabled
     val ramWarn = ramTotalMb in 1L until pack.minRamMb.toLong()
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -305,8 +347,16 @@ private fun TvAsrPackRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (installed) "✓ ${pack.displayName}" else pack.displayName,
-                color = if (installed) Color(0xFF34D399) else Color.White,
+                text = when {
+                    active -> "✓ ${pack.displayName}"
+                    installed -> "○ ${pack.displayName} (Đã tắt)"
+                    else -> pack.displayName
+                },
+                color = when {
+                    active -> Color(0xFF34D399)
+                    installed -> colors.textSecondary
+                    else -> Color.White
+                },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -321,7 +371,16 @@ private fun TvAsrPackRow(
             )
         }
         when {
-            installed -> TvFocusButton(label = "Xóa", onClick = onDelete)
+            installed -> {
+                if (onToggleEnabled != null) {
+                    TvFocusButton(
+                        label = if (enabled) "BẬT" else "TẮT",
+                        selected = enabled,
+                        onClick = { onToggleEnabled(!enabled) }
+                    )
+                }
+                TvFocusButton(label = "Xóa", onClick = onDelete)
+            }
             downloadingThis -> TvFocusButton(label = "Đang tải...", onClick = {})
             else -> TvFocusButton(
                 label = if (anyDownloading) "Chờ..." else "⬇ ${pack.sizeMb}MB",

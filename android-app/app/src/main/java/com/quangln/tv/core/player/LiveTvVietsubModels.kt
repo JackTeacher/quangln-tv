@@ -82,7 +82,7 @@ data class LiveTvVietsubConfig(
     val showOriginalLine: Boolean = false,
     val liveDubbingEnabled: Boolean = false,
     val subtitleSizeSp: Float = 16.5f,
-    val chunkMaxSeconds: Float = 2.4f,
+    val chunkMaxSeconds: Float = 1.8f,
     val geminiApiKey: String = "",
     val groqApiKey: String = "",
     val customWhisperUrl: String = "",

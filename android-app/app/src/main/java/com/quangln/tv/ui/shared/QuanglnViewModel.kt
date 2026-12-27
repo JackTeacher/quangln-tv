@@ -2776,6 +2776,16 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         showToast("Đã xóa gói giọng lồng tiếng")
     }
 
+    fun setVietsubLibraryEnabled(packId: String, enabled: Boolean) {
+        vietsubRuntime.setLibraryEnabled(packId, enabled)
+        showToast(if (enabled) "Đã bật thư viện Vietsub" else "Đã tắt thư viện Vietsub (giải phóng RAM)")
+    }
+
+    fun setDubbingVoicePackEnabled(packId: String, enabled: Boolean) {
+        vietsubRuntime.setVoicePackEnabled(packId, enabled)
+        showToast(if (enabled) "Đã bật gói giọng lồng tiếng" else "Đã tắt gói giọng lồng tiếng")
+    }
+
     fun pushMobileLanTtsToTv(baseUrl: String) {
         val (savedUrl, pin) = resolveCompanionTarget(baseUrl)
         if (savedUrl.isBlank()) {

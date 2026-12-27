@@ -242,7 +242,8 @@ fun TvLiveVietsubOverlay(
                                 onDownloadSpeakerPack = { viewModel.downloadSpeakerDiarizationPack() },
                                 onDeleteSpeakerPack = { viewModel.deleteSpeakerDiarizationPack() },
                                 onDownloadTranslatePack = { pack -> viewModel.downloadOnDeviceTranslatePack(pack) },
-                                onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) }
+                                onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) },
+                                onToggleLibraryEnabled = { pid, en -> viewModel.setVietsubLibraryEnabled(pid, en) }
                             )
                             TvFocusButton(
                                 label = if (cfg.lanTranslateUrl.isNotBlank()) "✓ Dịch Ollama LAN: ${cfg.lanTranslateUrl}" else "Nhập URL Dịch Ollama LAN (0-Key)...",

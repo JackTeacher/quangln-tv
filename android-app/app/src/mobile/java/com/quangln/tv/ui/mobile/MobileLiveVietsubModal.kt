@@ -264,7 +264,8 @@ fun MobileLiveVietsubModal(
                     onDownloadSpeakerPack = { viewModel.downloadSpeakerDiarizationPack() },
                     onDeleteSpeakerPack = { viewModel.deleteSpeakerDiarizationPack() },
                     onDownloadTranslatePack = { pack -> viewModel.downloadOnDeviceTranslatePack(pack) },
-                    onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) }
+                    onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) },
+                    onToggleLibraryEnabled = { pid, en -> viewModel.setVietsubLibraryEnabled(pid, en) }
                 )
                 if (config.llmEmotionTranslateEnabled) {
                     OnDeviceLlmKeyCard(

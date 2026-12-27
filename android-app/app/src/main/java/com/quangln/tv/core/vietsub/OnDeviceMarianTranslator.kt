@@ -155,11 +155,14 @@ class OnDeviceMarianTranslator(
     private val loaded = LinkedHashMap<OnDeviceTranslatePackId, LoadedMarianSession>(3, 0.75f, true)
 
     val hasAnyVietnameseRoute: Boolean
-        get() = modelManager.isTranslatePackReady(OnDeviceTranslatePackId.OPUS_EN_VI)
+        get() = modelManager.isPackIdEnabled(OnDeviceTranslatePackId.OPUS_EN_VI.id) &&
+            modelManager.isTranslatePackReady(OnDeviceTranslatePackId.OPUS_EN_VI)
 
     val hasMultilingualRoute: Boolean
         get() = hasAnyVietnameseRoute && OnDeviceTranslatePackId.entries.any {
-            it != OnDeviceTranslatePackId.OPUS_EN_VI && modelManager.isTranslatePackReady(it)
+            it != OnDeviceTranslatePackId.OPUS_EN_VI &&
+                modelManager.isPackIdEnabled(it.id) &&
+                modelManager.isTranslatePackReady(it)
         }
 
     fun translateBatchToVietnamese(
@@ -169,7 +172,7 @@ class OnDeviceMarianTranslator(
         if (lines.isEmpty() || !hasAnyVietnameseRoute) {
             return List(lines.size) { null } to ""
         }
-        val installed = modelManager.state.value.installedTranslatePackIds
+        val installed = modelManager.enabledTranslatePackIds()
         val results = arrayOfNulls<String>(lines.size)
         val routeGroups = LinkedHashMap<List<OnDeviceTranslatePackId>, MutableList<Int>>()
 

@@ -182,7 +182,7 @@ class LiveTvVietsubController(
         val timeSinceLastCue = if (lastEmbeddedCueAtMs == 0L) Long.MAX_VALUE else now - lastEmbeddedCueAtMs
         val shouldUseTier2 = mode == LiveVietsubMode.AUDIO_AI_ONLY || (
             mode == LiveVietsubMode.HYBRID_AUTO && (
-                (!slotState.hasEmbeddedSubtitles && timeSinceChannelStart > 1_500L) ||
+                (!slotState.hasEmbeddedSubtitles && timeSinceChannelStart > 500L) ||
                     (timeSinceLastCue > 6_000L && timeSinceChannelStart > 6_000L)
                 )
             )
@@ -256,7 +256,7 @@ class LiveTvVietsubController(
             return
         }
 
-        val maxChunkMs = (config.chunkMaxSeconds * 1_000f).toLong().coerceIn(1_600L, 4_500L)
+        val maxChunkMs = (config.chunkMaxSeconds * 1_000f).toLong().coerceIn(1_200L, 4_500L)
         val sileroScorer: ((ShortArray) -> Float)? = if (streamPack == null && localRuntime?.sileroVad?.isModelAvailable == true) {
             { frame512 -> localRuntime.sileroVad.scoreFrame512(frame512) }
         } else {
@@ -452,7 +452,8 @@ class LiveTvVietsubController(
                                         enabled = cfg.llmEmotionTranslateEnabled,
                                         lanTranslateUrl = cfg.resolvedLanTranslateUrl
                                     ),
-                                    preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate
+                                    preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate,
+                                    fastSingleTier = true
                                 )[orig]
                             } else {
                                 translator.translateLinesToVietnamese(listOf(orig), forceLatin = true)[orig]
@@ -596,8 +597,8 @@ class LiveTvVietsubController(
                     val now = SystemClock.elapsedRealtime()
                     if (partial.isNotEmpty() &&
                         partial != lastPartialRaw &&
-                        now - lastPartialTranslateAtMs >= 650L &&
-                        now - lastCommittedAtMs >= 450L
+                        now - lastPartialTranslateAtMs >= 320L &&
+                        now - lastCommittedAtMs >= 220L
                     ) {
                         val genSnapshot = captionGeneration
                         lastPartialRaw = partial
@@ -610,7 +611,8 @@ class LiveTvVietsubController(
                                 allowOfflineFallback = cfg.offlineTranslateFallback,
                                 sourceLangHint = upd.detectedLang,
                                 llmCredentials = SubtitleLlmCredentials(enabled = false, lanTranslateUrl = cfg.resolvedLanTranslateUrl),
-                                preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate
+                                preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate,
+                                fastSingleTier = true
                             )[partial] ?: partial
                         }
                         val afterNow = SystemClock.elapsedRealtime()

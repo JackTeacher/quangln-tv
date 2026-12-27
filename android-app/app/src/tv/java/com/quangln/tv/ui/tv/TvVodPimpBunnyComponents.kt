@@ -51,13 +51,29 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.vod.PimpBunnyFilterState
 import com.quangln.tv.core.vod.VodCategory
+import com.quangln.tv.core.vod.VodFacetOption
 import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
+import com.quangln.tv.core.vod.VodPimpBunnyAdapter
 import com.quangln.tv.core.vod.VodPimpBunnyDuration
+import com.quangln.tv.core.vod.VodPimpBunnyModelCategoryGroup
+import com.quangln.tv.core.vod.VodPimpBunnyModelSort
 import com.quangln.tv.core.vod.VodPimpBunnyModelType
 import com.quangln.tv.core.vod.VodPimpBunnySort
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.theme.LocalQuanglnColors
+import java.util.Locale
+
+private fun tvPbGroupLabel(group: VodPimpBunnyModelCategoryGroup): String {
+    val base = when (group.id.lowercase(Locale.US)) {
+        "location" -> "Địa điểm"
+        "appearance" -> "Ngoại hình"
+        "other" -> "Khác"
+        else -> group.name
+    }
+    val total = if (group.total > 0) group.total else group.categories.size
+    return if (total > 0) "$base ($total)" else base
+}
 
 @Composable
 internal fun TvVodPimpBunnyFilterRibbon(
@@ -88,7 +104,8 @@ internal fun TvVodPimpBunnyFilterRibbon(
                 filterState.sort != VodPimpBunnySort.LATEST,
                 filterState.duration != VodPimpBunnyDuration.ANY,
                 filterState.selectedModelPath.isNotBlank(),
-                filterState.selectedTagSlug.isNotBlank()
+                filterState.selectedTagSlug.isNotBlank(),
+                filterState.selectedModelCategorySlugs.isNotEmpty()
             ).count { it }
             TvFocusButton(
                 label = if (count > 0) "Bộ lọc / Model ($count)" else "Bộ lọc / Model",
@@ -105,6 +122,15 @@ internal fun TvVodPimpBunnyFilterRibbon(
                 vodViewModel.selectPimpBunnyDuration(if (sel) VodPimpBunnyDuration.ANY else dur)
             })
         }
+        if (filterState.selectedModelCategorySlugs.isNotEmpty()) {
+            item(key = "tv_pb_mcat_clr") {
+                TvFocusButton(
+                    label = "✦ Lọc Creator (${filterState.selectedModelCategorySlugs.size}) ×",
+                    selected = true,
+                    onClick = { vodViewModel.clearPimpBunnyExtraFilter("model_categories") }
+                )
+            }
+        }
         if (filterState.selectedModelPath.isNotBlank()) {
             item(key = "tv_pb_model_clr") {
                 TvFocusButton(label = "★ ${filterState.selectedModelName} ×", selected = true, onClick = { vodViewModel.clearPimpBunnyExtraFilter("model") })
@@ -118,7 +144,60 @@ internal fun TvVodPimpBunnyFilterRibbon(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TvVodPaginationBar(
+    currentPage: Int,
+    pageCount: Int,
+    loading: Boolean,
+    onSelectPage: (Int) -> Unit
+) {
+    val safeCount = maxOf(pageCount, currentPage).coerceAtLeast(1)
+    if (safeCount <= 1 && currentPage <= 1) return
+    val colors = LocalQuanglnColors.current
+    val startPage = (currentPage - 2).coerceAtLeast(1)
+    val endPage = (startPage + 4).coerceAtMost(safeCount)
+    val adjustedStart = (endPage - 4).coerceAtLeast(1)
+    val pages = (adjustedStart..endPage).toList()
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (currentPage > 1 && !loading) {
+                TvFocusButton(label = "‹ Trang trước", onClick = { onSelectPage(currentPage - 1) })
+            }
+            if (adjustedStart > 1 && !loading) {
+                TvFocusButton(label = "1", onClick = { onSelectPage(1) })
+            }
+            pages.forEach { p ->
+                val active = p == currentPage
+                TvFocusButton(
+                    label = "$p",
+                    selected = active,
+                    onClick = { if (!loading && !active) onSelectPage(p) }
+                )
+            }
+            if (currentPage < safeCount && !loading) {
+                TvFocusButton(label = "Trang sau ›", onClick = { onSelectPage(currentPage + 1) })
+            }
+            if (endPage < safeCount && !loading) {
+                TvFocusButton(label = "Cuối ($safeCount)", onClick = { onSelectPage(safeCount) })
+            }
+        }
+        Text(
+            text = if (loading) "Đang tải trang..." else "Trang $currentPage / $safeCount",
+            color = colors.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
 @Composable
 internal fun TvVodPimpBunnyFilterDialog(
     categories: List<VodCategory>,
@@ -127,7 +206,21 @@ internal fun TvVodPimpBunnyFilterDialog(
     accent: Color,
     onSelectModelType: (VodPimpBunnyModelType) -> Unit,
     onOpenModelSearchKeyboard: () -> Unit,
-    onApply: (String, VodPimpBunnySort, VodPimpBunnyDuration, String, String, String, String) -> Unit,
+    onReloadModelCategories: () -> Unit = {},
+    onLoadModelsWithCategories: (List<String>, VodPimpBunnyModelSort) -> Unit = { _, _ -> },
+    onSelectModelsPage: (Int) -> Unit = {},
+    onApply: (
+        String,
+        VodPimpBunnySort,
+        VodPimpBunnyDuration,
+        String,
+        String,
+        String,
+        String,
+        List<String>,
+        Map<String, String>,
+        VodPimpBunnyModelSort
+    ) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
@@ -138,10 +231,16 @@ internal fun TvVodPimpBunnyFilterDialog(
     var tempModelName by remember(filterState.selectedModelName) { mutableStateOf(filterState.selectedModelName) }
     var tempTagSlug by remember(filterState.selectedTagSlug) { mutableStateOf(filterState.selectedTagSlug) }
     var tempTagLabel by remember(filterState.selectedTagLabel) { mutableStateOf(filterState.selectedTagLabel) }
+    var tempModelCatSlugs by remember(filterState.selectedModelCategorySlugs) { mutableStateOf(filterState.selectedModelCategorySlugs) }
+    var tempModelCatLabels by remember(filterState.selectedModelCategoryLabels) { mutableStateOf(filterState.selectedModelCategoryLabels) }
+    var tempModelSort by remember(filterState.modelSort) { mutableStateOf(filterState.modelSort) }
 
     LaunchedEffect(Unit) {
         if (filterState.models.isEmpty() && !filterState.modelsLoading) {
             onSelectModelType(filterState.modelType)
+        }
+        if (filterState.modelCategoryGroups.isEmpty() && !filterState.modelCategoryGroupsLoading) {
+            onReloadModelCategories()
         }
     }
 
@@ -153,103 +252,342 @@ internal fun TvVodPimpBunnyFilterDialog(
             color = colors.surface900,
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-            modifier = Modifier.fillMaxWidth(0.84f).heightIn(max = 570.dp)
+            modifier = Modifier.fillMaxWidth(0.88f).heightIn(max = 600.dp)
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Bộ lọc đầy đủ (D-Pad)", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("Danh mục, Sắp xếp, Thời lượng, Model & Tag trực tiếp từ trang web", color = colors.textSecondary, fontSize = 12.sp)
+                TvPbFilterHeader(
+                    onReset = {
+                        tempCat = "all"
+                        tempSort = VodPimpBunnySort.LATEST
+                        tempDur = VodPimpBunnyDuration.ANY
+                        tempModelPath = ""
+                        tempModelName = ""
+                        tempTagSlug = ""
+                        tempTagLabel = ""
+                        tempModelCatSlugs = emptyList()
+                        tempModelCatLabels = emptyMap()
+                        tempModelSort = VodPimpBunnyModelSort.MOST_VIEWED
+                    },
+                    onDismiss = onDismiss,
+                    onApply = {
+                        onApply(
+                            tempCat,
+                            tempSort,
+                            tempDur,
+                            tempModelPath,
+                            tempModelName,
+                            tempTagSlug,
+                            tempTagLabel,
+                            tempModelCatSlugs,
+                            tempModelCatLabels,
+                            tempModelSort
+                        )
+                        onDismiss()
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TvFocusButton(label = "Đặt lại", onClick = {
-                            tempCat = "all"
-                            tempSort = VodPimpBunnySort.LATEST
-                            tempDur = VodPimpBunnyDuration.ANY
-                            tempModelPath = ""
-                            tempModelName = ""
-                            tempTagSlug = ""
-                            tempTagLabel = ""
-                        })
-                        TvFocusButton(label = "Hủy", onClick = onDismiss)
-                        TvFocusButton(label = "Áp dụng", selected = true, onClick = {
-                            onApply(tempCat, tempSort, tempDur, tempModelPath, tempModelName, tempTagSlug, tempTagLabel)
-                            onDismiss()
-                        })
-                    }
-                }
+                )
                 Spacer(Modifier.height(12.dp))
                 Column(
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Sắp xếp & Thời lượng", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VodPimpBunnySort.entries.forEach { s ->
-                            TvFocusButton(s.label, selected = tempSort == s, onClick = { tempSort = s })
+                    TvPbSortAndCategoriesSection(
+                        categories = categories,
+                        tempCat = tempCat,
+                        tempSort = tempSort,
+                        tempDur = tempDur,
+                        onSelectSort = { tempSort = it },
+                        onSelectDur = { tempDur = it },
+                        onSelectCat = { cId ->
+                            tempCat = cId
+                            tempTagSlug = ""
+                            tempTagLabel = ""
+                            tempModelPath = ""
+                            tempModelName = ""
                         }
-                        VodPimpBunnyDuration.entries.forEach { d ->
-                            TvFocusButton(d.label, selected = tempDur == d, onClick = { tempDur = d })
-                        }
-                    }
-                    Text("Chuyên mục", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        categories.forEach { c ->
-                            TvFocusButton(c.name, selected = tempCat == c.id, onClick = {
-                                tempCat = c.id
-                                tempTagSlug = ""
-                                tempTagLabel = ""
-                                tempModelPath = ""
-                                tempModelName = ""
-                            })
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Model / Creator", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        TvFocusButton(label = "Tìm Model...", onClick = onOpenModelSearchKeyboard)
-                        VodPimpBunnyModelType.entries.forEach { mt ->
-                            TvFocusButton(mt.label, selected = filterState.modelType == mt, onClick = { onSelectModelType(mt) })
-                        }
-                    }
-                    val shownModels = if (filterState.modelSearchQuery.trim().length >= 2) {
-                        filterState.modelSearchResults
-                    } else {
-                        filterState.models
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item(key = "tv_pb_m_all") {
-                            TvFocusButton("Tất cả", selected = tempModelPath.isBlank(), onClick = {
-                                tempModelPath = ""
-                                tempModelName = ""
-                            })
-                        }
-                        items(shownModels.take(30), key = { "tv_pb_m_${it.key}" }) { m ->
-                            val path = m.category.ifBlank { "/models/${m.slug}/" }
-                            TvFocusButton(m.displayName, selected = tempModelPath == path, onClick = {
-                                tempModelPath = path
-                                tempModelName = m.displayName
-                                tempTagSlug = ""
-                                tempTagLabel = ""
-                            })
-                        }
-                    }
-                    if (filterState.popularTags.isNotEmpty()) {
-                        Text("Tag phổ biến", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            filterState.popularTags.take(30).forEach { t ->
-                                val isSel = tempTagSlug == t.slug
-                                TvFocusButton(t.name, selected = isSel, onClick = {
-                                    if (isSel) { tempTagSlug = ""; tempTagLabel = "" }
-                                    else { tempTagSlug = t.slug; tempTagLabel = t.name; tempModelPath = ""; tempModelName = "" }
-                                })
+                    )
+                    TvPbModelCategoryTabsSection(
+                        groups = filterState.modelCategoryGroups,
+                        loading = filterState.modelCategoryGroupsLoading,
+                        selectedSlugs = tempModelCatSlugs,
+                        selectedLabels = tempModelCatLabels,
+                        accent = accent,
+                        onToggleSlug = { slug, label ->
+                            if (slug in tempModelCatSlugs) {
+                                tempModelCatSlugs = tempModelCatSlugs.filterNot { it == slug }
+                                tempModelCatLabels = tempModelCatLabels - slug
+                            } else if (tempModelCatSlugs.size < VodPimpBunnyAdapter.MAX_MODEL_CATEGORIES) {
+                                tempModelCatSlugs = tempModelCatSlugs + slug
+                                tempModelCatLabels = tempModelCatLabels + (slug to label)
                             }
+                        },
+                        onClearAll = {
+                            tempModelCatSlugs = emptyList()
+                            tempModelCatLabels = emptyMap()
+                        },
+                        onReload = onReloadModelCategories,
+                        onFilterModels = {
+                            tempModelPath = ""
+                            tempModelName = ""
+                            tempTagSlug = ""
+                            tempTagLabel = ""
+                            onLoadModelsWithCategories(tempModelCatSlugs, tempModelSort)
+                        }
+                    )
+                    TvPbModelDirectorySection(
+                        filterState = filterState,
+                        tempModelPath = tempModelPath,
+                        tempModelSort = tempModelSort,
+                        onSelectModelType = onSelectModelType,
+                        onSelectModelSort = { ms ->
+                            tempModelSort = ms
+                            onLoadModelsWithCategories(tempModelCatSlugs, ms)
+                        },
+                        onOpenModelSearchKeyboard = onOpenModelSearchKeyboard,
+                        onSelectModel = { path, name ->
+                            tempModelPath = path
+                            tempModelName = name
+                            if (path.isNotBlank()) {
+                                tempTagSlug = ""
+                                tempTagLabel = ""
+                            }
+                        },
+                        onSelectModelsPage = onSelectModelsPage
+                    )
+                    TvPbPopularTagsSection(
+                        popularTags = filterState.popularTags,
+                        selectedTagSlug = tempTagSlug,
+                        onToggleTag = { slug, label ->
+                            if (tempTagSlug == slug) {
+                                tempTagSlug = ""
+                                tempTagLabel = ""
+                            } else {
+                                tempTagSlug = slug
+                                tempTagLabel = label
+                                tempModelPath = ""
+                                tempModelName = ""
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvPbFilterHeader(
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+    onApply: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Bộ lọc đầy đủ (D-Pad)", color = colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                "Địa điểm, Ngoại hình, Khác, Chuyên mục, Model & Tag từ trang web",
+                color = colors.textSecondary,
+                fontSize = 12.sp
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TvFocusButton(label = "Đặt lại", onClick = onReset)
+            TvFocusButton(label = "Hủy", onClick = onDismiss)
+            TvFocusButton(label = "Áp dụng", selected = true, onClick = onApply)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TvPbSortAndCategoriesSection(
+    categories: List<VodCategory>,
+    tempCat: String,
+    tempSort: VodPimpBunnySort,
+    tempDur: VodPimpBunnyDuration,
+    onSelectSort: (VodPimpBunnySort) -> Unit,
+    onSelectDur: (VodPimpBunnyDuration) -> Unit,
+    onSelectCat: (String) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Sắp xếp & Thời lượng", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            VodPimpBunnySort.entries.forEach { s ->
+                TvFocusButton(s.label, selected = tempSort == s, onClick = { onSelectSort(s) })
+            }
+            VodPimpBunnyDuration.entries.forEach { d ->
+                TvFocusButton(d.label, selected = tempDur == d, onClick = { onSelectDur(d) })
+            }
+        }
+        Text("Chuyên mục", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            categories.forEach { c ->
+                TvFocusButton(c.name, selected = tempCat == c.id, onClick = { onSelectCat(c.id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvPbModelCategoryTabsSection(
+    groups: List<VodPimpBunnyModelCategoryGroup>,
+    loading: Boolean,
+    selectedSlugs: List<String>,
+    selectedLabels: Map<String, String>,
+    accent: Color,
+    onToggleSlug: (String, String) -> Unit,
+    onClearAll: () -> Unit,
+    onReload: () -> Unit,
+    onFilterModels: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val effectiveGroups = if (groups.isNotEmpty()) groups else VodPimpBunnyAdapter.FALLBACK_MODEL_CATEGORY_GROUPS
+    var activeGroupId by remember(effectiveGroups) {
+        mutableStateOf(effectiveGroups.firstOrNull()?.id ?: "location")
+    }
+    val activeGroup = effectiveGroups.firstOrNull { it.id == activeGroupId } ?: effectiveGroups.first()
+    val limitReached = selectedSlugs.size >= VodPimpBunnyAdapter.MAX_MODEL_CATEGORIES
+
+    M3Surface(
+        color = colors.surface800.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (selectedSlugs.isNotEmpty()) accent.copy(alpha = 0.55f) else colors.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Lọc Creator (${selectedSlugs.size}/${VodPimpBunnyAdapter.MAX_MODEL_CATEGORIES})",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                effectiveGroups.forEach { grp ->
+                    TvFocusButton(
+                        label = tvPbGroupLabel(grp),
+                        selected = grp.id == activeGroup.id,
+                        onClick = { activeGroupId = grp.id }
+                    )
+                }
+                if (loading) {
+                    CircularProgressIndicator(color = accent, strokeWidth = 2.dp, modifier = Modifier.height(18.dp))
+                }
+                TvFocusButton(label = "↻ Tải web", onClick = onReload)
+                if (selectedSlugs.isNotEmpty()) {
+                    TvFocusButton(label = "Xóa chọn", onClick = onClearAll)
+                }
+                TvFocusButton(
+                    label = if (selectedSlugs.isNotEmpty()) "Lọc Model (${selectedSlugs.size})" else "Lọc Model",
+                    selected = selectedSlugs.isNotEmpty(),
+                    onClick = onFilterModels
+                )
+            }
+            if (selectedSlugs.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(selectedSlugs, key = { "tv_pb_selcat_$it" }) { slug ->
+                        val lbl = selectedLabels[slug] ?: slug
+                        TvFocusButton(label = "✓ $lbl ×", selected = true, onClick = { onToggleSlug(slug, lbl) })
+                    }
+                }
+            }
+            val rows = remember(activeGroup) { activeGroup.categories.take(120).chunked(2) }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(rows, key = { col -> "tv_pb_col_${activeGroup.id}_${col.joinToString("_") { it.slug }}" }) { col ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        col.forEach { opt ->
+                            val checked = opt.slug in selectedSlugs
+                            val disabled = limitReached && !checked
+                            val txt = if (checked) "✓ ${opt.name}" else opt.name
+                            TvFocusButton(
+                                label = txt,
+                                selected = checked,
+                                onClick = { if (!disabled) onToggleSlug(opt.slug, opt.name) }
+                            )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TvPbModelDirectorySection(
+    filterState: PimpBunnyFilterState,
+    tempModelPath: String,
+    tempModelSort: VodPimpBunnyModelSort,
+    onSelectModelType: (VodPimpBunnyModelType) -> Unit,
+    onSelectModelSort: (VodPimpBunnyModelSort) -> Unit,
+    onOpenModelSearchKeyboard: () -> Unit,
+    onSelectModel: (String, String) -> Unit,
+    onSelectModelsPage: (Int) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val isSearching = filterState.modelSearchQuery.trim().length >= 2
+    val shownModels = if (isSearching) filterState.modelSearchResults else filterState.models
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Model / Creator", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            TvFocusButton(label = "Tìm Model...", onClick = onOpenModelSearchKeyboard)
+            VodPimpBunnyModelType.entries.forEach { mt ->
+                TvFocusButton(mt.label, selected = filterState.modelType == mt, onClick = { onSelectModelType(mt) })
+            }
+            VodPimpBunnyModelSort.entries.forEach { ms ->
+                TvFocusButton(ms.label, selected = tempModelSort == ms, onClick = { onSelectModelSort(ms) })
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "tv_pb_m_all") {
+                TvFocusButton("Tất cả", selected = tempModelPath.isBlank(), onClick = { onSelectModel("", "") })
+            }
+            items(shownModels.take(30), key = { "tv_pb_m_${it.key}" }) { m ->
+                val path = m.category.ifBlank { "/models/${m.slug}/" }
+                TvFocusButton(m.displayName, selected = tempModelPath == path, onClick = { onSelectModel(path, m.displayName) })
+            }
+        }
+        if (!isSearching && filterState.modelsPageCount > 1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (filterState.modelsPage > 1 && !filterState.modelsLoading) {
+                    TvFocusButton("‹ Trước", onClick = { onSelectModelsPage(filterState.modelsPage - 1) })
+                }
+                Text(
+                    text = "Trang Model ${filterState.modelsPage} / ${filterState.modelsPageCount}",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp
+                )
+                if (filterState.modelsPage < filterState.modelsPageCount && !filterState.modelsLoading) {
+                    TvFocusButton("Sau ›", onClick = { onSelectModelsPage(filterState.modelsPage + 1) })
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TvPbPopularTagsSection(
+    popularTags: List<VodFacetOption>,
+    selectedTagSlug: String,
+    onToggleTag: (String, String) -> Unit
+) {
+    if (popularTags.isEmpty()) return
+    val colors = LocalQuanglnColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Tag phổ biến", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            popularTags.take(30).forEach { t ->
+                TvFocusButton(t.name, selected = selectedTagSlug == t.slug, onClick = { onToggleTag(t.slug, t.name) })
             }
         }
     }

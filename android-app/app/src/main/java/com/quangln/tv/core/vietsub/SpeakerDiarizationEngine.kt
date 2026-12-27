@@ -230,7 +230,8 @@ class SpeakerDiarizationEngine(
     private var lastUsedMs: Long = 0L
 
     val isAvailable: Boolean
-        get() = modelManager.isSpeakerPackReady() && !isDeviceTooLowRam()
+        get() = modelManager.isPackIdEnabled(VietsubModelManager.SPEAKER_PACK_ID) &&
+            modelManager.isSpeakerPackReady() && !isDeviceTooLowRam()
 
     private fun isDeviceTooLowRam(): Boolean {
         val ram = modelManager.state.value.ramTotalMb

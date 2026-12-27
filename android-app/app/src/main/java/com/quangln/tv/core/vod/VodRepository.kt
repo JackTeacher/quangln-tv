@@ -64,14 +64,39 @@ class VodRepository {
     fun isPimpBunnySource(source: VodApiSource?): Boolean =
         source != null && VodPimpBunnyAdapter.isPimpBunnyUrl(source.baseUrl)
 
+    suspend fun fetchPimpBunnyModelCategoryGroups(
+        baseUrl: String,
+        forceRefresh: Boolean = false
+    ): PimpBunnyModelCategoriesResult = withContext(Dispatchers.IO) {
+        runCatching { pimpBunnyAdapter.fetchModelCategoryGroups(normalizeBaseUrl(baseUrl), forceRefresh) }
+            .getOrElse {
+                PimpBunnyModelCategoriesResult(
+                    VodPimpBunnyAdapter.FALLBACK_MODEL_CATEGORY_GROUPS,
+                    fromLive = false
+                )
+            }
+    }
+
+    suspend fun fetchPimpBunnyModelsPage(
+        baseUrl: String,
+        modelType: VodPimpBunnyModelType = VodPimpBunnyModelType.VERIFIED,
+        page: Int = 1,
+        categorySlugs: List<String> = emptyList(),
+        modelSort: VodPimpBunnyModelSort = VodPimpBunnyModelSort.MOST_VIEWED
+    ): PimpBunnyModelsPage = withContext(Dispatchers.IO) {
+        val safePage = page.coerceAtLeast(1)
+        runCatching {
+            pimpBunnyAdapter.fetchModelsPage(normalizeBaseUrl(baseUrl), modelType, safePage, categorySlugs, modelSort)
+        }.getOrElse { PimpBunnyModelsPage(emptyList(), safePage, safePage) }
+    }
+
     suspend fun fetchPimpBunnyModels(
         baseUrl: String,
         modelType: VodPimpBunnyModelType = VodPimpBunnyModelType.VERIFIED,
-        page: Int = 1
-    ): List<VodFollowedModel> = withContext(Dispatchers.IO) {
-        runCatching { pimpBunnyAdapter.fetchModels(normalizeBaseUrl(baseUrl), modelType, page) }
-            .getOrDefault(emptyList())
-    }
+        page: Int = 1,
+        categorySlugs: List<String> = emptyList(),
+        modelSort: VodPimpBunnyModelSort = VodPimpBunnyModelSort.MOST_VIEWED
+    ): List<VodFollowedModel> = fetchPimpBunnyModelsPage(baseUrl, modelType, page, categorySlugs, modelSort).models
 
     suspend fun searchPimpBunnyModels(baseUrl: String, query: String): List<VodFollowedModel> =
         withContext(Dispatchers.IO) {

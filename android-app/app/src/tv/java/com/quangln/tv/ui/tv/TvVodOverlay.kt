@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -616,7 +617,8 @@ fun TvVodOverlay(
                     onAddPreset = { viewModel.addPresetVodSource(it) },
                     onOpenSourceManager = { showSourceModal = true },
                     onRefresh = { vodViewModel.refresh() },
-                    onLoadMore = { vodViewModel.loadMore() }
+                    onLoadMore = { vodViewModel.loadMore() },
+                    onGoToPage = { p -> vodViewModel.goToPage(p) }
                 )
             }
         }
@@ -888,12 +890,33 @@ fun TvVodOverlay(
                 selectedCategoryId = state.selectedCategoryId,
                 filterState = state.pimpBunnyFilter,
                 accent = vodAccent,
-                onSelectModelType = { mt -> vodViewModel.loadPimpBunnyModels(mt) },
+                onSelectModelType = { mt -> vodViewModel.loadPimpBunnyModels(mt, page = 1) },
                 onOpenModelSearchKeyboard = { showPbModelKeyboard = true },
-                onApply = { catId, sort, dur, mPath, mName, tSlug, tLabel ->
+                onReloadModelCategories = { vodViewModel.loadPimpBunnyModelCategoryGroups(forceRefresh = true) },
+                onLoadModelsWithCategories = { slugs, mSort ->
+                    vodViewModel.loadPimpBunnyModels(
+                        modelType = state.pimpBunnyFilter.modelType,
+                        page = 1,
+                        categorySlugs = slugs,
+                        modelSort = mSort
+                    )
+                },
+                onSelectModelsPage = { p -> vodViewModel.selectPimpBunnyModelsPage(p) },
+                onApply = { catId, sort, dur, mPath, mName, tSlug, tLabel, mCatSlugs, mCatLabels, mSort ->
                     favoritesOnly = false
                     followingOnly = false
-                    vodViewModel.applyPimpBunnyFilters(catId, sort, dur, mPath, mName, tSlug, tLabel)
+                    vodViewModel.applyPimpBunnyFilters(
+                        categoryId = catId,
+                        sort = sort,
+                        duration = dur,
+                        modelPath = mPath,
+                        modelName = mName,
+                        tagSlug = tSlug,
+                        tagLabel = tLabel,
+                        modelCategorySlugs = mCatSlugs,
+                        modelCategoryLabels = mCatLabels,
+                        modelSort = mSort
+                    )
                 },
                 onDismiss = { showPimpBunnyFilterDialog = false }
             )
@@ -1252,7 +1275,8 @@ private fun TvVodBrowseSplitContent(
     onAddPreset: (VodPresetSource) -> Unit,
     onOpenSourceManager: () -> Unit,
     onRefresh: () -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    onGoToPage: (Int) -> Unit = {}
 ) {
     val colors = LocalQuanglnColors.current
     Row(
@@ -1510,7 +1534,16 @@ private fun TvVodBrowseSplitContent(
                                 }
                             }
                             else -> {
+                                val gridState = rememberLazyGridState()
+                                var lastTvPage by remember(state.activeSourceId) { mutableStateOf(state.page) }
+                                LaunchedEffect(state.page, state.activeSourceId) {
+                                    if (state.page > 0 && lastTvPage > 0 && state.page != lastTvPage) {
+                                        gridState.scrollToItem(0)
+                                    }
+                                    lastTvPage = state.page
+                                }
                                 LazyVerticalGrid(
+                                    state = gridState,
                                     columns = GridCells.Fixed(if (state.isHtmlNativeSource) 4 else 5),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1535,7 +1568,16 @@ private fun TvVodBrowseSplitContent(
                                             )
                                         }
                                     }
-                                    if (state.canLoadMore) {
+                                    if (!state.isMultiSourceResult && (state.pageCount > 1 || state.page > 1)) {
+                                        item(span = { GridItemSpan(maxLineSpan) }) {
+                                            TvVodPaginationBar(
+                                                currentPage = state.page.coerceAtLeast(1),
+                                                pageCount = maxOf(state.pageCount, state.page),
+                                                loading = state.loading || state.loadingMore,
+                                                onSelectPage = onGoToPage
+                                            )
+                                        }
+                                    } else if (state.canLoadMore) {
                                         item(span = { GridItemSpan(maxLineSpan) }) {
                                             Box(
                                                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),

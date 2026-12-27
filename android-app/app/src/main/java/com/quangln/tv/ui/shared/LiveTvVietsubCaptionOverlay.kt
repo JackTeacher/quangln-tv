@@ -188,8 +188,8 @@ fun LiveTvVietsubCaptionOverlay(
                         if (partialOrig.isNotEmpty() && !partialOrig.equals(partialVi, ignoreCase = true)) {
                             Text(
                                 text = partialOrig,
-                                color = Color(0xAACBD5E1),
-                                fontSize = (fontSizeSp - 3f).coerceIn(10f, 17f).sp,
+                                color = Color(0xFFCBD5E1),
+                                fontSize = (fontSizeSp - 3f).coerceIn(10f, 18f).sp,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -197,10 +197,18 @@ fun LiveTvVietsubCaptionOverlay(
                         }
                         Text(
                             text = "$partialVi…",
-                            color = Color(0xE67DD3FC),
-                            fontSize = fontSizeSp.coerceIn(12.5f, 22f).sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
+                            style = TextStyle(
+                                color = Color.White,
+                                fontSize = fontSizeSp.coerceIn(13f, 24f).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = (fontSizeSp.coerceIn(13f, 24f) * 1.28f).sp,
+                                textAlign = TextAlign.Center,
+                                shadow = Shadow(
+                                    color = Color.Black,
+                                    offset = Offset(1.2f, 1.2f),
+                                    blurRadius = 3f
+                                )
+                            ),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )

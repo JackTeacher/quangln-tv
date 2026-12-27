@@ -30,11 +30,12 @@ fun TvOnDeviceDubbingVoicePanel(
     onCycleMaleVoice: (String) -> Unit,
     onDownloadPack: (String) -> Unit,
     onCancelDownload: () -> Unit,
-    onDeletePack: (String) -> Unit
+    onDeletePack: (String) -> Unit,
+    onToggleVoicePackEnabled: ((packId: String, enabled: Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
-    val installedSpeakers = remember(voicesState.installedPackIds) {
-        DubbingVoiceCatalog.allSpeakers().filter { it.packId in voicesState.installedPackIds }
+    val installedSpeakers = remember(voicesState.enabledPackIds) {
+        DubbingVoiceCatalog.allSpeakers().filter { it.packId in voicesState.enabledPackIds }
     }
     val femaleOptions = remember(installedSpeakers) { listOf("auto" to "Tự động") + installedSpeakers.filter { !it.isMale }.map { it.voiceId to it.name } }
     val maleOptions = remember(installedSpeakers) { listOf("auto" to "Tự động") + installedSpeakers.filter { it.isMale }.map { it.voiceId to it.name } }
@@ -109,14 +110,28 @@ fun TvOnDeviceDubbingVoicePanel(
 
         recommended.forEach { pack ->
             val installed = pack.packId in voicesState.installedPackIds
-            TvFocusButton(
-                label = if (installed) "✓ ${pack.displayName} (OK xóa)" else "⬇ ${pack.displayName} (${pack.sizeMb} MB)",
-                selected = installed,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    if (installed) onDeletePack(pack.packId) else onDownloadPack(pack.packId)
+            val enabled = voicesState.isPackEnabled(pack.packId)
+            if (installed) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TvFocusButton(
+                        label = if (enabled) "✓ ${pack.displayName}: BẬT" else "○ ${pack.displayName}: TẮT",
+                        selected = enabled,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onToggleVoicePackEnabled?.invoke(pack.packId, !enabled) }
+                    )
+                    TvFocusButton(
+                        label = "Xóa",
+                        onClick = { onDeletePack(pack.packId) }
+                    )
                 }
-            )
+            } else {
+                TvFocusButton(
+                    label = "⬇ ${pack.displayName} (${pack.sizeMb} MB)",
+                    selected = false,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onDownloadPack(pack.packId) }
+                )
+            }
         }
     }
 }

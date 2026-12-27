@@ -225,6 +225,27 @@ class ZeroApiVietsubRuntime(
         voiceManager.deletePack(packId)
     }
 
+    fun setLibraryEnabled(packId: String, enabled: Boolean) {
+        modelManager.setPackIdEnabled(packId, enabled)
+        if (!enabled) {
+            when (packId) {
+                VietsubModelManager.VAD_PACK_ID -> sileroVad.release()
+                VietsubModelManager.SPEAKER_PACK_ID -> speakerDiarization.release()
+                else -> {
+                    OnDeviceAsrPackId.fromId(packId)?.let { asrRouter.releasePack(it) }
+                    OnDeviceTranslatePackId.fromId(packId)?.let { marianTranslator.evictPack(it) }
+                }
+            }
+        }
+    }
+
+    fun setVoicePackEnabled(packId: String, enabled: Boolean) {
+        voiceManager.setPackEnabled(packId, enabled)
+        if (!enabled) {
+            piperTts.evictPack(packId)
+        }
+    }
+
     fun toggleLanAsrServer(): Boolean {
         return if (lanAsrStatus.value.running) {
             lanAsrServer.stop()

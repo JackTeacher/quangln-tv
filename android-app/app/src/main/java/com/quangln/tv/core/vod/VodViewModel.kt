@@ -176,6 +176,7 @@ class VodViewModel(
     private var stripchatFilterJob: Job? = null
     private var pbModelsJob: Job? = null
     private var pbTagsJob: Job? = null
+    private var pbModelCatsJob: Job? = null
     private var pbModelSearchJob: Job? = null
     private var discoverModelsJob: Job? = null
     private var followingFeedJob: Job? = null
@@ -326,6 +327,7 @@ class VodViewModel(
         videoLibActorSearchJob?.cancel()
         stripchatFilterJob?.cancel()
         pbModelsJob?.cancel()
+        pbModelCatsJob?.cancel()
         pbTagsJob?.cancel()
         pbModelSearchJob?.cancel()
         _state.value = prev.copy(
@@ -425,6 +427,7 @@ class VodViewModel(
         }
         if (isPimpBunny) {
             loadPimpBunnyPopularTags(targetSource.id, targetSource.baseUrl)
+            loadPimpBunnyModelCategoryGroups(targetSource.id, targetSource.baseUrl, forceRefresh = false)
             loadPimpBunnyModels(VodPimpBunnyModelType.VERIFIED)
         }
         refresh()
@@ -631,6 +634,8 @@ class VodViewModel(
                     _state.value.pimpBunnyFilter.duration != s.pimpBunnyFilter.duration ||
                     _state.value.pimpBunnyFilter.selectedModelPath != s.pimpBunnyFilter.selectedModelPath ||
                     _state.value.pimpBunnyFilter.selectedTagSlug != s.pimpBunnyFilter.selectedTagSlug ||
+                    _state.value.pimpBunnyFilter.selectedModelCategorySlugs != s.pimpBunnyFilter.selectedModelCategorySlugs ||
+                    _state.value.pimpBunnyFilter.modelSort != s.pimpBunnyFilter.modelSort ||
                     _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
                     _state.value.activeTagFilter != s.activeTagFilter ||
                     _state.value.activeWebsiteFilter != s.activeWebsiteFilter
@@ -837,6 +842,8 @@ class VodViewModel(
                     _state.value.pimpBunnyFilter.duration != s.pimpBunnyFilter.duration ||
                     _state.value.pimpBunnyFilter.selectedModelPath != s.pimpBunnyFilter.selectedModelPath ||
                     _state.value.pimpBunnyFilter.selectedTagSlug != s.pimpBunnyFilter.selectedTagSlug ||
+                    _state.value.pimpBunnyFilter.selectedModelCategorySlugs != s.pimpBunnyFilter.selectedModelCategorySlugs ||
+                    _state.value.pimpBunnyFilter.modelSort != s.pimpBunnyFilter.modelSort ||
                     _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
                     _state.value.activeTagFilter != s.activeTagFilter ||
                     _state.value.activeWebsiteFilter != s.activeWebsiteFilter
@@ -877,6 +884,105 @@ class VodViewModel(
                     }
                     else -> {
                         _state.value = _state.value.copy(loadingMore = false)
+                    }
+                }
+            }
+        }
+    }
+
+    fun goToPage(targetPage: Int) {
+        val s = _state.value
+        if (s.isMultiSourceResult || s.customApiUrl.isBlank() || s.loading || s.loadingMore) return
+        val maxAllowed = maxOf(s.pageCount, s.page + 1).coerceAtLeast(1)
+        val safePage = targetPage.coerceIn(1, maxAllowed)
+        if (safePage == s.page && s.items.isNotEmpty()) return
+
+        listJob?.cancel()
+        val effectiveCategoryId = when {
+            s.activeModelFilter != null -> {
+                val m = s.activeModelFilter
+                val path = if (m.modelId.isNotBlank() && m.slug.isNotBlank()) "${m.modelId}/${m.slug}" else m.modelId.ifBlank { m.slug }
+                "$VOD_LCR_MODEL_PREFIX$path"
+            }
+            !s.activeTagFilter.isNullOrBlank() -> "$VOD_LCR_TAG_PREFIX${s.activeTagFilter}"
+            !s.activeWebsiteFilter.isNullOrBlank() -> "$VOD_LCR_WEBSITE_PREFIX${s.activeWebsiteFilter}"
+            else -> s.selectedCategoryId
+        }
+        _state.value = s.copy(loading = true, error = null)
+        listJob = viewModelScope.launch {
+            val result = repository.fetchCustomList(
+                baseUrl = s.customApiUrl,
+                page = safePage,
+                categoryId = effectiveCategoryId,
+                keyword = s.keyword,
+                countrySlug = s.selectedCountrySlug,
+                yearFilter = s.selectedYear,
+                videoLibraryFilter = s.videoLibraryFilter,
+                stripchatFilter = s.stripchatFilter,
+                pimpBunnyFilter = s.pimpBunnyFilter
+            )
+            result.onSuccess { page ->
+                if (_state.value.activeSourceId != s.activeSourceId ||
+                    _state.value.selectedCategoryId != s.selectedCategoryId ||
+                    _state.value.selectedCountrySlug != s.selectedCountrySlug ||
+                    _state.value.selectedYear != s.selectedYear ||
+                    _state.value.keyword != s.keyword ||
+                    _state.value.videoLibraryFilter.only4k != s.videoLibraryFilter.only4k ||
+                    _state.value.videoLibraryFilter.sort != s.videoLibraryFilter.sort ||
+                    _state.value.videoLibraryFilter.selectedActorSlug != s.videoLibraryFilter.selectedActorSlug ||
+                    _state.value.videoLibraryFilter.selectedChannelSlug != s.videoLibraryFilter.selectedChannelSlug ||
+                    _state.value.videoLibraryFilter.selectedNetworkSlug != s.videoLibraryFilter.selectedNetworkSlug ||
+                    _state.value.stripchatFilter.primaryTag != s.stripchatFilter.primaryTag ||
+                    _state.value.stripchatFilter.selectedTagSlug != s.stripchatFilter.selectedTagSlug ||
+                    _state.value.stripchatFilter.onlyHd != s.stripchatFilter.onlyHd ||
+                    _state.value.stripchatFilter.onlyPublic != s.stripchatFilter.onlyPublic ||
+                    _state.value.stripchatFilter.sort != s.stripchatFilter.sort ||
+                    _state.value.pimpBunnyFilter.sort != s.pimpBunnyFilter.sort ||
+                    _state.value.pimpBunnyFilter.duration != s.pimpBunnyFilter.duration ||
+                    _state.value.pimpBunnyFilter.selectedModelPath != s.pimpBunnyFilter.selectedModelPath ||
+                    _state.value.pimpBunnyFilter.selectedTagSlug != s.pimpBunnyFilter.selectedTagSlug ||
+                    _state.value.pimpBunnyFilter.selectedModelCategorySlugs != s.pimpBunnyFilter.selectedModelCategorySlugs ||
+                    _state.value.pimpBunnyFilter.modelSort != s.pimpBunnyFilter.modelSort ||
+                    _state.value.activeModelFilter?.key != s.activeModelFilter?.key ||
+                    _state.value.activeTagFilter != s.activeTagFilter ||
+                    _state.value.activeWebsiteFilter != s.activeWebsiteFilter
+                ) return@onSuccess
+                val rawInstantItems = page.items.map { raw ->
+                    translator.localizeItemInstant(raw).copy(
+                        sourceId = s.activeSourceId,
+                        sourceName = s.activeSourceName,
+                        sourceBaseUrl = s.customApiUrl
+                    )
+                }
+                val instantItems = filterItemsByCountryAndYear(filterAdultItems(rawInstantItems), s)
+                rememberTranslatedItems(instantItems)
+                val updatedCats = maybeAppendScannedQuayLenCategory(_state.value.categories, instantItems)
+                _state.value = _state.value.copy(
+                    categories = updatedCats,
+                    items = instantItems,
+                    page = page.page,
+                    pageCount = maxOf(page.pageCount, page.page),
+                    total = page.total,
+                    loading = false,
+                    error = null,
+                    sessionVerificationUrl = null
+                )
+                if (!s.isHtmlNativeSource) {
+                    launchItemListTranslation(s.activeSourceId, s.selectedCategoryId, s.selectedCountrySlug, s.selectedYear, s.keyword, instantItems)
+                }
+            }.onFailure { err ->
+                when (err) {
+                    is LiveCamRipsSessionRequiredException -> {
+                        _state.update { it.copy(loading = false, error = null, sessionVerificationUrl = err.targetUrl) }
+                    }
+                    is PimpBunnySessionRequiredException -> {
+                        _state.update { it.copy(loading = false, error = err.message, sessionVerificationUrl = err.targetUrl) }
+                    }
+                    else -> {
+                        _state.value = _state.value.copy(
+                            loading = false,
+                            error = err.message ?: "Không tải được trang $safePage"
+                        )
                     }
                 }
             }
@@ -2146,22 +2252,84 @@ class VodViewModel(
         }
     }
 
-    fun loadPimpBunnyModels(modelType: VodPimpBunnyModelType = _state.value.pimpBunnyFilter.modelType) {
+    fun loadPimpBunnyModelCategoryGroups(
+        sourceId: String = _state.value.activeSourceId,
+        baseUrl: String = _state.value.customApiUrl,
+        forceRefresh: Boolean = false
+    ) {
+        if (baseUrl.isBlank() || !_state.value.pimpBunnyFilter.enabled) return
+        pbModelCatsJob?.cancel()
+        _state.update {
+            it.copy(pimpBunnyFilter = it.pimpBunnyFilter.copy(modelCategoryGroupsLoading = true))
+        }
+        pbModelCatsJob = viewModelScope.launch {
+            val res = repository.fetchPimpBunnyModelCategoryGroups(baseUrl, forceRefresh)
+            _state.update { cur ->
+                if (cur.activeSourceId != sourceId || !cur.pimpBunnyFilter.enabled) cur
+                else cur.copy(
+                    pimpBunnyFilter = cur.pimpBunnyFilter.copy(
+                        modelCategoryGroups = res.groups,
+                        modelCategoryGroupsLoading = false,
+                        modelCategoryGroupsLiveLoaded = res.fromLive
+                    )
+                )
+            }
+        }
+    }
+
+    fun loadPimpBunnyModels(
+        modelType: VodPimpBunnyModelType = _state.value.pimpBunnyFilter.modelType,
+        page: Int = 1,
+        categorySlugs: List<String> = _state.value.pimpBunnyFilter.selectedModelCategorySlugs,
+        modelSort: VodPimpBunnyModelSort = _state.value.pimpBunnyFilter.modelSort
+    ) {
         val cur = _state.value
         if (!cur.pimpBunnyFilter.enabled || cur.customApiUrl.isBlank()) return
+        val safePage = page.coerceAtLeast(1)
+        val cleanSlugs = categorySlugs
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(VodPimpBunnyAdapter.MAX_MODEL_CATEGORIES)
         pbModelsJob?.cancel()
         _state.update {
-            it.copy(pimpBunnyFilter = it.pimpBunnyFilter.copy(modelType = modelType, modelsLoading = true))
+            it.copy(
+                pimpBunnyFilter = it.pimpBunnyFilter.copy(
+                    modelType = modelType,
+                    modelSort = modelSort,
+                    modelsPage = safePage,
+                    modelsLoading = true
+                )
+            )
         }
         val srcId = cur.activeSourceId
         val srcUrl = cur.customApiUrl
         pbModelsJob = viewModelScope.launch {
-            val list = repository.fetchPimpBunnyModels(srcUrl, modelType, 1)
+            val modelsPage = repository.fetchPimpBunnyModelsPage(srcUrl, modelType, safePage, cleanSlugs, modelSort)
             _state.update { st ->
                 if (st.activeSourceId != srcId || !st.pimpBunnyFilter.enabled) st
-                else st.copy(pimpBunnyFilter = st.pimpBunnyFilter.copy(models = list, modelsLoading = false))
+                else st.copy(
+                    pimpBunnyFilter = st.pimpBunnyFilter.copy(
+                        models = modelsPage.models,
+                        modelsPage = modelsPage.page,
+                        modelsPageCount = maxOf(modelsPage.pageCount, modelsPage.page),
+                        modelsLoading = false
+                    )
+                )
             }
         }
+    }
+
+    fun selectPimpBunnyModelsPage(page: Int) {
+        val cur = _state.value
+        if (!cur.pimpBunnyFilter.enabled) return
+        val safePage = page.coerceAtLeast(1)
+        loadPimpBunnyModels(
+            modelType = cur.pimpBunnyFilter.modelType,
+            page = safePage,
+            categorySlugs = cur.pimpBunnyFilter.selectedModelCategorySlugs,
+            modelSort = cur.pimpBunnyFilter.modelSort
+        )
     }
 
     fun searchPimpBunnyModels(query: String) {
@@ -2246,14 +2414,35 @@ class VodViewModel(
     fun clearPimpBunnyExtraFilter(kind: String) {
         val cur = _state.value
         val pb = cur.pimpBunnyFilter
-        val next = when (kind) {
-            "model" -> pb.copy(selectedModelPath = "", selectedModelName = "")
-            "tag" -> pb.copy(selectedTagSlug = "", selectedTagLabel = "")
-            "duration" -> pb.copy(duration = VodPimpBunnyDuration.ANY)
+        val next = when {
+            kind == "model" -> pb.copy(selectedModelPath = "", selectedModelName = "")
+            kind == "tag" -> pb.copy(selectedTagSlug = "", selectedTagLabel = "")
+            kind == "duration" -> pb.copy(duration = VodPimpBunnyDuration.ANY)
+            kind == "model_categories" -> pb.copy(
+                selectedModelCategorySlugs = emptyList(),
+                selectedModelCategoryLabels = emptyMap(),
+                modelsPage = 1
+            )
+            kind.startsWith("model_category:") -> {
+                val slug = kind.removePrefix("model_category:").trim().lowercase()
+                pb.copy(
+                    selectedModelCategorySlugs = pb.selectedModelCategorySlugs.filterNot { it == slug },
+                    selectedModelCategoryLabels = pb.selectedModelCategoryLabels - slug,
+                    modelsPage = 1
+                )
+            }
             else -> pb.clearSelections()
         }
         if (next == pb) return
         _state.value = cur.copy(pimpBunnyFilter = next, items = emptyList(), page = 0)
+        if (next.selectedModelCategorySlugs != pb.selectedModelCategorySlugs) {
+            loadPimpBunnyModels(
+                modelType = next.modelType,
+                page = 1,
+                categorySlugs = next.selectedModelCategorySlugs,
+                modelSort = next.modelSort
+            )
+        }
         refresh()
     }
 
@@ -2264,10 +2453,20 @@ class VodViewModel(
         modelPath: String,
         modelName: String,
         tagSlug: String,
-        tagLabel: String
+        tagLabel: String,
+        modelCategorySlugs: List<String> = emptyList(),
+        modelCategoryLabels: Map<String, String> = emptyMap(),
+        modelSort: VodPimpBunnyModelSort = _state.value.pimpBunnyFilter.modelSort
     ) {
         val cur = _state.value
         if (!cur.pimpBunnyFilter.enabled) return
+        val prevSlugs = cur.pimpBunnyFilter.selectedModelCategorySlugs
+        val cleanSlugs = modelCategorySlugs
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(VodPimpBunnyAdapter.MAX_MODEL_CATEGORIES)
+        val cleanLabels = modelCategoryLabels.filterKeys { it in cleanSlugs }
         _state.value = cur.copy(
             selectedCategoryId = categoryId.trim().ifBlank { "all" },
             pimpBunnyFilter = cur.pimpBunnyFilter.copy(
@@ -2276,13 +2475,25 @@ class VodViewModel(
                 selectedModelPath = modelPath.trim(),
                 selectedModelName = modelName.trim(),
                 selectedTagSlug = tagSlug.trim().lowercase(),
-                selectedTagLabel = tagLabel.trim()
+                selectedTagLabel = tagLabel.trim(),
+                selectedModelCategorySlugs = cleanSlugs,
+                selectedModelCategoryLabels = cleanLabels,
+                modelSort = modelSort,
+                modelsPage = if (cleanSlugs != prevSlugs) 1 else cur.pimpBunnyFilter.modelsPage
             ),
             keyword = "",
             items = emptyList(),
             page = 0,
             error = null
         )
+        if (cleanSlugs != prevSlugs) {
+            loadPimpBunnyModels(
+                modelType = cur.pimpBunnyFilter.modelType,
+                page = 1,
+                categorySlugs = cleanSlugs,
+                modelSort = modelSort
+            )
+        }
         refresh()
     }
 

@@ -29,10 +29,17 @@ data class DubbingVoicesUiState(
     val totalInstalledMb: Float = 0f,
     val isLowRamDevice: Boolean = false,
     val ramTotalMb: Long = 0L,
-    val lastError: String? = null
+    val lastError: String? = null,
+    val disabledPackIds: Set<String> = emptySet()
 ) {
+    val enabledPackIds: Set<String>
+        get() = installedPackIds - disabledPackIds
+
     val hasAnyVoiceInstalled: Boolean
-        get() = installedPackIds.isNotEmpty()
+        get() = enabledPackIds.isNotEmpty()
+
+    fun isPackEnabled(packId: String): Boolean =
+        packId in installedPackIds && packId !in disabledPackIds
 }
 
 /**
@@ -76,10 +83,48 @@ class DubbingVoiceManager internal constructor(
     val isLowRamDevice: Boolean
         get() = ramTotalMb in 1L..3_200L
 
+    private val disabledLock = Any()
+    private fun disabledVoicesFile(): File = File(rootDir, "disabled_voices.txt")
+    private val disabledIds: MutableSet<String> = loadDisabledIds()
+
     private val _state = MutableStateFlow(computeSnapshot(keepDownloadMeta = false, previous = null))
     val state: StateFlow<DubbingVoicesUiState> = _state.asStateFlow()
 
     private var downloadJob: Job? = null
+
+    private fun loadDisabledIds(): MutableSet<String> = runCatching {
+        val f = disabledVoicesFile()
+        if (!f.exists()) return@runCatching LinkedHashSet()
+        f.readLines(Charsets.UTF_8)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toCollection(LinkedHashSet())
+    }.getOrDefault(LinkedHashSet())
+
+    private fun persistDisabledIdsLocked() {
+        runCatching {
+            val f = disabledVoicesFile()
+            f.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            if (disabledIds.isEmpty()) {
+                if (f.exists()) f.delete()
+            } else {
+                f.writeText(disabledIds.joinToString("\n"), Charsets.UTF_8)
+            }
+        }
+    }
+
+    fun isPackEnabled(packId: String): Boolean = synchronized(disabledLock) {
+        packId !in disabledIds
+    }
+
+    fun setPackEnabled(packId: String, enabled: Boolean) {
+        synchronized(disabledLock) {
+            if (enabled) disabledIds.remove(packId) else disabledIds.add(packId)
+            persistDisabledIdsLocked()
+        }
+        val cur = _state.value
+        _state.value = computeSnapshot(keepDownloadMeta = cur.downloadingPackId != null, previous = cur)
+    }
 
     fun packDir(packId: String): File = File(rootDir, packId)
     fun onnxFile(packId: String): File = File(packDir(packId), "model.onnx")
@@ -159,6 +204,9 @@ class DubbingVoiceManager internal constructor(
         }
         runCatching {
             packDir(packId).deleteRecursively()
+        }
+        synchronized(disabledLock) {
+            if (disabledIds.remove(packId)) persistDisabledIdsLocked()
         }
         _state.value = computeSnapshot(keepDownloadMeta = false, previous = null)
     }
@@ -264,6 +312,7 @@ class DubbingVoiceManager internal constructor(
             }
         }
         val cur = if (keepDownloadMeta) previous else null
+        val disabledSnap = synchronized(disabledLock) { disabledIds.toSet() }
         DubbingVoicesUiState(
             installedPackIds = installed,
             downloadingPackId = cur?.downloadingPackId,
@@ -272,7 +321,8 @@ class DubbingVoiceManager internal constructor(
             totalInstalledMb = totalBytes / (1024f * 1024f),
             isLowRamDevice = isLowRamDevice,
             ramTotalMb = ramTotalMb,
-            lastError = cur?.lastError
+            lastError = cur?.lastError,
+            disabledPackIds = disabledSnap
         )
     }.getOrElse {
         DubbingVoicesUiState(

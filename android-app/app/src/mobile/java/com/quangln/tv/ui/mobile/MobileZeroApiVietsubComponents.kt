@@ -62,9 +62,11 @@ fun MobileOnDeviceAiModelCard(
     onDownloadSpeakerPack: (() -> Unit)? = null,
     onDeleteSpeakerPack: (() -> Unit)? = null,
     onDownloadTranslatePack: ((OnDeviceTranslatePackId) -> Unit)? = null,
-    onDeleteTranslatePack: ((OnDeviceTranslatePackId) -> Unit)? = null
+    onDeleteTranslatePack: ((OnDeviceTranslatePackId) -> Unit)? = null,
+    onToggleLibraryEnabled: ((packId: String, enabled: Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
+    val enabledCount = modelsState.enabledInstalledPackIds.size
     val installedCount = modelsState.installedPackIds.size
     Surface(
         color = colors.surface800,
@@ -89,8 +91,8 @@ fun MobileOnDeviceAiModelCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (modelsState.fullOfflineAsrReady) {
-                            "AI Offline sẵn sàng ($installedCount/${OnDeviceAsrPackId.entries.size} gói • 0 Key)"
+                        text = if (installedCount > 0) {
+                            "AI Offline: bật $enabledCount/$installedCount gói đã tải (0 Key)"
                         } else {
                             "Kho AI Offline trên thiết bị (0 API Key)"
                         },
@@ -100,7 +102,7 @@ fun MobileOnDeviceAiModelCard(
                     )
                     val ramText = if (modelsState.ramTotalMb > 0L) "RAM ${modelsState.ramTotalMb} MB" else "ARM/Android"
                     Text(
-                        text = "$ramText • Đã cài ${"%.1f".format(modelsState.totalInstalledMb)} MB • 1 phiên ONNX / lần",
+                        text = "$ramText • Đã cài ${"%.1f".format(modelsState.totalInstalledMb)} MB • Bật 1–2 gói để sub nhanh nhất",
                         color = colors.textSecondary,
                         fontSize = 10.5.sp
                     )
@@ -108,11 +110,33 @@ fun MobileOnDeviceAiModelCard(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                ModelStatusPill("Silero VAD (2MB)", modelsState.vadReady, Modifier.weight(1f))
+                val vadOn = modelsState.vadEnabled
                 ModelStatusPill(
-                    "SenseVoice (228MB)",
-                    modelsState.senseVoiceReady,
-                    Modifier.weight(1f)
+                    label = when {
+                        !modelsState.vadReady -> "Silero VAD (2MB)"
+                        vadOn -> "Silero VAD: BẬT"
+                        else -> "Silero VAD: TẮT (Energy)"
+                    },
+                    ready = vadOn,
+                    modifier = Modifier.weight(1f),
+                    onClick = if (modelsState.vadReady && onToggleLibraryEnabled != null) {
+                        { onToggleLibraryEnabled(VietsubModelManager.VAD_PACK_ID, !vadOn) }
+                    } else null
+                )
+                ModelStatusPill(
+                    label = when {
+                        !modelsState.senseVoiceReady -> "SenseVoice (228MB)"
+                        modelsState.isPackEnabled(OnDeviceAsrPackId.SENSEVOICE_SMALL) -> "SenseVoice: BẬT"
+                        else -> "SenseVoice: TẮT"
+                    },
+                    ready = modelsState.isPackEnabled(OnDeviceAsrPackId.SENSEVOICE_SMALL),
+                    modifier = Modifier.weight(1f),
+                    onClick = if (modelsState.senseVoiceReady && onToggleLibraryEnabled != null) {
+                        {
+                            val cur = modelsState.isPackEnabled(OnDeviceAsrPackId.SENSEVOICE_SMALL)
+                            onToggleLibraryEnabled(OnDeviceAsrPackId.SENSEVOICE_SMALL.id, !cur)
+                        }
+                    } else null
                 )
             }
 
@@ -185,12 +209,14 @@ fun MobileOnDeviceAiModelCard(
                         MobileAsrPackRow(
                             pack = pack,
                             installed = modelsState.isPackInstalled(pack),
+                            enabled = modelsState.isPackEnabled(pack),
                             downloadingThis = modelsState.downloading && modelsState.downloadingPackId == pack.id,
                             anyDownloading = modelsState.downloading,
                             ramTotalMb = modelsState.ramTotalMb,
                             accent = accent,
                             onDownload = { onDownloadPack(pack) },
-                            onDelete = { onDeletePack(pack) }
+                            onDelete = { onDeletePack(pack) },
+                            onToggleEnabled = onToggleLibraryEnabled?.let { cb -> { en -> cb(pack.id, en) } }
                         )
                     }
                 }
@@ -203,7 +229,8 @@ fun MobileOnDeviceAiModelCard(
                     onDownloadSpeakerPack = onDownloadSpeakerPack,
                     onDeleteSpeakerPack = onDeleteSpeakerPack,
                     onDownloadTranslatePack = onDownloadTranslatePack,
-                    onDeleteTranslatePack = onDeleteTranslatePack
+                    onDeleteTranslatePack = onDeleteTranslatePack,
+                    onToggleLibraryEnabled = onToggleLibraryEnabled
                 )
             }
 
@@ -229,7 +256,8 @@ private fun MobileStage2AiPacksSection(
     onDownloadSpeakerPack: (() -> Unit)?,
     onDeleteSpeakerPack: (() -> Unit)?,
     onDownloadTranslatePack: ((OnDeviceTranslatePackId) -> Unit)?,
-    onDeleteTranslatePack: ((OnDeviceTranslatePackId) -> Unit)?
+    onDeleteTranslatePack: ((OnDeviceTranslatePackId) -> Unit)?,
+    onToggleLibraryEnabled: ((packId: String, enabled: Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -244,12 +272,14 @@ private fun MobileStage2AiPacksSection(
                 title = "CAM++ Speaker Diarization (ZH/EN)",
                 subtitle = "27 MB • Tách giọng 2–5 nhân vật cùng giới khi lồng tiếng",
                 installed = modelsState.speakerDiarizationReady,
+                enabled = modelsState.speakerDiarizationEnabled,
                 downloadingThis = modelsState.downloading && modelsState.downloadingPackId == VietsubModelManager.SPEAKER_PACK_ID,
                 anyDownloading = modelsState.downloading,
                 sizeLabel = "27MB",
                 accent = accent,
                 onDownload = onDownloadSpeakerPack,
-                onDelete = onDeleteSpeakerPack
+                onDelete = onDeleteSpeakerPack,
+                onToggleEnabled = onToggleLibraryEnabled?.let { cb -> { en -> cb(VietsubModelManager.SPEAKER_PACK_ID, en) } }
             )
         }
         if (onDownloadTranslatePack != null && onDeleteTranslatePack != null) {
@@ -264,12 +294,14 @@ private fun MobileStage2AiPacksSection(
                     title = pack.displayName,
                     subtitle = pack.languagesSummary,
                     installed = modelsState.isTranslatePackInstalled(pack),
+                    enabled = modelsState.isTranslatePackEnabled(pack),
                     downloadingThis = modelsState.downloading && modelsState.downloadingPackId == pack.id,
                     anyDownloading = modelsState.downloading,
                     sizeLabel = "${pack.sizeMb}MB",
                     accent = accent,
                     onDownload = { onDownloadTranslatePack(pack) },
-                    onDelete = { onDeleteTranslatePack(pack) }
+                    onDelete = { onDeleteTranslatePack(pack) },
+                    onToggleEnabled = onToggleLibraryEnabled?.let { cb -> { en -> cb(pack.id, en) } }
                 )
             }
         }
@@ -281,29 +313,46 @@ private fun MobileCompactPackActionRow(
     title: String,
     subtitle: String,
     installed: Boolean,
+    enabled: Boolean,
     downloadingThis: Boolean,
     anyDownloading: Boolean,
     sizeLabel: String,
     accent: Color,
     onDownload: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onToggleEnabled: ((Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
+    val active = installed && enabled
     Surface(
         color = colors.surface900,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (installed) Color(0xFF34D399).copy(alpha = 0.5f) else colors.borderSubtle),
+        border = BorderStroke(
+            1.dp,
+            when {
+                active -> Color(0xFF34D399).copy(alpha = 0.5f)
+                else -> colors.borderSubtle
+            }
+        ),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (installed) "✓ $title" else title,
-                    color = if (installed) Color(0xFF34D399) else colors.textPrimary,
+                    text = when {
+                        active -> "✓ $title"
+                        installed -> "○ $title (Đã tắt)"
+                        else -> title
+                    },
+                    color = when {
+                        active -> Color(0xFF34D399)
+                        installed -> colors.textSecondary
+                        else -> colors.textPrimary
+                    },
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -318,12 +367,21 @@ private fun MobileCompactPackActionRow(
                 )
             }
             when {
-                installed -> Surface(
-                    onClick = onDelete,
-                    color = colors.danger.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(6.dp)
-                ) {
-                    Text("Xóa", color = colors.danger, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                installed -> {
+                    if (onToggleEnabled != null) {
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = onToggleEnabled,
+                            colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = colors.onAccent)
+                        )
+                    }
+                    Surface(
+                        onClick = onDelete,
+                        color = colors.danger.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text("Xóa", color = colors.danger, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
                 }
                 downloadingThis -> Text("Đang tải...", color = accent, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
                 else -> Surface(
@@ -454,14 +512,17 @@ private fun MobilePreferredAsrRow(
 private fun MobileAsrPackRow(
     pack: OnDeviceAsrPackId,
     installed: Boolean,
+    enabled: Boolean,
     downloadingThis: Boolean,
     anyDownloading: Boolean,
     ramTotalMb: Long,
     accent: Color,
     onDownload: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onToggleEnabled: ((Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
+    val active = installed && enabled
     val ramWarn = ramTotalMb in 1L until pack.minRamMb.toLong()
     Surface(
         color = colors.surface900,
@@ -469,7 +530,7 @@ private fun MobileAsrPackRow(
         border = BorderStroke(
             1.dp,
             when {
-                installed -> Color(0xFF34D399).copy(alpha = 0.45f)
+                active -> Color(0xFF34D399).copy(alpha = 0.45f)
                 downloadingThis -> accent.copy(alpha = 0.7f)
                 else -> colors.borderSubtle
             }
@@ -479,12 +540,16 @@ private fun MobileAsrPackRow(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    text = pack.displayName,
-                    color = if (installed) Color(0xFF34D399) else colors.textPrimary,
+                    text = if (installed && !enabled) "${pack.displayName} (Đã tắt)" else pack.displayName,
+                    color = when {
+                        active -> Color(0xFF34D399)
+                        installed -> colors.textSecondary
+                        else -> colors.textPrimary
+                    },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -508,6 +573,13 @@ private fun MobileAsrPackRow(
             }
             when {
                 installed -> {
+                    if (onToggleEnabled != null) {
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = onToggleEnabled,
+                            colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = colors.onAccent)
+                        )
+                    }
                     Surface(
                         onClick = onDelete,
                         color = colors.danger.copy(alpha = 0.14f),
@@ -553,22 +625,31 @@ private fun MobileAsrPackRow(
 }
 
 @Composable
-private fun ModelStatusPill(label: String, ready: Boolean, modifier: Modifier = Modifier) {
+private fun ModelStatusPill(
+    label: String,
+    ready: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
     val colors = LocalQuanglnColors.current
-    Surface(
-        color = if (ready) Color(0xFF064E3B).copy(alpha = 0.45f) else colors.surface900,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (ready) Color(0xFF34D399).copy(alpha = 0.5f) else colors.borderSubtle),
-        modifier = modifier
-    ) {
+    val shape = RoundedCornerShape(8.dp)
+    val bg = if (ready) Color(0xFF064E3B).copy(alpha = 0.45f) else colors.surface900
+    val border = BorderStroke(1.dp, if (ready) Color(0xFF34D399).copy(alpha = 0.5f) else colors.borderSubtle)
+    val textContent: @Composable () -> Unit = {
         Text(
             text = if (ready) "✓ $label" else "• $label",
             color = if (ready) Color(0xFF34D399) else colors.textSecondary,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         )
+    }
+    if (onClick != null) {
+        Surface(onClick = onClick, color = bg, shape = shape, border = border, modifier = modifier, content = textContent)
+    } else {
+        Surface(color = bg, shape = shape, border = border, modifier = modifier, content = textContent)
     }
 }
 

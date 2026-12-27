@@ -176,23 +176,41 @@ data class VietsubModelsUiState(
     val installedPackIds: Set<String> = emptySet(),
     val downloadingPackId: String? = null,
     val speakerDiarizationReady: Boolean = false,
-    val installedTranslatePackIds: Set<String> = emptySet()
+    val installedTranslatePackIds: Set<String> = emptySet(),
+    val disabledPackIds: Set<String> = emptySet()
 ) {
+    val enabledInstalledPackIds: Set<String>
+        get() = installedPackIds - disabledPackIds
+
+    val enabledTranslatePackIds: Set<String>
+        get() = installedTranslatePackIds - disabledPackIds
+
+    val vadEnabled: Boolean
+        get() = vadReady && VietsubModelManager.VAD_PACK_ID !in disabledPackIds
+
+    val speakerDiarizationEnabled: Boolean
+        get() = speakerDiarizationReady && VietsubModelManager.SPEAKER_PACK_ID !in disabledPackIds
+
     val fullOfflineAsrReady: Boolean
-        get() = vadReady && (senseVoiceReady || installedPackIds.isNotEmpty())
+        get() = enabledInstalledPackIds.isNotEmpty()
 
     val anyOfflineAsrReady: Boolean
-        get() = senseVoiceReady || installedPackIds.isNotEmpty()
+        get() = enabledInstalledPackIds.isNotEmpty()
 
     val offlineNeuralEnViReady: Boolean
-        get() = OnDeviceTranslatePackId.OPUS_EN_VI.id in installedTranslatePackIds
+        get() = OnDeviceTranslatePackId.OPUS_EN_VI.id in enabledTranslatePackIds
 
     val offlineNeuralMultilingualReady: Boolean
-        get() = offlineNeuralEnViReady && installedTranslatePackIds.size >= 2
+        get() = offlineNeuralEnViReady && enabledTranslatePackIds.size >= 2
 
     fun isPackInstalled(pack: OnDeviceAsrPackId): Boolean = pack.id in installedPackIds
 
+    fun isPackEnabled(pack: OnDeviceAsrPackId): Boolean = isPackInstalled(pack) && pack.id !in disabledPackIds
+
     fun isTranslatePackInstalled(pack: OnDeviceTranslatePackId): Boolean = pack.id in installedTranslatePackIds
+
+    fun isTranslatePackEnabled(pack: OnDeviceTranslatePackId): Boolean =
+        isTranslatePackInstalled(pack) && pack.id !in disabledPackIds
 }
 
 internal data class ModelArtifactSpec(
@@ -244,10 +262,56 @@ class VietsubModelManager internal constructor(
     private val isLowRamDevice: Boolean
         get() = ramTotalMb in 1L..3_200L
 
+    private val disabledLock = Any()
+    private fun disabledStateFile(): File = File(rootDir, "disabled_packs.txt")
+    private val disabledIds: MutableSet<String> = loadDisabledIds()
+
     private val _state = MutableStateFlow(computeSnapshot(keepDownloadMeta = false, previous = null))
     val state: StateFlow<VietsubModelsUiState> = _state.asStateFlow()
 
     private var downloadJob: Job? = null
+
+    private fun loadDisabledIds(): MutableSet<String> = runCatching {
+        val f = disabledStateFile()
+        if (!f.exists()) return@runCatching LinkedHashSet()
+        f.readLines(Charsets.UTF_8)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toCollection(LinkedHashSet())
+    }.getOrDefault(LinkedHashSet())
+
+    private fun persistDisabledIdsLocked() {
+        runCatching {
+            val f = disabledStateFile()
+            f.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            if (disabledIds.isEmpty()) {
+                if (f.exists()) f.delete()
+            } else {
+                f.writeText(disabledIds.joinToString("\n"), Charsets.UTF_8)
+            }
+        }
+    }
+
+    fun isPackIdEnabled(packId: String): Boolean = synchronized(disabledLock) {
+        packId !in disabledIds
+    }
+
+    fun setPackIdEnabled(packId: String, enabled: Boolean) {
+        synchronized(disabledLock) {
+            if (enabled) disabledIds.remove(packId) else disabledIds.add(packId)
+            persistDisabledIdsLocked()
+        }
+        val cur = _state.value
+        _state.value = computeSnapshot(keepDownloadMeta = cur.downloading, previous = cur)
+    }
+
+    fun enabledInstalledPackIds(): Set<String> = synchronized(disabledLock) {
+        _state.value.installedPackIds - disabledIds
+    }
+
+    fun enabledTranslatePackIds(): Set<String> = synchronized(disabledLock) {
+        _state.value.installedTranslatePackIds - disabledIds
+    }
 
     fun sileroVadFile(): File = File(rootDir, "silero_vad.onnx")
     fun speakerModelFile(): File = File(File(rootDir, SPEAKER_PACK_ID), SPEAKER_FILE_NAME)
@@ -490,6 +554,9 @@ class VietsubModelManager internal constructor(
             val dir = File(rootDir, SPEAKER_PACK_ID)
             if (dir.exists()) dir.deleteRecursively()
         }
+        synchronized(disabledLock) {
+            if (disabledIds.remove(SPEAKER_PACK_ID)) persistDisabledIdsLocked()
+        }
         _state.value = computeSnapshot()
     }
 
@@ -506,6 +573,9 @@ class VietsubModelManager internal constructor(
         runCatching {
             val dir = translatePackDir(pack)
             if (dir.exists()) dir.deleteRecursively()
+        }
+        synchronized(disabledLock) {
+            if (disabledIds.remove(pack.id)) persistDisabledIdsLocked()
         }
         _state.value = computeSnapshot()
     }
@@ -575,6 +645,9 @@ class VietsubModelManager internal constructor(
             val dir = packDir(pack)
             if (dir.exists()) dir.deleteRecursively()
         }
+        synchronized(disabledLock) {
+            if (disabledIds.remove(pack.id)) persistDisabledIdsLocked()
+        }
         _state.value = computeSnapshot()
     }
 
@@ -592,6 +665,10 @@ class VietsubModelManager internal constructor(
                 val dir = translatePackDir(pack)
                 if (dir.exists()) dir.deleteRecursively()
             }
+        }
+        synchronized(disabledLock) {
+            disabledIds.clear()
+            persistDisabledIdsLocked()
         }
         _state.value = computeSnapshot()
     }
@@ -727,6 +804,7 @@ class VietsubModelManager internal constructor(
         }
 
         val svReady = OnDeviceAsrPackId.SENSEVOICE_SMALL.id in installedIds
+        val disabledSnap = synchronized(disabledLock) { disabledIds.toSet() }
         val cur = if (keepDownloadMeta) previous else null
         VietsubModelsUiState(
             vadReady = vadReady,
@@ -741,7 +819,8 @@ class VietsubModelManager internal constructor(
             installedPackIds = installedIds,
             downloadingPackId = cur?.downloadingPackId,
             speakerDiarizationReady = speakerReady,
-            installedTranslatePackIds = installedTranslateIds
+            installedTranslatePackIds = installedTranslateIds,
+            disabledPackIds = disabledSnap
         )
     }.getOrElse {
         VietsubModelsUiState(
@@ -751,6 +830,7 @@ class VietsubModelManager internal constructor(
     }
 
     companion object {
+        const val VAD_PACK_ID = "silero_vad"
         const val SPEAKER_PACK_ID = "speaker_campplus"
         private const val SPEAKER_FILE_NAME = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
         private const val MIN_SPEAKER_BYTES = 15_000_000L

@@ -1,13 +1,28 @@
 {
-  "versionCode": 40,
-  "versionName": "4.5.0",
-  "releasedAt": "2026-12-26",
-  "mobileSizeBytes": 44188784,
-  "tvSizeBytes": 43565112,
-  "releaseNotes": "• v4.5.0 (Đăng nhập Google 1 chạm, SĐT +84 & Quản lý gia đình E2EE): Hỗ trợ đăng nhập Đồng bộ Đám mây bằng Google OAuth2 miễn phí (tùy chọn PIN 6 số E2EE hoặc 1 chạm không PIN, đổi PIN bất cứ lúc nào); đăng ký/đăng nhập bằng Số điện thoại Việt Nam (+84, miễn phí 0đ SMS) hoặc Email; quản lý thành viên gia đình ngay trong thẻ Tài khoản với đồng bộ 2 chiều thêm/sửa/xóa hồ sơ và tính năng Khóa thiết bị (Mobile/TV) vào 1 hồ sơ cố định; nâng cấp giao diện QR đăng nhập TV 2 cột 10-foot.",
+  "versionCode": 41,
+  "versionName": "4.5.1",
+  "releasedAt": "2026-12-27",
+  "mobileSizeBytes": 44226900,
+  "tvSizeBytes": 43587884,
+  "releaseNotes": "• v4.5.1 (Bật/tắt thư viện AI, giảm độ trễ Vietsub, tối ưu giao diện & Bộ lọc Creator 3 nhóm + phân trang): Thêm công tắc bật/tắt riêng từng thư viện Vietsub & Lồng tiếng (giải phóng RAM tức thì mà không xóa tệp đã tải), đồng nhất màu phụ đề trắng và cắt mạnh độ trễ nhận dạng/dịch; làm đẹp màn Khóa Kho Phim VOD (6 ô chấm tròn, tự mở khóa khi nhập đủ 6 số) và màn Tiện ích trên Mobile; bổ sung 3 nhóm lọc Creator (Địa điểm, Ngoại hình, Khác, tối đa 5 tiêu chí) cho nguồn Direct MP4 (nền tảng web Astro) kèm thanh phân tách sang trang thật trên Mobile & Android TV D-Pad.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 41,
+      "versionName": "4.5.1",
+      "date": "2026-12-27",
+      "title": "Bật/tắt thư viện AI, Vietsub nhanh hơn, tối ưu UI & lọc Creator 3 nhóm + phân trang",
+      "category": "feature",
+      "highlights": [
+        "Công tắc bật/tắt riêng từng thư viện Vietsub ONNX, Silero VAD, CAM++ & giọng Lồng tiếng Piper mà không cần xóa file đã tải (tắt là giải phóng phiên ONNX khỏi RAM ngay).",
+        "Đồng nhất màu phụ đề Vietsub Live TV sang trắng có bóng rõ nét (hết nháy xanh/trắng) & giảm mạnh độ trễ (cắt âm 1.8s, fallback Tầng 2 500ms, fastSingleTier tránh dịch chồng lặp).",
+        "Tối ưu giao diện Mobile: làm mới màn Khóa Kho Phim VOD (bàn phím cân đối, tự mở khóa khi nhập đủ 6 số, huy hiệu ổ khóa 2 lớp) & sắp xếp lại màn Tiện ích (nút không bị ép chữ, thêm Quét QR TV).",
+        "Bổ sung 3 nhóm lọc Creator (Địa điểm, Ngoại hình, Khác — chọn tối đa 5 tiêu chí, tìm nhanh trong danh sách 1.261 địa điểm, sắp xếp Model & phân trang Model) cho nguồn Direct MP4 (nền tảng web Astro) trên Mobile & Android TV D-Pad.",
+        "Phân tách sang trang thật (MobileVodPaginationBar & TvVodPaginationBar: « ‹ 1..N › », hộp thoại Đi tới trang, tự cuộn đầu trang khi đổi trang)."
+      ],
+      "notes": "Bản nâng cấp trải nghiệm AI, giao diện & bộ lọc Direct MP4 (nền tảng web Astro): (1) Thêm nút bật/tắt riêng từng thư viện Vietsub/VAD/CAM++/Marian/Piper giữ nguyên file đã tải và tự gỡ phiên ONNX khi tắt; (2) Đồng nhất màu phụ đề tạm sang trắng có bóng & tối ưu độ trễ nhận dạng/dịch (1.8s, fallback 500ms, fastSingleTier); (3) Thiết kế lại màn Khóa VOD & Tiện ích trên Mobile (nút đầy đủ, tích hợp Quét QR TV); (4) Tích hợp 3 nhóm lọc Creator từ web (Địa điểm, Ngoại hình, Khác — tối đa 5 tiêu chí, hỗ trợ JSON chuẩn & Astro devalue) kèm sắp xếp & phân trang Model và thanh phân tách sang trang thật trên cả Mobile & Android TV; tách gọn composable hạ đỉnh DEX Debug xuống 196 Mobile / 213 TV regs, Release 122 regs, 91/91 unit test PASS."
+    },
     {
       "versionCode": 40,
       "versionName": "4.5.0",

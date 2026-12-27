@@ -68,8 +68,8 @@ class SubtitleContextTranslator(
 
     private val llmHttp by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
+            .connectTimeout(2_500, TimeUnit.MILLISECONDS)
+            .readTimeout(5_000, TimeUnit.MILLISECONDS)
             .followRedirects(true)
             .build()
     }
@@ -89,7 +89,8 @@ class SubtitleContextTranslator(
         emotionHints: List<String> = emptyList(),
         speakerGenderHints: List<Boolean?> = emptyList(),
         llmCredentials: SubtitleLlmCredentials = SubtitleLlmCredentials(),
-        preferOnDeviceNeuralTranslate: Boolean = false
+        preferOnDeviceNeuralTranslate: Boolean = false,
+        fastSingleTier: Boolean = false
     ): Map<String, String> = withContext(Dispatchers.IO) {
         ensureCacheLoaded()
         ensureGlossaryLoaded()
@@ -242,9 +243,13 @@ class SubtitleContextTranslator(
             afterLlmMissingRaw
         }
 
-        // Tier 1B: Context-seeded sentinel batch via free Google GTX / MyMemory translator (0 API Key).
+        // Tier 1B: Context-seeded sentinel batch via free Google GTX (skip double-call for 1-line Live fast mode).
         val subLocked = afterLlmMissing.map { lockedItems[it] }
-        val batchTranslated = tryContextSeededBatch(subLocked, contextSlice.takeLast(2))
+        val batchTranslated = if (fastSingleTier && afterLlmMissing.size <= 1) {
+            null
+        } else {
+            tryContextSeededBatch(subLocked, contextSlice.takeLast(2))
+        }
         val stillMissing = mutableListOf<Int>()
 
         for (pos in afterLlmMissing.indices) {
@@ -291,9 +296,9 @@ class SubtitleContextTranslator(
                 }
             }
 
-            // Tier 1C: Free Edge/Bing Web Translator (0 API key) before offline ML Kit fallback.
+            // Tier 1C: Free Edge/Bing Web Translator (0 API key) — skip in fastSingleTier to avoid stacking network calls.
             val edgeRemaining = mutableListOf<Int>()
-            if (offlineQueue.isNotEmpty() && System.currentTimeMillis() >= edgeCooldownUntilMs) {
+            if (!fastSingleTier && offlineQueue.isNotEmpty() && System.currentTimeMillis() >= edgeCooldownUntilMs) {
                 val edgeBatch = tryEdgeFreeTranslate(offlineQueue.map { lockedItems[it].maskedText })
                 for (pos in offlineQueue.indices) {
                     val idx = offlineQueue[pos]
@@ -316,8 +321,8 @@ class SubtitleContextTranslator(
                 edgeRemaining.addAll(offlineQueue)
             }
 
-            // Tier 1.8: Multilingual On-Device OPUS-MT Neural Translator (EN/ZH/JA/KO/100+ -> VI, raw unmasked text).
-            val mlQueue = if (edgeRemaining.isNotEmpty() && marianTranslator?.hasAnyVietnameseRoute == true) {
+            // Tier 1.8: Multilingual On-Device OPUS-MT Neural Translator (skip in fastSingleTier after network fail unless explicitly preferred).
+            val mlQueue = if (!fastSingleTier && edgeRemaining.isNotEmpty() && marianTranslator?.hasAnyVietnameseRoute == true) {
                 val (onnxOut, onnxTier) = marianTranslator.translateBatchToVietnamese(
                     lines = edgeRemaining.map { missing[it] },
                     sourceLangHint = sourceLangHint

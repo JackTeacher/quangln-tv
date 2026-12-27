@@ -62,14 +62,18 @@ class LiveAudioAsrClient(
         windowStartMs: Long,
         windowDurationMs: Long,
         config: LiveTvVietsubConfig,
-        previousContext: String
+        previousContext: String,
+        needAcousticPitch: Boolean = false,
+        needSpeakerEmbedding: Boolean = false
     ): Result<List<TimedAsrSegment>> = withContext(Dispatchers.IO) {
         runCatching {
             when (config.resolvedEngine) {
                 LiveAsrEngine.ON_DEVICE_AI -> transcribeTimedOnDeviceWindow(
                     wavBytes = wavBytes,
                     windowStartMs = windowStartMs,
-                    config = config
+                    config = config,
+                    needAcousticPitch = needAcousticPitch,
+                    needSpeakerEmbedding = needSpeakerEmbedding
                 )
                 LiveAsrEngine.GEMINI_AUDIO -> transcribeTimedGeminiWindow(
                     wavBytes, windowStartMs, windowDurationMs, config, previousContext
@@ -137,7 +141,9 @@ class LiveAudioAsrClient(
     private fun transcribeTimedOnDeviceWindow(
         wavBytes: ByteArray,
         windowStartMs: Long,
-        config: LiveTvVietsubConfig
+        config: LiveTvVietsubConfig,
+        needAcousticPitch: Boolean = false,
+        needSpeakerEmbedding: Boolean = false
     ): List<TimedAsrSegment> {
         val rt = localRuntime ?: error("Runtime AI Offline chưa khởi tạo")
         if (!rt.asrRouter.hasAnyOfflineAsrAvailable) {
@@ -157,10 +163,10 @@ class LiveAudioAsrClient(
                 langHint = lang,
                 preferredId = config.preferredOnDeviceAsrId,
                 isLiveStreaming = false,
-                computeAcousticPitch = true
+                computeAcousticPitch = needAcousticPitch
             ).getOrNull() ?: continue
             if (!tr.isValidSpeech || tr.text.isBlank()) continue
-            val emb = if (u.pcm.size >= 14_400 && rt.speakerDiarization.isAvailable) {
+            val emb = if (needSpeakerEmbedding && u.pcm.size >= 14_400 && rt.speakerDiarization.isAvailable) {
                 rt.speakerDiarization.extractEmbedding(u.pcm)
             } else null
             out.add(

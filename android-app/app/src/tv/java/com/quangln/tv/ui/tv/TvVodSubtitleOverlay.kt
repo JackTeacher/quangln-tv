@@ -226,7 +226,8 @@ fun TvVodSubtitleOverlay(
                                         onDownloadSpeakerPack = { viewModel.downloadSpeakerDiarizationPack() },
                                         onDeleteSpeakerPack = { viewModel.deleteSpeakerDiarizationPack() },
                                         onDownloadTranslatePack = { pack -> viewModel.downloadOnDeviceTranslatePack(pack) },
-                                        onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) }
+                                        onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) },
+                                        onToggleLibraryEnabled = { pid, en -> viewModel.setVietsubLibraryEnabled(pid, en) }
                                     )
                                 }
                                 item(key = "tv_sub_lan_translate") {
@@ -274,7 +275,8 @@ fun TvVodSubtitleOverlay(
                                     },
                                     onDownloadPack = { pid -> viewModel.downloadDubbingVoicePack(pid) },
                                     onCancelDownload = { viewModel.cancelDubbingVoiceDownload() },
-                                    onDeletePack = { pid -> viewModel.deleteDubbingVoicePack(pid) }
+                                    onDeletePack = { pid -> viewModel.deleteDubbingVoicePack(pid) },
+                                    onToggleVoicePackEnabled = { pid, en -> viewModel.setDubbingVoicePackEnabled(pid, en) }
                                 )
                             }
                         }

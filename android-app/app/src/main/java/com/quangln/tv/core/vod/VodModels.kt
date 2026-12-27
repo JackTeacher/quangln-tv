@@ -577,6 +577,20 @@ enum class VodPimpBunnyModelType(val id: String, val path: String, val label: St
     MALE("male", "/male-models/", "Model Nam")
 }
 
+enum class VodPimpBunnyModelSort(val id: String, val apiValue: String, val label: String) {
+    MOST_VIEWED("views", "video_viewed_count", "Xem nhiều"),
+    DEFAULT("default", "", "Mặc định"),
+    POPULAR("popular", "avg_videos_popularity", "Phổ biến"),
+    NEWEST("newest", "added_date", "Mới thêm")
+}
+
+data class VodPimpBunnyModelCategoryGroup(
+    val id: String,
+    val name: String,
+    val total: Int,
+    val categories: List<VodFacetOption>
+)
+
 data class VodPimpBunnyPlaylist(
     val id: String,
     val title: String,
@@ -593,7 +607,15 @@ data class PimpBunnyFilterState(
     val selectedTagSlug: String = "",
     val selectedTagLabel: String = "",
     val modelType: VodPimpBunnyModelType = VodPimpBunnyModelType.VERIFIED,
+    val modelSort: VodPimpBunnyModelSort = VodPimpBunnyModelSort.MOST_VIEWED,
+    val modelCategoryGroups: List<VodPimpBunnyModelCategoryGroup> = emptyList(),
+    val modelCategoryGroupsLoading: Boolean = false,
+    val modelCategoryGroupsLiveLoaded: Boolean = false,
+    val selectedModelCategorySlugs: List<String> = emptyList(),
+    val selectedModelCategoryLabels: Map<String, String> = emptyMap(),
     val models: List<VodFollowedModel> = emptyList(),
+    val modelsPage: Int = 1,
+    val modelsPageCount: Int = 1,
     val modelsLoading: Boolean = false,
     val modelSearchQuery: String = "",
     val modelSearchResults: List<VodFollowedModel> = emptyList(),
@@ -608,7 +630,8 @@ data class PimpBunnyFilterState(
         get() = sort != VodPimpBunnySort.LATEST ||
             duration != VodPimpBunnyDuration.ANY ||
             selectedModelPath.isNotBlank() ||
-            selectedTagSlug.isNotBlank()
+            selectedTagSlug.isNotBlank() ||
+            selectedModelCategorySlugs.isNotEmpty()
 
     fun clearSelections(): PimpBunnyFilterState = copy(
         sort = VodPimpBunnySort.LATEST,
@@ -616,6 +639,9 @@ data class PimpBunnyFilterState(
         selectedModelPath = "",
         selectedModelName = "",
         selectedTagSlug = "",
-        selectedTagLabel = ""
+        selectedTagLabel = "",
+        selectedModelCategorySlugs = emptyList(),
+        selectedModelCategoryLabels = emptyMap(),
+        modelsPage = 1
     )
 }

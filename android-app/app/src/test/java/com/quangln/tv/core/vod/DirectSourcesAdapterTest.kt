@@ -845,4 +845,171 @@ class DirectSourcesAdapterTest {
         assertEquals("pb:johnny-sins", parsedModels[0].key)
         assertEquals("pb:alice-star", parsedModels[1].key)
     }
+
+    @Test
+    fun pimpBunnyModelCategoriesParsesStandardJsonAndAstroDevalue() {
+        val standardJson = """
+            {
+              "items": [
+                {
+                  "id": "location",
+                  "name": "LOCATION",
+                  "total": 1261,
+                  "categories": [
+                    {"slug": "vietnamese", "name": "Vietnamese"},
+                    {"slug": "japanese", "name": "Japanese"}
+                  ]
+                },
+                {
+                  "id": "appearance",
+                  "name": "APPEARANCE",
+                  "total": 49,
+                  "categories": [
+                    {"slug": "petite", "name": "Petite"}
+                  ]
+                },
+                {
+                  "id": "other",
+                  "name": "OTHER",
+                  "total": 60,
+                  "categories": [
+                    {"slug": "cosplay", "name": "Cosplay"}
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedStd = VodPimpBunnyAdapter.parseModelCategoryGroupsResponse(standardJson)
+        assertEquals(3, parsedStd.size)
+        assertEquals("location", parsedStd[0].id)
+        assertEquals(1261, parsedStd[0].total)
+        assertEquals("vietnamese", parsedStd[0].categories[0].slug)
+        assertEquals("appearance", parsedStd[1].id)
+        assertEquals(49, parsedStd[1].total)
+        assertEquals("other", parsedStd[2].id)
+        assertEquals(60, parsedStd[2].total)
+
+        // Astro devalue flat-indexed JSON array
+        val devalueJson = """
+            [
+              {"items":1},
+              [2,8],
+              {"id":3,"name":4,"total":5,"categories":6},
+              "location",
+              "LOCATION",
+              1261,
+              [7],
+              {"slug":9,"name":10},
+              {"id":11,"name":12,"total":13,"categories":14},
+              "vietnamese",
+              "Vietnamese",
+              "appearance",
+              "APPEARANCE",
+              49,
+              [15],
+              {"slug":16,"name":17},
+              "blonde",
+              "Blonde"
+            ]
+        """.trimIndent()
+        val parsedDevalue = VodPimpBunnyAdapter.parseModelCategoryGroupsResponse(devalueJson)
+        assertEquals(2, parsedDevalue.size)
+        assertEquals("location", parsedDevalue[0].id)
+        assertEquals(1261, parsedDevalue[0].total)
+        assertEquals("Vietnamese", parsedDevalue[0].categories[0].name)
+        assertEquals("appearance", parsedDevalue[1].id)
+        assertEquals(49, parsedDevalue[1].total)
+        assertEquals("blonde", parsedDevalue[1].categories[0].slug)
+    }
+
+    @Test
+    fun pimpBunnyBuildModelsUrlSupportsSingleMultiCategoriesSortAndPagination() {
+        val origin = "https://pimpbunny.com"
+        assertEquals(
+            "$origin/onlyfans-creators/?sort_by=video_viewed_count",
+            VodPimpBunnyAdapter.buildModelsUrl(
+                origin,
+                VodPimpBunnyModelType.ALL,
+                page = 1,
+                categorySlugs = emptyList(),
+                modelSort = VodPimpBunnyModelSort.MOST_VIEWED
+            )
+        )
+        assertEquals(
+            "$origin/onlyfans-creators/3/?sort_by=video_viewed_count",
+            VodPimpBunnyAdapter.buildModelsUrl(
+                origin,
+                VodPimpBunnyModelType.ALL,
+                page = 3,
+                categorySlugs = emptyList(),
+                modelSort = VodPimpBunnyModelSort.MOST_VIEWED
+            )
+        )
+        assertEquals(
+            "$origin/onlyfans-creators/category/vietnamese/?sort_by=video_viewed_count",
+            VodPimpBunnyAdapter.buildModelsUrl(
+                origin,
+                VodPimpBunnyModelType.VERIFIED,
+                page = 1,
+                categorySlugs = listOf("vietnamese"),
+                modelSort = VodPimpBunnyModelSort.MOST_VIEWED
+            )
+        )
+        assertEquals(
+            "$origin/onlyfans-creators/category/vietnamese/2/?sort_by=video_viewed_count",
+            VodPimpBunnyAdapter.buildModelsUrl(
+                origin,
+                VodPimpBunnyModelType.VERIFIED,
+                page = 2,
+                categorySlugs = listOf("vietnamese"),
+                modelSort = VodPimpBunnyModelSort.MOST_VIEWED
+            )
+        )
+        assertEquals(
+            "$origin/onlyfans-creators/4/?categories=vietnamese,petite,cosplay&sort_by=video_viewed_count",
+            VodPimpBunnyAdapter.buildModelsUrl(
+                origin,
+                VodPimpBunnyModelType.VERIFIED,
+                page = 4,
+                categorySlugs = listOf("vietnamese", "petite", "cosplay"),
+                modelSort = VodPimpBunnyModelSort.MOST_VIEWED
+            )
+        )
+        // Caps at 5 categories max (matching website contract)
+        assertEquals(
+            "$origin/onlyfans-creators/?categories=c1,c2,c3,c4,c5",
+            VodPimpBunnyAdapter.buildModelsUrl(
+                origin,
+                VodPimpBunnyModelType.ALL,
+                page = 1,
+                categorySlugs = listOf("c1", "c2", "c3", "c4", "c5", "c6", "c7"),
+                modelSort = VodPimpBunnyModelSort.DEFAULT
+            )
+        )
+    }
+
+    @Test
+    fun pimpBunnyModelsAndVideosPaginationExtraction() {
+        val videosHtml = """
+            <a href="/videos/12/">12</a>
+            <a href="/videos/sample/?page=9">9</a>
+        """.trimIndent()
+        assertEquals(12, VodPimpBunnyAdapter.extractMaxPage(videosHtml, currentPage = 1, itemCount = 10))
+
+        val modelsHtml = """
+            <a href="/onlyfans-creators/alice-star/"><img src="https://pimpbunny.com/a.jpg" alt="Alice Star" /></a>
+            <a href="/onlyfans-creators/7/?sort_by=video_viewed_count">7</a>
+        """.trimIndent()
+        val mp = VodPimpBunnyAdapter.parseModelsPageHtml(modelsHtml, "https://pimpbunny.com", page = 2)
+        assertEquals(1, mp.models.size)
+        assertEquals(2, mp.page)
+        assertEquals(7, mp.pageCount)
+
+        val maleHtml = """
+            <a href="/male-models/johnny/"><img src="https://pimpbunny.com/j.jpg" alt="Johnny" /></a>
+            <a href="/male-models/5/">5</a>
+        """.trimIndent()
+        val malePage = VodPimpBunnyAdapter.parseModelsPageHtml(maleHtml, "https://pimpbunny.com", page = 1)
+        assertEquals(5, malePage.pageCount)
+    }
 }

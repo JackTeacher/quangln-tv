@@ -474,7 +474,8 @@ fun MobileVodSubtitleModal(
                                     },
                                     onDownloadPack = { pid -> viewModel.downloadDubbingVoicePack(pid) },
                                     onCancelDownload = { viewModel.cancelDubbingVoiceDownload() },
-                                    onDeletePack = { pid -> viewModel.deleteDubbingVoicePack(pid) }
+                                    onDeletePack = { pid -> viewModel.deleteDubbingVoicePack(pid) },
+                                    onToggleVoicePackEnabled = { pid, en -> viewModel.setDubbingVoicePackEnabled(pid, en) }
                                 )
                             } else if (cfg.resolvedVoiceEngine == VodVoiceEngine.ELEVENLABS) {
                                 OutlinedTextField(
@@ -744,7 +745,8 @@ private fun MobileVodAudioAiCard(
                             onDownloadSpeakerPack = { viewModel.downloadSpeakerDiarizationPack() },
                             onDeleteSpeakerPack = { viewModel.deleteSpeakerDiarizationPack() },
                             onDownloadTranslatePack = { pack -> viewModel.downloadOnDeviceTranslatePack(pack) },
-                            onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) }
+                            onDeleteTranslatePack = { pack -> viewModel.deleteOnDeviceTranslatePack(pack) },
+                            onToggleLibraryEnabled = { pid, en -> viewModel.setVietsubLibraryEnabled(pid, en) }
                         )
                         VodLanTranslateRow(
                             initialUrl = liveCfg.lanTranslateUrl,

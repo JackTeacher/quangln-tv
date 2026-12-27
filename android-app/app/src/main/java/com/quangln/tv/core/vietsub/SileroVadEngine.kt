@@ -33,7 +33,8 @@ class SileroVadEngine(private val modelManager: VietsubModelManager) {
     private val streamContext = FloatArray(CONTEXT_SIZE)
 
     val isModelAvailable: Boolean
-        get() = modelManager.sileroVadFile().let { it.exists() && it.length() >= 500_000L }
+        get() = modelManager.isPackIdEnabled(VietsubModelManager.VAD_PACK_ID) &&
+            modelManager.sileroVadFile().let { it.exists() && it.length() >= 500_000L }
 
     private fun ensureSession(): OrtSession? {
         session?.let { return it }

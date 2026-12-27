@@ -37,15 +37,17 @@ class AsrEngineRouter(
     fun activeLoadedPackLabel(): String = activeHeavyPack?.shortLabel ?: "Chưa nạp"
 
     val hasAnyOfflineAsrAvailable: Boolean
-        get() = modelManager.state.value.anyOfflineAsrReady ||
-            senseVoice.isModelAvailable ||
-            OnDeviceAsrPackId.entries.any { modelManager.isPackReady(it) }
+        get() = installedPackIds().isNotEmpty()
 
     fun installedPackIds(): Set<String> {
-        val out = LinkedHashSet(modelManager.state.value.installedPackIds)
-        if (senseVoice.isModelAvailable) out.add(OnDeviceAsrPackId.SENSEVOICE_SMALL.id)
+        val out = LinkedHashSet<String>()
+        if (senseVoice.isModelAvailable && modelManager.isPackIdEnabled(OnDeviceAsrPackId.SENSEVOICE_SMALL.id)) {
+            out.add(OnDeviceAsrPackId.SENSEVOICE_SMALL.id)
+        }
         OnDeviceAsrPackId.entries.forEach { pack ->
-            if (modelManager.isPackReady(pack)) out.add(pack.id)
+            if (modelManager.isPackReady(pack) && modelManager.isPackIdEnabled(pack.id)) {
+                out.add(pack.id)
+            }
         }
         return out
     }
@@ -211,18 +213,40 @@ class AsrEngineRouter(
                 PreferredOnDeviceAsr.AUTO -> Unit
             }
 
-            // Live TV streaming prefers ultra-low-latency Zipformer when language matches
+            // Live TV streaming prefers ultra-low-latency Zipformer, then fast lightweight models when Zipformer isn't enabled
             if (isLiveStreaming) {
                 when (lang) {
                     "en" -> firstInstalled(
-                        listOf(OnDeviceAsrPackId.ZIPFORMER_STREAM_EN, OnDeviceAsrPackId.ZIPFORMER_STREAM_ZH_EN)
+                        listOf(
+                            OnDeviceAsrPackId.ZIPFORMER_STREAM_EN,
+                            OnDeviceAsrPackId.ZIPFORMER_STREAM_ZH_EN,
+                            OnDeviceAsrPackId.MOONSHINE_TINY_EN,
+                            OnDeviceAsrPackId.WHISPER_BASE,
+                            OnDeviceAsrPackId.MOONSHINE_BASE_EN,
+                            OnDeviceAsrPackId.SENSEVOICE_SMALL
+                        )
                     )?.let { return it }
                     "zh", "yue" -> firstInstalled(
-                        listOf(OnDeviceAsrPackId.ZIPFORMER_STREAM_ZH_EN)
+                        listOf(
+                            OnDeviceAsrPackId.ZIPFORMER_STREAM_ZH_EN,
+                            OnDeviceAsrPackId.SENSEVOICE_SMALL,
+                            OnDeviceAsrPackId.WHISPER_BASE
+                        )
                     )?.let { return it }
                     "", "auto" -> firstInstalled(
-                        listOf(OnDeviceAsrPackId.ZIPFORMER_STREAM_ZH_EN, OnDeviceAsrPackId.ZIPFORMER_STREAM_EN)
+                        listOf(
+                            OnDeviceAsrPackId.ZIPFORMER_STREAM_ZH_EN,
+                            OnDeviceAsrPackId.ZIPFORMER_STREAM_EN,
+                            OnDeviceAsrPackId.SENSEVOICE_SMALL,
+                            OnDeviceAsrPackId.MOONSHINE_TINY_EN,
+                            OnDeviceAsrPackId.WHISPER_BASE
+                        )
                     )?.let { return it }
+                    else -> if (lang in WHISPER_ONLY_LANGS) {
+                        firstInstalled(
+                            listOf(OnDeviceAsrPackId.WHISPER_BASE, OnDeviceAsrPackId.WHISPER_SMALL, OnDeviceAsrPackId.SENSEVOICE_SMALL)
+                        )?.let { return it }
+                    }
                 }
             }
 

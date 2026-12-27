@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -13,12 +14,25 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 internal class PimpBunnySessionRequiredException(
     val targetUrl: String,
     message: String
 ) : java.io.IOException(message)
+
+data class PimpBunnyModelsPage(
+    val models: List<VodFollowedModel>,
+    val page: Int,
+    val pageCount: Int
+)
+
+data class PimpBunnyModelCategoriesResult(
+    val groups: List<VodPimpBunnyModelCategoryGroup>,
+    val fromLive: Boolean
+)
 
 data class PimpBunnyAccountSyncResult(
     val loggedIn: Boolean,
@@ -34,6 +48,7 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
 
     private val categoriesCache = ConcurrentHashMap<String, List<VodCategory>>()
     private val tagsCache = ConcurrentHashMap<String, List<VodFacetOption>>()
+    private val modelCategoryGroupsCache = ConcurrentHashMap<String, List<VodPimpBunnyModelCategoryGroup>>()
 
     fun fetchCategories(rawUrl: String): List<VodCategory> {
         val origin = normalizeSiteRoot(rawUrl)
@@ -59,6 +74,32 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
         return FALLBACK_POPULAR_TAGS
     }
 
+    fun fetchModelCategoryGroups(
+        rawUrl: String,
+        forceRefresh: Boolean = false
+    ): PimpBunnyModelCategoriesResult {
+        val origin = normalizeSiteRoot(rawUrl)
+        if (!forceRefresh) {
+            modelCategoryGroupsCache[origin]?.let { cached ->
+                if (cached.isNotEmpty()) {
+                    return PimpBunnyModelCategoriesResult(cached, fromLive = true)
+                }
+            }
+        }
+        val rawBody = postPublicAstroAction(
+            origin = origin,
+            actionPath = "model.fetchAllCategories",
+            jsonBody = "{}",
+            referer = "$origin/onlyfans-creators/?sort_by=video_viewed_count"
+        )
+        val parsed = if (rawBody.isNotEmpty()) parseModelCategoryGroupsResponse(rawBody) else emptyList()
+        if (parsed.isNotEmpty()) {
+            modelCategoryGroupsCache[origin] = parsed
+            return PimpBunnyModelCategoriesResult(parsed, fromLive = true)
+        }
+        return PimpBunnyModelCategoriesResult(FALLBACK_MODEL_CATEGORY_GROUPS, fromLive = false)
+    }
+
     fun fetchList(
         rawUrl: String,
         page: Int,
@@ -68,6 +109,13 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
     ): VodPage {
         val origin = normalizeSiteRoot(rawUrl)
         val safePage = page.coerceAtLeast(1)
+        if (keyword.isBlank() &&
+            filter.selectedModelPath.isBlank() &&
+            filter.selectedTagSlug.isBlank() &&
+            filter.selectedModelCategorySlugs.isNotEmpty()
+        ) {
+            return fetchVideosByModelCategories(origin, safePage, filter)
+        }
         val url = buildListUrl(origin, safePage, categoryId, keyword, filter)
         val (_, html) = getHtmlWithFinalUrl(url, origin, throwOnChallenge = true)
         if (html.isEmpty()) {
@@ -80,15 +128,101 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
         return parsed
     }
 
+    private fun fetchVideosByModelCategories(
+        origin: String,
+        page: Int,
+        filter: PimpBunnyFilterState
+    ): VodPage {
+        val modelsUrl = buildModelsUrl(
+            origin = origin,
+            modelType = filter.modelType,
+            page = page,
+            categorySlugs = filter.selectedModelCategorySlugs,
+            modelSort = filter.modelSort
+        )
+        val (_, html) = getHtmlWithFinalUrl(modelsUrl, origin, throwOnChallenge = true)
+        if (html.isEmpty()) {
+            error("Không tải được danh sách Model theo bộ lọc đã chọn")
+        }
+        val modelsPage = parseModelsPageHtml(html, origin, page)
+        val parsedCats = parseCategoriesFromHtml(html)
+        if (parsedCats.size > 1) {
+            categoriesCache[origin] = parsedCats
+        }
+        val picked = modelsPage.models.take(4)
+        val seen = HashSet<String>()
+        val collected = mutableListOf<VodItem>()
+        if (picked.size <= 1) {
+            picked.forEach { m ->
+                val modelPath = m.category.ifBlank { "/models/${m.slug}/" }
+                val mUrl = "$origin/${modelPath.trim('/')}/"
+                val (_, mHtml) = getHtmlWithFinalUrl(mUrl, origin, throwOnChallenge = true)
+                if (mHtml.isNotEmpty()) {
+                    parseVideoListHtml(mHtml, origin, 1).items.take(8).forEach { v ->
+                        if (seen.add(v.id)) collected.add(v)
+                    }
+                }
+            }
+        } else {
+            val pool = Executors.newFixedThreadPool(picked.size.coerceAtMost(4))
+            try {
+                val futures = picked.map { m ->
+                    CompletableFuture.supplyAsync({
+                        val modelPath = m.category.ifBlank { "/models/${m.slug}/" }
+                        val mUrl = "$origin/${modelPath.trim('/')}/"
+                        val (_, mHtml) = getHtmlWithFinalUrl(mUrl, origin, throwOnChallenge = true)
+                        if (mHtml.isNotEmpty()) parseVideoListHtml(mHtml, origin, 1).items.take(8) else emptyList()
+                    }, pool)
+                }
+                for (f in futures) {
+                    val items = try {
+                        f.join()
+                    } catch (e: java.util.concurrent.CompletionException) {
+                        val cause = e.cause
+                        if (cause is PimpBunnySessionRequiredException) throw cause
+                        emptyList()
+                    }
+                    items.forEach { v ->
+                        if (seen.add(v.id)) collected.add(v)
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+            }
+        }
+        return VodPage(
+            items = collected,
+            page = page,
+            pageCount = modelsPage.pageCount,
+            total = collected.size,
+            dynamicCategories = if (parsedCats.size > 1) parsedCats else emptyList()
+        )
+    }
+
     fun fetchModels(
         rawUrl: String,
         modelType: VodPimpBunnyModelType = VodPimpBunnyModelType.VERIFIED,
-        page: Int = 1
-    ): List<VodFollowedModel> {
+        page: Int = 1,
+        categorySlugs: List<String> = emptyList(),
+        modelSort: VodPimpBunnyModelSort = VodPimpBunnyModelSort.MOST_VIEWED
+    ): List<VodFollowedModel> = fetchModelsPage(rawUrl, modelType, page, categorySlugs, modelSort).models
+
+    fun fetchModelsPage(
+        rawUrl: String,
+        modelType: VodPimpBunnyModelType = VodPimpBunnyModelType.VERIFIED,
+        page: Int = 1,
+        categorySlugs: List<String> = emptyList(),
+        modelSort: VodPimpBunnyModelSort = VodPimpBunnyModelSort.MOST_VIEWED
+    ): PimpBunnyModelsPage {
         val origin = normalizeSiteRoot(rawUrl)
-        val url = buildModelsUrl(origin, modelType, page)
+        val safePage = page.coerceAtLeast(1)
+        val url = buildModelsUrl(origin, modelType, safePage, categorySlugs, modelSort)
         val html = getHtml(url, origin)
-        return if (html.isNotEmpty()) parseModelsListHtml(html, origin) else emptyList()
+        return if (html.isNotEmpty()) {
+            parseModelsPageHtml(html, origin, safePage)
+        } else {
+            PimpBunnyModelsPage(emptyList(), safePage, safePage)
+        }
     }
 
     fun searchModels(rawUrl: String, query: String): List<VodFollowedModel> {
@@ -364,8 +498,55 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
         }.getOrDefault(false)
     }
 
+    private fun postPublicAstroAction(
+        origin: String,
+        actionPath: String,
+        jsonBody: String,
+        referer: String
+    ): String {
+        val cookies = readWebViewCookies(referer, origin)
+        val primaryUa = if (cookies.isNotBlank()) VodWebPageResolver.MOBILE_CHROME_UA else DESKTOP_CHROME_UA
+        val endpoints = listOf(
+            "$origin/_actions/$actionPath/",
+            "$origin/_actions/$actionPath"
+        )
+        for (endpoint in endpoints) {
+            val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val builder = Request.Builder()
+                .url(endpoint)
+                .post(body)
+                .header("User-Agent", primaryUa)
+                .header("Accept", "application/json, application/json+devalue, */*")
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .header("Content-Type", "application/json")
+                .header("Origin", origin)
+                .header("Referer", referer)
+            if (cookies.isNotBlank()) builder.header("Cookie", cookies)
+            val result = runCatching {
+                client.newCall(builder.build()).execute().use { resp ->
+                    val finalUrl = resp.request.url.toString()
+                    val setCookies = resp.headers("Set-Cookie")
+                    val text = resp.body?.string().orEmpty()
+                    val challengeHdr = resp.header("CDN-Challenge").orEmpty()
+                    if (resp.isSuccessful || setCookies.any { it.contains("bunny_shield_id_", ignoreCase = true) }) {
+                        saveResponseCookies(finalUrl, setCookies)
+                    }
+                    when {
+                        isBunnyShieldChallenge(resp.code, challengeHdr, text) -> "SHIELD" to ""
+                        resp.isSuccessful && text.isNotBlank() -> "OK" to text
+                        else -> "ERR" to ""
+                    }
+                }
+            }.getOrNull() ?: continue
+            if (result.first == "OK") return result.second
+            if (result.first == "SHIELD") return ""
+        }
+        return ""
+    }
+
     companion object {
         internal const val ITEM_ID_PREFIX = "pb_"
+        internal const val MAX_MODEL_CATEGORIES = 5
         private const val DESKTOP_CHROME_UA = VodPornhubAdapter.DESKTOP_CHROME_UA
 
         private val ASTRO_ISLAND_REGEX = Regex(
@@ -394,7 +575,8 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
         private val DURATION_REGEX = Regex("""_duration_[^"]*"[^>]*>\s*([0-9:]+)\s*<""", RegexOption.IGNORE_CASE)
         private val PREVIEW_URL_REGEX = Regex("""data-preview-url="([^"]+)"""", RegexOption.IGNORE_CASE)
         private val STATS_NUM_REGEX = Regex("""_stats_[\s\S]{0,400}?<span>\s*([0-9.,KMB]+)\s*</span>""", RegexOption.IGNORE_CASE)
-        private val PAGINATION_REGEX = Regex("""href="/(?:videos|categories|tags|search|models|onlyfans-creators)[^"]*/(\d+)/?(?:\?[^"]*)?"""")
+        private val PAGINATION_REGEX = Regex("""href="/(?:videos|categories|tags|search|models|onlyfans-creators|male-models)[^"]*/(\d+)/?(?:\?[^"]*)?"""")
+        private val PAGINATION_QUERY_REGEX = Regex("""href="[^"]*[?&]page=(\d+)(?:[&#"]|$)""", RegexOption.IGNORE_CASE)
         private val OPENPLAYER_SRC_REGEX = Regex(
             """\{"name":\[0,"([^"]+)"\],"quality":\[0,(?:"([^"]*)"|null)\],"src":\[0,"([^"]+)"\]\}"""
         )
@@ -448,6 +630,83 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
             VodFacetOption("petite", "Petite"),
             VodFacetOption("ebony", "Ebony"),
             VodFacetOption("squirt", "Squirt")
+        )
+
+        internal val FALLBACK_MODEL_CATEGORY_GROUPS: List<VodPimpBunnyModelCategoryGroup> = listOf(
+            VodPimpBunnyModelCategoryGroup(
+                id = "location",
+                name = "LOCATION",
+                total = 0,
+                categories = listOf(
+                    VodFacetOption("american", "American"),
+                    VodFacetOption("asian", "Asian"),
+                    VodFacetOption("australian", "Australian"),
+                    VodFacetOption("brazilian", "Brazilian"),
+                    VodFacetOption("british", "British"),
+                    VodFacetOption("canadian", "Canadian"),
+                    VodFacetOption("colombian", "Colombian"),
+                    VodFacetOption("czech", "Czech"),
+                    VodFacetOption("french", "French"),
+                    VodFacetOption("german", "German"),
+                    VodFacetOption("italian", "Italian"),
+                    VodFacetOption("japanese", "Japanese"),
+                    VodFacetOption("korean", "Korean"),
+                    VodFacetOption("latina", "Latina"),
+                    VodFacetOption("mexican", "Mexican"),
+                    VodFacetOption("polish", "Polish"),
+                    VodFacetOption("russian", "Russian"),
+                    VodFacetOption("spanish", "Spanish"),
+                    VodFacetOption("thai", "Thai"),
+                    VodFacetOption("ukrainian", "Ukrainian"),
+                    VodFacetOption("vietnamese", "Vietnamese")
+                )
+            ),
+            VodPimpBunnyModelCategoryGroup(
+                id = "appearance",
+                name = "APPEARANCE",
+                total = 0,
+                categories = listOf(
+                    VodFacetOption("big-ass", "Big Ass"),
+                    VodFacetOption("big-boobs", "Big Boobs"),
+                    VodFacetOption("blonde", "Blonde"),
+                    VodFacetOption("brunette", "Brunette"),
+                    VodFacetOption("curvy", "Curvy"),
+                    VodFacetOption("ebony", "Ebony"),
+                    VodFacetOption("fit", "Fit"),
+                    VodFacetOption("milf", "MILF"),
+                    VodFacetOption("natural-tits", "Natural Tits"),
+                    VodFacetOption("petite", "Petite"),
+                    VodFacetOption("pierced", "Pierced"),
+                    VodFacetOption("redhead", "Redhead"),
+                    VodFacetOption("skinny", "Skinny"),
+                    VodFacetOption("small-tits", "Small Tits"),
+                    VodFacetOption("tattooed", "Tattooed"),
+                    VodFacetOption("teen", "Teen"),
+                    VodFacetOption("thick", "Thick")
+                )
+            ),
+            VodPimpBunnyModelCategoryGroup(
+                id = "other",
+                name = "OTHER",
+                total = 0,
+                categories = listOf(
+                    VodFacetOption("alt", "Alt"),
+                    VodFacetOption("amateur", "Amateur"),
+                    VodFacetOption("bgg", "BGG"),
+                    VodFacetOption("cosplay", "Cosplay"),
+                    VodFacetOption("couple", "Couple"),
+                    VodFacetOption("e-girl", "E-Girl"),
+                    VodFacetOption("fetish", "Fetish"),
+                    VodFacetOption("gamer", "Gamer"),
+                    VodFacetOption("goth", "Goth"),
+                    VodFacetOption("lesbian", "Lesbian"),
+                    VodFacetOption("lingerie", "Lingerie"),
+                    VodFacetOption("outdoor", "Outdoor"),
+                    VodFacetOption("pov", "POV"),
+                    VodFacetOption("solo", "Solo"),
+                    VodFacetOption("verified", "Verified")
+                )
+            )
         )
 
         internal fun isBunnyShieldChallenge(
@@ -517,18 +776,142 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
         internal fun buildModelsUrl(
             origin: String,
             modelType: VodPimpBunnyModelType,
-            page: Int
+            page: Int,
+            categorySlugs: List<String> = emptyList(),
+            modelSort: VodPimpBunnyModelSort = VodPimpBunnyModelSort.DEFAULT
         ): String {
-            val base = modelType.path
-            return if (page <= 1) {
-                "$origin$base"
-            } else if ("?" in base) {
-                val p = base.substringBefore('?').trimEnd('/')
-                val q = base.substringAfter('?')
-                "$origin$p/$page/?$q"
-            } else {
-                "$origin${base.trimEnd('/')}/$page/"
+            val safePage = page.coerceAtLeast(1)
+            val cleanSlugs = categorySlugs
+                .map { it.trim().lowercase(Locale.US) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(MAX_MODEL_CATEGORIES)
+
+            val (rawBase, existingQuery) = when {
+                cleanSlugs.size == 1 -> "/onlyfans-creators/category/${cleanSlugs[0]}/" to ""
+                cleanSlugs.size > 1 -> "/onlyfans-creators/" to ""
+                "?" in modelType.path -> modelType.path.substringBefore('?') to modelType.path.substringAfter('?')
+                else -> modelType.path to ""
             }
+            val normalizedBase = "/" + rawBase.trim('/') + "/"
+            val pagedPath = if (safePage > 1) "${normalizedBase.trimEnd('/')}/$safePage/" else normalizedBase
+
+            val params = LinkedHashMap<String, String>()
+            if (existingQuery.isNotBlank()) {
+                existingQuery.split('&').forEach { pair ->
+                    val eq = pair.indexOf('=')
+                    if (eq > 0) {
+                        val k = pair.substring(0, eq).trim()
+                        val v = pair.substring(eq + 1).trim()
+                        if (k.isNotEmpty() && v.isNotEmpty()) params[k] = v
+                    }
+                }
+            }
+            if (cleanSlugs.size > 1) {
+                params["categories"] = cleanSlugs.joinToString(",")
+            }
+            if (modelSort.apiValue.isNotBlank()) {
+                params["sort_by"] = modelSort.apiValue
+            }
+            return if (params.isEmpty()) {
+                "$origin$pagedPath"
+            } else {
+                val qs = params.entries.joinToString("&") { "${it.key}=${it.value}" }
+                "$origin$pagedPath?$qs"
+            }
+        }
+
+        internal fun parseModelCategoryGroupsResponse(raw: String): List<VodPimpBunnyModelCategoryGroup> {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return emptyList()
+            val rootElement = runCatching { vodDirectJson.parseToJsonElement(trimmed) }.getOrNull() ?: return emptyList()
+            val resolvedRoot = when (rootElement) {
+                is JsonArray -> resolveAstroDevalue(rootElement, 0, 0)
+                else -> rootElement
+            }
+            val rootObj = resolvedRoot as? JsonObject ?: return emptyList()
+            val itemsArr = (rootObj["items"] as? JsonArray)
+                ?: ((rootObj["data"] as? JsonObject)?.get("items") as? JsonArray)
+                ?: return emptyList()
+
+            return buildList {
+                itemsArr.forEachIndexed { idx, el ->
+                    val groupObj = el as? JsonObject ?: return@forEachIndexed
+                    val rawId = jsonStr(groupObj["id"]).trim().ifBlank { "group_$idx" }
+                    val rawName = jsonStr(groupObj["name"]).trim().ifBlank { rawId.uppercase(Locale.US) }
+                    val catsArr = groupObj["categories"] as? JsonArray ?: JsonArray(emptyList())
+                    val seenSlugs = HashSet<String>()
+                    val options = buildList {
+                        for (cEl in catsArr) {
+                            val cObj = cEl as? JsonObject ?: continue
+                            val slug = jsonStr(cObj["slug"]).trim().lowercase(Locale.US)
+                            val name = jsonStr(cObj["name"]).trim().ifBlank { slug.replace('-', ' ') }
+                            if (slug.isNotEmpty() && seenSlugs.add(slug)) {
+                                add(VodFacetOption(slug = slug, name = name))
+                            }
+                        }
+                    }
+                    if (options.isNotEmpty()) {
+                        val total = jsonInt(groupObj["total"]).takeIf { it > 0 } ?: options.size
+                        add(
+                            VodPimpBunnyModelCategoryGroup(
+                                id = rawId.lowercase(Locale.US),
+                                name = rawName,
+                                total = total,
+                                categories = options
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        private fun resolveAstroDevalue(pool: JsonArray, index: Int, depth: Int): JsonElement {
+            if (depth > 12 || index < 0 || index >= pool.size) return JsonNull
+            return when (val el = pool[index]) {
+                is JsonPrimitive -> el
+                is JsonArray -> JsonArray(el.map { child ->
+                    val refIdx = (child as? JsonPrimitive)?.intOrNull
+                    if (refIdx != null) {
+                        if (refIdx < 0) JsonNull else resolveAstroDevalue(pool, refIdx, depth + 1)
+                    } else child
+                })
+                is JsonObject -> JsonObject(el.mapValues { (_, child) ->
+                    val refIdx = (child as? JsonPrimitive)?.intOrNull
+                    if (refIdx != null) {
+                        if (refIdx < 0) JsonNull else resolveAstroDevalue(pool, refIdx, depth + 1)
+                    } else child
+                })
+            }
+        }
+
+        private fun jsonStr(el: JsonElement?): String {
+            val prim = el as? JsonPrimitive ?: return ""
+            return if (prim is JsonNull) "" else prim.content
+        }
+
+        private fun jsonInt(el: JsonElement?): Int {
+            val prim = el as? JsonPrimitive ?: return 0
+            return if (prim is JsonNull) 0 else prim.content.toIntOrNull() ?: 0
+        }
+
+        internal fun extractMaxPage(
+            html: String,
+            currentPage: Int,
+            itemCount: Int,
+            fullPageThreshold: Int = 24
+        ): Int {
+            val safePage = currentPage.coerceAtLeast(1)
+            val fromPath = PAGINATION_REGEX.findAll(html)
+                .mapNotNull { it.groupValues[1].toIntOrNull() }
+                .filter { it in 1..20000 }
+                .maxOrNull() ?: safePage
+            val fromQuery = PAGINATION_QUERY_REGEX.findAll(html)
+                .mapNotNull { it.groupValues[1].toIntOrNull() }
+                .filter { it in 1..20000 }
+                .maxOrNull() ?: safePage
+            val best = maxOf(safePage, fromPath, fromQuery)
+            return if (itemCount >= fullPageThreshold && best <= safePage) safePage + 1 else best
         }
 
         internal fun parseCategoriesFromHtml(html: String): List<VodCategory> {
@@ -629,13 +1012,7 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
                     )
                 )
             }
-            val maxPage = PAGINATION_REGEX.findAll(html)
-                .mapNotNull { it.groupValues[1].toIntOrNull() }
-                .filter { it in 1..20000 }
-                .maxOrNull() ?: page
-            val pageCount = maxOf(page, maxPage).let {
-                if (items.size >= 24 && it <= page) page + 1 else it
-            }
+            val pageCount = extractMaxPage(html, page, items.size, fullPageThreshold = 24)
             val cats = parseCategoriesFromHtml(html)
             return VodPage(
                 items = items,
@@ -643,6 +1020,17 @@ internal class VodPimpBunnyAdapter(private val client: OkHttpClient) {
                 pageCount = pageCount,
                 total = items.size,
                 dynamicCategories = if (cats.size > 1) cats else emptyList()
+            )
+        }
+
+        internal fun parseModelsPageHtml(html: String, origin: String, page: Int): PimpBunnyModelsPage {
+            val safePage = page.coerceAtLeast(1)
+            val models = parseModelsListHtml(html, origin)
+            val pageCount = extractMaxPage(html, safePage, models.size, fullPageThreshold = 24)
+            return PimpBunnyModelsPage(
+                models = models,
+                page = safePage,
+                pageCount = pageCount
             )
         }
 

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -474,6 +476,7 @@ fun MobileVodScreen(
     if (isVodLocked) {
         MobileVodLockGate(
             accent = vodAccent,
+            isDefaultPin = settings.vodPin == "000000",
             onUnlock = { viewModel.verifyAndUnlockVodPin(it) },
             onBack = onBack
         )
@@ -602,7 +605,16 @@ fun MobileVodScreen(
                     )
                 }
             } else {
+            val vodListState = rememberLazyListState()
+            var lastScrolledPage by remember(state.activeSourceId) { mutableStateOf(state.page) }
+            LaunchedEffect(state.page, state.activeSourceId) {
+                if (state.page > 0 && lastScrolledPage > 0 && state.page != lastScrolledPage) {
+                    vodListState.scrollToItem(0)
+                }
+                lastScrolledPage = state.page
+            }
             LazyColumn(
+                state = vodListState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -732,7 +744,8 @@ fun MobileVodScreen(
                                 onSelectSort = { sort -> vodViewModel.selectPimpBunnySort(sort) },
                                 onSelectDuration = { dur -> vodViewModel.selectPimpBunnyDuration(dur) },
                                 onClearModel = { vodViewModel.clearPimpBunnyExtraFilter("model") },
-                                onClearTag = { vodViewModel.clearPimpBunnyExtraFilter("tag") }
+                                onClearTag = { vodViewModel.clearPimpBunnyExtraFilter("tag") },
+                                onClearModelCategories = { vodViewModel.clearPimpBunnyExtraFilter("model_categories") }
                             )
                         }
                     }
@@ -1273,10 +1286,36 @@ fun MobileVodScreen(
                         }
                     }
                     else -> {
+                        val hasPagedResults = !state.isMultiSourceResult && (state.pageCount > 1 || state.page > 1)
+                        if (state.pimpBunnyFilter.enabled &&
+                            state.pimpBunnyFilter.selectedModelCategorySlugs.isNotEmpty() &&
+                            state.pimpBunnyFilter.selectedModelPath.isBlank() &&
+                            state.pimpBunnyFilter.models.isNotEmpty()
+                        ) {
+                            item(key = "vod_pb_matched_models") {
+                                val selLabels = state.pimpBunnyFilter.selectedModelCategorySlugs.map {
+                                    state.pimpBunnyFilter.selectedModelCategoryLabels[it] ?: it
+                                }
+                                MobileVodPimpBunnyMatchedModelsStrip(
+                                    models = state.pimpBunnyFilter.models,
+                                    selectedLabels = selLabels,
+                                    accent = vodAccent,
+                                    onSelectModel = { m ->
+                                        val path = m.category.ifBlank { "/models/${m.slug}/" }
+                                        vodViewModel.selectPimpBunnyModel(path, m.displayName)
+                                    },
+                                    onClearFilter = { vodViewModel.clearPimpBunnyExtraFilter("model_categories") }
+                                )
+                            }
+                        }
                         item(key = "vod_grid_header") {
                             MobileVodGridHeader(
                                 title = selectedCategoryName,
-                                trailing = "${state.total} phim",
+                                trailing = if (hasPagedResults) {
+                                    "Trang ${state.page}/${maxOf(state.pageCount, state.page)} • ${state.items.size} phim"
+                                } else {
+                                    "${state.total} phim"
+                                },
                                 accent = vodAccent,
                                 icon = Icons.Rounded.GridView,
                                 iconTint = vodAccent
@@ -1287,7 +1326,7 @@ fun MobileVodScreen(
                             items = chunkedGridRows,
                             key = { rIdx, row -> "row_${rIdx}_${row.firstOrNull()?.id.orEmpty()}" }
                         ) { rIdx, rowItems ->
-                            if (rIdx >= chunkedGridRows.size - 2 && state.canLoadMore) {
+                            if (!hasPagedResults && rIdx >= chunkedGridRows.size - 2 && state.canLoadMore) {
                                 LaunchedEffect(chunkedGridRows.size) {
                                     vodViewModel.loadMore()
                                 }
@@ -1324,7 +1363,18 @@ fun MobileVodScreen(
                             }
                         }
 
-                        if (state.loadingMore) {
+                        if (hasPagedResults) {
+                            item(key = "vod_pagination_bar") {
+                                MobileVodPaginationBar(
+                                    currentPage = state.page.coerceAtLeast(1),
+                                    pageCount = maxOf(state.pageCount, state.page),
+                                    itemCount = state.items.size,
+                                    loading = state.loading || state.loadingMore,
+                                    accent = vodAccent,
+                                    onSelectPage = { targetPage -> vodViewModel.goToPage(targetPage) }
+                                )
+                            }
+                        } else if (state.loadingMore) {
                             item(key = "vod_loading_more") {
                                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator(color = vodAccent, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -1759,12 +1809,33 @@ fun MobileVodScreen(
             selectedCategoryId = state.selectedCategoryId,
             filterState = state.pimpBunnyFilter,
             accent = vodAccent,
-            onSelectModelType = { mt -> vodViewModel.loadPimpBunnyModels(mt) },
+            onSelectModelType = { mt -> vodViewModel.loadPimpBunnyModels(mt, page = 1) },
             onSearchModelQueryChange = { q -> vodViewModel.searchPimpBunnyModels(q) },
-            onApply = { catId, sort, dur, mPath, mName, tSlug, tLabel ->
+            onReloadModelCategories = { vodViewModel.loadPimpBunnyModelCategoryGroups(forceRefresh = true) },
+            onLoadModelsWithCategories = { slugs, mSort ->
+                vodViewModel.loadPimpBunnyModels(
+                    modelType = state.pimpBunnyFilter.modelType,
+                    page = 1,
+                    categorySlugs = slugs,
+                    modelSort = mSort
+                )
+            },
+            onSelectModelsPage = { p -> vodViewModel.selectPimpBunnyModelsPage(p) },
+            onApply = { catId, sort, dur, mPath, mName, tSlug, tLabel, mCatSlugs, mCatLabels, mSort ->
                 favoritesOnly = false
                 followingOnly = false
-                vodViewModel.applyPimpBunnyFilters(catId, sort, dur, mPath, mName, tSlug, tLabel)
+                vodViewModel.applyPimpBunnyFilters(
+                    categoryId = catId,
+                    sort = sort,
+                    duration = dur,
+                    modelPath = mPath,
+                    modelName = mName,
+                    tagSlug = tSlug,
+                    tagLabel = tLabel,
+                    modelCategorySlugs = mCatSlugs,
+                    modelCategoryLabels = mCatLabels,
+                    modelSort = mSort
+                )
             },
             onDismiss = { showFilterDialog = false }
         )
@@ -2262,6 +2333,7 @@ private fun MobileVodRecommendedRail(
 @Composable
 private fun MobileVodLockGate(
     accent: Color,
+    isDefaultPin: Boolean,
     onUnlock: (String) -> Boolean,
     onBack: () -> Unit
 ) {
@@ -2288,138 +2360,240 @@ private fun MobileVodLockGate(
             .background(colors.background950)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().align(Alignment.TopStart),
-            verticalAlignment = Alignment.CenterVertically
+        // Refined pill back button
+        Surface(
+            onClick = onBack,
+            color = colors.surface900,
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            modifier = Modifier.align(Alignment.TopStart)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại", tint = colors.textPrimary)
+            Row(
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Quay lại Trang chủ",
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = "Trang chủ",
+                    color = colors.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
-            Text("Quay lại Trang chủ", color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
 
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .widthIn(max = 360.dp)
-                .fillMaxWidth(),
+                .widthIn(max = 316.dp)
+                .fillMaxWidth()
+                .padding(top = 18.dp, bottom = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Double-layered glowing lock emblem
             Surface(
-                color = accent.copy(alpha = 0.16f),
+                color = accent.copy(alpha = 0.08f),
                 shape = CircleShape,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier.size(60.dp)
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
+                modifier = Modifier.size(76.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
-                }
-            }
-            Text(
-                text = "Kho Phim VOD được bảo vệ",
-                color = colors.textPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "Nhập mật khẩu riêng 6 chữ số để mở khóa\n(Mặc định ban đầu: 000000)",
-                color = colors.textSecondary,
-                fontSize = 12.5.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(6) { idx ->
-                    val filled = idx < pin.length
-                    val current = idx == pin.length
                     Surface(
-                        color = colors.surface900,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(
-                            width = if (current || filled) 2.dp else 1.dp,
-                            color = when {
-                                isError -> colors.danger
-                                current -> accent
-                                filled -> accent.copy(alpha = 0.7f)
-                                else -> colors.borderSubtle
-                            }
-                        ),
-                        modifier = Modifier.size(width = 42.dp, height = 48.dp)
+                        color = accent.copy(alpha = 0.18f),
+                        shape = CircleShape,
+                        modifier = Modifier.size(56.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = if (filled) "•" else "",
-                                color = if (isError) colors.danger else accent,
-                                fontSize = 24.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.ExtraBold
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                     }
                 }
             }
 
-            if (isError) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Text(
-                    text = "Mật khẩu 6 số không đúng, vui lòng thử lại",
-                    color = colors.danger,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    text = "Kho Phim VOD được bảo vệ",
+                    color = colors.textPrimary,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
                 )
+                Text(
+                    text = if (isDefaultPin) {
+                        "Nhập mã PIN 6 chữ số để mở khóa"
+                    } else {
+                        "Nhập mã PIN 6 chữ số để truy cập kho phim riêng tư"
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 12.5.sp,
+                    textAlign = TextAlign.Center
+                )
+                if (isDefaultPin) {
+                    Surface(
+                        color = accent.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f))
+                    ) {
+                        Text(
+                            text = "Mật khẩu mặc định: 000000 • Đổi trong Cài đặt",
+                            color = accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
 
-            val rows = listOf(
+            Spacer(Modifier.height(2.dp))
+
+            // 6 modern PIN cells with perfectly centered dot indicators
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(6) { idx ->
+                    val filled = idx < pin.length
+                    val current = idx == pin.length && !isError
+                    Surface(
+                        color = when {
+                            isError -> colors.danger.copy(alpha = 0.12f)
+                            filled -> accent.copy(alpha = 0.12f)
+                            else -> colors.surface900
+                        },
+                        shape = RoundedCornerShape(13.dp),
+                        border = BorderStroke(
+                            width = if (current || filled || isError) 1.8.dp else 1.dp,
+                            color = when {
+                                isError -> colors.danger
+                                current -> accent
+                                filled -> accent.copy(alpha = 0.72f)
+                                else -> colors.borderSubtle
+                            }
+                        ),
+                        modifier = Modifier.size(width = 44.dp, height = 50.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (filled) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isError) colors.danger else accent)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Fixed-height status line so the keypad never jumps vertically
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    isError -> Text(
+                        text = "Mật khẩu không đúng, vui lòng thử lại",
+                        color = colors.danger,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    pin.isNotEmpty() -> Text(
+                        text = "Đã nhập ${pin.length}/6 số • Tự mở khi đủ",
+                        color = colors.textSecondary,
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+
+            // Banking / Netflix-style balanced numeric keypad
+            val keypadRows = listOf(
                 listOf("1", "2", "3"),
                 listOf("4", "5", "6"),
                 listOf("7", "8", "9"),
-                listOf("Xóa", "0", "Mở")
+                listOf("CLEAR", "0", "BACK")
             )
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .widthIn(max = 296.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                rows.forEach { row ->
+                keypadRows.forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         row.forEach { key ->
-                            val isAction = key == "Mở"
+                            val isClear = key == "CLEAR"
+                            val isBack = key == "BACK"
+                            val isSpecial = isClear || isBack
+                            val enabled = !isSpecial || pin.isNotEmpty()
                             Surface(
                                 onClick = {
                                     isError = false
                                     when (key) {
-                                        "Xóa" -> pin = pin.dropLast(1)
-                                        "Mở" -> {
-                                            if (pin.length < 6 || !onUnlock(pin)) {
-                                                isError = true
-                                                pin = ""
-                                            }
-                                        }
+                                        "CLEAR" -> pin = ""
+                                        "BACK" -> pin = pin.dropLast(1)
                                         else -> appendDigit(key)
                                     }
                                 },
-                                color = if (isAction) accent else colors.surface900,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, if (isAction) accent else colors.borderSubtle),
+                                enabled = enabled,
+                                color = if (isSpecial) colors.surface900.copy(alpha = 0.55f) else colors.surface900,
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSpecial) colors.borderSubtle.copy(alpha = 0.6f) else colors.borderSubtle
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(50.dp)
+                                    .height(56.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = key,
-                                        color = if (isAction) colors.onAccent else colors.textPrimary,
-                                        fontSize = if (key.length == 1) 18.sp else 13.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    when {
+                                        isClear -> Text(
+                                            text = "Xóa hết",
+                                            color = if (enabled) colors.textSecondary else colors.textSecondary.copy(alpha = 0.35f),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                        isBack -> Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                                            contentDescription = "Xóa 1 số",
+                                            tint = if (enabled) colors.textPrimary else colors.textSecondary.copy(alpha = 0.35f),
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                        else -> Text(
+                                            text = key,
+                                            color = colors.textPrimary,
+                                            fontSize = 21.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }

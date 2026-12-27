@@ -734,7 +734,7 @@ class VodSubtitleController(
         } else null
         slot0Controller?.configureLiveAudioCapture(
             enabled = true,
-            maxChunkMs = 2_400L,
+            maxChunkMs = 1_800L,
             onSpeechLevel = { lvl ->
                 _state.update { it.copy(audioAiSpeechLevel = lvl) }
             },
@@ -881,7 +881,9 @@ class VodSubtitleController(
                 windowStartMs = windowStartMs,
                 windowDurationMs = actualDurMs,
                 config = effectiveAsrConfig,
-                previousContext = lastAiContextLine
+                previousContext = lastAiContextLine,
+                needAcousticPitch = latestDubbingConfig.dubbingEnabled,
+                needSpeakerEmbedding = latestDubbingConfig.dubbingEnabled && latestDubbingConfig.vodMultiSpeakerDiarizationEnabled
             )
             if (lastStreamUrl != streamUrl) return@launch
 
@@ -932,7 +934,7 @@ class VodSubtitleController(
                     }
                     val movieGenre = localRuntime?.contextTranslator?.detectGenreProfile(latestMovieContext)
                         ?: com.quangln.tv.core.vietsub.SubtitleGenreProfile.MODERN_DRAMA
-                    val installedVoicePacks = localRuntime?.voiceManager?.state?.value?.installedPackIds.orEmpty()
+                    val installedVoicePacks = localRuntime?.voiceManager?.state?.value?.enabledPackIds.orEmpty()
                     val newCues = segs.mapNotNull { seg ->
                         val vi = seg.vietnameseText?.takeIf { it.isNotBlank() }
                             ?: viMap[seg.originalText.replace("\r", " ").replace("\n", " ").trim()]
@@ -1074,7 +1076,8 @@ class VodSubtitleController(
                                     enabled = liveCfg.llmEmotionTranslateEnabled,
                                     lanTranslateUrl = liveCfg.resolvedLanTranslateUrl
                                 ),
-                                preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate || liveCfg.preferOnDeviceNeuralTranslate
+                                preferOnDeviceNeuralTranslate = cfg.preferOnDeviceNeuralTranslate || liveCfg.preferOnDeviceNeuralTranslate,
+                                fastSingleTier = true
                             )[norm]
                         } else {
                             translator.translateLinesToVietnamese(listOf(norm), forceLatin = true)[norm]
@@ -1347,7 +1350,7 @@ class VodSubtitleController(
     }
 
     companion object {
-        private const val FAST_START_WINDOW_MS = 12_000L
+        private const val FAST_START_WINDOW_MS = 8_000L
         private const val LOOKAHEAD_WINDOW_MS = 32_000L
         private const val LOOKAHEAD_PREFETCH_LEAD_MS = 26_000L
         private const val HARDSUB_WINDOW_MS = 24_000L

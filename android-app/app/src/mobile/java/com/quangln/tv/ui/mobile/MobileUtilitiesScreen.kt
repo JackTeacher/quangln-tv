@@ -41,10 +41,17 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sensors
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -108,6 +115,7 @@ fun MobileUtilitiesScreen(
     var reminderTitleInput by remember { mutableStateOf("") }
     var tvAddressInput by remember { mutableStateOf(lastConnectedTvUrl) }
     var remoteChannelQuery by remember { mutableStateOf("") }
+    var showTvQrScanner by remember { mutableStateOf(false) }
     var hasCoarseLocation by remember(context) {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -128,6 +136,18 @@ fun MobileUtilitiesScreen(
         }
     }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    if (showTvQrScanner) {
+        MobileQrScannerOverlay(
+            accent = colors.accent,
+            onQrScanned = { scanned ->
+                showTvQrScanner = false
+                tvAddressInput = scanned.trim()
+                viewModel.showToast("Đã quét địa chỉ Android TV")
+            },
+            onDismiss = { showTvQrScanner = false }
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -603,7 +623,8 @@ fun MobileUtilitiesScreen(
                 onSendRemoteCommand = { action, value ->
                     viewModel.sendTvRemoteCommand(tvAddressInput, action, value)
                 },
-                onSyncConfig = { viewModel.syncConfigToTv(tvAddressInput) }
+                onSyncConfig = { viewModel.syncConfigToTv(tvAddressInput) },
+                onScanQr = { showTvQrScanner = true }
             )
         }
 
@@ -785,6 +806,46 @@ private fun MobileUtilitiesWeatherCard(
 }
 
 @Composable
+private fun UtilitiesCardHeader(
+    icon: ImageVector,
+    title: String,
+    iconTint: Color = LocalQuanglnColors.current.accent,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val colors = LocalQuanglnColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            color = iconTint.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.size(32.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Text(
+            text = title,
+            color = colors.textPrimary,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 14.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
 private fun MobileUtilitiesNotesCard(
     notes: List<com.quangln.tv.core.data.QuickNote>,
     noteInput: String,
@@ -795,61 +856,68 @@ private fun MobileUtilitiesNotesCard(
     val colors = LocalQuanglnColors.current
     Surface(
         color = colors.surface900,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, colors.borderSubtle)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            UtilitiesCardHeader(
+                icon = Icons.AutoMirrored.Rounded.NoteAdd,
+                title = "Ghi chú nhanh khi xem TV (${notes.size})"
+            )
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                Text("Ghi chú nhanh khi xem TV (${notes.size})", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = onNoteInputChange,
-                    placeholder = { Text("Ghi nhanh công thức, tỷ số, số điện thoại...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text("Ghi nhanh tỷ số, công thức...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.borderSubtle,
-                        focusedTextColor = colors.textPrimary,
-                        unfocusedTextColor = colors.textPrimary,
-                        focusedPlaceholderColor = colors.textSecondary,
-                        unfocusedPlaceholderColor = colors.textSecondary
-                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = utilitiesTextFieldColors(),
                     modifier = Modifier.weight(1f)
                 )
                 Button(
                     onClick = onSaveNote,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                    enabled = noteInput.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                    modifier = Modifier.height(52.dp)
                 ) {
-                    Text("Lưu", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text("Lưu", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 }
             }
 
-            notes.forEach { note ->
-                Surface(color = colors.surface800, shape = RoundedCornerShape(9.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${note.channelName} • ${note.timeLabel}", color = colors.accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                            Text(note.text, color = colors.textPrimary, fontSize = 12.5.sp)
-                        }
-                        IconButton(
-                            onClick = { onDeleteNote(note.id) },
-                            modifier = Modifier.size(28.dp)
+            if (notes.isEmpty()) {
+                Text(
+                    text = "Chưa có ghi chú nào. Ghi lại nhanh khi đang xem kênh yêu thích.",
+                    color = colors.textSecondary,
+                    fontSize = 11.5.sp
+                )
+            } else {
+                notes.forEach { note ->
+                    Surface(color = colors.surface800, shape = RoundedCornerShape(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa ghi chú", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${note.channelName} • ${note.timeLabel}", color = colors.accent, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                Text(note.text, color = colors.textPrimary, fontSize = 12.5.sp)
+                            }
+                            IconButton(
+                                onClick = { onDeleteNote(note.id) },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa ghi chú", tint = colors.textSecondary, modifier = Modifier.size(17.dp))
+                            }
                         }
                     }
                 }
@@ -865,7 +933,9 @@ private fun utilitiesTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = LocalQuanglnColors.current.textPrimary,
     unfocusedTextColor = LocalQuanglnColors.current.textPrimary,
     focusedPlaceholderColor = LocalQuanglnColors.current.textSecondary,
-    unfocusedPlaceholderColor = LocalQuanglnColors.current.textSecondary
+    unfocusedPlaceholderColor = LocalQuanglnColors.current.textSecondary,
+    focusedLabelColor = LocalQuanglnColors.current.accent,
+    unfocusedLabelColor = LocalQuanglnColors.current.textSecondary
 )
 
 @Composable
@@ -882,22 +952,28 @@ private fun MobileUtilitiesRemindersCard(
     val colors = LocalQuanglnColors.current
     Surface(
         color = colors.surface900,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, colors.borderSubtle)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Rounded.Alarm, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                Text("Nhắc giờ phát sóng (${reminders.size})", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-            Text(
-                text = "Kênh hẹn giờ: $targetChannelName • Tự mở đúng giờ hàng ngày",
-                color = colors.textSecondary,
-                fontSize = 11.5.sp
+        Column(modifier = Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            UtilitiesCardHeader(
+                icon = Icons.Rounded.Alarm,
+                title = "Nhắc giờ phát sóng (${reminders.size})"
             )
+            Surface(
+                color = colors.surface800,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Kênh hẹn giờ: $targetChannelName • Tự mở đúng giờ hàng ngày",
+                    color = colors.textSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
             UtilitiesReminderFormRow(
                 reminderTimeInput = reminderTimeInput,
                 onTimeChange = onTimeChange,
@@ -922,28 +998,80 @@ private fun UtilitiesReminderFormRow(
 ) {
     val colors = LocalQuanglnColors.current
     val tfColors = utilitiesTextFieldColors()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = reminderTimeInput,
-            onValueChange = onTimeChange,
-            placeholder = { Text("19:00") },
-            singleLine = true,
-            colors = tfColors,
-            modifier = Modifier.width(88.dp)
-        )
-        OutlinedTextField(
-            value = reminderTitleInput,
-            onValueChange = onTitleChange,
-            placeholder = { Text("Thời sự / Bóng đá...") },
-            singleLine = true,
-            colors = tfColors,
-            modifier = Modifier.weight(1f)
-        )
-        Button(
-            onClick = onAddReminder,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Row 1: Smart time input + 1-tap preset chips
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Hẹn", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            OutlinedTextField(
+                value = reminderTimeInput,
+                onValueChange = onTimeChange,
+                label = { Text("Giờ", fontSize = 11.sp) },
+                placeholder = { Text("19:00") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = tfColors,
+                modifier = Modifier.width(92.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("19:00", "20:00", "21:00", "22:00").forEach { preset ->
+                    val selected = reminderTimeInput == preset
+                    Surface(
+                        onClick = { onTimeChange(preset) },
+                        color = if (selected) colors.accent else colors.surface800,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, if (selected) colors.accent else colors.borderSubtle)
+                    ) {
+                        Text(
+                            text = preset,
+                            color = if (selected) colors.onAccent else colors.textPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+        // Row 2: Wide program title + balanced action button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = reminderTitleInput,
+                onValueChange = onTitleChange,
+                placeholder = {
+                    Text(
+                        text = "Tên chương trình (VD: Thời sự)...",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = tfColors,
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = onAddReminder,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                modifier = Modifier.height(52.dp)
+            ) {
+                Text("Hẹn giờ", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+            }
         }
     }
 }
@@ -954,11 +1082,11 @@ private fun UtilitiesReminderItemRow(
     onDeleteReminder: (String) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    Surface(color = colors.surface800, shape = RoundedCornerShape(9.dp)) {
+    Surface(color = colors.surface800, shape = RoundedCornerShape(10.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = 11.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -967,9 +1095,9 @@ private fun UtilitiesReminderItemRow(
             }
             IconButton(
                 onClick = { onDeleteReminder(rem.key) },
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(30.dp)
             ) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa", tint = colors.danger, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa", tint = colors.danger, modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -987,18 +1115,84 @@ private fun MobileUtilitiesTvCompanionCard(
     onDiscover: () -> Unit,
     onCastCurrentChannel: () -> Unit,
     onSendRemoteCommand: (action: String, value: String) -> Unit,
-    onSyncConfig: () -> Unit
+    onSyncConfig: () -> Unit,
+    onScanQr: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     val tfColors = utilitiesTextFieldColors()
     val parsedPin = com.quangln.tv.core.network.MobileCompanionClient.extractPairingPin(tvAddressInput)
     Surface(
         color = colors.surface900,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, colors.borderSubtle)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            UtilitiesCompanionHeaderRow(isDiscoveringTvs = isDiscoveringTvs, onDiscover = onDiscover)
+        Column(modifier = Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            UtilitiesCardHeader(
+                icon = Icons.Rounded.CastConnected,
+                title = "Remote & Kết nối Android TV",
+                trailing = {
+                    Surface(
+                        color = if (parsedPin.isNotEmpty()) colors.success.copy(alpha = 0.16f) else colors.surface800,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (parsedPin.isNotEmpty()) colors.success.copy(alpha = 0.45f) else colors.borderSubtle
+                        )
+                    ) {
+                        Text(
+                            text = if (parsedPin.isNotEmpty()) "PIN $parsedPin" else "LAN Wi-Fi",
+                            color = if (parsedPin.isNotEmpty()) colors.success else colors.textSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            )
+
+            // Wide, non-squished discovery + QR scan row
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onDiscover,
+                    enabled = !isDiscoveringTvs,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.55f)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Sensors, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (isDiscoveringTvs) "Đang tìm..." else "Tìm TV Wi-Fi",
+                        color = colors.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = onScanQr,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Quét QR TV",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
 
             if (discoveredTvs.isNotEmpty()) {
                 UtilitiesDiscoveredTvChips(
@@ -1011,31 +1205,28 @@ private fun MobileUtilitiesTvCompanionCard(
             OutlinedTextField(
                 value = tvAddressInput,
                 onValueChange = onTvAddressChange,
-                placeholder = { Text("http://192.168.1.x:8788/?pin=123456", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text("Địa chỉ IP / QR của Android TV", fontSize = 11.5.sp) },
+                placeholder = { Text("http://192.168.1.x:8788/?pin=...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 colors = tfColors,
                 modifier = Modifier.fillMaxWidth()
             )
-            if (parsedPin.isNotEmpty()) {
-                Text(
-                    text = "Đã gắn mã PIN ghép nối: $parsedPin",
-                    color = colors.success,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
 
             if (activeChannelName != null) {
                 Button(
                     onClick = onCastCurrentChannel,
                     enabled = tvAddressInput.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Rounded.CastConnected, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(7.dp))
                     Text(
-                        text = "Phát kênh đang xem lên TV ($activeChannelName)",
+                        text = "Phát lên TV: $activeChannelName",
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1053,38 +1244,21 @@ private fun MobileUtilitiesTvCompanionCard(
 
             Button(
                 onClick = onSyncConfig,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accentSecondary, contentColor = Color.White),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Đồng bộ Yêu thích, PIN & M3U sang TV", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "Đồng bộ Yêu thích, PIN & M3U",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun UtilitiesCompanionHeaderRow(
-    isDiscoveringTvs: Boolean,
-    onDiscover: () -> Unit
-) {
-    val colors = LocalQuanglnColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Rounded.CastConnected, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-            Text("Remote & Đồng bộ sang Android TV", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        }
-        OutlinedButton(onClick = onDiscover, enabled = !isDiscoveringTvs) {
-            Text(
-                if (isDiscoveringTvs) "Đang tìm..." else "Tìm TV Wi-Fi",
-                color = colors.accent,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                softWrap = false
-            )
         }
     }
 }
@@ -1122,19 +1296,63 @@ private fun UtilitiesDiscoveredTvChips(
 private fun UtilitiesRemoteButtonsRow(
     onSendRemoteCommand: (action: String, value: String) -> Unit
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton(
-            onClick = { onSendRemoteCommand("zap_up", "") },
-            modifier = Modifier.weight(1f)
-        ) { Text("Kênh trước", fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
-        OutlinedButton(
-            onClick = { onSendRemoteCommand("zap_down", "") },
-            modifier = Modifier.weight(1f)
-        ) { Text("Kênh sau", fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
-        OutlinedButton(
-            onClick = { onSendRemoteCommand("play_pause", "") },
-            modifier = Modifier.weight(1f)
-        ) { Text("Phát/Dừng", fontSize = 11.5.sp, maxLines = 1, softWrap = false) }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        UtilitiesRemoteKeyTile(
+            icon = Icons.Rounded.SkipPrevious,
+            label = "Kênh trước",
+            modifier = Modifier.weight(1f),
+            onClick = { onSendRemoteCommand("zap_up", "") }
+        )
+        UtilitiesRemoteKeyTile(
+            icon = Icons.Rounded.PlayArrow,
+            label = "Phát / Dừng",
+            modifier = Modifier.weight(1f),
+            onClick = { onSendRemoteCommand("play_pause", "") }
+        )
+        UtilitiesRemoteKeyTile(
+            icon = Icons.Rounded.SkipNext,
+            label = "Kênh sau",
+            modifier = Modifier.weight(1f),
+            onClick = { onSendRemoteCommand("zap_down", "") }
+        )
+    }
+}
+
+@Composable
+private fun UtilitiesRemoteKeyTile(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Surface(
+        onClick = onClick,
+        color = colors.surface800,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = colors.accent,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = label,
+                color = colors.textPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
@@ -1146,20 +1364,29 @@ private fun UtilitiesRemoteSearchRow(
 ) {
     val colors = LocalQuanglnColors.current
     val tfColors = utilitiesTextFieldColors()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         OutlinedTextField(
             value = remoteChannelQuery,
             onValueChange = onRemoteChannelQueryChange,
-            placeholder = { Text("Gõ tên kênh mở trên TV...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            placeholder = { Text("Gõ tên kênh...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             singleLine = true,
+            shape = RoundedCornerShape(12.dp),
             colors = tfColors,
             modifier = Modifier.weight(1f)
         )
         Button(
             onClick = onSendChannel,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+            enabled = remoteChannelQuery.isNotBlank(),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+            modifier = Modifier.height(52.dp)
         ) {
-            Text("Mở trên TV", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            Text("Mở TV", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1, softWrap = false)
         }
     }
 }

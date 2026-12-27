@@ -58,13 +58,14 @@ fun MobileOnDeviceDubbingVoiceSection(
     onSelectMaleVoice: (String) -> Unit,
     onDownloadPack: (String) -> Unit,
     onCancelDownload: () -> Unit,
-    onDeletePack: (String) -> Unit
+    onDeletePack: (String) -> Unit,
+    onToggleVoicePackEnabled: ((packId: String, enabled: Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
     var selectedCategory by remember { mutableStateOf(DubbingVoiceCategory.MULTI) }
 
-    val installedSpeakers = remember(voicesState.installedPackIds) {
-        DubbingVoiceCatalog.allSpeakers().filter { it.packId in voicesState.installedPackIds }
+    val installedSpeakers = remember(voicesState.enabledPackIds) {
+        DubbingVoiceCatalog.allSpeakers().filter { it.packId in voicesState.enabledPackIds }
     }
     val visiblePacks = remember(selectedCategory) {
         DubbingVoiceCatalog.packs.filter { it.category == selectedCategory }
@@ -212,11 +213,13 @@ fun MobileOnDeviceDubbingVoiceSection(
                     VoicePackRow(
                         pack = pack,
                         installed = pack.packId in voicesState.installedPackIds,
+                        enabled = voicesState.isPackEnabled(pack.packId),
                         downloading = voicesState.downloadingPackId == pack.packId,
                         busyOther = voicesState.downloadingPackId != null && voicesState.downloadingPackId != pack.packId,
                         accent = accent,
                         onDownload = { onDownloadPack(pack.packId) },
-                        onDelete = { onDeletePack(pack.packId) }
+                        onDelete = { onDeletePack(pack.packId) },
+                        onToggleEnabled = onToggleVoicePackEnabled?.let { cb -> { en -> cb(pack.packId, en) } }
                     )
                 }
             }
@@ -228,28 +231,31 @@ fun MobileOnDeviceDubbingVoiceSection(
 private fun VoicePackRow(
     pack: DubbingVoicePack,
     installed: Boolean,
+    enabled: Boolean,
     downloading: Boolean,
     busyOther: Boolean,
     accent: Color,
     onDownload: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onToggleEnabled: ((Boolean) -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
+    val active = installed && enabled
     Surface(
         color = colors.surface900,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (installed) Color(0xFF22C55E).copy(alpha = 0.55f) else colors.borderSubtle),
+        border = BorderStroke(1.dp, if (active) Color(0xFF22C55E).copy(alpha = 0.55f) else colors.borderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = pack.displayName,
-                    color = colors.textPrimary,
+                    text = if (installed && !enabled) "${pack.displayName} (Đã tắt)" else pack.displayName,
+                    color = if (installed && !enabled) colors.textSecondary else colors.textPrimary,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -264,6 +270,13 @@ private fun VoicePackRow(
                 )
             }
             if (installed) {
+                if (onToggleEnabled != null) {
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = onToggleEnabled,
+                        colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = colors.onAccent)
+                    )
+                }
                 OutlinedButton(
                     onClick = onDelete,
                     border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.55f)),

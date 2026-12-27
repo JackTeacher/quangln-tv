@@ -74,7 +74,7 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         vadScorer: ((ShortArray) -> Float)? = null,
         onStreamPcmFrame: ((ShortArray) -> Unit)? = null
     ) {
-        val clampedMax = maxChunkMs.coerceIn(1_600L, 4_500L)
+        val clampedMax = maxChunkMs.coerceIn(1_200L, 4_500L)
         val wasEnabled = this.captureEnabled
         this.maxChunkMs = clampedMax
         this.vocalBoostEnabled = vocalBoostEnabled
@@ -328,12 +328,12 @@ class LiveAudioTapProcessor : BaseAudioProcessor() {
         private const val FRAME_DURATION_MS = 20L
         private const val FRAME_SAMPLES = 320 // 20ms @ 16kHz
         private const val SILERO_FRAME_SAMPLES = 512 // 32ms @ 16kHz
-        private const val STREAM_EMIT_SAMPLES = 5_120 // 320ms @ 16kHz for Streaming Zipformer
+        private const val STREAM_EMIT_SAMPLES = 3_840 // ~240ms @ 16kHz for Streaming Zipformer
         private const val PRE_ROLL_FRAMES = 10 // ~200ms pre-roll
         private const val OVERLAP_TAIL_SAMPLES = 1_920 // 120ms overlap after valley split
-        private const val MIN_SPEECH_TO_FLUSH_MS = 640L
-        private const val ENDPOINT_SILENCE_MS = 260L
-        private const val MIN_EMIT_WAV_MS = 480L
+        private const val MIN_SPEECH_TO_FLUSH_MS = 420L
+        private const val ENDPOINT_SILENCE_MS = 180L
+        private const val MIN_EMIT_WAV_MS = 360L
         private const val MAX_BUFFER_SAMPLES = 16_000 * 6
 
         /**
