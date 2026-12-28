@@ -120,7 +120,87 @@ class ChannelRepository(private val context: Context) {
         }
     }
 
-    suspend fun importM3uUrl(m3uUrl: String, ispTag: String = ""): Result<List<Channel>> = withContext(Dispatchers.IO) {
+    fun parseImportedChannelsContent(
+        rawText: String,
+        defaultGroup: String = "Cá nhân",
+        ispTag: String = "",
+        sourceId: String = "",
+        isAdult18Plus: Boolean = false
+    ): Result<List<Channel>> = runCatching {
+        val trimmed = rawText.trim().removePrefix("\uFEFF")
+        require(trimmed.isNotEmpty()) { "Nội dung file hoặc danh sách rỗng" }
+        val cleanSourceId = sourceId.trim()
+        val cleanTag = ispTag.trim().lowercase()
+
+        val parsed = when {
+            trimmed.startsWith("{") -> {
+                val payload = json.decodeFromString<PlaylistPayload>(trimmed)
+                payload.channels.mapIndexed { idx, ch ->
+                    val baseId = ch.id.ifBlank { M3uParser.slugify(ch.name.ifBlank { "ch_$idx" }) }
+                    val finalId = if (cleanSourceId.isNotEmpty()) "${cleanSourceId.take(16)}_$baseId" else baseId
+                    ch.copy(
+                        id = finalId,
+                        group = M3uParser.localizeGroupToVietnamese(ch.group, fallback = defaultGroup),
+                        ageRating = if (isAdult18Plus) "18+" else ch.ageRating,
+                        sourceId = cleanSourceId,
+                        streams = if (cleanTag.isNotEmpty()) {
+                            ch.streams.map { st ->
+                                st.copy(ispTags = (st.ispTags + cleanTag).distinct())
+                            }
+                        } else {
+                            ch.streams
+                        }
+                    )
+                }
+            }
+            trimmed.startsWith("[") -> {
+                val list = json.decodeFromString<List<Channel>>(trimmed)
+                list.mapIndexed { idx, ch ->
+                    val baseId = ch.id.ifBlank { M3uParser.slugify(ch.name.ifBlank { "ch_$idx" }) }
+                    val finalId = if (cleanSourceId.isNotEmpty()) "${cleanSourceId.take(16)}_$baseId" else baseId
+                    ch.copy(
+                        id = finalId,
+                        group = M3uParser.localizeGroupToVietnamese(ch.group, fallback = defaultGroup),
+                        ageRating = if (isAdult18Plus) "18+" else ch.ageRating,
+                        sourceId = cleanSourceId,
+                        streams = if (cleanTag.isNotEmpty()) {
+                            ch.streams.map { st ->
+                                st.copy(ispTags = (st.ispTags + cleanTag).distinct())
+                            }
+                        } else {
+                            ch.streams
+                        }
+                    )
+                }
+            }
+            else -> {
+                val m3u = M3uParser.parsePlaylist(
+                    content = trimmed,
+                    defaultGroup = defaultGroup,
+                    ispTag = cleanTag,
+                    sourceId = cleanSourceId,
+                    isAdult18Plus = isAdult18Plus
+                )
+                if (m3u.isNotEmpty()) m3u
+                else M3uParser.parseRawUrlLines(
+                    content = trimmed,
+                    defaultGroup = defaultGroup,
+                    ispTag = cleanTag,
+                    sourceId = cleanSourceId,
+                    isAdult18Plus = isAdult18Plus
+                )
+            }
+        }
+        if (parsed.isEmpty()) error("Không tìm thấy kênh hợp lệ (.m3u / .m3u8 / .json)")
+        parsed
+    }
+
+    suspend fun importM3uUrl(
+        m3uUrl: String,
+        ispTag: String = "",
+        sourceId: String = "",
+        isAdult18Plus: Boolean = false
+    ): Result<List<Channel>> = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
                 .url(m3uUrl.trim())
@@ -129,9 +209,13 @@ class ChannelRepository(private val context: Context) {
             httpClient.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) error("HTTP ${resp.code}")
                 val body = resp.body?.string().orEmpty()
-                val parsed = M3uParser.parsePlaylist(body, defaultGroup = "Cá nhân", ispTag = ispTag)
-                if (parsed.isEmpty()) error("Không tìm thấy kênh #EXTINF hợp lệ")
-                parsed
+                parseImportedChannelsContent(
+                    rawText = body,
+                    defaultGroup = "Cá nhân",
+                    ispTag = ispTag,
+                    sourceId = sourceId,
+                    isAdult18Plus = isAdult18Plus
+                ).getOrThrow()
             }
         }
     }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -30,7 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -58,7 +63,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -1090,25 +1097,29 @@ internal fun MobileVodPaginationBar(
     val colors = LocalQuanglnColors.current
     var showJumpDialog by remember { mutableStateOf(false) }
     var jumpInput by remember(currentPage) { mutableStateOf(currentPage.toString()) }
+    val isWide = LocalConfiguration.current.screenWidthDp >= 520
+    val maxWindow = if (isWide) 5 else 3
+    val half = maxWindow / 2
 
-    val startPage = (currentPage - 2).coerceAtLeast(1)
-    val endPage = (startPage + 4).coerceAtMost(safeCount)
-    val adjustedStart = (endPage - 4).coerceAtLeast(1)
+    val startPage = (currentPage - half).coerceAtLeast(1)
+    val endPage = (startPage + maxWindow - 1).coerceAtMost(safeCount)
+    val adjustedStart = (endPage - maxWindow + 1).coerceAtLeast(1)
     val pages = (adjustedStart..endPage).toList()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            MobilePageNavButton("«", currentPage > 1 && !loading) { onSelectPage(1) }
-            MobilePageNavButton("‹", currentPage > 1 && !loading) { onSelectPage(currentPage - 1) }
+            MobilePageIconButton(Icons.Rounded.KeyboardDoubleArrowLeft, "Trang đầu", currentPage > 1 && !loading) { onSelectPage(1) }
+            MobilePageIconButton(Icons.Rounded.ChevronLeft, "Trang trước", currentPage > 1 && !loading) { onSelectPage(currentPage - 1) }
             pages.forEach { p ->
                 val active = p == currentPage
                 Surface(
@@ -1116,20 +1127,28 @@ internal fun MobileVodPaginationBar(
                     enabled = !loading,
                     color = if (active) accent else colors.surface900,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+                    border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle),
+                    modifier = Modifier
+                        .height(36.dp)
+                        .widthIn(min = 36.dp)
                 ) {
-                    Text(
-                        text = "$p",
-                        color = if (active) colors.onAccent else colors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 9.dp)
+                    ) {
+                        Text(
+                            text = "$p",
+                            color = if (active) colors.onAccent else colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
-            MobilePageNavButton("›", currentPage < safeCount && !loading) { onSelectPage(currentPage + 1) }
-            MobilePageNavButton("»", currentPage < safeCount && !loading) { onSelectPage(safeCount) }
+            MobilePageIconButton(Icons.Rounded.ChevronRight, "Trang sau", currentPage < safeCount && !loading) { onSelectPage(currentPage + 1) }
+            MobilePageIconButton(Icons.Rounded.KeyboardDoubleArrowRight, "Trang cuối", currentPage < safeCount && !loading) { onSelectPage(safeCount) }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1142,9 +1161,11 @@ internal fun MobileVodPaginationBar(
                 text = "Trang $currentPage / $safeCount • $itemCount phim",
                 color = colors.textSecondary,
                 fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false
             )
-            if (safeCount > 5) {
+            if (safeCount > maxWindow) {
                 Surface(
                     onClick = {
                         jumpInput = currentPage.toString()
@@ -1212,22 +1233,29 @@ internal fun MobileVodPaginationBar(
 }
 
 @Composable
-private fun MobilePageNavButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun MobilePageIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
     val colors = LocalQuanglnColors.current
     Surface(
         onClick = onClick,
         enabled = enabled,
         color = colors.surface900,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (enabled) colors.borderSubtle else colors.borderSubtle.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, if (enabled) colors.borderSubtle else colors.borderSubtle.copy(alpha = 0.35f)),
+        modifier = Modifier.size(36.dp)
     ) {
-        Text(
-            text = label,
-            color = if (enabled) colors.textPrimary else colors.textSecondary.copy(alpha = 0.4f),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) colors.textPrimary else colors.textSecondary.copy(alpha = 0.35f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 

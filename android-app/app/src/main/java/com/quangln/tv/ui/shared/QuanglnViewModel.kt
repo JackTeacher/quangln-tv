@@ -11,6 +11,7 @@ import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ChannelHealth
 import com.quangln.tv.core.data.ChannelRepository
 import com.quangln.tv.core.data.CompanionSyncPayload
+import com.quangln.tv.core.data.CustomChannelSource
 import com.quangln.tv.core.data.DiagnosticLog
 import com.quangln.tv.core.data.DvrRecord
 import com.quangln.tv.core.data.EpgProgram
@@ -298,12 +299,32 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings.defaultProfiles().first())
 
     val allChannels: StateFlow<List<Channel>> = combine(_baseChannels, settings) { base, prefs ->
+        val disabledSourceIds = prefs.customChannelSources
+            .asSequence()
+            .filterNot { it.enabled }
+            .map { it.id }
+            .toSet()
+        val adultSourceIds = prefs.customChannelSources
+            .asSequence()
+            .filter { it.isAdult18Plus }
+            .map { it.id }
+            .toSet()
         val custom = prefs.customChannels
+            .filterNot { it.sourceId.isNotEmpty() && it.sourceId in disabledSourceIds }
+            .map { ch ->
+                if (ch.sourceId.isNotEmpty() && ch.sourceId in adultSourceIds && !ch.isAdult18Plus) {
+                    ch.copy(ageRating = "18+")
+                } else ch
+            }
         val isKidsActive = prefs.profiles.firstOrNull { it.id == prefs.activeProfileId }?.resolvedMode == ProfileMode.KIDS
         val merged = (custom + base).distinctBy { it.id }.map { ch ->
             ch.copy(locked = ch.locked || ch.id in prefs.lockedChannelIds)
         }
-        if (isKidsActive) merged.filterNot { it.isMature16Plus } else merged
+        when {
+            isKidsActive -> merged.filterNot { it.isMatureOrAdult }
+            !prefs.vodShowAdultContent -> merged.filterNot { it.isAdult18Plus }
+            else -> merged
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val filteredChannels: StateFlow<List<Channel>> = combine(
@@ -329,7 +350,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val isKidsActive = activeProf?.resolvedMode == ProfileMode.KIDS
         val base = channels.filter { ch ->
             val kidsOk = !isKidsActive || (
-                !ch.locked && !ch.isMature16Plus && (
+                !ch.locked && !ch.isMatureOrAdult && (
                     ch.group.equals("Thiếu nhi", ignoreCase = true) ||
                         ch.group.equals("Hoạt hình", ignoreCase = true) ||
                         ch.group.equals("Giáo dục", ignoreCase = true) ||
@@ -342,6 +363,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 "Tất cả" -> true
                 "★ Yêu thích" -> ch.id in prefs.favoriteIds
                 "Vừa xem" -> ch.id in recentIds
+                "Nội dung 18+" -> ch.isAdult18Plus
                 "Giải trí 16+" -> ch.isMature16Plus
                 else -> ch.group == group
             }
@@ -626,8 +648,12 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val activeModeCheck = settings.value.profiles
             .firstOrNull { it.id == settings.value.activeProfileId }
             ?.resolvedMode ?: ProfileMode.STANDARD
-        if (activeModeCheck == ProfileMode.KIDS && channel.isMature16Plus) {
-            showToast("Kênh 16+ bị ẩn trên Hồ sơ Trẻ em")
+        if (activeModeCheck == ProfileMode.KIDS && channel.isMatureOrAdult) {
+            showToast("Kênh ${channel.ageBadgeLabel} bị ẩn trên Hồ sơ Trẻ em")
+            return
+        }
+        if (!settings.value.vodShowAdultContent && channel.isAdult18Plus) {
+            showToast("Kênh 18+ đang bị ẩn — bật Hiển thị nội dung 18+ để xem")
             return
         }
         if (channel.locked && !_pinUnlockedSession.value) {
@@ -1755,6 +1781,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         val merged = (payload.customChannels + settings.value.customChannels).distinctBy { it.id }
                         preferences.saveCustomChannels(merged)
                     }
+                    if (payload.customChannelSources.isNotEmpty()) {
+                        val mergedSrc = (payload.customChannelSources + settings.value.customChannelSources).distinctBy { it.id }
+                        preferences.saveCustomChannelSources(mergedSrc)
+                    }
                     payload.seniorMode?.let { preferences.setSeniorMode(it) }
                     payload.themeModeId?.let { preferences.setThemeMode(ThemeMode.fromId(it)) }
                     if (payload.profiles.isNotEmpty()) {
@@ -1918,6 +1948,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             favoriteIds = s.favoriteIds.toList(),
             parentalPin = s.parentalPin,
             customChannels = s.customChannels,
+            customChannelSources = s.customChannelSources,
             seniorMode = s.seniorMode,
             themeModeId = s.themeMode.id,
             profiles = s.profiles,
@@ -2096,33 +2127,200 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         group: String,
         referer: String,
         userAgent: String,
-        ispTag: String = ""
+        ispTag: String = "",
+        isAdult18Plus: Boolean = false
     ) {
         if (name.isBlank() || url.isBlank()) {
             showToast("Vui lòng nhập Tên kênh và URL luồng")
             return
         }
-        val customCh = M3uParser.createSingleCustomChannel(name, url, group, referer, userAgent, ispTag)
+        val customCh = M3uParser.createSingleCustomChannel(name, url, group, referer, userAgent, ispTag, isAdult18Plus)
         viewModelScope.launch {
             val updated = listOf(customCh) + settings.value.customChannels
             preferences.saveCustomChannels(updated)
-            selectChannel(customCh)
-            coordinator.appendLog(LogLevel.OK, "[Custom Source] Đã thêm kênh ${customCh.name}")
-            showToast("Đã thêm & phát ngay: ${customCh.name}")
+            val hide18 = isAdult18Plus && !settings.value.vodShowAdultContent
+            if (!hide18) {
+                selectChannel(customCh)
+            }
+            coordinator.appendLog(LogLevel.OK, "[Custom Source] Đã thêm kênh ${customCh.name}${if (isAdult18Plus) " [18+]" else ""}")
+            showToast(
+                if (hide18) "Đã thêm kênh 18+: ${customCh.name} (bật 18+ để xem)"
+                else "Đã thêm & phát ngay: ${customCh.name}"
+            )
         }
     }
 
-    fun importM3uFromUrl(m3uUrl: String, ispTag: String = "") {
-        if (m3uUrl.isBlank()) return
+    fun importM3uFromUrl(
+        m3uUrl: String,
+        ispTag: String = "",
+        sourceName: String = "",
+        isAdult18Plus: Boolean = false
+    ) {
+        val cleanUrl = m3uUrl.trim()
+        if (cleanUrl.isBlank()) {
+            showToast("Vui lòng nhập đường dẫn (.m3u / .m3u8 / .json)")
+            return
+        }
         viewModelScope.launch {
-            channelRepo.importM3uUrl(m3uUrl, ispTag).onSuccess { parsed ->
-                val merged = (parsed + settings.value.customChannels).distinctBy { it.id }
-                preferences.saveCustomChannels(merged)
-                coordinator.appendLog(LogLevel.OK, "[M3U Import] Đã nhập ${parsed.size} kênh từ M3U cá nhân.")
-                showToast("Đã nhập ${parsed.size} kênh từ M3U")
+            val curSources = settings.value.customChannelSources
+            val normUrl = cleanUrl.lowercase(Locale.US)
+            val existing = curSources.firstOrNull { it.kind == "url" && it.url.trim().lowercase(Locale.US) == normUrl }
+            val srcId = existing?.id ?: "csrc_${System.currentTimeMillis()}"
+            val effectiveAdult = existing?.isAdult18Plus ?: isAdult18Plus
+            val effectiveName = sourceName.trim().ifBlank {
+                existing?.name?.ifBlank { "" }.orEmpty().ifBlank {
+                    cleanUrl.substringAfterLast('/').substringBefore('?').ifBlank { "Danh sách Link" }.take(36)
+                }
+            }
+            channelRepo.importM3uUrl(cleanUrl, ispTag, srcId, effectiveAdult).onSuccess { parsed ->
+                val curChannels = settings.value.customChannels.filterNot { it.sourceId == srcId }
+                val mergedChannels = (parsed + curChannels).distinctBy { it.id }
+                val srcRecord = CustomChannelSource(
+                    id = srcId,
+                    name = effectiveName,
+                    kind = "url",
+                    url = cleanUrl,
+                    ispTag = ispTag.trim().lowercase(Locale.US),
+                    isAdult18Plus = effectiveAdult,
+                    enabled = existing?.enabled ?: true,
+                    channelCount = parsed.size,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+                val mergedSources = listOf(srcRecord) + curSources.filterNot { it.id == srcId }
+                preferences.saveCustomChannelsAndSources(mergedChannels, mergedSources)
+                coordinator.appendLog(LogLevel.OK, "[M3U Import] Đã nhập ${parsed.size} kênh từ $effectiveName${if (effectiveAdult) " [18+]" else ""}.")
+                val suffix = if (effectiveAdult && !settings.value.vodShowAdultContent) " [18+ • bật Chế độ 18+ để xem]" else if (effectiveAdult) " [18+]" else ""
+                showToast("Đã nhập ${parsed.size} kênh từ Link$suffix")
             }.onFailure { err ->
                 showToast("Lỗi nhập M3U: ${err.message}")
             }
+        }
+    }
+
+    fun importM3uFromFileContent(
+        fileName: String,
+        content: String,
+        sourceName: String = "",
+        ispTag: String = "",
+        isAdult18Plus: Boolean = false
+    ) {
+        if (content.isBlank()) {
+            showToast("File được chọn không có nội dung")
+            return
+        }
+        viewModelScope.launch {
+            val srcId = "cfile_${System.currentTimeMillis()}"
+            val resolvedName = sourceName.trim().ifBlank {
+                fileName.substringBeforeLast('.').ifBlank { "Danh sách File" }.take(36)
+            }
+            val parsedRes = withContext(Dispatchers.IO) {
+                channelRepo.parseImportedChannelsContent(
+                    rawText = content,
+                    defaultGroup = "Cá nhân",
+                    ispTag = ispTag,
+                    sourceId = srcId,
+                    isAdult18Plus = isAdult18Plus
+                )
+            }
+            parsedRes.onSuccess { parsed ->
+                val mergedChannels = (parsed + settings.value.customChannels).distinctBy { it.id }
+                val srcRecord = CustomChannelSource(
+                    id = srcId,
+                    name = resolvedName,
+                    kind = "file",
+                    fileName = fileName.trim(),
+                    ispTag = ispTag.trim().lowercase(Locale.US),
+                    isAdult18Plus = isAdult18Plus,
+                    enabled = true,
+                    channelCount = parsed.size,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+                val mergedSources = listOf(srcRecord) + settings.value.customChannelSources
+                preferences.saveCustomChannelsAndSources(mergedChannels, mergedSources)
+                coordinator.appendLog(LogLevel.OK, "[File Import] Đã nhập ${parsed.size} kênh từ $fileName${if (isAdult18Plus) " [18+]" else ""}.")
+                val suffix = if (isAdult18Plus && !settings.value.vodShowAdultContent) " [18+ • bật Chế độ 18+ để xem]" else if (isAdult18Plus) " [18+]" else ""
+                showToast("Đã nhập ${parsed.size} kênh từ File$suffix")
+            }.onFailure { err ->
+                showToast("Lỗi đọc file kênh: ${err.message}")
+            }
+        }
+    }
+
+    fun toggleCustomChannelSourceEnabled(sourceId: String) {
+        val cur = settings.value.customChannelSources
+        val target = cur.firstOrNull { it.id == sourceId } ?: return
+        val nextEnabled = !target.enabled
+        val updated = cur.map { if (it.id == sourceId) it.copy(enabled = nextEnabled, updatedAtMs = System.currentTimeMillis()) else it }
+        viewModelScope.launch {
+            preferences.saveCustomChannelSources(updated)
+            showToast(if (nextEnabled) "Đã bật nguồn \"${target.name}\"" else "Đã tắt nguồn \"${target.name}\"")
+        }
+    }
+
+    fun toggleCustomChannelSourceAdult(sourceId: String) {
+        val curSources = settings.value.customChannelSources
+        val target = curSources.firstOrNull { it.id == sourceId } ?: return
+        val nextAdult = !target.isAdult18Plus
+        val updatedSources = curSources.map {
+            if (it.id == sourceId) it.copy(isAdult18Plus = nextAdult, updatedAtMs = System.currentTimeMillis()) else it
+        }
+        val updatedChannels = settings.value.customChannels.map { ch ->
+            if (ch.sourceId == sourceId) ch.copy(ageRating = if (nextAdult) "18+" else "") else ch
+        }
+        viewModelScope.launch {
+            preferences.saveCustomChannelsAndSources(updatedChannels, updatedSources)
+            showToast(
+                if (nextAdult) "Đã gắn 18+ cho \"${target.name}\" (${target.channelCount} kênh)"
+                else "Đã gỡ nhãn 18+ cho \"${target.name}\""
+            )
+        }
+    }
+
+    fun refreshCustomChannelSource(sourceId: String) {
+        val src = settings.value.customChannelSources.firstOrNull { it.id == sourceId } ?: return
+        if (src.kind != "url" || src.url.isBlank()) {
+            showToast("Nguồn File không hỗ trợ tải lại tự động")
+            return
+        }
+        importM3uFromUrl(
+            m3uUrl = src.url,
+            ispTag = src.ispTag,
+            sourceName = src.name,
+            isAdult18Plus = src.isAdult18Plus
+        )
+    }
+
+    fun deleteCustomChannelSource(sourceId: String) {
+        val curSources = settings.value.customChannelSources
+        val target = curSources.firstOrNull { it.id == sourceId } ?: return
+        val updatedSources = curSources.filterNot { it.id == sourceId }
+        val updatedChannels = settings.value.customChannels.filterNot { it.sourceId == sourceId }
+        viewModelScope.launch {
+            preferences.saveCustomChannelsAndSources(updatedChannels, updatedSources)
+            showToast("Đã xóa nguồn \"${target.name}\"")
+        }
+    }
+
+    fun toggleCustomChannelAdult(channelId: String) {
+        val cur = settings.value.customChannels
+        val target = cur.firstOrNull { it.id == channelId } ?: return
+        val nextAdult = !target.isAdult18Plus
+        val updated = cur.map {
+            if (it.id == channelId) it.copy(ageRating = if (nextAdult) "18+" else "") else it
+        }
+        viewModelScope.launch {
+            preferences.saveCustomChannels(updated)
+            showToast(if (nextAdult) "Đã gắn 18+ cho kênh \"${target.name}\"" else "Đã gỡ nhãn 18+ cho \"${target.name}\"")
+        }
+    }
+
+    fun deleteCustomChannel(channelId: String) {
+        val cur = settings.value.customChannels
+        val target = cur.firstOrNull { it.id == channelId } ?: return
+        val updated = cur.filterNot { it.id == channelId }
+        viewModelScope.launch {
+            preferences.saveCustomChannels(updated)
+            showToast("Đã xóa kênh \"${target.name}\"")
         }
     }
 
@@ -3538,6 +3736,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 favoriteIds = local.favoriteIds.toList(),
                 parentalPin = local.parentalPin,
                 customChannels = local.customChannels,
+                customChannelSources = local.customChannelSources,
                 seniorMode = local.seniorMode,
                 themeModeId = local.themeMode.id,
                 profiles = local.profiles,
@@ -3553,6 +3752,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
         val mergedFavs = (local.favoriteIds + remote.favoriteIds).toList()
         val mergedCustom = (local.customChannels + remote.customChannels).distinctBy { it.id }
+        val mergedChannelSources = (local.customChannelSources + remote.customChannelSources)
+            .sortedByDescending { it.updatedAtMs }
+            .distinctBy { it.id }
         val (mergedProfiles, mergedDeleted) = CloudSyncMergeUtils.mergeProfiles(
             localProfiles = local.profiles,
             localDeletedIds = local.deletedProfileIds,
@@ -3567,6 +3769,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             favoriteIds = mergedFavs,
             parentalPin = local.parentalPin.ifBlank { remote.parentalPin },
             customChannels = mergedCustom,
+            customChannelSources = mergedChannelSources,
             seniorMode = local.seniorMode,
             themeModeId = local.themeMode.id,
             profiles = mergedProfiles.ifEmpty { local.profiles },
@@ -3584,6 +3787,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     private suspend fun applyCloudPayloadLocally(payload: CompanionSyncPayload) {
         if (payload.favoriteIds.isNotEmpty()) preferences.setFavorites(payload.favoriteIds.toSet())
         if (payload.customChannels.isNotEmpty()) preferences.saveCustomChannels(payload.customChannels)
+        if (payload.customChannelSources.isNotEmpty()) preferences.saveCustomChannelSources(payload.customChannelSources)
         if (payload.profiles.isNotEmpty()) {
             preferences.saveProfiles(payload.profiles)
             val activeId = settings.value.activeProfileId

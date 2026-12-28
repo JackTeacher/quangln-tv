@@ -43,6 +43,7 @@ data class UserSettings(
     val playlistUrl: String = DEFAULT_PLAYLIST_URL,
     val cachedWeather: WeatherInfo? = null,
     val customChannels: List<Channel> = emptyList(),
+    val customChannelSources: List<CustomChannelSource> = emptyList(),
     val notes: List<QuickNote> = emptyList(),
     val reminders: List<ProgramReminder> = emptyList(),
     val dvrRecords: List<DvrRecord> = emptyList(),
@@ -172,6 +173,7 @@ class AppPreferences(private val context: Context) {
         val PLAYLIST_URL = stringPreferencesKey("playlist_url")
         val CACHED_WEATHER_JSON = stringPreferencesKey("cached_weather_json")
         val CUSTOM_CHANNELS = stringPreferencesKey("custom_channels_json")
+        val CUSTOM_CHANNEL_SOURCES = stringPreferencesKey("custom_channel_sources")
         val NOTES = stringPreferencesKey("quick_notes_json")
         val REMINDERS = stringPreferencesKey("reminders_json")
         val DVR_RECORDS = stringPreferencesKey("dvr_records_json")
@@ -258,6 +260,7 @@ class AppPreferences(private val context: Context) {
                         runCatching { json.decodeFromString<WeatherInfo>(raw) }.getOrNull()
                     },
                     customChannels = decodeList(prefs[Keys.CUSTOM_CHANNELS]),
+                    customChannelSources = decodeList(prefs[Keys.CUSTOM_CHANNEL_SOURCES]),
                     notes = decodeList(prefs[Keys.NOTES]),
                     reminders = decodeList(prefs[Keys.REMINDERS]),
                     dvrRecords = decodeList(prefs[Keys.DVR_RECORDS]),
@@ -378,6 +381,19 @@ class AppPreferences(private val context: Context) {
     suspend fun saveCustomChannels(channels: List<Channel>) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(channels)
+        }
+    }
+
+    suspend fun saveCustomChannelSources(sources: List<CustomChannelSource>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_CHANNEL_SOURCES] = json.encodeToString(sources)
+        }
+    }
+
+    suspend fun saveCustomChannelsAndSources(channels: List<Channel>, sources: List<CustomChannelSource>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(channels)
+            prefs[Keys.CUSTOM_CHANNEL_SOURCES] = json.encodeToString(sources)
         }
     }
 

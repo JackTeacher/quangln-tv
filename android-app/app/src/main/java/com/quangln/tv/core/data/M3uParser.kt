@@ -16,12 +16,15 @@ object M3uParser {
     fun parsePlaylist(
         content: String,
         defaultGroup: String = "Cá nhân",
-        ispTag: String = ""
+        ispTag: String = "",
+        sourceId: String = "",
+        isAdult18Plus: Boolean = false
     ): List<Channel> {
         val grouped = linkedMapOf<String, Channel>()
         var currentAttrs = emptyMap<String, String>()
         var currentName = ""
         val currentHeaders = mutableMapOf<String, String>()
+        val cleanSourceId = sourceId.trim()
 
         content.lineSequence().forEach { rawLine ->
             val line = rawLine.trim()
@@ -58,7 +61,8 @@ object M3uParser {
                             val mergedHeaders = LinkedHashMap(currentHeaders).apply {
                                 putAll(pipeHeaders)
                             }
-                            val id = slugify(currentAttrs["tvg-id"].orEmpty().ifBlank { currentName })
+                            val baseId = slugify(currentAttrs["tvg-id"].orEmpty().ifBlank { currentName })
+                            val id = if (cleanSourceId.isNotEmpty()) "${cleanSourceId.take(16)}_$baseId" else baseId
                             val rawGroup = currentAttrs["group-title"]
                                 ?.split(";")
                                 ?.firstOrNull()
@@ -90,6 +94,7 @@ object M3uParser {
                                 ispTags = tags,
                                 lanOnly = isLan
                             )
+                            val resolvedAge = if (isAdult18Plus) "18+" else currentAttrs["age-rating"].orEmpty()
                             val existing = grouped[id]
                             if (existing == null) {
                                 grouped[id] = Channel(
@@ -101,10 +106,15 @@ object M3uParser {
                                     epgId = currentAttrs["tvg-id"].orEmpty(),
                                     color = palette[kotlin.math.abs(id.hashCode()) % palette.size],
                                     logo = currentAttrs["tvg-logo"].orEmpty(),
+                                    ageRating = resolvedAge,
+                                    sourceId = cleanSourceId,
                                     streams = listOf(stream)
                                 )
                             } else {
-                                grouped[id] = existing.copy(streams = existing.streams + stream)
+                                grouped[id] = existing.copy(
+                                    ageRating = if (isAdult18Plus) "18+" else existing.ageRating,
+                                    streams = existing.streams + stream
+                                )
                             }
                         }
                     }
@@ -117,13 +127,77 @@ object M3uParser {
         return grouped.values.toList()
     }
 
+    fun parseRawUrlLines(
+        content: String,
+        defaultGroup: String = "Cá nhân",
+        ispTag: String = "",
+        sourceId: String = "",
+        isAdult18Plus: Boolean = false
+    ): List<Channel> {
+        val cleanSourceId = sourceId.trim()
+        val result = ArrayList<Channel>()
+        val seen = HashSet<String>()
+        var idx = 0
+        content.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEach
+            val (cleanUrl, pipeHeaders) = parseInlinePipeHeaders(line)
+            if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) return@forEach
+            if (!seen.add(cleanUrl)) return@forEach
+            idx++
+            val hostLabel = runCatching {
+                URI(cleanUrl).path.orEmpty().substringAfterLast('/').substringBefore('.').trim()
+            }.getOrDefault("").ifBlank { "Kênh $idx" }
+            val idBase = slugify("${hostLabel}_$idx")
+            val id = if (cleanSourceId.isNotEmpty()) "${cleanSourceId.take(16)}_$idBase" else "raw_$idBase"
+            val isYt = isYouTubeUrl(cleanUrl)
+            val isTs = isMpegTsUrl(cleanUrl)
+            val isLan = isPrivateLanUrl(cleanUrl)
+            val cleanTag = ispTag.trim().lowercase()
+            val tags = buildList {
+                if (cleanTag.isNotEmpty()) add(cleanTag)
+                if (isLan && "home_lan" !in this) add("home_lan")
+            }
+            result.add(
+                Channel(
+                    id = id,
+                    name = hostLabel.replace('_', ' ').replace('-', ' ').trim().ifBlank { "Kênh $idx" },
+                    short = makeShort(hostLabel),
+                    group = defaultGroup,
+                    quality = "1080p",
+                    color = palette[kotlin.math.abs(id.hashCode()) % palette.size],
+                    ageRating = if (isAdult18Plus) "18+" else "",
+                    sourceId = cleanSourceId,
+                    catchup = false,
+                    streams = listOf(
+                        StreamSource(
+                            type = when {
+                                isYt -> "youtube"
+                                isTs -> "mpegts"
+                                else -> "hls"
+                            },
+                            label = if (isYt) "YouTube Live" else if (isTs) "MPEG-TS Direct" else "M3U Stream",
+                            url = cleanUrl,
+                            headers = pipeHeaders,
+                            latencyMs = 45,
+                            ispTags = tags,
+                            lanOnly = isLan
+                        )
+                    )
+                )
+            )
+        }
+        return result
+    }
+
     fun createSingleCustomChannel(
         name: String,
         rawUrl: String,
         group: String,
         referer: String = "",
         userAgent: String = "",
-        ispTag: String = ""
+        ispTag: String = "",
+        isAdult18Plus: Boolean = false
     ): Channel {
         val (cleanUrl, pipeHeaders) = parseInlinePipeHeaders(rawUrl.trim())
         val headers = LinkedHashMap(pipeHeaders)
@@ -146,6 +220,7 @@ object M3uParser {
             group = localizeGroupToVietnamese(group, fallback = "Cá nhân"),
             quality = "1080p",
             color = "#0891B2",
+            ageRating = if (isAdult18Plus) "18+" else "",
             catchup = false,
             streams = listOf(
                 StreamSource(
@@ -268,7 +343,7 @@ object M3uParser {
         return normalized.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "").lowercase()
     }
 
-    private fun slugify(input: String): String {
+    internal fun slugify(input: String): String {
         val norm = normalizeVietnamese(input)
         return norm.replace(Regex("[^a-z0-9]+"), "").take(24).ifBlank { "custom" }
     }

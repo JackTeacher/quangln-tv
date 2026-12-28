@@ -104,11 +104,13 @@ fun TvChannelGuideOverlay(
         val counts = allChannels.groupingBy { it.group }.eachCount()
         val favCount = allChannels.count { it.id in favoriteIds }
         val recCount = allChannels.count { it.id in recentIds }
+        val adult18Count = allChannels.count { it.isAdult18Plus }
         val matureCount = allChannels.count { it.isMature16Plus }
         buildList {
             add("Tất cả" to allChannels.size)
             add("★ Yêu thích" to favCount)
             add("Vừa xem" to recCount)
+            if (adult18Count > 0) add("Nội dung 18+" to adult18Count)
             if (matureCount > 0) add("Giải trí 16+" to matureCount)
             counts.entries.forEach { add(it.key to it.value) }
         }

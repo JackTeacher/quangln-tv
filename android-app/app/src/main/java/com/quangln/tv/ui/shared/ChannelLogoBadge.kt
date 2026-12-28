@@ -104,8 +104,8 @@ fun ChannelLogoBadge(
                     contentAlignment = Alignment.Center
                 ) {
                     imageContent()
-                    if (channel.isMature16Plus) {
-                        Mature16BadgeOverlay()
+                    if (channel.ageBadgeLabel.isNotEmpty()) {
+                        AgeRatingBadgeOverlay(label = channel.ageBadgeLabel, isAdult18 = channel.isAdult18Plus)
                     }
                 }
             }
@@ -117,8 +117,8 @@ fun ChannelLogoBadge(
                 contentAlignment = Alignment.Center
             ) {
                 imageContent()
-                if (channel.isMature16Plus) {
-                    Mature16BadgeOverlay()
+                if (channel.ageBadgeLabel.isNotEmpty()) {
+                    AgeRatingBadgeOverlay(label = channel.ageBadgeLabel, isAdult18 = channel.isAdult18Plus)
                 }
             }
         }
@@ -130,25 +130,25 @@ fun ChannelLogoBadge(
                 .border(1.dp, Color(0x38FFFFFF), shape)
         ) {
             ChannelMonogramBox(channel.displayShort, fallbackColor, height)
-            if (channel.isMature16Plus) {
-                Mature16BadgeOverlay()
+            if (channel.ageBadgeLabel.isNotEmpty()) {
+                AgeRatingBadgeOverlay(label = channel.ageBadgeLabel, isAdult18 = channel.isAdult18Plus)
             }
         }
     }
 }
 
 @Composable
-private fun BoxScope.Mature16BadgeOverlay() {
+private fun BoxScope.AgeRatingBadgeOverlay(label: String, isAdult18: Boolean) {
     Box(
         modifier = Modifier
             .align(Alignment.TopEnd)
             .padding(2.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(Color(0xE6DC2626))
+            .background(if (isAdult18) Color(0xF0E11D48) else Color(0xE6DC2626))
             .padding(horizontal = 3.5.dp, vertical = 0.5.dp)
     ) {
         Text(
-            text = "16+",
+            text = label,
             color = Color.White,
             fontSize = 7.5.sp,
             fontWeight = FontWeight.ExtraBold,

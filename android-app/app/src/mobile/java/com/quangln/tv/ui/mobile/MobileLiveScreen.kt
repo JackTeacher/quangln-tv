@@ -2107,11 +2107,13 @@ private fun MobilePortraitChannelBrowser(
     val isScanningHealth by viewModel.isScanningHealth.collectAsStateWithLifecycle()
 
     val groups = remember(allChannels) {
+        val hasAdult18 = allChannels.any { it.isAdult18Plus }
         val hasMature = allChannels.any { it.isMature16Plus }
         buildList {
             add("Tất cả")
             add("★ Yêu thích")
             add("Vừa xem")
+            if (hasAdult18) add("Nội dung 18+")
             if (hasMature) add("Giải trí 16+")
             addAll(allChannels.map { it.group }.distinct())
         }

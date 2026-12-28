@@ -29,12 +29,26 @@ data class Channel(
     val color: String = "#0891B2",
     val logo: String = "",
     @SerialName("age_rating") val ageRating: String = "",
+    val sourceId: String = "",
     val locked: Boolean = false,
     val catchup: Boolean = true,
     val streams: List<StreamSource> = emptyList()
 ) {
+    val isAdult18Plus: Boolean
+        get() = ageRating.equals("18+", ignoreCase = true)
+
     val isMature16Plus: Boolean
         get() = ageRating.equals("16+", ignoreCase = true)
+
+    val isMatureOrAdult: Boolean
+        get() = isMature16Plus || isAdult18Plus
+
+    val ageBadgeLabel: String
+        get() = when {
+            isAdult18Plus -> "18+"
+            isMature16Plus -> "16+"
+            else -> ""
+        }
 
     val displayShort: String
         get() = short.ifBlank {
@@ -298,10 +312,25 @@ data class AppVersionInfo(
 )
 
 @Serializable
+data class CustomChannelSource(
+    val id: String,
+    val name: String,
+    val kind: String = "url", // "url" or "file"
+    val url: String = "",
+    val fileName: String = "",
+    val ispTag: String = "",
+    val isAdult18Plus: Boolean = false,
+    val enabled: Boolean = true,
+    val channelCount: Int = 0,
+    val updatedAtMs: Long = 0L
+)
+
+@Serializable
 data class CompanionSyncPayload(
     val favoriteIds: List<String> = emptyList(),
     val parentalPin: String = "",
     val customChannels: List<Channel> = emptyList(),
+    val customChannelSources: List<CustomChannelSource> = emptyList(),
     val seniorMode: Boolean? = null,
     val themeModeId: String? = null,
     val profiles: List<UserProfile> = emptyList(),

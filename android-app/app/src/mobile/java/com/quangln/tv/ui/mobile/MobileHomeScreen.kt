@@ -173,11 +173,16 @@ fun MobileHomeScreen(
     }
 
     val groupCounts = remember(allChannels) {
+        val adult18Count = allChannels.count { it.isAdult18Plus }
         val matureCount = allChannels.count { it.isMature16Plus }
         val base = allChannels.groupingBy { it.group }.eachCount().entries
             .map { it.key to it.value }
-            .filterNot { it.first == "Giải trí 16+" }
-        if (matureCount > 0) listOf("Giải trí 16+" to matureCount) + base else base
+            .filterNot { it.first == "Giải trí 16+" || it.first == "Nội dung 18+" }
+        buildList {
+            if (adult18Count > 0) add("Nội dung 18+" to adult18Count)
+            if (matureCount > 0) add("Giải trí 16+" to matureCount)
+            addAll(base)
+        }
     }
 
     val newsIntlChannels = remember(allChannels) {

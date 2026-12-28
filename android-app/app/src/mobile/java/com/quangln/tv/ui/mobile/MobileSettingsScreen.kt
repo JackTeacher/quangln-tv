@@ -114,13 +114,6 @@ fun MobileSettingsScreen(
     val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
 
     var playlistUrlInput by remember(settings.playlistUrl) { mutableStateOf(settings.playlistUrl) }
-    var customName by remember { mutableStateOf("") }
-    var customUrl by remember { mutableStateOf("") }
-    var customGroup by remember { mutableStateOf("Cá nhân") }
-    var customReferer by remember { mutableStateOf("") }
-    var customUa by remember { mutableStateOf("") }
-    var customIspTag by remember { mutableStateOf("") }
-    var m3uImportUrl by remember { mutableStateOf("") }
     var newPinInput by remember { mutableStateOf("") }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -700,131 +693,13 @@ fun MobileSettingsScreen(
             }
         }
 
-        // Add Custom M3U8 / M3U
+        // Channel Source Manager (Link / File / Single + 18+ tagging)
         item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(Icons.Rounded.AddCircleOutline, "Thêm nguồn M3U8 / YouTube / M3U")
-                    OutlinedTextField(
-                        value = customName,
-                        onValueChange = { customName = it },
-                        label = { Text("Tên kênh hiển thị") },
-                        singleLine = true,
-                        colors = fieldColors(colors),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = customUrl,
-                        onValueChange = { customUrl = it },
-                        label = { Text("URL (.m3u8 hoặc YouTube Live)") },
-                        singleLine = true,
-                        colors = fieldColors(colors),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = customGroup,
-                            onValueChange = { customGroup = it },
-                            label = { Text("Nhóm") },
-                            singleLine = true,
-                            colors = fieldColors(colors),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = customReferer,
-                            onValueChange = { customReferer = it },
-                            label = { Text("Referer Header") },
-                            singleLine = true,
-                            colors = fieldColors(colors),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    OutlinedTextField(
-                        value = customUa,
-                        onValueChange = { customUa = it },
-                        label = { Text("User-Agent Header (tùy chọn)") },
-                        singleLine = true,
-                        colors = fieldColors(colors),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Gắn nhãn nhà mạng / server cho link sắp thêm:",
-                            color = colors.textSecondary,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(
-                                "" to "Mọi mạng",
-                                "vnpt" to "VNPT",
-                                "fpt" to "FPT",
-                                "viettel" to "Viettel",
-                                "home_lan" to "LAN nhà"
-                            ).forEach { (tag, label) ->
-                                val selected = customIspTag == tag
-                                Surface(
-                                    onClick = { customIspTag = tag },
-                                    color = if (selected) colors.accent else colors.surface800,
-                                    shape = RoundedCornerShape(9.dp),
-                                    border = if (selected) null else BorderStroke(1.dp, colors.borderSubtle)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (selected) colors.onAccent else colors.textPrimary,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            viewModel.addCustomChannel(customName, customUrl, customGroup, customReferer, customUa, customIspTag)
-                            customName = ""
-                            customUrl = ""
-                            customReferer = ""
-                            customUa = ""
-                            onChannelAdded()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Thêm vào danh sách & Phát ngay", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = m3uImportUrl,
-                            onValueChange = { m3uImportUrl = it },
-                            label = { Text("Link danh sách .m3u") },
-                            singleLine = true,
-                            colors = fieldColors(colors),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(onClick = {
-                            viewModel.importM3uFromUrl(m3uImportUrl, customIspTag)
-                            m3uImportUrl = ""
-                        }) {
-                            Text("Nhập M3U", color = colors.accent, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-            }
+            MobileChannelSourceManagerCard(
+                viewModel = viewModel,
+                settings = settings,
+                onChannelAdded = onChannelAdded
+            )
         }
 
         // Parental PIN Lock Card
