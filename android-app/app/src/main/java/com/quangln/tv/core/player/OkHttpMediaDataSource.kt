@@ -32,6 +32,102 @@ object VodStreamHttpUtils {
     const val CHROME_131_MOBILE_UA =
         "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
+    const val CHROME_131_DESKTOP_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private val PROGRESSIVE_EXTENSIONS = listOf(
+        ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".flv", ".3gp", ".m4a", ".mp3"
+    )
+
+    fun isProgressiveExtension(cleanPath: String): Boolean {
+        val lower = cleanPath.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+        return PROGRESSIVE_EXTENSIONS.any { lower.endsWith(it) }
+    }
+
+    fun inferStreamTypeFromBytes(
+        headBytes: ByteArray,
+        len: Int,
+        contentType: String,
+        finalUrl: String
+    ): String {
+        val ctLower = contentType.lowercase(Locale.US)
+        val safeLen = len.coerceIn(0, headBytes.size)
+        var start = 0
+        if (safeLen >= 3 &&
+            (headBytes[0].toInt() and 0xFF) == 0xEF &&
+            (headBytes[1].toInt() and 0xFF) == 0xBB &&
+            (headBytes[2].toInt() and 0xFF) == 0xBF
+        ) {
+            start = 3
+        }
+        while (start < safeLen && (headBytes[start] == ' '.code.toByte() || headBytes[start] == '\t'.code.toByte() ||
+                headBytes[start] == '\r'.code.toByte() || headBytes[start] == '\n'.code.toByte())
+        ) {
+            start++
+        }
+        if (safeLen - start >= 7) {
+            val prefix = String(headBytes, start, 7, Charsets.US_ASCII)
+            if (prefix.equals("#EXTM3U", ignoreCase = true)) return "hls"
+        }
+        if ("mpegurl" in ctLower) return "hls"
+        if ("video/mp4" in ctLower ||
+            "video/webm" in ctLower ||
+            "video/x-matroska" in ctLower ||
+            "video/quicktime" in ctLower ||
+            "video/x-flv" in ctLower
+        ) {
+            return "mp4"
+        }
+        if (safeLen >= 8) {
+            val box = String(headBytes, 4, 4, Charsets.US_ASCII)
+            if (box == "ftyp" || box == "moov" || box == "mdat" || box == "wide") return "mp4"
+        }
+        if (safeLen >= 4 &&
+            (headBytes[0].toInt() and 0xFF) == 0x1A &&
+            (headBytes[1].toInt() and 0xFF) == 0x45 &&
+            (headBytes[2].toInt() and 0xFF) == 0xDF &&
+            (headBytes[3].toInt() and 0xFF) == 0xA3
+        ) {
+            return "mp4"
+        }
+        if (safeLen >= 4 &&
+            headBytes[0] == 'F'.code.toByte() &&
+            headBytes[1] == 'L'.code.toByte() &&
+            headBytes[2] == 'V'.code.toByte() &&
+            headBytes[3].toInt() == 1
+        ) {
+            return "mp4"
+        }
+        if (safeLen >= 12 &&
+            headBytes[0] == 'R'.code.toByte() &&
+            headBytes[1] == 'I'.code.toByte() &&
+            headBytes[2] == 'F'.code.toByte() &&
+            headBytes[3] == 'F'.code.toByte() &&
+            headBytes[8] == 'A'.code.toByte() &&
+            headBytes[9] == 'V'.code.toByte() &&
+            headBytes[10] == 'I'.code.toByte() &&
+            headBytes[11] == ' '.code.toByte()
+        ) {
+            return "mp4"
+        }
+        if (safeLen >= 189 && headBytes[0] == 0x47.toByte() && headBytes[188] == 0x47.toByte()) {
+            return "mpegts"
+        }
+        val cleanPath = finalUrl.substringBefore('?').substringBefore('#').lowercase(Locale.US)
+        return when {
+            isProgressiveExtension(cleanPath) -> "mp4"
+            cleanPath.endsWith(".m3u8") -> "hls"
+            else -> "auto"
+        }
+    }
+
+    fun nextVodTransientRetryDelayMs(attempt: Int): Long? = when (attempt) {
+        0 -> 600L
+        1 -> 1_500L
+        2 -> 2_800L
+        else -> null
+    }
+
     internal val FORBIDDEN_STREAM_HEADERS = setOf(
         "host",
         "connection",
@@ -201,6 +297,7 @@ class OkHttpMediaDataSource(
     private val defaultProperties = LinkedHashMap(defaultHeaders)
     private val requestProperties = LinkedHashMap<String, String>()
     private var dataSpec: DataSpec? = null
+    private var activeCall: Call? = null
     private var response: Response? = null
     private var responseByteStream: InputStream? = null
     private var opened: Boolean = false
@@ -242,9 +339,12 @@ class OkHttpMediaDataSource(
         transferInitializing(dataSpec)
 
         val request = buildOkHttpRequest(dataSpec)
+        val call = callFactory.newCall(request)
+        activeCall = call
         val execResponse: Response = try {
-            callFactory.newCall(request).execute()
+            call.execute()
         } catch (e: IOException) {
+            activeCall = null
             throw HttpDataSource.HttpDataSourceException.createForIOException(
                 e,
                 dataSpec,
@@ -298,6 +398,14 @@ class OkHttpMediaDataSource(
 
         var activeStream: InputStream = inputStream
         if (bytesToSkip > 0L) {
+            if (bytesToSkip > 4L * 1024L * 1024L) {
+                closeConnectionQuietly()
+                throw HttpDataSource.HttpDataSourceException(
+                    dataSpec,
+                    PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+                    HttpDataSource.HttpDataSourceException.TYPE_OPEN
+                )
+            }
             try {
                 skipFully(activeStream, bytesToSkip, dataSpec)
             } catch (e: IOException) {
@@ -366,8 +474,18 @@ class OkHttpMediaDataSource(
                         bytesToRead = rawBytes.size.toLong()
                     }
                 }
-            } else if (!isTextOrPlaylist) {
-                val peekBuf = ByteArray(4096)
+            } else if (!isTextOrPlaylist &&
+                "video/mp4" !in ctLower &&
+                "video/webm" !in ctLower &&
+                "video/x-matroska" !in ctLower &&
+                !VodStreamHttpUtils.isProgressiveExtension(pathLower)
+            ) {
+                val peekLimit = if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
+                    minOf(4096L, dataSpec.length).toInt().coerceAtLeast(0)
+                } else {
+                    4096
+                }
+                val peekBuf = ByteArray(peekLimit)
                 var peekLen = 0
                 while (peekLen < peekBuf.size) {
                     val r = try {
@@ -526,6 +644,8 @@ class OkHttpMediaDataSource(
     }
 
     private fun closeConnectionQuietly() {
+        runCatching { activeCall?.cancel() }
+        activeCall = null
         runCatching { responseByteStream?.close() }
         responseByteStream = null
         runCatching { response?.close() }
@@ -606,9 +726,13 @@ object VodHttpPlaybackRecovery {
         val origin = extractOrigin(sanitizedUrl)
         val (_, cleanedInitial) = VodStreamHttpUtils.sanitizeStreamHeaders(initialHeaders)
         val chromeUa = VodStreamHttpUtils.CHROME_131_MOBILE_UA
+        val desktopUa = VodStreamHttpUtils.CHROME_131_DESKTOP_UA
 
         val noRefHeaders = LinkedHashMap(cleanedInitial).apply {
             keys.removeAll { it.equals("Referer", ignoreCase = true) || it.equals("Origin", ignoreCase = true) }
+        }
+        val refOnlyHeaders = LinkedHashMap(cleanedInitial).apply {
+            keys.removeAll { it.equals("Origin", ignoreCase = true) }
         }
         val sameOriginHeaders = LinkedHashMap(noRefHeaders).apply {
             if (origin.isNotBlank()) {
@@ -617,7 +741,7 @@ object VodHttpPlaybackRecovery {
             }
         }
 
-        val candidates = ArrayList<Triple<Map<String, String>, String, Boolean>>(4)
+        val candidates = ArrayList<Triple<Map<String, String>, String, Boolean>>(10)
         fun addCandidate(hdrs: Map<String, String>, ua: String, useRange: Boolean) {
             val sig = Triple(LinkedHashMap(hdrs), ua, useRange)
             if (candidates.none { it == sig }) candidates.add(sig)
@@ -626,9 +750,13 @@ object VodHttpPlaybackRecovery {
         val effectiveInitialUa = initialUserAgent.ifBlank { chromeUa }
         addCandidate(cleanedInitial, effectiveInitialUa, true)
         addCandidate(cleanedInitial, chromeUa, true)
+        addCandidate(cleanedInitial, desktopUa, true)
+        addCandidate(refOnlyHeaders, chromeUa, true)
+        addCandidate(refOnlyHeaders, desktopUa, true)
         addCandidate(noRefHeaders, chromeUa, true)
+        addCandidate(noRefHeaders, desktopUa, true)
         if (origin.isNotBlank()) addCandidate(sameOriginHeaders, chromeUa, true)
-        if (failedHttpCode == 400 || failedHttpCode == 416) {
+        if (failedHttpCode in setOf(400, 405, 416)) {
             addCandidate(noRefHeaders, chromeUa, false)
         }
 
@@ -652,7 +780,8 @@ object VodHttpPlaybackRecovery {
                     val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
                     val cfMitigated = resp.header("cf-mitigated").orEmpty().lowercase(Locale.US)
                     val finalUrl = resp.request.url.toString()
-                    val headText = readHeadAscii(resp.body, 512)
+                    val headBytes = readHeadBytes(resp.body, 512)
+                    val headText = String(headBytes, Charsets.UTF_8)
                     val headLower = headText.trimStart().lowercase(Locale.US)
                     val looksHtml = "text/html" in contentType ||
                         headLower.startsWith("<!doctype") ||
@@ -664,14 +793,12 @@ object VodHttpPlaybackRecovery {
                             ProbeOutcome.UseWebView(finalUrl, "Luồng là trang phát WebView")
                         }
                         code in 200..299 -> {
-                            val isHls = "mpegurl" in contentType || headText.trimStart().startsWith("#EXTM3U")
-                            val pathLower = finalUrl.substringBefore("?").lowercase(Locale.US)
-                            val streamType = when {
-                                isHls -> "hls"
-                                "video/mp4" in contentType || "video/x-matroska" in contentType || "video/webm" in contentType ||
-                                    pathLower.endsWith(".mp4") || pathLower.endsWith(".mkv") || pathLower.endsWith(".webm") -> "mp4"
-                                else -> "auto"
-                            }
+                            val streamType = VodStreamHttpUtils.inferStreamTypeFromBytes(
+                                headBytes = headBytes,
+                                len = headBytes.size,
+                                contentType = contentType,
+                                finalUrl = finalUrl
+                            )
                             val winHeaders = LinkedHashMap(hdrs).apply {
                                 put("User-Agent", ua)
                             }
@@ -705,8 +832,8 @@ object VodHttpPlaybackRecovery {
         )
     }
 
-    private fun readHeadAscii(body: ResponseBody?, maxBytes: Int): String {
-        if (body == null) return ""
+    private fun readHeadBytes(body: ResponseBody?, maxBytes: Int): ByteArray {
+        if (body == null) return ByteArray(0)
         return runCatching {
             val ins = body.byteStream()
             val buf = ByteArray(maxBytes)
@@ -716,8 +843,8 @@ object VodHttpPlaybackRecovery {
                 if (n <= 0) break
                 total += n
             }
-            String(buf, 0, total, Charsets.UTF_8)
-        }.getOrDefault("")
+            if (total == buf.size) buf else buf.copyOf(total)
+        }.getOrDefault(ByteArray(0))
     }
 
     private fun extractOrigin(url: String): String = runCatching {

@@ -274,6 +274,7 @@ internal fun TvVodAmbientHero(
     activeSourceLabel: String,
     isFavorite: Boolean,
     accent: Color,
+    tasteBadge: String? = null,
     onOpenDetail: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
@@ -387,6 +388,22 @@ internal fun TvVodAmbientHero(
                             )
                         }
                     }
+                    if (!tasteBadge.isNullOrBlank()) {
+                        M3Surface(
+                            color = accent.copy(alpha = 0.24f),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
+                        ) {
+                            Text(
+                                text = tasteBadge.take(28),
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                            )
+                        }
+                    }
                     val firstRemark = item.remarks.substringBefore(" • ").trim()
                     if (firstRemark.isNotBlank()) {
                         M3Surface(
@@ -431,12 +448,12 @@ internal fun TvVodAmbientHero(
                     modifier = Modifier.padding(top = 2.dp)
                 ) {
                     TvFocusButton(
-                        label = "▶ Xem ngay",
+                        label = "Xem ngay",
                         selected = true,
                         onClick = onOpenDetail
                     )
                     TvFocusButton(
-                        label = if (isFavorite) "♥ Đã thích" else "♡ Yêu thích",
+                        label = if (isFavorite) "Đã thích" else "Yêu thích",
                         selected = isFavorite,
                         onClick = onToggleFavorite
                     )

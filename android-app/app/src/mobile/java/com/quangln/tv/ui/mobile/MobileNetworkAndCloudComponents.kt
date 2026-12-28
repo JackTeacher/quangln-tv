@@ -3,6 +3,7 @@ package com.quangln.tv.ui.mobile
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.R
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.data.UserProfile
 import com.quangln.tv.core.data.UserSettings
@@ -315,15 +318,11 @@ private fun MobileCloudAuthForm(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF4285F4)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("G", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-            }
+            Image(
+                painter = painterResource(R.drawable.ic_google_g),
+                contentDescription = "Google",
+                modifier = Modifier.size(20.dp)
+            )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = "Tiếp tục với Google",
@@ -522,13 +521,33 @@ private fun MobileCloudConnectedPanel(
                     color = if (providerLabel == "Google") Color.White else colors.accent,
                     shape = RoundedCornerShape(6.dp)
                 ) {
-                    Text(
-                        text = providerLabel,
-                        color = Color(0xFF020617),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                    if (providerLabel == "Google") {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_google_g),
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = providerLabel,
+                                color = Color(0xFF020617),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = providerLabel,
+                            color = Color(0xFF020617),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
                 Text(
                     text = displayId,

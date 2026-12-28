@@ -133,6 +133,10 @@ object CloudSyncMergeUtils {
                             .sortedByDescending { it.updatedAtMs }
                             .distinctBy { it.key }
                             .take(VodWatchProgressRules.MAX_HISTORY_ITEMS),
+                        vodPinnedShelves = (lp.vodPinnedShelves + rp.vodPinnedShelves)
+                            .sortedByDescending { it.createdAtMs }
+                            .distinctBy { it.id }
+                            .take(12),
                         vodWebFollowingUrl = base.vodWebFollowingUrl.ifBlank {
                             if (base === lp) rp.vodWebFollowingUrl else lp.vodWebFollowingUrl
                         },

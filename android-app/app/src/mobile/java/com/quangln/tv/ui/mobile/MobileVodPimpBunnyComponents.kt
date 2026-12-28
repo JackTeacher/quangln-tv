@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
@@ -69,6 +70,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.vod.PimpBunnyFilterState
+import com.quangln.tv.core.vod.VodCapabilityFilter
 import com.quangln.tv.core.vod.VodCategory
 import com.quangln.tv.core.vod.VodFollowedModel
 import com.quangln.tv.core.vod.VodItem
@@ -78,6 +80,8 @@ import com.quangln.tv.core.vod.VodPimpBunnyModelCategoryGroup
 import com.quangln.tv.core.vod.VodPimpBunnyModelSort
 import com.quangln.tv.core.vod.VodPimpBunnyModelType
 import com.quangln.tv.core.vod.VodPimpBunnySort
+import com.quangln.tv.core.vod.VodPinnedFilterShelf
+import com.quangln.tv.core.vod.VodTasteEngine
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import java.util.Locale
 
@@ -282,6 +286,11 @@ internal fun MobileVodPimpBunnyFilterModal(
     onReloadModelCategories: () -> Unit = {},
     onLoadModelsWithCategories: (List<String>, VodPimpBunnyModelSort) -> Unit = { _, _ -> },
     onSelectModelsPage: (Int) -> Unit = {},
+    capabilityFilter: VodCapabilityFilter = VodCapabilityFilter(),
+    sourceId: String = "",
+    sourceName: String = "",
+    onApplyCapability: (VodCapabilityFilter) -> Unit = {},
+    onPinShelf: ((VodPinnedFilterShelf) -> Unit)? = null,
     onApply: (
         categoryId: String,
         sort: VodPimpBunnySort,
@@ -307,6 +316,7 @@ internal fun MobileVodPimpBunnyFilterModal(
     var tempModelCatSlugs by remember(filterState.selectedModelCategorySlugs) { mutableStateOf(filterState.selectedModelCategorySlugs) }
     var tempModelCatLabels by remember(filterState.selectedModelCategoryLabels) { mutableStateOf(filterState.selectedModelCategoryLabels) }
     var tempModelSort by remember(filterState.modelSort) { mutableStateOf(filterState.modelSort) }
+    var tempCap by remember(capabilityFilter) { mutableStateOf(capabilityFilter) }
 
     LaunchedEffect(Unit) {
         if (filterState.models.isEmpty() && !filterState.modelsLoading) {
@@ -337,6 +347,12 @@ internal fun MobileVodPimpBunnyFilterModal(
                         accent = accent,
                         onSortChange = { tempSort = it },
                         onDurationChange = { tempDur = it }
+                    )
+                    Text("Chất lượng & Trình phát", color = colors.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    MobileCapabilityToggleGrid(
+                        filter = tempCap,
+                        accent = accent,
+                        onToggle = { flag -> tempCap = tempCap.toggle(flag) }
                     )
                     MobilePbCategoriesSection(
                         categories = categories,
@@ -432,9 +448,39 @@ internal fun MobileVodPimpBunnyFilterModal(
                         tempModelCatSlugs = emptyList()
                         tempModelCatLabels = emptyMap()
                         tempModelSort = VodPimpBunnyModelSort.MOST_VIEWED
+                        tempCap = VodCapabilityFilter()
+                    },
+                    onPinShelf = onPinShelf?.let { pinFn ->
+                        {
+                            val catName = categories.firstOrNull { it.id == tempCat }?.name.orEmpty()
+                            val extras = buildList {
+                                if (tempModelCatSlugs.isNotEmpty()) add("${tempModelCatSlugs.size} tiêu chí")
+                                if (tempDur != VodPimpBunnyDuration.ANY) add(tempDur.label)
+                            }
+                            pinFn(
+                                VodPinnedFilterShelf(
+                                    id = "shelf_${System.currentTimeMillis()}_${tempCat.hashCode()}",
+                                    label = VodTasteEngine.buildDefaultShelfLabel(catName, "", "all", tempCap, extras),
+                                    sourceId = sourceId,
+                                    sourceName = sourceName,
+                                    categoryId = tempCat,
+                                    categoryLabel = if (tempCat == "all") "" else catName,
+                                    only4k = tempCap.only4k,
+                                    exoOnly = tempCap.exoOnly,
+                                    vietsubOnly = tempCap.vietsubOnly,
+                                    hideWatched = tempCap.hideWatched,
+                                    pbSortId = tempSort.id,
+                                    pbDurationId = tempDur.id,
+                                    pbModelCatSlugs = tempModelCatSlugs,
+                                    pbModelCatLabels = tempModelCatLabels,
+                                    createdAtMs = System.currentTimeMillis()
+                                )
+                            )
+                        }
                     },
                     onDismiss = onDismiss,
                     onApply = {
+                        onApplyCapability(tempCap)
                         onApply(
                             tempCat,
                             tempSort,
@@ -546,11 +592,18 @@ private fun MobilePbModelCategoryTabsSection(
     }
     var searchText by remember { mutableStateOf("") }
     val activeGroup = effectiveGroups.firstOrNull { it.id == activeGroupId } ?: effectiveGroups.first()
-    val filteredOptions = remember(activeGroup, searchText) {
+    var selectedLetter by remember(activeGroup.id) { mutableStateOf("ALL") }
+    val showAlphaBar = activeGroup.categories.size > 40
+    val alphaOptions = remember { listOf("ALL", "#") + ('A'..'Z').map { it.toString() } }
+    val filteredOptions = remember(activeGroup, searchText, selectedLetter) {
         val q = searchText.trim().lowercase(Locale.US)
-        if (q.isEmpty()) activeGroup.categories
-        else activeGroup.categories.filter {
-            it.name.lowercase(Locale.US).contains(q) || it.slug.contains(q)
+        activeGroup.categories.filter { opt ->
+            val matchQ = q.isEmpty() || opt.name.lowercase(Locale.US).contains(q) || opt.slug.contains(q)
+            val matchL = !showAlphaBar || selectedLetter == "ALL" || run {
+                val first = opt.name.trim().firstOrNull()?.uppercaseChar() ?: ' '
+                if (selectedLetter == "#") !first.isLetter() else first.toString() == selectedLetter
+            }
+            matchQ && matchL
         }
     }
     val optionRows = remember(filteredOptions) { filteredOptions.chunked(2) }
@@ -634,6 +687,28 @@ private fun MobilePbModelCategoryTabsSection(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             )
+
+            if (showAlphaBar) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(alphaOptions, key = { "pb_az_$it" }) { ch ->
+                        val active = selectedLetter == ch
+                        Surface(
+                            onClick = { selectedLetter = ch },
+                            color = if (active) accent else colors.surface900,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, if (active) accent else colors.borderSubtle)
+                        ) {
+                            Text(
+                                text = if (ch == "ALL") "Tất cả" else ch,
+                                color = if (active) colors.onAccent else colors.textSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
             if (selectedSlugs.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -900,28 +975,42 @@ private fun MobilePbPopularTagsSection(
 private fun MobilePbFilterFooter(
     accent: Color,
     onReset: () -> Unit,
+    onPinShelf: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onApply: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(onClick = onReset) {
-            Text("Đặt lại", color = colors.textSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+        TextButton(onClick = onReset, contentPadding = PaddingValues(horizontal = 6.dp)) {
+            Text("Đặt lại", color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (onPinShelf != null) {
+            OutlinedButton(
+                onClick = onPinShelf,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("Ghim", color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
-            Text("Hủy", color = colors.textPrimary, fontSize = 12.5.sp)
+        OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            Text("Hủy", color = colors.textPrimary, fontSize = 12.sp)
         }
         Button(
             onClick = onApply,
             colors = ButtonDefaults.buttonColors(containerColor = accent),
-            shape = RoundedCornerShape(10.dp)
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp)
         ) {
-            Text("Áp dụng", color = colors.onAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+            Text("Áp dụng", color = colors.onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

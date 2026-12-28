@@ -204,8 +204,10 @@ fun VideoSlotSurface(
                         }
                     },
                     update = { view ->
-                        if (view.player !== controller.player) {
+                        val instanceId = slotState.playerInstanceId
+                        if (view.player !== controller.player || view.tag != instanceId) {
                             view.player = controller.player
+                            view.tag = instanceId
                         }
                         if (view.resizeMode != targetResize) {
                             view.resizeMode = targetResize

@@ -104,6 +104,7 @@ import com.quangln.tv.core.vod.VodLiveCamRipsAdapter
 import com.quangln.tv.core.vod.VodPresetSource
 import com.quangln.tv.core.vod.VodRepository
 import com.quangln.tv.core.vod.VodSourceMode
+import com.quangln.tv.core.vod.VodTasteEngine
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.core.vod.VodStripchatAdapter
 import com.quangln.tv.core.vod.VodPimpBunnyAdapter
@@ -318,7 +319,7 @@ fun MobileVodScreen(
             return@LaunchedEffect
         }
         val failedUrl = s0.lastFailedStreamUrl
-        if (ep.isEmbed && switchedDirectUrl != null &&
+        if (ep.isEmbed && switchedDirectUrl != null && !s0.isBuffering &&
             ((failedUrl.isNotBlank() && failedUrl == switchedDirectUrl) ||
                 (s0.streamErrorCount > 0 && !s0.isReady && !s0.failoverMessage.isNullOrBlank()))
         ) {
@@ -483,16 +484,22 @@ fun MobileVodScreen(
         return
     }
 
-    val showHero = !favoritesOnly && !followingOnly && !state.isHtmlNativeSource && state.items.isNotEmpty() && state.keyword.isBlank() && !showSearchBar && state.error == null
-    val effectiveGridCols = if (state.isHtmlNativeSource) (if (isTablet) 3 else 2) else gridCols
-    val heroItems = remember(state.items, showHero) {
-        if (showHero) state.items.take(5) else emptyList()
+    val displayItems = remember(state.items, state.capabilityFilter, visibleWatchHistory) {
+        VodTasteEngine.applyCapabilityFilter(state.items, state.capabilityFilter, visibleWatchHistory)
     }
-    val recommendedItems = remember(state.items, showHero) {
-        if (showHero && state.items.size > 5) state.items.drop(5).take(10) else emptyList()
+    var useDetailedGrid by rememberSaveable { mutableStateOf(false) }
+    val showHero = !favoritesOnly && !followingOnly && !state.isHtmlNativeSource && displayItems.isNotEmpty() && state.keyword.isBlank() && !showSearchBar && state.error == null
+    val showDiscoveryFeed = showHero && !state.hasActiveFilters && state.selectedCategoryId == "all" && state.page <= 1 && displayItems.size >= 4
+    val effectiveGridCols = when {
+        state.isHtmlNativeSource -> if (isTablet) 3 else 2
+        useDetailedGrid -> if (isTablet) 3 else 2
+        else -> gridCols
     }
-    val chunkedGridRows = remember(state.items, effectiveGridCols) {
-        state.items.chunked(effectiveGridCols)
+    val heroItems = remember(displayItems, showHero) {
+        if (showHero) displayItems.take(5) else emptyList()
+    }
+    val chunkedGridRows = remember(displayItems, effectiveGridCols) {
+        displayItems.chunked(effectiveGridCols)
     }
     val favoriteGridRows = remember(visibleFavorites, gridCols) {
         visibleFavorites.chunked(gridCols)
@@ -687,16 +694,20 @@ fun MobileVodScreen(
                 }
 
                 if (!isKids) {
-                    item(key = "vod_categories") {
-                        MobileVodCategoryStrip(
-                            categories = state.categories,
-                            selectedCategoryId = state.selectedCategoryId,
-                            accent = vodAccent,
+                    item(key = "vod_precision_filter_bar") {
+                        MobileVodPrecisionFilterBar(
+                            state = state,
+                            vodViewModel = vodViewModel,
+                            favoritesOnly = favoritesOnly,
+                            followingOnly = followingOnly,
                             favoritesCount = visibleFavorites.size,
-                            favoritesSelected = favoritesOnly,
-                            showFollowingTab = state.isHtmlNativeSource || state.stripchatFilter.enabled || state.pimpBunnyFilter.enabled,
                             followingCount = sourceFollowedModels.size,
-                            followingSelected = followingOnly,
+                            showFollowingTab = state.isHtmlNativeSource || state.stripchatFilter.enabled || state.pimpBunnyFilter.enabled,
+                            accent = vodAccent,
+                            onSelectExplore = {
+                                favoritesOnly = false
+                                followingOnly = false
+                            },
                             onSelectFavorites = {
                                 favoritesOnly = true
                                 followingOnly = false
@@ -707,81 +718,23 @@ fun MobileVodScreen(
                                 favoritesOnly = false
                                 showSearchBar = false
                             },
-                            onSelectCategory = {
-                                favoritesOnly = false
-                                followingOnly = false
-                                vodViewModel.selectCategory(it)
-                            }
+                            onOpenFullFilter = { showFilterDialog = true },
+                            onOpenWebSync = {
+                                when {
+                                    state.pimpBunnyFilter.enabled -> {
+                                        val origin = VodPimpBunnyAdapter.normalizeSiteRoot(activeSource?.baseUrl.orEmpty())
+                                        webSessionModalMode = "pb_login_sync"
+                                        webSessionModalUrl = "$origin/?login"
+                                    }
+                                    state.stripchatFilter.enabled -> {
+                                        val origin = VodStripchatAdapter.normalizeSiteRoot(activeSource?.baseUrl.orEmpty())
+                                        webSessionModalMode = "sc_login_sync"
+                                        webSessionModalUrl = "$origin/favorites"
+                                    }
+                                }
+                            },
+                            onPinCurrentFilter = { viewModel.pinVodFilterShelf(vodViewModel.buildCurrentPinnedShelf()) }
                         )
-                    }
-                }
-
-                if (!isKids && !favoritesOnly && !followingOnly && !state.isHtmlNativeSource && activeSource != null) {
-                    item(key = "vod_countries") {
-                        MobileVodCountryFilterStrip(
-                            countries = state.countries,
-                            selectedCountrySlug = state.selectedCountrySlug,
-                            selectedYear = state.selectedYear,
-                            accent = vodAccent,
-                            onOpenAdvancedFilter = { showFilterDialog = true },
-                            onSelectCountry = { slug -> vodViewModel.selectCountry(slug) },
-                            onClearYear = { vodViewModel.selectYear("all") }
-                        )
-                    }
-                    if (state.pimpBunnyFilter.enabled) {
-                        item(key = "vod_pb_quick_bar") {
-                            MobileVodPimpBunnyQuickBar(
-                                filterState = state.pimpBunnyFilter,
-                                webLoggedIn = state.webFollowLoggedIn,
-                                webSyncing = state.webFollowSyncing,
-                                accent = vodAccent,
-                                onOpenLoginSync = {
-                                    val origin = VodPimpBunnyAdapter.normalizeSiteRoot(activeSource.baseUrl)
-                                    webSessionModalMode = "pb_login_sync"
-                                    webSessionModalUrl = "$origin/?login"
-                                },
-                                onOpenFilterModal = { showFilterDialog = true },
-                                onSelectSort = { sort -> vodViewModel.selectPimpBunnySort(sort) },
-                                onSelectDuration = { dur -> vodViewModel.selectPimpBunnyDuration(dur) },
-                                onClearModel = { vodViewModel.clearPimpBunnyExtraFilter("model") },
-                                onClearTag = { vodViewModel.clearPimpBunnyExtraFilter("tag") },
-                                onClearModelCategories = { vodViewModel.clearPimpBunnyExtraFilter("model_categories") }
-                            )
-                        }
-                    }
-                    if (state.stripchatFilter.enabled) {
-                        item(key = "vod_sc_quick_bar") {
-                            MobileVodStripchatQuickBar(
-                                filterState = state.stripchatFilter,
-                                webLoggedIn = state.webFollowLoggedIn,
-                                webSyncing = state.webFollowSyncing,
-                                accent = vodAccent,
-                                onOpenLoginSync = {
-                                    val origin = VodStripchatAdapter.normalizeSiteRoot(activeSource.baseUrl)
-                                    webSessionModalMode = "sc_login_sync"
-                                    webSessionModalUrl = "$origin/favorites"
-                                },
-                                onOpenFilterModal = { showFilterDialog = true },
-                                onToggleOnlyHd = { vodViewModel.toggleStripchatOnlyHd() },
-                                onToggleOnlyPublic = { vodViewModel.toggleStripchatOnlyPublic() },
-                                onSelectSort = { sort -> vodViewModel.selectStripchatSort(sort) },
-                                onClearTag = { vodViewModel.clearStripchatTagFilter() }
-                            )
-                        }
-                    }
-                    if (state.videoLibraryFilter.enabled) {
-                        item(key = "vod_vl_quick_bar") {
-                            MobileVodVideoLibraryQuickBar(
-                                filterState = state.videoLibraryFilter,
-                                accent = vodAccent,
-                                onToggle4k = { vodViewModel.toggleVideoLibrary4k() },
-                                onSelectSort = { sort -> vodViewModel.selectVideoLibrarySort(sort) },
-                                onClearActor = { vodViewModel.clearVideoLibraryExtraFilter("actor") },
-                                onClearChannel = { vodViewModel.clearVideoLibraryExtraFilter("channel") },
-                                onClearNetwork = { vodViewModel.clearVideoLibraryExtraFilter("network") },
-                                onOpenFilterModal = { showFilterDialog = true }
-                            )
-                        }
                     }
                 }
 
@@ -822,16 +775,37 @@ fun MobileVodScreen(
                     }
                 }
 
-                if (!favoritesOnly && !followingOnly && recommendedItems.isNotEmpty()) {
-                    item(key = "vod_recommended") {
-                        MobileVodRecommendedRail(
-                            items = recommendedItems,
-                            accent = vodAccent,
-                            isFavorite = { profileFavorites.findMatchingFavorite(it) != null },
-                            onToggleFavorite = { viewModel.toggleVodFavorite(it) },
-                            onSelectItem = { vodViewModel.openDetail(it) }
-                        )
-                    }
+                if (!isKids && !favoritesOnly && !followingOnly && (showDiscoveryFeed || activeProfile.vodPinnedShelves.isNotEmpty())) {
+                    mobileVodDiscoveryItems(
+                        showFullDiscovery = showDiscoveryFeed,
+                        pinnedShelves = activeProfile.vodPinnedShelves,
+                        catalog = displayItems,
+                        categories = state.categories,
+                        favorites = profileFavorites,
+                        watchHistory = visibleWatchHistory,
+                        followedModels = sourceFollowedModels,
+                        accent = vodAccent,
+                        isFavorite = { profileFavorites.findMatchingFavorite(it) != null },
+                        onToggleFavorite = { viewModel.toggleVodFavorite(it) },
+                        onSelectItem = { vodViewModel.openDetail(it) },
+                        onSelectCategory = { vodViewModel.selectCategory(it) },
+                        onApplyPinnedShelf = { vodViewModel.applyPinnedFilterShelf(it) },
+                        onRemovePinnedShelf = { viewModel.removeVodPinnedFilterShelf(it) },
+                        onSelectPortraitEntity = { entity ->
+                            when {
+                                entity.followedModel != null && (state.isHtmlNativeSource || state.pimpBunnyFilter.enabled || state.stripchatFilter.enabled) -> {
+                                    vodViewModel.openModelProfile(entity.followedModel)
+                                }
+                                entity.kind == "actor" && state.videoLibraryFilter.enabled -> {
+                                    vodViewModel.selectVideoLibraryActor("", entity.slug)
+                                }
+                                entity.kind == "channel" && state.videoLibraryFilter.enabled -> {
+                                    vodViewModel.selectVideoLibraryChannel("", entity.slug)
+                                }
+                                else -> vodViewModel.selectTagFilter(entity.slug)
+                            }
+                        }
+                    )
                 }
 
                 if (!favoritesOnly && !followingOnly && state.isHtmlNativeSource &&
@@ -1258,7 +1232,7 @@ fun MobileVodScreen(
                             }
                         }
                     }
-                    state.items.isEmpty() -> {
+                    displayItems.isEmpty() -> {
                         item(key = "vod_empty") {
                             Box(
                                 modifier = Modifier.fillMaxWidth().height(260.dp),
@@ -1309,16 +1283,17 @@ fun MobileVodScreen(
                             }
                         }
                         item(key = "vod_grid_header") {
-                            MobileVodGridHeader(
+                            MobileVodCatalogGridHeader(
                                 title = selectedCategoryName,
                                 trailing = if (hasPagedResults) {
-                                    "Trang ${state.page}/${maxOf(state.pageCount, state.page)} • ${state.items.size} phim"
+                                    "Trang ${state.page}/${maxOf(state.pageCount, state.page)} • ${displayItems.size} phim"
                                 } else {
-                                    "${state.total} phim"
+                                    "${displayItems.size} phim"
                                 },
+                                showDensityToggle = !state.isHtmlNativeSource,
+                                useDetailedGrid = useDetailedGrid,
                                 accent = vodAccent,
-                                icon = Icons.Rounded.GridView,
-                                iconTint = vodAccent
+                                onToggleDensity = { useDetailedGrid = !useDetailedGrid }
                             )
                         }
 
@@ -1343,6 +1318,16 @@ fun MobileVodScreen(
                                             item = item,
                                             accent = vodAccent,
                                             modifier = Modifier.weight(1f),
+                                            onClick = { vodViewModel.openDetail(item) }
+                                        )
+                                    } else if (useDetailedGrid) {
+                                        val isFav = profileFavorites.findMatchingFavorite(item) != null
+                                        MobileVodDetailedPosterCard(
+                                            item = item,
+                                            accent = vodAccent,
+                                            isFavorite = isFav,
+                                            modifier = Modifier.weight(1f),
+                                            onToggleFavorite = { viewModel.toggleVodFavorite(item) },
                                             onClick = { vodViewModel.openDetail(item) }
                                         )
                                     } else {
@@ -1821,6 +1806,11 @@ fun MobileVodScreen(
                 )
             },
             onSelectModelsPage = { p -> vodViewModel.selectPimpBunnyModelsPage(p) },
+            capabilityFilter = state.capabilityFilter,
+            sourceId = state.activeSourceId,
+            sourceName = state.activeSourceName,
+            onApplyCapability = { vodViewModel.updateCapabilityFilter(it) },
+            onPinShelf = { viewModel.pinVodFilterShelf(it) },
             onApply = { catId, sort, dur, mPath, mName, tSlug, tLabel, mCatSlugs, mCatLabels, mSort ->
                 favoritesOnly = false
                 followingOnly = false
@@ -1861,15 +1851,22 @@ fun MobileVodScreen(
             onDismiss = { showFilterDialog = false }
         )
     } else if (showFilterDialog) {
-        MobileVodAdvancedFilterDialog(
+        MobileVodProFilterSheet(
             categories = state.categories,
             countries = state.countries,
             selectedCategoryId = state.selectedCategoryId,
             selectedCountrySlug = state.selectedCountrySlug,
             selectedYear = state.selectedYear,
+            capabilityFilter = state.capabilityFilter,
+            matchedCount = displayItems.size,
+            totalLoaded = state.items.size,
+            sourceId = state.activeSourceId,
+            sourceName = state.activeSourceName,
             accent = vodAccent,
             videoLibraryFilter = state.videoLibraryFilter,
             onSearchActorQueryChange = { q -> vodViewModel.searchVideoLibraryActors(q) },
+            onApplyCapability = { vodViewModel.updateCapabilityFilter(it) },
+            onPinShelf = { viewModel.pinVodFilterShelf(it) },
             onApplyVideoLibrary = { catId, countrySlug, year, only4k, sort, actorSlug, actorName, chanSlug, chanName, netSlug, netName ->
                 favoritesOnly = false
                 vodViewModel.applyVideoLibraryFilters(

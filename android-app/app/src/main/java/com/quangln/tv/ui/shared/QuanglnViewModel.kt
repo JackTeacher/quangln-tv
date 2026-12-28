@@ -410,6 +410,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         viewModelScope.launch {
+            var lastAppliedPlayerSettingsKey: String? = null
             combine(settings, networkProfile, deviceUpscaleProfile) { s, net, hw ->
                 Triple(s, net, hw)
             }.collect { (s, net, hw) ->
@@ -423,18 +424,23 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 val activeChId = coordinator.uiState.value.slotStates
                     .getOrNull(coordinator.uiState.value.activeAudioSlot)?.channel?.id
                 val activeCap = resolveQualityCap(s.channelQualityCaps, activeChId)
-                coordinator.updatePlayerSettings(
-                    failFastSec = s.failFastSeconds,
-                    hwDecode = s.hardwareDecode,
-                    autoFrameRate50Hz = s.autoFrameRate50Hz,
-                    dataSaver5g = s.dataSaverOn5g,
-                    isCellular = net.transport == NetworkTransport.CELLULAR,
-                    upscaleMode = resolvedMode,
-                    upscaleIsAuto = isAuto,
-                    upscaleAuto720pOnly = s.upscaleAuto720pOnly,
-                    upscaleSharpness = s.upscaleSharpness,
-                    qualityCap = activeCap
-                )
+                val isCellular = net.transport == NetworkTransport.CELLULAR
+                val nextKey = "${s.failFastSeconds}|${s.hardwareDecode}|${s.autoFrameRate50Hz}|${s.dataSaverOn5g}|$isCellular|$resolvedMode|$isAuto|${s.upscaleAuto720pOnly}|${(s.upscaleSharpness * 100).toInt()}|$activeCap"
+                if (nextKey != lastAppliedPlayerSettingsKey) {
+                    lastAppliedPlayerSettingsKey = nextKey
+                    coordinator.updatePlayerSettings(
+                        failFastSec = s.failFastSeconds,
+                        hwDecode = s.hardwareDecode,
+                        autoFrameRate50Hz = s.autoFrameRate50Hz,
+                        dataSaver5g = s.dataSaverOn5g,
+                        isCellular = isCellular,
+                        upscaleMode = resolvedMode,
+                        upscaleIsAuto = isAuto,
+                        upscaleAuto720pOnly = s.upscaleAuto720pOnly,
+                        upscaleSharpness = s.upscaleSharpness,
+                        qualityCap = activeCap
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -924,6 +930,42 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             preferences.saveProfiles(updatedProfiles)
         }
         showToast(if (existing != null) "Đã bỏ khỏi Yêu thích" else "Đã thêm vào Yêu thích")
+    }
+
+    fun pinVodFilterShelf(shelf: com.quangln.tv.core.vod.VodPinnedFilterShelf) {
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: s.profiles.firstOrNull() ?: return
+        if (profile.resolvedMode == ProfileMode.KIDS || profile.resolvedMode == ProfileMode.GUEST) return
+        val sig = shelf.filterSignature()
+        val stamped = shelf.copy(
+            id = shelf.id.ifBlank { "shelf_${System.currentTimeMillis()}" },
+            label = shelf.label.ifBlank { "Kệ phim đã ghim" },
+            createdAtMs = if (shelf.createdAtMs > 0L) shelf.createdAtMs else System.currentTimeMillis()
+        )
+        val updated = (listOf(stamped) + profile.vodPinnedShelves.filterNot {
+            it.id == stamped.id || it.filterSignature() == sig
+        }).take(12)
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodPinnedShelves = updated, updatedAtMs = System.currentTimeMillis()) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+        showToast("Đã ghim kệ \"${stamped.label}\"")
+    }
+
+    fun removeVodPinnedFilterShelf(shelfId: String) {
+        val s = settings.value
+        val profile = s.profiles.firstOrNull { it.id == s.activeProfileId } ?: return
+        val updated = profile.vodPinnedShelves.filterNot { it.id == shelfId }
+        if (updated.size == profile.vodPinnedShelves.size) return
+        val updatedProfiles = s.profiles.map { p ->
+            if (p.id == profile.id) p.copy(vodPinnedShelves = updated, updatedAtMs = System.currentTimeMillis()) else p
+        }
+        viewModelScope.launch {
+            preferences.saveProfiles(updatedProfiles)
+        }
+        showToast("Đã gỡ kệ đã ghim")
     }
 
     fun updateVodFavoriteSnapshot(item: VodItem) {

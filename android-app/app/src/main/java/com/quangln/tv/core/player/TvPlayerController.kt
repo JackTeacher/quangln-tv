@@ -98,7 +98,8 @@ data class SlotPlaybackState(
     val lastFailedStreamUrl: String = "",
     val streamErrorCount: Int = 0,
     val lastFailedHttpCode: Int = 0,
-    val suggestWebViewFallbackUrl: String? = null
+    val suggestWebViewFallbackUrl: String? = null,
+    val playerInstanceId: Int = 0
 ) {
     val activeStream: StreamSource?
         get() = channel?.streams?.getOrNull(activeStreamIndex)
@@ -189,6 +190,15 @@ class TvPlayerController(
     private var vodContainerSkipUrl: String = ""
     private var vodContainerSkipCount: Int = 0
     private var vodContainerLastHealthyMs: Long = 0L
+    private var playerInstanceCounter: Int = 0
+    private var vodIoRetryUrl: String = ""
+    private var vodIoRetryCount: Int = 0
+    private var vodWatchdogReconnectCount: Int = 0
+    private var vodLastHealthyMs: Long = 0L
+    private var lastSeekOrReadyMs: Long = 0L
+    private var glEffectsBypassedForChannelId: String? = null
+    private var swDecodeFallbackForChannelId: String? = null
+    private var pendingAutoDowngradeMode: UpscaleMode? = null
     private var currentVolume: Float = 0f
     private var dubDuckMultiplier: Float = 1f
     private var duckJob: Job? = null
@@ -222,10 +232,10 @@ class TvPlayerController(
     private fun buildExoPlayer(hardwareDecode: Boolean): ExoPlayer {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                if (isCellularMode) 4_000 else 2_000,   // minBufferMs
-                if (isCellularMode) 22_000 else 15_000, // maxBufferMs
-                if (isCellularMode) 1_100 else 750,     // bufferForPlaybackMs
-                if (isCellularMode) 2_000 else 1_300    // bufferForPlaybackAfterRebufferMs
+                if (isCellularMode) 6_000 else 4_000,   // minBufferMs
+                if (isCellularMode) 35_000 else 28_000, // maxBufferMs
+                if (isCellularMode) 1_200 else 900,     // bufferForPlaybackMs
+                if (isCellularMode) 2_200 else 1_500    // bufferForPlaybackAfterRebufferMs
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
@@ -233,6 +243,10 @@ class TvPlayerController(
         val ts = DefaultTrackSelector(context)
         trackSelector = ts
         applyTrackSelectorParams()
+
+        val activeChId = _state.value.channel?.id
+        val effectiveHw = hardwareDecode && (activeChId == null || swDecodeFallbackForChannelId != activeChId)
+        val bypassGlEffects = activeChId != null && glEffectsBypassedForChannelId == activeChId
 
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
@@ -253,7 +267,7 @@ class TvPlayerController(
             }
         }.apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-            if (!hardwareDecode) {
+            if (!effectiveHw) {
                 setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                     val all = MediaCodecSelector.DEFAULT.getDecoderInfos(
                         mimeType,
@@ -282,7 +296,7 @@ class TvPlayerController(
             .build()
             .apply {
                 volume = currentVolume * dubDuckMultiplier
-                if (upscaleMode != UpscaleMode.OFF) {
+                if (upscaleMode != UpscaleMode.OFF && !bypassGlEffects) {
                     runCatching {
                         setVideoEffects(
                             GpuVideoUpscaler.buildEffects(
@@ -317,14 +331,24 @@ class TvPlayerController(
                 Player.STATE_READY -> {
                     cancelWatchdog()
                     val nowElapsed = SystemClock.elapsedRealtime()
+                    lastSeekOrReadyMs = nowElapsed
                     val ch = _state.value.channel
                     val st = _state.value.activeStream
                     if (ch != null && ch.id.startsWith("vod_")) {
                         if (vodContainerLastHealthyMs == 0L) {
                             vodContainerLastHealthyMs = nowElapsed
-                        } else if (vodContainerSkipCount > 0 && nowElapsed - vodContainerLastHealthyMs >= 25_000L) {
+                        } else if (vodContainerSkipCount > 0 && nowElapsed - vodContainerLastHealthyMs >= 20_000L) {
                             vodContainerSkipCount = 0
                             vodContainerLastHealthyMs = nowElapsed
+                        }
+                        if (vodLastHealthyMs == 0L) {
+                            vodLastHealthyMs = nowElapsed
+                        } else if ((vodIoRetryCount > 0 || vodWatchdogReconnectCount > 0) &&
+                            nowElapsed - vodLastHealthyMs >= 20_000L
+                        ) {
+                            vodIoRetryCount = 0
+                            vodWatchdogReconnectCount = 0
+                            vodLastHealthyMs = nowElapsed
                         }
                     }
                     if (ch != null) {
@@ -372,12 +396,83 @@ class TvPlayerController(
             if (!isSlotActive) return
             val failedStream = cur.activeStream
             val curPosMs = maxOf(cur.positionMs, _player?.currentPosition ?: 0L)
+            val isVod = ch?.id?.startsWith("vod_") == true
+
+            // 1) GLES shader / VideoFrameProcessor crash -> bypass upscale effects for this channel & resume
+            val isGlError = error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED
+            if (isGlError && ch != null && upscaleMode != UpscaleMode.OFF && glEffectsBypassedForChannelId != ch.id) {
+                glEffectsBypassedForChannelId = ch.id
+                pendingResumePositionMs = if (isVod) curPosMs else 0L
+                pendingResumePaused = false
+                onLog(LogLevel.WARN, "[GPU Upscale Bypass] ${error.errorCodeName} → tắt tạm shader cho $chName & phát tiếp")
+                recreatePlayerAndResume()
+                return
+            }
+
+            // 2) Hardware decoder init / format failure -> retry once with software decoder & resume
+            val isDecodeError = error.errorCode in setOf(
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED
+            )
+            if (isDecodeError && ch != null && hardwareDecode && swDecodeFallbackForChannelId != ch.id) {
+                swDecodeFallbackForChannelId = ch.id
+                pendingResumePositionMs = if (isVod) curPosMs else 0L
+                pendingResumePaused = false
+                onLog(LogLevel.WARN, "[SW Decode Fallback] ${error.errorCodeName} → chuyển giải mã phần mềm cho $chName")
+                recreatePlayerAndResume()
+                return
+            }
+
+            // 3) VOD mid-playback transient IO / timeout / behind-live-window retry with backoff
+            val isTransientIo = error.errorCode in setOf(
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+                PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+            ) || (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                httpCode in setOf(429, 500, 502, 503, 504))
+            if (isVod && ch != null && failedStream != null && isTransientIo && curPosMs >= 2_000L) {
+                if (vodIoRetryUrl != failedStream.url) {
+                    vodIoRetryUrl = failedStream.url
+                    vodIoRetryCount = 0
+                }
+                val backoffMs = VodStreamHttpUtils.nextVodTransientRetryDelayMs(vodIoRetryCount)
+                if (backoffMs != null) {
+                    vodIoRetryCount++
+                    vodLastHealthyMs = 0L
+                    onLog(
+                        LogLevel.WARN,
+                        "[VOD Retry] ${error.errorCodeName} (HTTP $httpCode) tại ${formatMediaTime(curPosMs)} → nối lại sau ${backoffMs}ms (lần $vodIoRetryCount)"
+                    )
+                    _state.update {
+                        it.copy(
+                            isBuffering = true,
+                            failoverMessage = "Mạng chập chờn — tự nối lại tại ${formatMediaTime(curPosMs)}..."
+                        )
+                    }
+                    vodRecoveryJob?.cancel()
+                    vodRecoveryJob = scope.launch {
+                        delay(backoffMs)
+                        val latest = _state.value
+                        if (!isActive || !isSlotActive || latest.isPaused || latest.channel?.id != ch.id) return@launch
+                        pendingResumePositionMs = curPosMs
+                        pendingResumePaused = false
+                        prepareStream(ch, cur.activeStreamIndex, overrideStream = failedStream)
+                    }
+                    return
+                }
+            }
+
+            // 4) Mid-movie corrupted HLS/container segment skip (+6s -> +12s -> +20s)
             val isContainerOrDecodeError = error.errorCode in setOf(
                 PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
                 PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
                 PlaybackException.ERROR_CODE_DECODING_FAILED
             )
-            if (ch != null && ch.id.startsWith("vod_") && failedStream != null && isContainerOrDecodeError && curPosMs >= 2_000L) {
+            if (isVod && ch != null && failedStream != null && isContainerOrDecodeError && curPosMs >= 2_000L) {
                 if (vodContainerSkipUrl != failedStream.url) {
                     vodContainerSkipUrl = failedStream.url
                     vodContainerSkipCount = 0
@@ -403,16 +498,25 @@ class TvPlayerController(
                     return
                 }
             }
-            val canTryVodRecovery = ch != null &&
-                ch.id.startsWith("vod_") &&
+
+            // 5) VOD HTTP / MIME / Manifest recovery probe (expands UA/Referer/Range & detects true container from bytes)
+            val canTryVodRecovery = isVod &&
+                ch != null &&
                 failedStream != null &&
                 vodHttpRecoveryAttemptedUrl != failedStream.url &&
                 ((error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
-                    httpCode in setOf(0, 400, 401, 403, 405, 416, 421, 503)) ||
-                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
-                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)
+                    httpCode in setOf(0, 400, 401, 403, 404, 405, 410, 416, 421, 429, 500, 502, 503, 504)) ||
+                    error.errorCode in setOf(
+                        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                        PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
+                        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                    ))
             if (canTryVodRecovery) {
-                attemptVodHttpRecovery(ch, cur.activeStreamIndex, failedStream, error.errorCodeName, httpCode)
+                attemptVodHttpRecovery(ch, cur.activeStreamIndex, failedStream, error.errorCodeName, httpCode, curPosMs)
             } else {
                 advanceToNextStream(readable, httpCode)
             }
@@ -491,14 +595,15 @@ class TvPlayerController(
             elapsedMs: Long
         ) {
             _state.update { it.copy(droppedFrames = it.droppedFrames + droppedFrames) }
-            if (upscaleMode != UpscaleMode.OFF && _state.value.isReady && isSlotActive) {
+            if (upscaleMode != UpscaleMode.OFF && _state.value.isReady && !_state.value.isBuffering && isSlotActive) {
                 val now = SystemClock.elapsedRealtime()
-                if (now - dropWindowStartMs > 4_000L) {
+                if (now - lastSeekOrReadyMs < 6_000L) return
+                if (now - dropWindowStartMs > 5_000L) {
                     dropWindowStartMs = now
                     dropWindowCount = 0
                 }
                 dropWindowCount += droppedFrames
-                if (dropWindowCount >= 28) {
+                if (dropWindowCount >= 48) {
                     val nextMode = when (upscaleMode) {
                         UpscaleMode.FSR_4K -> UpscaleMode.FSR
                         UpscaleMode.FSR -> UpscaleMode.CAS
@@ -510,6 +615,7 @@ class TvPlayerController(
                     onLog(LogLevel.WARN, "[GPU Upscale Guard] $msg")
                     upscaleMode = nextMode
                     upscaleIsAuto = false
+                    pendingAutoDowngradeMode = nextMode
                     recreatePlayerAndResume()
                     onUpscaleAutoDowngraded(nextMode, msg)
                 }
@@ -524,19 +630,23 @@ class TvPlayerController(
         val wasAudioOnly = _state.value.isAudioOnly
         val wasPaused = _state.value.isPaused
         mainHandler.post {
-            pendingResumePositionMs = if (prevChannel?.id?.startsWith("vod_") == true) {
-                oldPlayer.currentPosition.coerceAtLeast(0L)
-            } else {
-                0L
+            if (pendingResumePositionMs <= 0L) {
+                pendingResumePositionMs = if (prevChannel?.id?.startsWith("vod_") == true) {
+                    oldPlayer.currentPosition.coerceAtLeast(0L)
+                } else {
+                    0L
+                }
             }
             pendingResumePaused = wasPaused
             oldPlayer.removeListener(playerListener)
             oldPlayer.removeAnalyticsListener(analyticsListener)
             oldPlayer.release()
             _player = buildExoPlayer(hardwareDecode)
+            playerInstanceCounter++
+            _state.update { it.copy(playerInstanceId = playerInstanceCounter) }
             setAudioOnly(wasAudioOnly)
             if (isSlotActive && prevChannel != null) {
-                playChannel(prevChannel, prevStreamIdx)
+                prepareStream(prevChannel, prevStreamIdx)
             }
         }
     }
@@ -555,9 +665,17 @@ class TvPlayerController(
     ) {
         val clamped = failFastSec.coerceIn(2, 10)
         val clampedSharp = upscaleSharpness.coerceIn(0.2f, 1.0f)
+        val effectiveUpscaleMode = when {
+            pendingAutoDowngradeMode == null -> upscaleMode
+            upscaleMode == pendingAutoDowngradeMode -> {
+                pendingAutoDowngradeMode = null
+                upscaleMode
+            }
+            else -> this.upscaleMode
+        }
         val recreate = hwDecode != this.hardwareDecode ||
             autoFrameRate != this.autoFrameRate50Hz ||
-            upscaleMode != this.upscaleMode ||
+            effectiveUpscaleMode != this.upscaleMode ||
             upscaleAuto720pOnly != this.upscaleAuto720pOnly ||
             abs(clampedSharp - this.upscaleSharpness) > 0.04f
         this.failFastSeconds = clamped
@@ -565,7 +683,7 @@ class TvPlayerController(
         this.autoFrameRate50Hz = autoFrameRate
         this.dataSaver5g = dataSaverOn5g
         this.isCellularMode = isCellular
-        this.upscaleMode = upscaleMode
+        this.upscaleMode = effectiveUpscaleMode
         this.upscaleIsAuto = upscaleIsAuto
         this.upscaleAuto720pOnly = upscaleAuto720pOnly
         this.upscaleSharpness = clampedSharp
@@ -578,7 +696,7 @@ class TvPlayerController(
         _state.update {
             it.copy(
                 upscaleBadge = GpuVideoUpscaler.activeBadge(
-                    upscaleMode,
+                    effectiveUpscaleMode,
                     upscaleAuto720pOnly,
                     sourceVideoHeight.takeIf { h -> h > 0 } ?: it.videoHeight,
                     upscaleIsAuto
@@ -622,7 +740,10 @@ class TvPlayerController(
                 builder.clearVideoSizeConstraints()
             }
         }
-        ts.parameters = builder.build()
+        val nextParams = builder.build()
+        if (ts.parameters != nextParams) {
+            ts.parameters = nextParams
+        }
     }
 
     /**
@@ -685,6 +806,12 @@ class TvPlayerController(
             vodContainerSkipUrl = ""
             vodContainerSkipCount = 0
             vodContainerLastHealthyMs = 0L
+            vodIoRetryUrl = ""
+            vodIoRetryCount = 0
+            vodWatchdogReconnectCount = 0
+            vodLastHealthyMs = 0L
+            glEffectsBypassedForChannelId = null
+            swDecodeFallbackForChannelId = null
             _player?.let {
                 it.playWhenReady = false
                 it.stop()
@@ -724,6 +851,12 @@ class TvPlayerController(
         vodContainerSkipUrl = ""
         vodContainerSkipCount = 0
         vodContainerLastHealthyMs = 0L
+        vodIoRetryUrl = ""
+        vodIoRetryCount = 0
+        vodWatchdogReconnectCount = 0
+        vodLastHealthyMs = 0L
+        glEffectsBypassedForChannelId = null
+        swDecodeFallbackForChannelId = null
 
         val ranked = router.rankStreams(streams, net, dataSaverOn5g)
         activeRouteOrder = ranked
@@ -740,6 +873,10 @@ class TvPlayerController(
                 isReady = false,
                 isPaused = false,
                 failoverMessage = null,
+                streamErrorCount = 0,
+                lastFailedStreamUrl = "",
+                lastFailedHttpCode = 0,
+                suggestWebViewFallbackUrl = null,
                 videoWidth = 0,
                 videoHeight = 0,
                 fps = 0f,
@@ -817,6 +954,12 @@ class TvPlayerController(
         vodContainerSkipUrl = ""
         vodContainerSkipCount = 0
         vodContainerLastHealthyMs = 0L
+        vodIoRetryUrl = ""
+        vodIoRetryCount = 0
+        vodWatchdogReconnectCount = 0
+        vodLastHealthyMs = 0L
+        glEffectsBypassedForChannelId = null
+        swDecodeFallbackForChannelId = null
         val streams = channel.streams
         if (streams.isEmpty()) {
             onLog(LogLevel.WARN, "[Slot ${slotIndex + 1}] ${channel.name} không có luồng phát.")
@@ -832,6 +975,10 @@ class TvPlayerController(
                 activeStreamIndex = safeIdx,
                 isPaused = false,
                 failoverMessage = null,
+                streamErrorCount = 0,
+                lastFailedStreamUrl = "",
+                lastFailedHttpCode = 0,
+                suggestWebViewFallbackUrl = null,
                 videoWidth = 0,
                 videoHeight = 0,
                 fps = 0f,
@@ -899,8 +1046,8 @@ class TvPlayerController(
         val dataSourceFactory: HttpDataSource.Factory = if (isVod) {
             val vodOkClient = httpClient.newBuilder()
                 .cookieJar(WebViewCookieJar())
-                .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-                .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .connectTimeout(12_000L, TimeUnit.MILLISECONDS)
+                .readTimeout(20_000L, TimeUnit.MILLISECONDS)
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build()
@@ -929,9 +1076,7 @@ class TvPlayerController(
             stream.type.equals("mp4", ignoreCase = true) ||
             stream.type.equals("progressive", ignoreCase = true) ||
             M3uParser.isMpegTsUrl(sanitizedUrl) ||
-            cleanPath.endsWith(".mp4", ignoreCase = true) ||
-            cleanPath.endsWith(".mkv", ignoreCase = true) ||
-            cleanPath.endsWith(".webm", ignoreCase = true)
+            VodStreamHttpUtils.isProgressiveExtension(cleanPath)
         val mediaSource = when {
             isAutoDetect -> DefaultMediaSourceFactory(dataSourceFactory, DefaultExtractorsFactory())
                 .createMediaSource(mediaItem)
@@ -1010,7 +1155,8 @@ class TvPlayerController(
         streamIndex: Int,
         failedStream: StreamSource,
         errorCodeName: String,
-        httpCode: Int
+        httpCode: Int,
+        resumePosMs: Long = 0L
     ) {
         vodHttpRecoveryAttemptedUrl = failedStream.url
         vodRecoveryJob?.cancel()
@@ -1026,8 +1172,8 @@ class TvPlayerController(
         }
         val recoveryClient = httpClient.newBuilder()
             .cookieJar(WebViewCookieJar())
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(6, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -1049,6 +1195,10 @@ class TvPlayerController(
                             LogLevel.OK,
                             "[VOD Recovery] Tự tối ưu thành công (${outcome.streamType}) cho ${channel.name}"
                         )
+                        if (resumePosMs >= 2_000L) {
+                            pendingResumePositionMs = resumePosMs
+                            pendingResumePaused = false
+                        }
                         _state.update { it.copy(failoverMessage = null) }
                         prepareStream(
                             channel,
@@ -1124,8 +1274,15 @@ class TvPlayerController(
         watchdogJob?.cancel()
         val expectedChannelId = _state.value.channel?.id
         val expectedStreamIdx = _state.value.activeStreamIndex
+        val isVod = _state.value.isVodPlayback
+        val curPosAtArm = maxOf(_state.value.positionMs, _player?.currentPosition ?: 0L)
+        val waitMs = when {
+            !isVod -> failFastSeconds * 1000L
+            curPosAtArm >= 2_000L -> 20_000L
+            else -> maxOf(failFastSeconds * 1000L, 16_000L)
+        }
         watchdogJob = scope.launch {
-            delay(failFastSeconds * 1000L)
+            delay(waitMs)
             val current = _state.value
             if (isActive &&
                 isSlotActive &&
@@ -1135,6 +1292,26 @@ class TvPlayerController(
                 current.channel?.id == expectedChannelId &&
                 current.activeStreamIndex == expectedStreamIdx
             ) {
+                val curCh = current.channel
+                val livePos = maxOf(current.positionMs, _player?.currentPosition ?: 0L)
+                if (isVod && curCh != null && livePos >= 2_000L && vodWatchdogReconnectCount < 2) {
+                    vodWatchdogReconnectCount++
+                    vodLastHealthyMs = 0L
+                    pendingResumePositionMs = livePos
+                    pendingResumePaused = false
+                    onLog(
+                        LogLevel.WARN,
+                        "[VOD Reconnect] Buffering quá ${waitMs / 1000}s tại ${formatMediaTime(livePos)} → nối lại (lần $vodWatchdogReconnectCount)"
+                    )
+                    _state.update {
+                        it.copy(
+                            isBuffering = true,
+                            failoverMessage = "Kết nối chậm — tự nối lại tại ${formatMediaTime(livePos)}..."
+                        )
+                    }
+                    prepareStream(curCh, current.activeStreamIndex)
+                    return@launch
+                }
                 onLog(
                     LogLevel.WARN,
                     "[Watchdog Fail-Fast] Ô ${slotIndex + 1} (${current.channel?.name}) $reason — Tự chuyển nguồn..."
@@ -1359,6 +1536,7 @@ class TvPlayerController(
         val duration = exo.duration
         val target = (exo.currentPosition + deltaMs).coerceAtLeast(0L)
         val clamped = if (duration != C.TIME_UNSET && duration > 0) target.coerceAtMost(duration) else target
+        lastSeekOrReadyMs = SystemClock.elapsedRealtime()
         exo.seekTo(clamped)
         _state.update { it.copy(positionMs = clamped, isEnded = false) }
     }
@@ -1369,6 +1547,7 @@ class TvPlayerController(
         val duration = exo.duration
         val safe = positionMs.coerceAtLeast(0L)
         val clamped = if (duration != C.TIME_UNSET && duration > 0L) safe.coerceAtMost(duration) else safe
+        lastSeekOrReadyMs = SystemClock.elapsedRealtime()
         exo.seekTo(clamped)
         _state.update { it.copy(positionMs = clamped, isEnded = false) }
     }
@@ -1389,6 +1568,7 @@ class TvPlayerController(
         val dur = exo.duration
         if (dur != C.TIME_UNSET && dur > 0L) {
             val targetMs = (dur * clamped).toLong().coerceIn(0L, dur)
+            lastSeekOrReadyMs = SystemClock.elapsedRealtime()
             exo.seekTo(targetMs)
             _state.update { it.copy(positionMs = targetMs) }
         } else {
@@ -1482,6 +1662,13 @@ class TvPlayerController(
         vodContainerSkipUrl = ""
         vodContainerSkipCount = 0
         vodContainerLastHealthyMs = 0L
+        vodIoRetryUrl = ""
+        vodIoRetryCount = 0
+        vodWatchdogReconnectCount = 0
+        vodLastHealthyMs = 0L
+        glEffectsBypassedForChannelId = null
+        swDecodeFallbackForChannelId = null
+        pendingAutoDowngradeMode = null
         scope.cancel()
         _player?.let { exo ->
             exo.removeListener(playerListener)

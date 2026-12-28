@@ -1,13 +1,28 @@
 {
-  "versionCode": 41,
-  "versionName": "4.5.1",
-  "releasedAt": "2026-12-27",
-  "mobileSizeBytes": 44226900,
-  "tvSizeBytes": 43587884,
-  "releaseNotes": "• v4.5.1 (Bật/tắt thư viện AI, giảm độ trễ Vietsub, tối ưu giao diện & Bộ lọc Creator 3 nhóm + phân trang): Thêm công tắc bật/tắt riêng từng thư viện Vietsub & Lồng tiếng (giải phóng RAM tức thì mà không xóa tệp đã tải), đồng nhất màu phụ đề trắng và cắt mạnh độ trễ nhận dạng/dịch; làm đẹp màn Khóa Kho Phim VOD (6 ô chấm tròn, tự mở khóa khi nhập đủ 6 số) và màn Tiện ích trên Mobile; bổ sung 3 nhóm lọc Creator (Địa điểm, Ngoại hình, Khác, tối đa 5 tiêu chí) cho nguồn Direct MP4 (nền tảng web Astro) kèm thanh phân tách sang trang thật trên Mobile & Android TV D-Pad.",
+  "versionCode": 42,
+  "versionName": "4.6.0",
+  "releasedAt": "2026-12-28",
+  "mobileSizeBytes": 44297268,
+  "tvSizeBytes": 43627408,
+  "releaseNotes": "• v4.6.0 (Kho Phim Pro Cinema v3, Ổn định ExoPlayer & Logo Google chuẩn): Thiết kế lại toàn diện bộ lọc Kho Phim VOD (thanh lọc 1 hàng có popover chọn nhanh, lọc 4 năng lực phát 4K/ExoPlayer/Vietsub/Ẩn đã xem, bảng lọc chuyên sâu + nhảy nhanh A–Z, Ghim kệ cá nhân đồng bộ đám mây E2EE), bổ sung 7 khu khám phá trên Mobile & sân khấu 10-foot thu gọn + ngăn lọc D-Pad trượt phải trên Android TV; khắc phục toàn diện lỗi video không vào ExoPlayer hoặc bị văng/tải lại giữa chừng; cập nhật biểu tượng Google 4 màu chính thức.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 42,
+      "versionName": "4.6.0",
+      "date": "2026-12-28",
+      "title": "Kho Phim Pro Cinema v3, Ổn định ExoPlayer & Logo Google chuẩn",
+      "category": "major",
+      "highlights": [
+        "Thanh lọc OLED 1 hàng tinh gọn trên Mobile (MobileVodPrecisionFilterBar): tab chế độ Khám phá / Thích / Theo dõi, dải chip thích ứng theo từng nguồn có popover chọn nhanh tại chỗ, hàng token xóa nhanh & nút Ghim kệ.",
+        "Bảng lọc chuyên sâu & Kệ cá nhân đồng bộ E2EE: tìm nhanh hợp nhất, đếm trực tiếp số phim khớp, 4 bộ lọc tức thì (Chỉ 4K/1440p, Phát ExoPlayer, Có Vietsub, Ẩn đã xem), mục lục nhảy nhanh A–Z cho danh sách 1.261 địa điểm Creator & đồng bộ 2 chiều vodPinnedShelves qua Cloud Sync E2EE.",
+        "7 khu khám phá thông minh (100% chạy trên máy / 0đ API): Kệ đã ghim, Gợi ý hợp gu cục bộ kèm % lý do, Trợ lý chọn phim 3 trục (Thời gian × Nhịp độ × Ưu tiên), Top 10 thịnh hành, Bộ sưu tập Bento, Tiêu điểm hôm nay, Vòng tròn gương mặt/chủ đề & công tắc mật độ lưới 2 cột ↔ 3 cột.",
+        "Sân khấu Android TV 10-foot mới: thanh icon trái thu gọn (68dp ↔ 204dp), ngăn lọc trượt phải D-Pad (380dp), dải Kệ đã ghim & Gợi ý hợp gu cập nhật trực tiếp banner chính khi di chuyển remote.",
+        "Khắc phục toàn diện phát ExoPlayer (không vào được trình phát hoặc bị văng/tải lại giữa phim): nhận diện luồng bằng magic bytes, hủy OkHttp Call gọn khi đóng, tự bỏ qua shader GLES / chuyển giải mã phần mềm khi lỗi, tăng bộ đệm Wi-Fi/4G, chặn spam cập nhật settings khi lưu tiến độ 5s & cập nhật logo Google 4 màu chuẩn."
+      ],
+      "notes": "Bản phát hành lớn v4.6.0: (1) Triển khai trọn gói thiết kế Kho Phim Pro Cinema v3 qua 3 giai đoạn — lõi VodTasteEngine gợi ý hợp gu & ma trận 3 trục chạy 100% trên máy, bộ lọc năng lực 0ms (4K/ExoPlayer/Vietsub/Ẩn đã xem), Kệ đã ghim đồng bộ đám mây E2EE; (2) Mobile: thanh lọc OLED 1 hàng + popover tại chỗ, bảng lọc chuyên sâu có nhảy nhanh A–Z, 7 khu khám phá tự ẩn khi tìm/lọc sâu & đổi mật độ lưới 2/3 cột; (3) Android TV: thanh icon thu gọn mượt, ngăn lọc trượt phải D-Pad & sân khấu banner hiển thị điểm hợp gu trực tiếp; (4) Vá triệt để ổn định ExoPlayer giữa phim (magic-byte stream inference, cancel activeCall, GLES/SW fallback, retry backoff giữ vị trí phát, nới ngưỡng dropped frames, guard updatePlayerSettings & rebind playerInstanceId) và thay biểu tượng Google 4 màu chuẩn (ic_google_g.xml); 102/102 unit test PASS, DEX Release 123 regs (< 235)."
+    },
     {
       "versionCode": 41,
       "versionName": "4.5.1",

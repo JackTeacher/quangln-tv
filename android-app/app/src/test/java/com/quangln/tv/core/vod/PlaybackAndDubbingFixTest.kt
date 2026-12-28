@@ -228,4 +228,63 @@ class PlaybackAndDubbingFixTest {
             )
         )
     }
+
+    @Test
+    fun inferStreamTypeFromBytes_detectsHlsBomMp4MkvTsAndFallback() {
+        val hlsWithBom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
+            "\n#EXTM3U\n#EXT-X-VERSION:3".toByteArray(Charsets.US_ASCII)
+        assertEquals(
+            "hls",
+            VodStreamHttpUtils.inferStreamTypeFromBytes(hlsWithBom, hlsWithBom.size, "application/octet-stream", "https://cdn.example.com/live/playlist")
+        )
+
+        val mp4Header = ByteArray(16).apply {
+            this[4] = 'f'.code.toByte()
+            this[5] = 't'.code.toByte()
+            this[6] = 'y'.code.toByte()
+            this[7] = 'p'.code.toByte()
+        }
+        assertEquals(
+            "mp4",
+            VodStreamHttpUtils.inferStreamTypeFromBytes(mp4Header, mp4Header.size, "application/octet-stream", "https://cdn.example.com/stream?id=1")
+        )
+
+        val mkvHeader = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte(), 0, 0, 0, 0)
+        assertEquals(
+            "mp4",
+            VodStreamHttpUtils.inferStreamTypeFromBytes(mkvHeader, mkvHeader.size, "application/octet-stream", "https://cdn.example.com/stream?id=2")
+        )
+
+        val tsHeader = ByteArray(200).apply {
+            this[0] = 0x47.toByte()
+            this[188] = 0x47.toByte()
+        }
+        assertEquals(
+            "mpegts",
+            VodStreamHttpUtils.inferStreamTypeFromBytes(tsHeader, tsHeader.size, "application/octet-stream", "https://cdn.example.com/chunk")
+        )
+
+        assertEquals(
+            "auto",
+            VodStreamHttpUtils.inferStreamTypeFromBytes(ByteArray(0), 0, "application/octet-stream", "https://cdn.example.com/unknown")
+        )
+    }
+
+    @Test
+    fun isProgressiveExtension_matchesCommonContainersAndExcludesHls() {
+        assertTrue(VodStreamHttpUtils.isProgressiveExtension("https://cdn.example.com/video.mp4?token=abc"))
+        assertTrue(VodStreamHttpUtils.isProgressiveExtension("https://cdn.example.com/movie.MKV#t=10"))
+        assertTrue(VodStreamHttpUtils.isProgressiveExtension("https://cdn.example.com/clip.webm"))
+        assertTrue(VodStreamHttpUtils.isProgressiveExtension("https://cdn.example.com/file.mov"))
+        assertFalse(VodStreamHttpUtils.isProgressiveExtension("https://cdn.example.com/master.m3u8?k=1"))
+        assertFalse(VodStreamHttpUtils.isProgressiveExtension("https://cdn.example.com/seg.ts"))
+    }
+
+    @Test
+    fun nextVodTransientRetryDelayMs_backsOffThreeTimesThenStops() {
+        assertEquals(600L, VodStreamHttpUtils.nextVodTransientRetryDelayMs(0))
+        assertEquals(1_500L, VodStreamHttpUtils.nextVodTransientRetryDelayMs(1))
+        assertEquals(2_800L, VodStreamHttpUtils.nextVodTransientRetryDelayMs(2))
+        assertNull(VodStreamHttpUtils.nextVodTransientRetryDelayMs(3))
+    }
 }

@@ -101,7 +101,8 @@ data class VodUiState(
     val social: VodSocialFeedState = VodSocialFeedState(),
     val videoLibraryFilter: VideoLibraryFilterState = VideoLibraryFilterState(),
     val stripchatFilter: StripchatFilterState = StripchatFilterState(),
-    val pimpBunnyFilter: PimpBunnyFilterState = PimpBunnyFilterState()
+    val pimpBunnyFilter: PimpBunnyFilterState = PimpBunnyFilterState(),
+    val capabilityFilter: VodCapabilityFilter = VodCapabilityFilter()
 ) {
 
     val discoverModels: List<VodFollowedModel> get() = social.discoverModels
@@ -141,7 +142,8 @@ data class VodUiState(
             selectedYear != "all" ||
             videoLibraryFilter.hasActiveExtraFilters ||
             stripchatFilter.hasActiveExtraFilters ||
-            pimpBunnyFilter.hasActiveExtraFilters
+            pimpBunnyFilter.hasActiveExtraFilters ||
+            capabilityFilter.hasAnyActive
 
     val selectedCountryLabel: String
         get() = countries.firstOrNull { it.slug == selectedCountrySlug }?.shortLabel ?: "Tất cả"
@@ -369,6 +371,7 @@ class VodViewModel(
             videoLibraryFilter = VideoLibraryFilterState(enabled = isVideoLib),
             stripchatFilter = StripchatFilterState(enabled = isStripchat),
             pimpBunnyFilter = PimpBunnyFilterState(enabled = isPimpBunny),
+            capabilityFilter = VodCapabilityFilter(),
             social = prev.social.copy(
                 discoverModels = emptyList(),
                 discoverModelsLoading = false,
@@ -2229,16 +2232,120 @@ class VodViewModel(
     fun resetFilters() {
         val cur = _state.value
         if (!cur.hasActiveFilters) return
+        val needServerReload = cur.selectedCountrySlug != "all" ||
+            cur.selectedYear != "all" ||
+            cur.videoLibraryFilter.hasActiveExtraFilters ||
+            cur.stripchatFilter.hasActiveExtraFilters ||
+            cur.pimpBunnyFilter.hasActiveExtraFilters
         _state.value = cur.copy(
             selectedCountrySlug = "all",
             selectedYear = "all",
             videoLibraryFilter = cur.videoLibraryFilter.clearSelections(),
             stripchatFilter = cur.stripchatFilter.clearSelections(),
             pimpBunnyFilter = cur.pimpBunnyFilter.clearSelections(),
-            items = emptyList(),
-            page = 0
+            capabilityFilter = VodCapabilityFilter(),
+            items = if (needServerReload) emptyList() else cur.items,
+            page = if (needServerReload) 0 else cur.page
         )
-        refresh()
+        if (needServerReload) {
+            refresh()
+        }
+    }
+
+    fun updateCapabilityFilter(next: VodCapabilityFilter) {
+        if (_state.value.capabilityFilter == next) return
+        _state.update { it.copy(capabilityFilter = next) }
+    }
+
+    fun toggleCapability(flag: String) {
+        _state.update { it.copy(capabilityFilter = it.capabilityFilter.toggle(flag)) }
+    }
+
+    fun buildCurrentPinnedShelf(customLabel: String = ""): VodPinnedFilterShelf {
+        val cur = _state.value
+        val catLabel = cur.categories.firstOrNull { it.id == cur.selectedCategoryId }?.name.orEmpty()
+        val countryLabel = if (cur.selectedCountrySlug == "all") "" else cur.selectedCountryLabel
+        val extras = buildList {
+            if (cur.pimpBunnyFilter.enabled && cur.pimpBunnyFilter.selectedModelCategorySlugs.isNotEmpty()) {
+                add("${cur.pimpBunnyFilter.selectedModelCategorySlugs.size} tiêu chí")
+            }
+            if (cur.pimpBunnyFilter.enabled && cur.pimpBunnyFilter.duration != VodPimpBunnyDuration.ANY) {
+                add(cur.pimpBunnyFilter.duration.label)
+            }
+            if (cur.videoLibraryFilter.enabled && cur.videoLibraryFilter.sort != VodVideoLibrarySort.LATEST) {
+                add(cur.videoLibraryFilter.sort.label)
+            }
+        }
+        val label = customLabel.trim().ifBlank {
+            VodTasteEngine.buildDefaultShelfLabel(catLabel, countryLabel, cur.selectedYear, cur.capabilityFilter, extras)
+        }
+        return VodPinnedFilterShelf(
+            id = "shelf_${System.currentTimeMillis()}_${cur.selectedCategoryId.hashCode()}",
+            label = label,
+            sourceId = cur.activeSourceId,
+            sourceName = cur.activeSourceName,
+            categoryId = cur.selectedCategoryId,
+            categoryLabel = if (cur.selectedCategoryId == "all") "" else catLabel,
+            countrySlug = cur.selectedCountrySlug,
+            countryLabel = countryLabel,
+            year = cur.selectedYear,
+            only4k = cur.capabilityFilter.only4k,
+            exoOnly = cur.capabilityFilter.exoOnly,
+            vietsubOnly = cur.capabilityFilter.vietsubOnly,
+            hideWatched = cur.capabilityFilter.hideWatched,
+            pbSortId = if (cur.pimpBunnyFilter.enabled) cur.pimpBunnyFilter.sort.id else "",
+            pbDurationId = if (cur.pimpBunnyFilter.enabled) cur.pimpBunnyFilter.duration.id else "",
+            pbModelCatSlugs = if (cur.pimpBunnyFilter.enabled) cur.pimpBunnyFilter.selectedModelCategorySlugs else emptyList(),
+            pbModelCatLabels = if (cur.pimpBunnyFilter.enabled) cur.pimpBunnyFilter.selectedModelCategoryLabels else emptyMap(),
+            vlSortId = if (cur.videoLibraryFilter.enabled) cur.videoLibraryFilter.sort.id else "",
+            createdAtMs = System.currentTimeMillis()
+        )
+    }
+
+    fun applyPinnedFilterShelf(shelf: VodPinnedFilterShelf) {
+        val cur = _state.value
+        val nextPb = if (cur.pimpBunnyFilter.enabled) {
+            cur.pimpBunnyFilter.copy(
+                sort = VodPimpBunnySort.entries.firstOrNull { it.id == shelf.pbSortId } ?: VodPimpBunnySort.LATEST,
+                duration = VodPimpBunnyDuration.entries.firstOrNull { it.id == shelf.pbDurationId } ?: VodPimpBunnyDuration.ANY,
+                selectedModelCategorySlugs = shelf.pbModelCatSlugs,
+                selectedModelCategoryLabels = shelf.pbModelCatLabels
+            )
+        } else cur.pimpBunnyFilter
+        val nextVl = if (cur.videoLibraryFilter.enabled) {
+            cur.videoLibraryFilter.copy(
+                only4k = shelf.only4k,
+                sort = VodVideoLibrarySort.entries.firstOrNull { it.id == shelf.vlSortId } ?: VodVideoLibrarySort.LATEST
+            )
+        } else cur.videoLibraryFilter
+        val nextCat = shelf.categoryId.ifBlank { "all" }
+        val nextCountry = shelf.countrySlug.ifBlank { "all" }
+        val nextYear = shelf.year.ifBlank { "all" }
+        val serverChanged = cur.selectedCategoryId != nextCat ||
+            cur.selectedCountrySlug != nextCountry ||
+            cur.selectedYear != nextYear ||
+            cur.keyword.isNotBlank() ||
+            cur.activeTagFilter != null ||
+            cur.activeModelFilter != null ||
+            nextPb != cur.pimpBunnyFilter ||
+            nextVl != cur.videoLibraryFilter
+        _state.value = cur.copy(
+            selectedCategoryId = nextCat,
+            selectedCountrySlug = nextCountry,
+            selectedYear = nextYear,
+            keyword = "",
+            activeTagFilter = null,
+            activeModelFilter = null,
+            activeWebsiteFilter = null,
+            capabilityFilter = shelf.toCapabilityFilter(),
+            pimpBunnyFilter = nextPb,
+            videoLibraryFilter = nextVl,
+            items = if (serverChanged) emptyList() else cur.items,
+            page = if (serverChanged) 0 else cur.page
+        )
+        if (serverChanged) {
+            refresh()
+        }
     }
 
     private fun loadPimpBunnyPopularTags(sourceId: String, baseUrl: String) {

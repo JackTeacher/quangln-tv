@@ -168,6 +168,7 @@ fun TvVodOverlay(
     var showSearchKeyboard by remember { mutableStateOf(false) }
     var showModelSearchKeyboard by remember { mutableStateOf(false) }
     var showYearCombobox by remember { mutableStateOf(false) }
+    var showFilterDrawer by remember { mutableStateOf(false) }
     var showStripchatFilterDialog by remember { mutableStateOf(false) }
     var showPimpBunnyFilterDialog by remember { mutableStateOf(false) }
     var showPbModelKeyboard by remember { mutableStateOf(false) }
@@ -290,6 +291,10 @@ fun TvVodOverlay(
                     showYearCombobox = false
                     true
                 }
+                showFilterDrawer -> {
+                    showFilterDrawer = false
+                    true
+                }
                 showStripchatFilterDialog -> {
                     showStripchatFilterDialog = false
                     true
@@ -366,10 +371,10 @@ fun TvVodOverlay(
         return
     }
 
-    LaunchedEffect(focusRestoreTick, state.detail, showSourceModal, showSearchKeyboard, showModelSearchKeyboard, showYearCombobox, vodSecurityFlow, sourceKeyboardField) {
+    LaunchedEffect(focusRestoreTick, state.detail, showSourceModal, showSearchKeyboard, showModelSearchKeyboard, showYearCombobox, showFilterDrawer, vodSecurityFlow, sourceKeyboardField) {
         delay(80)
         when {
-            vodSecurityFlow != null || showSearchKeyboard || showModelSearchKeyboard || showYearCombobox || sourceKeyboardField != null -> Unit
+            vodSecurityFlow != null || showSearchKeyboard || showModelSearchKeyboard || showYearCombobox || showFilterDrawer || sourceKeyboardField != null -> Unit
             showSourceModal -> {
                 val targetFocus = when (lastEditedSourceField) {
                     "name" -> sourceNameFieldFocus
@@ -421,6 +426,7 @@ fun TvVodOverlay(
                         showPimpBunnyFilterDialog -> { showPimpBunnyFilterDialog = false; true }
                         showStripchatFilterDialog -> { showStripchatFilterDialog = false; true }
                         showYearCombobox -> { showYearCombobox = false; true }
+                        showFilterDrawer -> { showFilterDrawer = false; true }
                         showSourceModal -> {
                             showSourceModal = false
                             lastEditedSourceField = null
@@ -618,7 +624,21 @@ fun TvVodOverlay(
                     onOpenSourceManager = { showSourceModal = true },
                     onRefresh = { vodViewModel.refresh() },
                     onLoadMore = { vodViewModel.loadMore() },
-                    onGoToPage = { p -> vodViewModel.goToPage(p) }
+                    onGoToPage = { p -> vodViewModel.goToPage(p) },
+                    cinemaExtras = TvVodCinemaExtras(
+                        pinnedShelves = activeProfile.vodPinnedShelves,
+                        watchHistory = visibleWatchHistory,
+                        followedModels = sourceFollowedModels,
+                        onOpenFilterDrawer = { showFilterDrawer = true },
+                        onApplyPinnedShelf = { shelf ->
+                            favoritesOnly = false
+                            followingOnly = false
+                            vodViewModel.applyPinnedFilterShelf(shelf)
+                        },
+                        onRemovePinnedShelf = { id -> viewModel.removeVodPinnedFilterShelf(id) },
+                        onPinCurrentFilter = { viewModel.pinVodFilterShelf(vodViewModel.buildCurrentPinnedShelf()) },
+                        onToggleCapability = { flag -> vodViewModel.toggleCapability(flag) }
+                    )
                 )
             }
         }
@@ -1031,6 +1051,37 @@ fun TvVodOverlay(
         }
 
         // 6-DIGIT VOD LOCK & PASSWORD MODAL
+        if (showFilterDrawer) {
+            TvVodRightFilterDrawer(
+                countries = state.countries,
+                selectedCountrySlug = state.selectedCountrySlug,
+                selectedYear = state.selectedYear,
+                capabilityFilter = state.capabilityFilter,
+                pinnedShelves = activeProfile.vodPinnedShelves,
+                accent = vodAccent,
+                onToggleCapability = { vodViewModel.toggleCapability(it) },
+                onSelectCountry = {
+                    favoritesOnly = false
+                    followingOnly = false
+                    vodViewModel.selectCountry(it)
+                },
+                onSelectYear = {
+                    favoritesOnly = false
+                    followingOnly = false
+                    vodViewModel.selectYear(it)
+                },
+                onApplyPinnedShelf = { shelf ->
+                    favoritesOnly = false
+                    followingOnly = false
+                    vodViewModel.applyPinnedFilterShelf(shelf)
+                },
+                onRemovePinnedShelf = { viewModel.removeVodPinnedFilterShelf(it) },
+                onPinCurrentFilter = { viewModel.pinVodFilterShelf(vodViewModel.buildCurrentPinnedShelf()) },
+                onResetFilters = { vodViewModel.resetFilters() },
+                onDismiss = { showFilterDrawer = false }
+            )
+        }
+
         vodSecurityFlow?.let { flow ->
             TvVodPinFlowModal(
                 flowState = flow,
@@ -1276,14 +1327,17 @@ private fun TvVodBrowseSplitContent(
     onOpenSourceManager: () -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    onGoToPage: (Int) -> Unit = {}
+    onGoToPage: (Int) -> Unit = {},
+    cinemaExtras: TvVodCinemaExtras = TvVodCinemaExtras()
 ) {
-    val colors = LocalQuanglnColors.current
+    val activeFilterCount = (if (state.selectedCountrySlug != "all") 1 else 0) +
+        (if (state.selectedYear != "all") 1 else 0) +
+        state.capabilityFilter.activeCount
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        TvVodCinematicSidebar(
+        TvVodCollapsibleIconRail(
             categories = state.categories,
             selectedCategoryId = state.selectedCategoryId,
             favoritesCount = visibleFavorites.size,
@@ -1291,9 +1345,14 @@ private fun TvVodBrowseSplitContent(
             showFollowingTab = state.isHtmlNativeSource || state.stripchatFilter.enabled || state.pimpBunnyFilter.enabled,
             followingCount = visibleFollowedModels.size,
             followingOnly = followingOnly,
+            activeFilterCount = activeFilterCount,
+            pinnedShelves = cinemaExtras.pinnedShelves,
+            accent = accent,
             onSelectFavoritesOnly = onSelectFavoritesOnly,
             onSelectFollowingOnly = onSelectFollowingOnly,
-            onSelectCategory = onSelectCategory
+            onSelectCategory = onSelectCategory,
+            onOpenFilterDrawer = cinemaExtras.onOpenFilterDrawer,
+            onApplyPinnedShelf = cinemaExtras.onApplyPinnedShelf
         )
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -1408,192 +1467,38 @@ private fun TvVodBrowseSplitContent(
                     )
                 }
                 else -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val heroItem = focusedPosterItem ?: state.items.firstOrNull()
-                        if (heroItem != null && state.detail == null && state.items.isNotEmpty() && !state.isHtmlNativeSource) {
-                            TvVodAmbientHero(
-                                item = heroItem,
-                                activeSourceLabel = state.activeSourceLabel,
-                                isFavorite = profileFavorites.findMatchingFavorite(heroItem) != null,
-                                accent = accent,
-                                onOpenDetail = { onOpenDetail(heroItem) },
-                                onToggleFavorite = { onToggleFavorite(heroItem) }
-                            )
-                        }
-                        if (!state.isHtmlNativeSource) {
-                            TvVodCountryFilterRibbon(
-                                countries = state.countries,
-                                selectedCountrySlug = state.selectedCountrySlug,
-                                selectedYear = state.selectedYear,
-                                hasActiveFilters = state.hasActiveFilters,
-                                accent = accent,
-                                onSelectCountry = onSelectCountry,
-                                onOpenYearCombobox = onOpenYearCombobox,
-                                onResetFilters = onResetFilters
-                            )
-                            TvVodExtraSourceFilterRibbons(
-                                state = state,
-                                activeSource = activeSource,
-                                accent = accent,
-                                vodViewModel = vodViewModel,
-                                onOpenWebSession = onOpenWebSession,
-                                onToggleVl4k = onToggleVl4k,
-                                onSelectVlSort = onSelectVlSort,
-                                onOpenVlFacetPicker = onOpenVlFacetPicker,
-                                onClearVlFacet = onClearVlFacet
-                            )
-                        } else if (state.activeModelFilter != null || state.activeTagFilter != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                state.activeModelFilter?.let { mf ->
-                                    val isFol = visibleFollowedModels.any { it.key == mf.key || (mf.modelId.isNotBlank() && it.modelId == mf.modelId) }
-                                    TvVodModelAvatar(model = mf, accent = accent, sizeDp = 30)
-                                    Text("Model: ${mf.displayName}", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    TvFocusButton(
-                                        label = if (isFol) "✓ Đang theo dõi" else "+ Theo dõi",
-                                        selected = isFol,
-                                        onClick = { onToggleFollowModel(mf) }
-                                    )
-                                    TvFocusButton(label = "← Quay lại", onClick = onClearModelProfile)
-                                }
-                                state.activeTagFilter?.let { tf ->
-                                    Text("Tag: #$tf", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    TvFocusButton(label = "× Bỏ lọc", onClick = onClearTagFilter)
-                                }
-                            }
-                        } else if (state.keyword.isBlank()) {
-                            TvVodWebsiteFilterRibbon(
-                                websites = state.availableWebsites,
-                                selectedWebsite = state.activeWebsiteFilter,
-                                onSelectWebsite = onSelectWebsite
-                            )
-                        }
-                        if (state.isHtmlNativeSource && state.keyword.isNotBlank() &&
-                            state.generalSearchMatchedModels.isNotEmpty() && !favoritesOnly && !followingOnly
-                        ) {
-                            TvVodModelSearchResultsStrip(
-                                query = state.keyword,
-                                results = state.generalSearchMatchedModels,
-                                loading = false,
-                                error = null,
-                                followedModels = visibleFollowedModels,
-                                accent = accent,
-                                clearLabel = "Đóng",
-                                onOpenModelProfile = onOpenModelProfile,
-                                onToggleFollowModel = onToggleFollowModel,
-                                onClear = onClearGeneralSearchModels
-                            )
-                        }
-                        when {
-                            state.loading && state.items.isEmpty() -> {
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        CircularProgressIndicator(color = accent)
-                                        Text("Đang tải kho phim...", color = colors.textSecondary, fontSize = 13.sp)
-                                    }
-                                }
-                            }
-                            state.error != null && state.items.isEmpty() -> {
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(state.error.orEmpty(), color = colors.warning, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (state.hasActiveFilters) {
-                                                TvFocusButton(label = "Đặt lại bộ lọc", onClick = onResetFilters)
-                                            }
-                                            TvFocusButton(label = "Thử tải lại", onClick = onRefresh)
-                                            if (!isKids) {
-                                                TvFocusButton(label = "Nguồn API", onClick = onOpenSourceManager)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            state.items.isEmpty() -> {
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(
-                                            text = if (state.hasActiveFilters) "Không có phim khớp bộ lọc" else "Không tìm thấy phim nào",
-                                            color = colors.textPrimary,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (state.hasActiveFilters) {
-                                                TvFocusButton(label = "Đặt lại bộ lọc", selected = true, onClick = onResetFilters)
-                                            }
-                                            TvFocusButton(label = "Tải lại", onClick = onRefresh)
-                                        }
-                                    }
-                                }
-                            }
-                            else -> {
-                                val gridState = rememberLazyGridState()
-                                var lastTvPage by remember(state.activeSourceId) { mutableStateOf(state.page) }
-                                LaunchedEffect(state.page, state.activeSourceId) {
-                                    if (state.page > 0 && lastTvPage > 0 && state.page != lastTvPage) {
-                                        gridState.scrollToItem(0)
-                                    }
-                                    lastTvPage = state.page
-                                }
-                                LazyVerticalGrid(
-                                    state = gridState,
-                                    columns = GridCells.Fixed(if (state.isHtmlNativeSource) 4 else 5),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 18.dp),
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
-                                ) {
-                                    itemsIndexed(state.items, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
-                                        if (state.isHtmlNativeSource) {
-                                            TvVodCamPosterCard(
-                                                item = item,
-                                                accent = accent,
-                                                onFocused = { onFocusPoster(item) },
-                                                onClick = { onOpenDetail(item) }
-                                            )
-                                        } else {
-                                            TvVodCinematicPosterCard(
-                                                item = item,
-                                                accent = accent,
-                                                isFavorite = profileFavorites.findMatchingFavorite(item) != null,
-                                                onFocused = { onFocusPoster(item) },
-                                                onClick = { onOpenDetail(item) }
-                                            )
-                                        }
-                                    }
-                                    if (!state.isMultiSourceResult && (state.pageCount > 1 || state.page > 1)) {
-                                        item(span = { GridItemSpan(maxLineSpan) }) {
-                                            TvVodPaginationBar(
-                                                currentPage = state.page.coerceAtLeast(1),
-                                                pageCount = maxOf(state.pageCount, state.page),
-                                                loading = state.loading || state.loadingMore,
-                                                onSelectPage = onGoToPage
-                                            )
-                                        }
-                                    } else if (state.canLoadMore) {
-                                        item(span = { GridItemSpan(maxLineSpan) }) {
-                                            Box(
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                TvFocusButton(
-                                                    label = if (state.loadingMore) "Đang tải thêm..." else "Tải thêm trang ${state.page + 1}",
-                                                    onClick = onLoadMore
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    TvVodCatalogBrowsePane(
+                        state = state,
+                        activeSource = activeSource,
+                        profileFavorites = profileFavorites,
+                        visibleFollowedModels = visibleFollowedModels,
+                        isKids = isKids,
+                        focusedPosterItem = focusedPosterItem,
+                        accent = accent,
+                        vodViewModel = vodViewModel,
+                        cinemaExtras = cinemaExtras,
+                        onOpenWebSession = onOpenWebSession,
+                        onToggleVl4k = onToggleVl4k,
+                        onSelectVlSort = onSelectVlSort,
+                        onOpenVlFacetPicker = onOpenVlFacetPicker,
+                        onClearVlFacet = onClearVlFacet,
+                        onSelectCountry = onSelectCountry,
+                        onOpenYearCombobox = onOpenYearCombobox,
+                        onResetFilters = onResetFilters,
+                        onToggleFavorite = onToggleFavorite,
+                        onToggleFollowModel = onToggleFollowModel,
+                        onOpenModelProfile = onOpenModelProfile,
+                        onClearModelProfile = onClearModelProfile,
+                        onClearTagFilter = onClearTagFilter,
+                        onClearGeneralSearchModels = onClearGeneralSearchModels,
+                        onSelectWebsite = onSelectWebsite,
+                        onOpenDetail = onOpenDetail,
+                        onFocusPoster = onFocusPoster,
+                        onOpenSourceManager = onOpenSourceManager,
+                        onRefresh = onRefresh,
+                        onLoadMore = onLoadMore,
+                        onGoToPage = onGoToPage
+                    )
                 }
             }
         }
