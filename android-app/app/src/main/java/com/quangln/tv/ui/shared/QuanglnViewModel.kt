@@ -299,23 +299,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings.defaultProfiles().first())
 
     val allChannels: StateFlow<List<Channel>> = combine(_baseChannels, settings) { base, prefs ->
-        val disabledSourceIds = prefs.customChannelSources
-            .asSequence()
-            .filterNot { it.enabled }
-            .map { it.id }
-            .toSet()
-        val adultSourceIds = prefs.customChannelSources
-            .asSequence()
-            .filter { it.isAdult18Plus }
-            .map { it.id }
-            .toSet()
-        val custom = prefs.customChannels
-            .filterNot { it.sourceId.isNotEmpty() && it.sourceId in disabledSourceIds }
-            .map { ch ->
-                if (ch.sourceId.isNotEmpty() && ch.sourceId in adultSourceIds && !ch.isAdult18Plus) {
-                    ch.copy(ageRating = "18+")
-                } else ch
-            }
+        val custom = M3uParser.filterVisibleCustomChannels(prefs.customChannels, prefs.customChannelSources)
         val isKidsActive = prefs.profiles.firstOrNull { it.id == prefs.activeProfileId }?.resolvedMode == ProfileMode.KIDS
         val merged = (custom + base).distinctBy { it.id }.map { ch ->
             ch.copy(locked = ch.locked || ch.id in prefs.lockedChannelIds)
@@ -486,6 +470,22 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     liveAsrConfig = liveSubCfg,
                     slot0Controller = slot0Ctrl
                 )
+            }
+        }
+        // Auto-reset vanished selected group when a channel source is disabled/deleted or 18+ is toggled off
+        viewModelScope.launch {
+            allChannels.collect { channels ->
+                if (channels.isEmpty()) return@collect
+                val grp = _selectedGroup.value
+                if (grp in setOf("Tất cả", "★ Yêu thích", "Vừa xem")) return@collect
+                val stillHasMatch = when (grp) {
+                    "Nội dung 18+" -> channels.any { it.isAdult18Plus }
+                    "Giải trí 16+" -> channels.any { it.isMature16Plus }
+                    else -> channels.any { it.group == grp }
+                }
+                if (!stillHasMatch) {
+                    _selectedGroup.value = "Tất cả"
+                }
             }
         }
         // Program reminder scheduler (checks HH:mm every 25s)
@@ -1782,7 +1782,9 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                         preferences.saveCustomChannels(merged)
                     }
                     if (payload.customChannelSources.isNotEmpty()) {
-                        val mergedSrc = (payload.customChannelSources + settings.value.customChannelSources).distinctBy { it.id }
+                        val mergedSrc = (payload.customChannelSources + settings.value.customChannelSources)
+                            .sortedByDescending { it.updatedAtMs }
+                            .distinctBy { it.id }
                         preferences.saveCustomChannelSources(mergedSrc)
                     }
                     payload.seniorMode?.let { preferences.setSeniorMode(it) }
@@ -2173,7 +2175,15 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             channelRepo.importM3uUrl(cleanUrl, ispTag, srcId, effectiveAdult).onSuccess { parsed ->
-                val curChannels = settings.value.customChannels.filterNot { it.sourceId == srcId }
+                val newUrls = parsed.flatMap { it.streams }
+                    .map { it.url.trim().lowercase(Locale.US) }
+                    .filter { it.isNotEmpty() }
+                    .toSet()
+                val curChannels = settings.value.customChannels.filterNot { ch ->
+                    M3uParser.belongsToChannelSource(ch, srcId) ||
+                        (ch.sourceId.isBlank() && ch.streams.isNotEmpty() && newUrls.isNotEmpty() &&
+                            ch.streams.all { st -> st.url.trim().lowercase(Locale.US) in newUrls })
+                }
                 val mergedChannels = (parsed + curChannels).distinctBy { it.id }
                 val srcRecord = CustomChannelSource(
                     id = srcId,
@@ -2188,6 +2198,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 )
                 val mergedSources = listOf(srcRecord) + curSources.filterNot { it.id == srcId }
                 preferences.saveCustomChannelsAndSources(mergedChannels, mergedSources)
+                scheduleCloudAutoSync()
                 coordinator.appendLog(LogLevel.OK, "[M3U Import] Đã nhập ${parsed.size} kênh từ $effectiveName${if (effectiveAdult) " [18+]" else ""}.")
                 val suffix = if (effectiveAdult && !settings.value.vodShowAdultContent) " [18+ • bật Chế độ 18+ để xem]" else if (effectiveAdult) " [18+]" else ""
                 showToast("Đã nhập ${parsed.size} kênh từ Link$suffix")
@@ -2209,9 +2220,16 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         viewModelScope.launch {
-            val srcId = "cfile_${System.currentTimeMillis()}"
+            val cleanFileName = fileName.trim()
+            val curSources = settings.value.customChannelSources
+            val existing = curSources.firstOrNull {
+                it.kind == "file" && cleanFileName.isNotEmpty() && it.fileName.trim().equals(cleanFileName, ignoreCase = true)
+            }
+            val srcId = existing?.id ?: "cfile_${System.currentTimeMillis()}"
             val resolvedName = sourceName.trim().ifBlank {
-                fileName.substringBeforeLast('.').ifBlank { "Danh sách File" }.take(36)
+                existing?.name?.ifBlank { "" }.orEmpty().ifBlank {
+                    cleanFileName.substringBeforeLast('.').ifBlank { "Danh sách File" }.take(36)
+                }
             }
             val parsedRes = withContext(Dispatchers.IO) {
                 channelRepo.parseImportedChannelsContent(
@@ -2223,20 +2241,30 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             parsedRes.onSuccess { parsed ->
-                val mergedChannels = (parsed + settings.value.customChannels).distinctBy { it.id }
+                val newUrls = parsed.flatMap { it.streams }
+                    .map { it.url.trim().lowercase(Locale.US) }
+                    .filter { it.isNotEmpty() }
+                    .toSet()
+                val remainingChannels = settings.value.customChannels.filterNot { ch ->
+                    M3uParser.belongsToChannelSource(ch, srcId) ||
+                        (ch.sourceId.isBlank() && ch.streams.isNotEmpty() && newUrls.isNotEmpty() &&
+                            ch.streams.all { st -> st.url.trim().lowercase(Locale.US) in newUrls })
+                }
+                val mergedChannels = (parsed + remainingChannels).distinctBy { it.id }
                 val srcRecord = CustomChannelSource(
                     id = srcId,
                     name = resolvedName,
                     kind = "file",
-                    fileName = fileName.trim(),
+                    fileName = cleanFileName,
                     ispTag = ispTag.trim().lowercase(Locale.US),
                     isAdult18Plus = isAdult18Plus,
-                    enabled = true,
+                    enabled = existing?.enabled ?: true,
                     channelCount = parsed.size,
                     updatedAtMs = System.currentTimeMillis()
                 )
-                val mergedSources = listOf(srcRecord) + settings.value.customChannelSources
+                val mergedSources = listOf(srcRecord) + curSources.filterNot { it.id == srcId }
                 preferences.saveCustomChannelsAndSources(mergedChannels, mergedSources)
+                scheduleCloudAutoSync()
                 coordinator.appendLog(LogLevel.OK, "[File Import] Đã nhập ${parsed.size} kênh từ $fileName${if (isAdult18Plus) " [18+]" else ""}.")
                 val suffix = if (isAdult18Plus && !settings.value.vodShowAdultContent) " [18+ • bật Chế độ 18+ để xem]" else if (isAdult18Plus) " [18+]" else ""
                 showToast("Đã nhập ${parsed.size} kênh từ File$suffix")
@@ -2246,15 +2274,51 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun toggleCustomChannelSourceEnabled(sourceId: String) {
+    private fun handleHiddenChannelsInPlayer(isHidden: (Channel) -> Boolean) {
+        coordinator.uiState.value.slotStates.forEachIndexed { idx, slot ->
+            val playing = slot.channel ?: return@forEachIndexed
+            if (playing.id.startsWith("vod_")) return@forEachIndexed
+            if (isHidden(playing)) {
+                if (idx == 0) {
+                    val fallback = allChannels.value.firstOrNull { !isHidden(it) && !it.locked }
+                    if (fallback != null) {
+                        selectChannel(fallback, 0)
+                    } else {
+                        coordinator.controllers.getOrNull(0)?.setPaused(true)
+                    }
+                } else {
+                    coordinator.controllers.getOrNull(idx)?.setPaused(true)
+                }
+            }
+        }
+    }
+
+    fun setCustomChannelSourceEnabled(sourceId: String, enabled: Boolean) {
         val cur = settings.value.customChannelSources
         val target = cur.firstOrNull { it.id == sourceId } ?: return
-        val nextEnabled = !target.enabled
-        val updated = cur.map { if (it.id == sourceId) it.copy(enabled = nextEnabled, updatedAtMs = System.currentTimeMillis()) else it }
+        if (target.enabled == enabled) return
+        val updated = cur.map {
+            if (it.id == sourceId) it.copy(enabled = enabled, updatedAtMs = System.currentTimeMillis()) else it
+        }
+        val affectedCount = settings.value.customChannels
+            .count { M3uParser.belongsToChannelSource(it, sourceId) }
+            .takeIf { it > 0 } ?: target.channelCount
         viewModelScope.launch {
             preferences.saveCustomChannelSources(updated)
-            showToast(if (nextEnabled) "Đã bật nguồn \"${target.name}\"" else "Đã tắt nguồn \"${target.name}\"")
+            if (!enabled) {
+                handleHiddenChannelsInPlayer { M3uParser.belongsToChannelSource(it, sourceId) }
+            }
+            scheduleCloudAutoSync()
+            showToast(
+                if (enabled) "Đã bật nguồn \"${target.name}\" ($affectedCount kênh)"
+                else "Đã tắt nguồn \"${target.name}\" (đã ẩn $affectedCount kênh)"
+            )
         }
+    }
+
+    fun toggleCustomChannelSourceEnabled(sourceId: String) {
+        val target = settings.value.customChannelSources.firstOrNull { it.id == sourceId } ?: return
+        setCustomChannelSourceEnabled(sourceId, !target.enabled)
     }
 
     fun toggleCustomChannelSourceAdult(sourceId: String) {
@@ -2265,10 +2329,14 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             if (it.id == sourceId) it.copy(isAdult18Plus = nextAdult, updatedAtMs = System.currentTimeMillis()) else it
         }
         val updatedChannels = settings.value.customChannels.map { ch ->
-            if (ch.sourceId == sourceId) ch.copy(ageRating = if (nextAdult) "18+" else "") else ch
+            if (M3uParser.belongsToChannelSource(ch, sourceId)) ch.copy(ageRating = if (nextAdult) "18+" else "") else ch
         }
         viewModelScope.launch {
             preferences.saveCustomChannelsAndSources(updatedChannels, updatedSources)
+            if (nextAdult && !settings.value.vodShowAdultContent) {
+                handleHiddenChannelsInPlayer { M3uParser.belongsToChannelSource(it, sourceId) }
+            }
+            scheduleCloudAutoSync()
             showToast(
                 if (nextAdult) "Đã gắn 18+ cho \"${target.name}\" (${target.channelCount} kênh)"
                 else "Đã gỡ nhãn 18+ cho \"${target.name}\""
@@ -2294,9 +2362,11 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val curSources = settings.value.customChannelSources
         val target = curSources.firstOrNull { it.id == sourceId } ?: return
         val updatedSources = curSources.filterNot { it.id == sourceId }
-        val updatedChannels = settings.value.customChannels.filterNot { it.sourceId == sourceId }
+        val updatedChannels = settings.value.customChannels.filterNot { M3uParser.belongsToChannelSource(it, sourceId) }
         viewModelScope.launch {
             preferences.saveCustomChannelsAndSources(updatedChannels, updatedSources)
+            handleHiddenChannelsInPlayer { M3uParser.belongsToChannelSource(it, sourceId) }
+            scheduleCloudAutoSync()
             showToast("Đã xóa nguồn \"${target.name}\"")
         }
     }
@@ -2320,6 +2390,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val updated = cur.filterNot { it.id == channelId }
         viewModelScope.launch {
             preferences.saveCustomChannels(updated)
+            handleHiddenChannelsInPlayer { it.id == channelId }
+            scheduleCloudAutoSync()
             showToast("Đã xóa kênh \"${target.name}\"")
         }
     }
@@ -3177,6 +3249,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     }?.id.orEmpty()
                     preferences.saveVodSources(cur.vodSources, safeNext)
                 }
+                handleHiddenChannelsInPlayer { it.isAdult18Plus }
             }
             showToast(
                 if (show) {

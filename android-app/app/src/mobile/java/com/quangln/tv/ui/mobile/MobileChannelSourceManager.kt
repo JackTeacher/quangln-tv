@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.CustomChannelSource
+import com.quangln.tv.core.data.M3uParser
 import com.quangln.tv.core.data.UserSettings
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.theme.LocalQuanglnColors
@@ -87,6 +88,12 @@ internal fun MobileChannelSourceManagerCard(
 
     val standaloneChannels = remember(settings.customChannels) {
         settings.customChannels.filter { it.sourceId.isBlank() }
+    }
+    val visibleCustomCount = remember(settings.customChannels, settings.customChannelSources) {
+        M3uParser.filterVisibleCustomChannels(settings.customChannels, settings.customChannelSources).size
+    }
+    val enabledSourceCount = remember(settings.customChannelSources) {
+        settings.customChannelSources.count { it.enabled }
     }
     val hasAnyAdultHidden = !settings.vodShowAdultContent && (
         settings.customChannelSources.any { it.isAdult18Plus } ||
@@ -137,7 +144,11 @@ internal fun MobileChannelSourceManagerCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${settings.customChannelSources.size} nguồn • ${settings.customChannels.size} kênh tự thêm",
+                        text = if (settings.customChannelSources.isNotEmpty()) {
+                            "$enabledSourceCount/${settings.customChannelSources.size} nguồn đang bật • $visibleCustomCount/${settings.customChannels.size} kênh hiển thị"
+                        } else {
+                            "${settings.customChannels.size} kênh tự thêm"
+                        },
                         color = colors.textSecondary,
                         fontSize = 11.sp
                     )
@@ -174,7 +185,7 @@ internal fun MobileChannelSourceManagerCard(
                 ) {
                     SourceModeTabPill("Nhập Link", Icons.Rounded.Link, modeTab == 0, Modifier.weight(1f)) { modeTab = 0 }
                     SourceModeTabPill("Nhập File", Icons.Rounded.UploadFile, modeTab == 1, Modifier.weight(1f)) { modeTab = 1 }
-                    SourceModeTabPill("Thêm 1 kênh", Icons.Rounded.Tv, modeTab == 2, Modifier.weight(1f)) { modeTab = 2 }
+                    SourceModeTabPill("Kênh lẻ", Icons.Rounded.Tv, modeTab == 2, Modifier.weight(1f)) { modeTab = 2 }
                 }
             }
 
@@ -417,7 +428,7 @@ internal fun MobileChannelSourceManagerCard(
                     settings.customChannelSources.forEach { src ->
                         ManagedChannelSourceRow(
                             source = src,
-                            onToggleEnabled = { viewModel.toggleCustomChannelSourceEnabled(src.id) },
+                            onSetEnabled = { next -> viewModel.setCustomChannelSourceEnabled(src.id, next) },
                             onToggleAdult = { viewModel.toggleCustomChannelSourceAdult(src.id) },
                             onRefresh = { viewModel.refreshCustomChannelSource(src.id) },
                             onDelete = { viewModel.deleteCustomChannelSource(src.id) }
@@ -491,18 +502,22 @@ private fun SourceModeTabPill(
 @Composable
 private fun ManagedChannelSourceRow(
     source: CustomChannelSource,
-    onToggleEnabled: () -> Unit,
+    onSetEnabled: (Boolean) -> Unit,
     onToggleAdult: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     Surface(
-        color = colors.surface800.copy(alpha = 0.7f),
+        color = if (source.enabled) colors.surface800.copy(alpha = 0.7f) else colors.surface800.copy(alpha = 0.35f),
         shape = RoundedCornerShape(11.dp),
         border = BorderStroke(
             1.dp,
-            if (source.isAdult18Plus) AdultCrimson.copy(alpha = 0.50f) else colors.borderSubtle
+            when {
+                !source.enabled -> colors.borderSubtle.copy(alpha = 0.6f)
+                source.isAdult18Plus -> AdultCrimson.copy(alpha = 0.50f)
+                else -> colors.borderSubtle
+            }
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -524,13 +539,24 @@ private fun ManagedChannelSourceRow(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
                             text = source.name,
-                            color = colors.textPrimary,
+                            color = if (source.enabled) colors.textPrimary else colors.textSecondary,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (!source.enabled) {
+                            Surface(color = colors.borderSubtle.copy(alpha = 0.7f), shape = RoundedCornerShape(5.dp)) {
+                                Text(
+                                    text = "Đang tắt",
+                                    color = colors.textSecondary,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                         if (source.isAdult18Plus) {
                             Surface(color = AdultCrimson, shape = RoundedCornerShape(5.dp)) {
                                 Text(
@@ -545,6 +571,7 @@ private fun ManagedChannelSourceRow(
                     }
                     val meta = buildString {
                         append("${source.channelCount} kênh")
+                        if (!source.enabled) append(" • Đã ẩn")
                         val origin = if (source.kind == "file") source.fileName else source.url
                         if (origin.isNotBlank()) append(" • ${origin.take(36)}")
                     }
@@ -558,7 +585,7 @@ private fun ManagedChannelSourceRow(
                 }
                 Switch(
                     checked = source.enabled,
-                    onCheckedChange = { onToggleEnabled() },
+                    onCheckedChange = onSetEnabled,
                     colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
                 )
             }

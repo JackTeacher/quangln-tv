@@ -292,6 +292,8 @@ fun MobileVodScreen(
     }
 
     LaunchedEffect(
+        slot0?.channel?.id,
+        slot0?.channel?.streams?.firstOrNull()?.url,
         slot0?.streamErrorCount,
         slot0?.lastFailedStreamUrl,
         slot0?.suggestWebViewFallbackUrl,
@@ -303,6 +305,10 @@ fun MobileVodScreen(
         val ep = activeEpisode ?: return@LaunchedEffect
         val s0 = slot0 ?: return@LaunchedEffect
         if (!activeEpisodeIsExo) return@LaunchedEffect
+        val switchedDirectUrl = exoSwitchedFromEmbedUrl
+        val targetStreamUrl = switchedDirectUrl ?: ep.url
+        val slotMatchesActive = s0.channel?.streams?.any { it.url == targetStreamUrl } == true
+        if (!slotMatchesActive) return@LaunchedEffect
         val suggestedWebUrl = s0.suggestWebViewFallbackUrl
         if (!suggestedWebUrl.isNullOrBlank()) {
             viewModel.coordinator.controllers.forEach { it.setPaused(true) }
@@ -312,7 +318,6 @@ fun MobileVodScreen(
             autoFailoverNotice = "⚡ Luồng cần trình duyệt → đã tự mở WebView"
             return@LaunchedEffect
         }
-        val switchedDirectUrl = exoSwitchedFromEmbedUrl
         if (s0.isReady && s0.lastFailedStreamUrl != ep.url && s0.lastFailedStreamUrl != switchedDirectUrl && autoFailoverNotice != null) {
             kotlinx.coroutines.delay(3500L)
             autoFailoverNotice = null

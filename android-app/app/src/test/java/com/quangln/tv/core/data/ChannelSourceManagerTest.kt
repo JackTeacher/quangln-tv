@@ -110,4 +110,105 @@ class ChannelSourceManagerTest {
         assertTrue(decodedLegacy.customChannelSources.isEmpty())
         assertEquals("", decodedLegacy.customChannels.first().sourceId)
     }
+
+    @Test
+    fun filterVisibleCustomChannelsHidesDisabledSourceAndLegacyOrphans() {
+        val srcA = CustomChannelSource(id = "csrc_1111222233334444", name = "Source A", enabled = false)
+        val srcB = CustomChannelSource(id = "csrc_9999888877776666", name = "Source B", enabled = true)
+        val chA = Channel(
+            id = "csrc_11112222333_ch1",
+            name = "A One",
+            sourceId = srcA.id,
+            streams = listOf(StreamSource(url = "https://a.example.com/1.m3u8"))
+        )
+        val chAPrefixOnly = Channel(
+            id = "${srcA.id.take(16)}_prefixed",
+            name = "A Prefix",
+            sourceId = "",
+            streams = listOf(StreamSource(url = "https://a.example.com/prefix.m3u8"))
+        )
+        val chALegacyOrphan = Channel(
+            id = "legacy_dup_a",
+            name = "A Legacy Orphan",
+            sourceId = "",
+            streams = listOf(StreamSource(url = "https://a.example.com/1.m3u8"))
+        )
+        val chSharedLegacy = Channel(
+            id = "legacy_shared",
+            name = "Shared Legacy",
+            sourceId = "",
+            streams = listOf(StreamSource(url = "https://shared.example.com/live.m3u8"))
+        )
+        val chADisabledShared = Channel(
+            id = "csrc_11112222333_shared",
+            name = "A Shared",
+            sourceId = srcA.id,
+            streams = listOf(StreamSource(url = "https://shared.example.com/live.m3u8"))
+        )
+        val chBShared = Channel(
+            id = "csrc_99998888777_shared",
+            name = "B Shared",
+            sourceId = srcB.id,
+            streams = listOf(StreamSource(url = "https://shared.example.com/live.m3u8"))
+        )
+        val chStandalone = Channel(
+            id = "custom_single_1",
+            name = "Single",
+            sourceId = "",
+            streams = listOf(StreamSource(url = "https://single.example.com/s.m3u8"))
+        )
+
+        val visible = M3uParser.filterVisibleCustomChannels(
+            customChannels = listOf(chA, chAPrefixOnly, chALegacyOrphan, chADisabledShared, chSharedLegacy, chBShared, chStandalone),
+            sources = listOf(srcA, srcB)
+        )
+        val visibleIds = visible.map { it.id }.toSet()
+
+        assertFalse(chA.id in visibleIds)
+        assertFalse(chAPrefixOnly.id in visibleIds)
+        assertFalse(chALegacyOrphan.id in visibleIds)
+        assertFalse(chADisabledShared.id in visibleIds)
+        assertTrue(chSharedLegacy.id in visibleIds)
+        assertTrue(chBShared.id in visibleIds)
+        assertTrue(chStandalone.id in visibleIds)
+    }
+
+    @Test
+    fun filterVisibleCustomChannelsRestoresEnabledSourceAndStampsAdult18() {
+        val src = CustomChannelSource(
+            id = "cfile_555",
+            name = "Private",
+            kind = "file",
+            isAdult18Plus = true,
+            enabled = true
+        )
+        val ch = Channel(
+            id = "cfile_555_one",
+            name = "One",
+            sourceId = src.id,
+            ageRating = "",
+            streams = listOf(StreamSource(url = "https://p.example.com/1.m3u8"))
+        )
+
+        val hidden = M3uParser.filterVisibleCustomChannels(listOf(ch), listOf(src.copy(enabled = false)))
+        assertTrue(hidden.isEmpty())
+
+        val visible = M3uParser.filterVisibleCustomChannels(listOf(ch), listOf(src))
+        assertEquals(1, visible.size)
+        assertTrue(visible.first().isAdult18Plus)
+        assertEquals("18+", visible.first().ageRating)
+    }
+
+    @Test
+    fun belongsToChannelSourceMatchesExactIdAndPrefixFallback() {
+        val srcId = "csrc_abcdef1234567890"
+        val exact = Channel(id = "custom_1", name = "Exact", sourceId = srcId)
+        val prefixed = Channel(id = "${srcId.take(16)}_ch2", name = "Prefixed", sourceId = "")
+        val other = Channel(id = "custom_2", name = "Other", sourceId = "csrc_other")
+
+        assertTrue(M3uParser.belongsToChannelSource(exact, srcId))
+        assertTrue(M3uParser.belongsToChannelSource(prefixed, srcId))
+        assertFalse(M3uParser.belongsToChannelSource(other, srcId))
+        assertFalse(M3uParser.belongsToChannelSource(exact, ""))
+    }
 }

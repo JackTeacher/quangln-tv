@@ -276,7 +276,7 @@ fun MobileRootScreen(
                     onToggleFullscreen = { next ->
                         isFullscreenVideo = next
                         activity?.requestedOrientation = if (next) {
-                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                         } else {
                             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                         }
@@ -286,7 +286,7 @@ fun MobileRootScreen(
                         activity?.requestedOrientation = if (isLandscape) {
                             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                         } else {
-                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                         }
                     },
                     onOpenUtilitiesTab = { selectedTab = 4 }
@@ -302,7 +302,7 @@ fun MobileRootScreen(
                             isVodFullscreen = fullscreen
                             activity?.requestedOrientation = when {
                                 fullscreen && preferPortrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                fullscreen -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                fullscreen -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                                 else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                             }
                         },
@@ -311,7 +311,7 @@ fun MobileRootScreen(
                             activity?.requestedOrientation = if (isLandscape) {
                                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                             } else {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                             }
                         },
                         onEmbedPlayingChanged = { playing ->

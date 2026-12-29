@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -208,6 +209,7 @@ fun MobileVodDetailScreen(
     val nextEpisode = if (playingIdx >= 0 && playingIdx < displayedEpisodes.lastIndex) displayedEpisodes[playingIdx + 1].episode else null
 
     var selectedDetailTab by remember(item.id) { mutableIntStateOf(0) }
+    var webVideoVertical by remember(activeEpisode?.url) { mutableStateOf(false) }
     val relatedList = remember(relatedItems, item.id) {
         relatedItems.filter { it.id != item.id }.take(15)
     }
@@ -265,7 +267,12 @@ fun MobileVodDetailScreen(
                     isTv = false,
                     isFullscreen = effectivePlayerFullscreen,
                     modifier = playerModifier,
-                    onToggleFullscreen = { next -> onSetVodFullscreen(next, !next) },
+                    onVideoAspectDetected = { w, h ->
+                        if (w > 0 && h > 0) webVideoVertical = h > w
+                    },
+                    onToggleFullscreen = { next ->
+                        onSetVodFullscreen(next, if (next) webVideoVertical else true)
+                    },
                     onRotateOrientation = onRotateVodOrientation,
                     onSwitchToExoPlayer = onSwitchEmbedToExoPlayer,
                     onClose = {
@@ -407,9 +414,12 @@ fun MobileVodDetailScreen(
                                 when {
                                     activeEpisode != null -> {
                                         val slot = viewModel.coordinator.uiState.value.slotStates.firstOrNull()
-                                        val isVert = activeEpisodeIsExo &&
+                                        val isVert = if (activeEpisodeIsExo) {
                                             (slot?.videoHeight ?: 0) > (slot?.videoWidth ?: 0) &&
-                                            (slot?.videoWidth ?: 0) > 0
+                                                (slot?.videoWidth ?: 0) > 0
+                                        } else {
+                                            webVideoVertical
+                                        }
                                         onSetVodFullscreen(true, isVert)
                                     }
                                     canConfigureAddon -> onOpenStremioConfigure?.invoke(stremioConfigureUrl!!)

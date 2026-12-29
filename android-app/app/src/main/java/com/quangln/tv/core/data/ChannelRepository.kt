@@ -20,6 +20,7 @@ class ChannelRepository(private val context: Context) {
     }
 
     private val httpClient = OkHttpClient.Builder()
+        .dns(com.quangln.tv.core.network.AppSecureDns)
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .followRedirects(true)

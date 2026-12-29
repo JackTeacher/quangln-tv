@@ -2,6 +2,8 @@ package com.quangln.tv.core.vod
 
 import com.quangln.tv.core.player.LiveTvVietsubController
 import com.quangln.tv.core.player.VodStreamHttpUtils
+import com.quangln.tv.ui.shared.detectSniffedStreamType
+import com.quangln.tv.ui.shared.shouldReplaceSniffedStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -286,5 +288,59 @@ class PlaybackAndDubbingFixTest {
         assertEquals(1_500L, VodStreamHttpUtils.nextVodTransientRetryDelayMs(1))
         assertEquals(2_800L, VodStreamHttpUtils.nextVodTransientRetryDelayMs(2))
         assertNull(VodStreamHttpUtils.nextVodTransientRetryDelayMs(3))
+    }
+
+    @Test
+    fun detectSniffedStreamType_acceptsPlaylistsAndDirectVideoAndRejectsStaticAssets() {
+        assertEquals("hls", detectSniffedStreamType("https://cdn.example.com/v/master.m3u8?token=1"))
+        assertEquals("hls", detectSniffedStreamType("https://cdn.example.com/v/index-v1-a1.m3u8"))
+        assertEquals("hls", detectSniffedStreamType("https://cdn.example.com/hls2/01/00123/master.txt?t=abc"))
+        assertEquals("mp4", detectSniffedStreamType("https://cdn.example.com/video/1080p.mp4"))
+
+        assertNull(detectSniffedStreamType("https://cdn.example.com/seg01.ts?ref=master.m3u8"))
+        assertNull(detectSniffedStreamType("https://cdn.example.com/thumb.jpg?m3u8=1"))
+        assertNull(detectSniffedStreamType("https://cdn.example.com/ads/video.mp4"))
+        assertNull(detectSniffedStreamType("https://cdn.example.com/media.mp4"))
+        assertNull(detectSniffedStreamType("https://cdn.example.com/sub.vtt"))
+    }
+
+    @Test
+    fun shouldReplaceSniffedStream_prefersHlsAndMasterPlaylistWithoutDowngrading() {
+        // Upgrades mp4 -> hls
+        assertTrue(
+            shouldReplaceSniffedStream(
+                currentUrl = "https://cdn.example.com/video.mp4",
+                currentType = "mp4",
+                candidateUrl = "https://cdn.example.com/index-v1-a1.m3u8",
+                candidateType = "hls"
+            )
+        )
+        // Upgrades variant HLS -> master HLS on generic embed hosts
+        assertTrue(
+            shouldReplaceSniffedStream(
+                currentUrl = "https://cdn.example.com/v/index-v1-a1.m3u8",
+                currentType = "hls",
+                candidateUrl = "https://cdn.example.com/v/master.m3u8",
+                candidateType = "hls"
+            )
+        )
+        // Never downgrades master HLS -> variant HLS
+        assertFalse(
+            shouldReplaceSniffedStream(
+                currentUrl = "https://cdn.example.com/v/master.m3u8",
+                currentType = "hls",
+                candidateUrl = "https://cdn.example.com/v/index-v1-a1.m3u8",
+                candidateType = "hls"
+            )
+        )
+        // Preserves doppiocdn non-blurred priority
+        assertTrue(
+            shouldReplaceSniffedStream(
+                currentUrl = "https://edge.doppiocdn.net/hls/123/blurred_480p.m3u8",
+                currentType = "hls",
+                candidateUrl = "https://edge.doppiocdn.net/hls/123/master/123.m3u8?psch=v1&pkey=k1",
+                candidateType = "hls"
+            )
+        )
     }
 }

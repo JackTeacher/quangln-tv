@@ -343,6 +343,77 @@ object M3uParser {
         return normalized.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "").lowercase()
     }
 
+    fun belongsToChannelSource(ch: Channel, sourceId: String): Boolean {
+        val clean = sourceId.trim()
+        if (clean.isEmpty()) return false
+        val sid = ch.sourceId.trim()
+        return sid == clean || (sid.isEmpty() && ch.id.startsWith("${clean.take(16)}_"))
+    }
+
+    fun filterVisibleCustomChannels(
+        customChannels: List<Channel>,
+        sources: List<CustomChannelSource>
+    ): List<Channel> {
+        if (customChannels.isEmpty()) return emptyList()
+        val disabledSourceIds = sources.asSequence()
+            .filterNot { it.enabled }
+            .map { it.id.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val adultSourceIds = sources.asSequence()
+            .filter { it.isAdult18Plus }
+            .map { it.id.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        if (disabledSourceIds.isEmpty()) {
+            return customChannels.map { ch ->
+                if (ch.sourceId.trim() in adultSourceIds && !ch.isAdult18Plus) {
+                    ch.copy(ageRating = "18+")
+                } else {
+                    ch
+                }
+            }
+        }
+        val disabledPrefixes = disabledSourceIds.map { "${it.take(16)}_" }
+        val enabledUrls = HashSet<String>()
+        val disabledUrls = HashSet<String>()
+        customChannels.forEach { ch ->
+            val sid = ch.sourceId.trim()
+            val isDisabled = (sid.isNotEmpty() && sid in disabledSourceIds) ||
+                (sid.isEmpty() && disabledPrefixes.any { ch.id.startsWith(it) })
+            val isOwnedEnabled = sid.isNotEmpty() && sid !in disabledSourceIds
+            if (isDisabled || isOwnedEnabled) {
+                ch.streams.forEach { st ->
+                    val norm = st.url.trim().lowercase()
+                    if (norm.isNotEmpty()) {
+                        if (isDisabled) disabledUrls.add(norm)
+                        if (isOwnedEnabled) enabledUrls.add(norm)
+                    }
+                }
+            }
+        }
+        return customChannels.filterNot { ch ->
+            val sid = ch.sourceId.trim()
+            when {
+                sid.isNotEmpty() && sid in disabledSourceIds -> true
+                sid.isEmpty() && disabledPrefixes.any { ch.id.startsWith(it) } -> true
+                sid.isEmpty() && ch.streams.isNotEmpty() && disabledUrls.isNotEmpty() -> {
+                    ch.streams.all { st ->
+                        val norm = st.url.trim().lowercase()
+                        norm.isNotEmpty() && norm in disabledUrls && norm !in enabledUrls
+                    }
+                }
+                else -> false
+            }
+        }.map { ch ->
+            if (ch.sourceId.trim() in adultSourceIds && !ch.isAdult18Plus) {
+                ch.copy(ageRating = "18+")
+            } else {
+                ch
+            }
+        }
+    }
+
     internal fun slugify(input: String): String {
         val norm = normalizeVietnamese(input)
         return norm.replace(Regex("[^a-z0-9]+"), "").take(24).ifBlank { "custom" }

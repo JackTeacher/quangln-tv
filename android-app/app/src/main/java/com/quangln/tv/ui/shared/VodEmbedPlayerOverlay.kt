@@ -110,6 +110,7 @@ fun VodEmbedPlayerOverlay(
     onVerifyDone: ((currentUrl: String) -> Unit)? = null,
     onVerifyDoneWithHtml: ((currentUrl: String, pageHtml: String) -> Unit)? = null,
     onStremioManifestCaptured: ((String) -> Unit)? = null,
+    onVideoAspectDetected: ((width: Int, height: Int) -> Unit)? = null,
     onToggleFullscreen: ((Boolean) -> Unit)? = null,
     onRotateOrientation: (() -> Unit)? = null,
     onSwitchToExoPlayer: (Channel) -> Unit,
@@ -119,6 +120,7 @@ fun VodEmbedPlayerOverlay(
     val vodAccent = colors.accent
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val currentOnToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
+    val currentOnVideoAspectDetected by rememberUpdatedState(onVideoAspectDetected)
     val currentOnBrowseDetailUrlPicked by rememberUpdatedState(onBrowseDetailUrlPicked)
     val currentOnStremioManifestCaptured by rememberUpdatedState(onStremioManifestCaptured)
     val currentMode by rememberUpdatedState(mode)
@@ -137,6 +139,7 @@ fun VodEmbedPlayerOverlay(
     var canGoBackWeb by remember { mutableStateOf(false) }
 
     val webViewHolder = remember { arrayOfNulls<WebView>(1) }
+    val webViewUaHolder = remember { arrayOf(VodWebPageResolver.MOBILE_CHROME_UA) }
     val loadedUrlHolder = remember { arrayOfNulls<String>(1) }
     val initialRootDomainHolder = remember { arrayOf("") }
     val customViewHolder = remember { arrayOfNulls<View>(1) }
@@ -145,6 +148,25 @@ fun VodEmbedPlayerOverlay(
 
     val rootFocus = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
+
+    val probeVideoAspect: (WebView?) -> Unit = { wv ->
+        if (wv != null && currentOnVideoAspectDetected != null) {
+            wv.evaluateJavascript(JS_PROBE_VIDEO_ASPECT) { raw ->
+                val decoded = runCatching {
+                    if (raw.isNullOrBlank() || raw == "null") ""
+                    else (org.json.JSONTokener(raw).nextValue() as? String).orEmpty()
+                }.getOrDefault("").trim()
+                val parts = decoded.split('x')
+                if (parts.size == 2) {
+                    val w = parts[0].toIntOrNull() ?: 0
+                    val h = parts[1].toIntOrNull() ?: 0
+                    if (w > 0 && h > 0) {
+                        mainHandler.post { currentOnVideoAspectDetected?.invoke(w, h) }
+                    }
+                }
+            }
+        }
+    }
 
     val handleExitFullscreen = {
         if (customViewHolder[0] != null) {
@@ -320,6 +342,7 @@ fun VodEmbedPlayerOverlay(
                         ),
                         overrideReferer = explicitRef
                     )
+                    runCatching { CookieManager.getInstance().flush() }
                     onSwitchToExoPlayer(directChannel)
                 },
                 onReload = {
@@ -439,6 +462,7 @@ fun VodEmbedPlayerOverlay(
                         allowContentAccess = false
                         cacheMode = WebSettings.LOAD_DEFAULT
                         userAgentString = customUserAgent.ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
+                        webViewUaHolder[0] = userAgentString
                     }
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webChromeClient = object : WebChromeClient() {
@@ -454,6 +478,7 @@ fun VodEmbedPlayerOverlay(
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                             )
+                            probeVideoAspect(this@apply)
                             mainHandler.post { currentOnToggleFullscreen?.invoke(true) }
                         }
 
@@ -550,6 +575,12 @@ fun VodEmbedPlayerOverlay(
                                 val ua = view?.settings?.userAgentString.orEmpty().ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
                                 scheduleDirectVideoSrcProbe(view, currentUrl, ua, 1_500L)
                                 scheduleDirectVideoSrcProbe(view, currentUrl, ua, 3_500L)
+                                mainHandler.postDelayed({
+                                    if (webViewHolder[0] === view) probeVideoAspect(view)
+                                }, 1_200L)
+                                mainHandler.postDelayed({
+                                    if (webViewHolder[0] === view) probeVideoAspect(view)
+                                }, 3_000L)
                             }
                         }
 
@@ -671,7 +702,7 @@ fun VodEmbedPlayerOverlay(
                             )
                             if (shouldUpdateSniff) {
                                 val pageUrl = loadedUrlHolder[0].orEmpty().ifBlank { request.episode.url }
-                                val wvUa = customUserAgent.ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
+                                val wvUa = webViewUaHolder[0].ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
                                 val mergedHdrs = mergeSniffedHeaders(
                                     baseHeaders = initialHeaders,
                                     reqHeaders = req?.requestHeaders.orEmpty(),
@@ -723,7 +754,10 @@ fun VodEmbedPlayerOverlay(
                         .orEmpty()
                     val wv = webViewHolder[0]
                     if (wv != null) {
-                        if (customUserAgent.isNotBlank()) wv.settings.userAgentString = customUserAgent
+                        if (customUserAgent.isNotBlank()) {
+                            wv.settings.userAgentString = customUserAgent
+                            webViewUaHolder[0] = customUserAgent
+                        }
                         wv.loadUrl(targetUrl, headers)
                     }
                 }
@@ -806,6 +840,7 @@ fun VodEmbedPlayerOverlay(
                         ),
                         overrideReferer = explicitRef
                     )
+                    runCatching { CookieManager.getInstance().flush() }
                     onSwitchToExoPlayer(directChannel)
                 },
                 onReload = {
@@ -945,8 +980,28 @@ internal fun detectSniffedStreamType(rawUrl: String): String? {
     val lower = rawUrl.lowercase(Locale.US)
     val pathOnly = lower.substringBefore('?').substringBefore('#')
     if ("/ads/" in lower || "/cpa/" in lower || "advert" in lower || "vast" in lower || "preroll" in lower || "doubleclick" in lower) return null
+    if (pathOnly.endsWith(".ts") ||
+        pathOnly.endsWith(".m4s") ||
+        pathOnly.endsWith(".jpg") ||
+        pathOnly.endsWith(".jpeg") ||
+        pathOnly.endsWith(".png") ||
+        pathOnly.endsWith(".webp") ||
+        pathOnly.endsWith(".gif") ||
+        pathOnly.endsWith(".vtt") ||
+        pathOnly.endsWith(".srt") ||
+        pathOnly.endsWith(".js") ||
+        pathOnly.endsWith(".css") ||
+        pathOnly.endsWith(".svg") ||
+        pathOnly.endsWith(".woff2")
+    ) {
+        return null
+    }
     return when {
-        ".m3u8" in lower || ("/manifest-s1/" in lower && pathOnly.endsWith(".vl")) || pathOnly.endsWith(".vl") -> "hls"
+        ".m3u8" in lower ||
+            ("/manifest-s1/" in lower && pathOnly.endsWith(".vl")) ||
+            pathOnly.endsWith(".vl") ||
+            ("/hls2/" in pathOnly && pathOnly.endsWith(".txt")) ||
+            pathOnly.endsWith("/master.txt") -> "hls"
         "googlevideo.com/videoplayback" in lower -> "mp4"
         pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm") -> {
             if ("thumb" in lower ||
@@ -967,7 +1022,7 @@ internal fun detectSniffedStreamType(rawUrl: String): String? {
     }
 }
 
-private fun shouldReplaceSniffedStream(
+internal fun shouldReplaceSniffedStream(
     currentUrl: String?,
     currentType: String,
     candidateUrl: String,
@@ -988,6 +1043,9 @@ private fun shouldReplaceSniffedStream(
             }
             return score(candLower) > score(curLower)
         }
+        val curIsMaster = "master" in curLower
+        val candIsMaster = "master" in candLower
+        if (candIsMaster && !curIsMaster) return true
     }
     return false
 }
@@ -1089,6 +1147,9 @@ private const val JS_BLOCK_POPUPS =
 
 private const val JS_PROBE_VIDEO_SRC =
     "(function(){try{var v=document.querySelector('video');if(!v)return '';var s=v.currentSrc||v.getAttribute('src')||'';if(!s){var srcEl=v.querySelector('source');if(srcEl)s=srcEl.getAttribute('src')||'';}return s;}catch(e){return '';}})();"
+
+private const val JS_PROBE_VIDEO_ASPECT =
+    "(function(){try{var v=document.querySelector('video');if(!v){var fs=document.querySelectorAll('iframe');for(var i=0;i<fs.length;i++){try{v=fs[i].contentDocument.querySelector('video');if(v)break;}catch(e){}}}if(v&&v.videoWidth>0&&v.videoHeight>0){return v.videoWidth+'x'+v.videoHeight;}return '';}catch(e){return '';}})();"
 
 private const val JS_STRIPCHAT_PLAYER_HELPER =
     "(function(){try{" +
@@ -1350,6 +1411,7 @@ private fun EmbedPlayerTopBar(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val compactMobile = !isTv && !isFullscreen
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1359,12 +1421,12 @@ private fun EmbedPlayerTopBar(
                 )
             )
             .then(if (isFullscreen) Modifier.displayCutoutPadding() else Modifier)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = if (compactMobile) 8.dp else 12.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compactMobile) 6.dp else 8.dp)
         ) {
             EmbedActionPill(
                 icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -1378,7 +1440,7 @@ private fun EmbedPlayerTopBar(
                 Text(
                     text = title,
                     color = Color.White,
-                    fontSize = 14.sp,
+                    fontSize = if (compactMobile) 12.5.sp else 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1386,16 +1448,16 @@ private fun EmbedPlayerTopBar(
                 Text(
                     text = "$episodeLabel • WebView",
                     color = Color(0xFFCBD5E1),
-                    fontSize = 11.sp,
+                    fontSize = if (compactMobile) 10.sp else 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-        if (detectedM3u8Url != null) {
+            if (detectedM3u8Url != null) {
                 EmbedActionPill(
                     icon = Icons.Rounded.PlayArrow,
-                    label = "ExoPlayer",
+                    label = if (compactMobile) "Exo" else "ExoPlayer",
                     accent = accentColor,
                     highlighted = true,
                     onClick = { onSwitchToExoPlayer(detectedM3u8Url) }
@@ -1403,20 +1465,55 @@ private fun EmbedPlayerTopBar(
             }
 
             if (!isTv && hasRotateToggle) {
-                EmbedActionPill(
-                    icon = Icons.Rounded.ScreenRotation,
-                    label = "Xoay",
-                    accent = vodAccent,
-                    onClick = onRotate
-                )
+                if (compactMobile) {
+                    EmbedCompactIconButton(
+                        icon = Icons.Rounded.ScreenRotation,
+                        contentDescription = "Xoay",
+                        onClick = onRotate
+                    )
+                } else {
+                    EmbedActionPill(
+                        icon = Icons.Rounded.ScreenRotation,
+                        label = "Xoay",
+                        accent = vodAccent,
+                        onClick = onRotate
+                    )
+                }
             }
 
-            EmbedActionPill(
-                icon = Icons.Rounded.Refresh,
-                label = "Tải lại",
-                accent = vodAccent,
-                onClick = onReload
-            )
+            if (compactMobile) {
+                EmbedCompactIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Tải lại",
+                    onClick = onReload
+                )
+            } else {
+                EmbedActionPill(
+                    icon = Icons.Rounded.Refresh,
+                    label = "Tải lại",
+                    accent = vodAccent,
+                    onClick = onReload
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmbedCompactIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        color = Color(0xB81E293B),
+        shape = CircleShape,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+        modifier = Modifier.size(34.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(16.dp))
         }
     }
 }

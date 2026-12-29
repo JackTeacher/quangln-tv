@@ -1,13 +1,28 @@
 {
-  "versionCode": 43,
-  "versionName": "4.6.1",
-  "releasedAt": "2026-12-28",
-  "mobileSizeBytes": 44318108,
-  "tvSizeBytes": 43639648,
-  "releaseNotes": "• v4.6.1 (Sửa thanh chuyển trang Mobile & Quản lý nguồn kênh Link / File / 18+): Sửa triệt để nút chuyển trang VOD bị cắt mép phải trên điện thoại (tự co giãn 3 số trên phone / 5 số trên tablet kèm nút icon vector 36dp); nâng cấp Quản lý nguồn kênh hỗ trợ nhập bằng Link (.m3u/.m3u8/.json), nhập bằng File từ máy (.m3u/.m3u8/.json/.txt), thêm 1 kênh lẻ và đánh dấu nguồn/kênh 18+ (tự gắn nhãn 18+ cho toàn bộ kênh thuộc nguồn, ẩn trên Hồ sơ Trẻ em & khi tắt chế độ 18+).",
+  "versionCode": 44,
+  "versionName": "4.6.2",
+  "releasedAt": "2026-12-29",
+  "mobileSizeBytes": 44323732,
+  "tvSizeBytes": 43643632,
+  "releaseNotes": "• v4.6.2 (Sửa xoay màn hình, chuyển luồng WebView → ExoPlayer & tắt/ẩn nguồn kênh): (1) Chấm dứt lỗi xoay ngang ↔ ngược liên tục khi phóng to toàn màn hình & hỗ trợ phóng to dọc cho video WebView 9:16; (2) Sửa lỗi bấm ExoPlayer từ WebView bị bật ngược bởi state lỗi cũ, đồng bộ cookie trước khi phát, ưu tiên playlist HLS master, loại trừ tệp tĩnh giả & rút gọn thanh công cụ WebView hết cắt mép phải; (3) Sửa triệt để lỗi tắt nguồn kênh nhưng kênh chưa ẩn (lọc cả bản trùng cũ không gắn sourceId, tự dừng/chuyển kênh đang phát, tự đặt lại nhóm lọc trống, hiện nhãn Đang tắt / Đã ẩn & đồng bộ Cloud E2EE); (4) Gắn DNS bảo mật (DoH) khi nhập M3U từ Link & rút gọn nhãn tab Kênh lẻ.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 44,
+      "versionName": "4.6.2",
+      "date": "2026-12-29",
+      "title": "Sửa xoay toàn màn hình, WebView → ExoPlayer & tắt/ẩn nguồn kênh",
+      "category": "fix",
+      "highlights": [
+        "Khóa ngang ổn định (SCREEN_ORIENTATION_LANDSCAPE) chấm dứt hiện tượng xoay lật 90° ↔ 270° liên tục khi xem toàn màn hình; tự nhận diện tỷ lệ khung hình <video> để phóng to dọc đúng chuẩn cho video WebView 9:16.",
+        "Sửa lỗi chuyển luồng từ WebView sang ExoPlayer bị bật ngược bởi trạng thái lỗi cũ của slot trước, xả cookie WebView trước khi bàn giao sang OkHttp, ưu tiên playlist HLS master trên mọi host và loại trừ tệp tĩnh giả (.ts, .m4s, .jpg, .vtt...).",
+        "Thu gọn thanh công cụ WebView trên điện thoại khi không phóng to (nút Exo gọn, icon tròn 34dp cho Xoay và Tải lại) — hết cắt mép phải.",
+        "Sửa triệt để lỗi tắt một nguồn kênh nhưng kênh vẫn còn hiển thị/phát: lọc cả kênh khớp tiền tố ID và bản trùng cũ không gắn sourceId, tự dừng/chuyển kênh đang phát thuộc nguồn vừa tắt, tự đặt lại nhóm lọc trống về Tất cả, hiển thị rõ nhãn Đang tắt / Đã ẩn và đồng bộ Cloud E2EE.",
+        "Gắn DNS bảo mật (DoH) khi nhập danh sách M3U từ Link và rút gọn nhãn tab thứ ba thành Kênh lẻ tránh cắt chữ."
+      ],
+      "notes": "Bản vá v4.6.2: (1) Sửa xoay toàn màn hình 90°↔270° trên MobileRootScreen.kt và bổ sung dò tỷ lệ video WebView (JS_PROBE_VIDEO_ASPECT, onVideoAspectDetected) hỗ trợ toàn màn hình dọc cho video 9:16; (2) Vá race condition slot0 khi bấm ExoPlayer từ WebView (MobileVodScreen.kt), thêm CookieManager.flush(), lưu User-Agent thực của WebView, siết detectSniffedStreamType và ưu tiên master HLS trên mọi host, gọn EmbedPlayerTopBar trên phone (VodEmbedPlayerOverlay.kt); (3) Thêm M3uParser.belongsToChannelSource & filterVisibleCustomChannels lọc cả bản trùng cũ không gắn sourceId, thêm setCustomChannelSourceEnabled dừng/chuyển kênh đang phát & tự reset nhóm trống, đồng bộ LAN theo updatedAtMs & trigger Cloud Auto Sync (QuanglnViewModel.kt), bổ sung nhãn Đang tắt / Đã ẩn trên MobileChannelSourceManager.kt; (4) Gắn AppSecureDns vào ChannelRepository.httpClient; 111/111 unit test PASS, DEX Release 123 regs (< 235)."
+    },
     {
       "versionCode": 43,
       "versionName": "4.6.1",
