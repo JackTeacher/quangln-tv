@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -83,11 +86,14 @@ private enum class MobileFootballTab { MATCHES, STANDINGS, CHANNELS }
 fun MobileFootballScreen(
     viewModel: QuanglnViewModel,
     onWatchChannel: (Channel) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    showBackButton: Boolean = true
 ) {
     val colors = LocalQuanglnColors.current
     val configuration = LocalConfiguration.current
     val channelCols = if (configuration.screenWidthDp >= 640) 3 else 2
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listBottomPad = if (showBackButton) 16.dp else 136.dp + navBarBottom
 
     val selectedLeague by viewModel.footballSelectedLeague.collectAsStateWithLifecycle()
     val matches by viewModel.footballMatches.collectAsStateWithLifecycle()
@@ -120,7 +126,7 @@ fun MobileFootballScreen(
                 .widthIn(max = 860.dp)
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
+                .then(if (showBackButton) Modifier.navigationBarsPadding() else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -132,11 +138,13 @@ fun MobileFootballScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại", tint = colors.textPrimary)
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại", tint = colors.textPrimary)
+                        }
                     }
                     Icon(Icons.Rounded.SportsSoccer, contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
                     Column {
@@ -280,7 +288,7 @@ fun MobileFootballScreen(
                         else -> {
                             LazyColumn(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(bottom = 16.dp),
+                                contentPadding = PaddingValues(bottom = listBottomPad),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 items(matches, key = { it.id }) { match ->
@@ -349,7 +357,10 @@ fun MobileFootballScreen(
                                         Text("HS", color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(38.dp))
                                         Text("Đ", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.End, modifier = Modifier.width(34.dp))
                                     }
-                                    LazyColumn(modifier = Modifier.weight(1f)) {
+                                    LazyColumn(
+                                        contentPadding = PaddingValues(bottom = listBottomPad),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         itemsIndexed(
                                             standings,
                                             key = { idx, row -> "${idx}_${row.groupName}_${row.rank}_${row.teamName}" }
@@ -416,7 +427,7 @@ fun MobileFootballScreen(
                         columns = GridCells.Fixed(channelCols),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = 16.dp),
+                        contentPadding = PaddingValues(bottom = listBottomPad),
                         modifier = Modifier.weight(1f)
                     ) {
                         items(footballChannels, key = { "mob_fb_ch_${it.id}" }) { ch ->

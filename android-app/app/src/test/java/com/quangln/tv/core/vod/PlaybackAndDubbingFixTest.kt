@@ -343,4 +343,98 @@ class PlaybackAndDubbingFixTest {
             )
         )
     }
+
+    @Test
+    fun detectSniffedStreamType_supportsExtensionlessCdnVideoDomAndVideoHeaders() {
+        assertEquals("mp4", detectSniffedStreamType("https://n1.mxcontent.net/v2/abc123?s=sig&e=1"))
+        assertEquals("mp4", detectSniffedStreamType("https://n1.mxdcontent.net/v/abc123?t=1"))
+        assertEquals("mp4", detectSniffedStreamType("https://tapecontent.net/get_video?id=xyz"))
+        assertEquals("mp4", detectSniffedStreamType("https://cdn.example.com/stream/opaque-token-123", fromVideoDom = true))
+        assertEquals("hls", detectSniffedStreamType("https://cdn.example.com/stream/play?type=x.m3u8", fromVideoDom = true))
+        assertEquals(
+            "mp4",
+            detectSniffedStreamType(
+                rawUrl = "https://cdn.example.com/stream/chunked-video-id",
+                requestHeaders = mapOf("Sec-Fetch-Dest" to "video")
+            )
+        )
+        assertEquals(
+            "mp4",
+            detectSniffedStreamType(
+                rawUrl = "https://cdn.example.com/stream/byte-range-video",
+                requestHeaders = mapOf("Range" to "bytes=0-")
+            )
+        )
+        assertNull(
+            detectSniffedStreamType(
+                rawUrl = "https://cdn.example.com/seg01.ts",
+                requestHeaders = mapOf("Range" to "bytes=0-")
+            )
+        )
+        assertNull(
+            detectSniffedStreamType(
+                rawUrl = "https://cdn.example.com/thumb/preview.jpg",
+                fromVideoDom = true
+            )
+        )
+        assertNull(
+            detectSniffedStreamType(
+                rawUrl = "https://cdn.example.com/ads/preroll.mp4",
+                fromVideoDom = true
+            )
+        )
+    }
+
+    @Test
+    fun embedStreamExtractor_unpacksMixDropAndExtractsAbStreamUqloadAndVidara() {
+        val packedMixDrop = """
+            <script>
+            eval(function(p,a,c,k,e,d){e=function(c){return c};return p}('0.1="//2.3.4/5/6.7?8=9&e=a";',11,11,'MDCore|wurl|n1sxu2vld|mxcontent|net|v2|clip99|mp4|s|tok|999'.split('|'),0,{}))
+            </script>
+        """.trimIndent()
+        val unpacked = VodEmbedStreamExtractor.unpackDeanEdwards(packedMixDrop)
+        assertEquals(1, unpacked.size)
+        assertTrue(unpacked[0].contains("MDCore.wurl="))
+
+        val mixRes = VodEmbedStreamExtractor.extractDirectFromHtml(
+            html = packedMixDrop,
+            finalUrl = "https://mixdroop.net/e/clip99",
+            hostLabel = "MixDrop"
+        )
+        assertEquals("https://n1sxu2vld.mxcontent.net/v2/clip99.mp4?s=tok&e=999", mixRes?.url)
+        assertEquals("mp4", mixRes?.streamType)
+        assertEquals("MixDrop (Exo)", mixRes?.label)
+        assertEquals("https://mixdroop.net/", mixRes?.headers?.get("Referer"))
+
+        val abStreamHtml = """
+            <script>sources: [{file:"https:\/\/happyams1.streambucket.xyz\/hls2\/01\/master.m3u8?t=abc&e=7200"}]</script>
+        """.trimIndent()
+        val abRes = VodEmbedStreamExtractor.extractDirectFromHtml(
+            html = abStreamHtml,
+            finalUrl = "https://abstream.to/embed-abc.html",
+            hostLabel = "AbStream"
+        )
+        assertEquals("https://happyams1.streambucket.xyz/hls2/01/master.m3u8?t=abc&e=7200", abRes?.url)
+        assertEquals("hls", abRes?.streamType)
+        assertEquals("AbStream (Exo)", abRes?.label)
+
+        val uqloadHtml = """
+            <script>var player = new Clappr.Player({sources: ["https://m1.uqload.vc/v/video123.mp4"]});</script>
+        """.trimIndent()
+        val uqRes = VodEmbedStreamExtractor.extractDirectFromHtml(
+            html = uqloadHtml,
+            finalUrl = "https://uqload.vc/embed-xyz.html",
+            hostLabel = "Uqload"
+        )
+        assertEquals("https://m1.uqload.vc/v/video123.mp4", uqRes?.url)
+        assertEquals("mp4", uqRes?.streamType)
+        assertEquals("Uqload (Exo)", uqRes?.label)
+
+        val vidaraJson = """{"streaming_url":"https://s15.s1q2105.com/hls/abc/master.m3u8?token=xyz","filecode":"1be7"}"""
+        val vidRes = VodEmbedStreamExtractor.parseVidaraStreamResponse(vidaraJson, "https://vidara.to")
+        assertEquals("https://s15.s1q2105.com/hls/abc/master.m3u8?token=xyz", vidRes?.url)
+        assertEquals("hls", vidRes?.streamType)
+        assertEquals("Vidara (Exo)", vidRes?.label)
+        assertEquals("https://vidara.to/", vidRes?.headers?.get("Referer"))
+    }
 }

@@ -156,7 +156,9 @@ enum class AccentTheme(val id: String, val label: String) {
     CYAN("cyan", "Cyan"),
     INDIGO("indigo", "Indigo"),
     EMERALD("emerald", "Emerald"),
-    AMBER("amber", "Amber");
+    AMBER("amber", "Amber"),
+    CRIMSON("crimson", "Crimson"),
+    VIOLET("violet", "Violet");
 
     companion object {
         fun fromId(id: String): AccentTheme =

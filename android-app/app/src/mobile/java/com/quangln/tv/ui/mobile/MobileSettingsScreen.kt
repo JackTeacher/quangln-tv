@@ -1,121 +1,395 @@
 package com.quangln.tv.ui.mobile
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Router
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.BuildConfig
-import com.quangln.tv.R
-import com.quangln.tv.core.data.AccentTheme
+import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.LogLevel
-import com.quangln.tv.core.data.ThemeMode
+import com.quangln.tv.core.data.M3uParser
 import com.quangln.tv.core.data.UpscaleMode
-import com.quangln.tv.core.network.NetworkTransport
 import com.quangln.tv.ui.shared.ProfileAvatarView
 import com.quangln.tv.ui.shared.QuanglnViewModel
-import com.quangln.tv.ui.theme.AmberAccent
-import com.quangln.tv.ui.theme.CyanAccent
-import com.quangln.tv.ui.theme.EmeraldAccent
-import com.quangln.tv.ui.theme.IndigoAccent
 import com.quangln.tv.ui.theme.LocalQuanglnColors
-import com.quangln.tv.ui.theme.QuanglnExtendedColors
+
+enum class SettingsPage {
+    HUB,
+    FAVORITES,
+    UTILITIES,
+    PROFILE,
+    APPEARANCE,
+    UPSCALE,
+    CHANNEL_SOURCES,
+    NETWORK,
+    CLOUD_SYNC,
+    SECURITY,
+    DIAGNOSTICS,
+    ABOUT
+}
+
+private data class SettingsHubEntry(
+    val page: SettingsPage,
+    val title: String,
+    val summary: String,
+    val icon: ImageVector,
+    val iconTint: Color,
+    val badgeText: String = "",
+    val badgeColor: Color = Color.Transparent,
+    val keywords: String = ""
+)
 
 @Composable
 fun MobileSettingsScreen(
     viewModel: QuanglnViewModel,
-    onChannelAdded: () -> Unit
+    onChannelAdded: () -> Unit,
+    onWatchChannel: (Channel) -> Unit = {},
+    onOpenPlayer: () -> Unit = onChannelAdded,
+    initialPageRequest: SettingsPage? = null,
+    onConsumeInitialPageRequest: () -> Unit = {}
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
+
+    var activePageName by rememberSaveable { mutableStateOf(SettingsPage.HUB.name) }
+    val activePage = remember(activePageName) {
+        SettingsPage.entries.firstOrNull { it.name == activePageName } ?: SettingsPage.HUB
+    }
+    val goHub: () -> Unit = { activePageName = SettingsPage.HUB.name }
+
+    LaunchedEffect(initialPageRequest) {
+        if (initialPageRequest != null) {
+            activePageName = initialPageRequest.name
+            onConsumeInitialPageRequest()
+        }
+    }
+
+    BackHandler(enabled = activePage != SettingsPage.HUB) { goHub() }
+
+    AnimatedContent(
+        targetState = activePage,
+        transitionSpec = {
+            if (targetState == SettingsPage.HUB) {
+                (slideInHorizontally(tween(220)) { -it / 4 } + fadeIn(tween(180)))
+                    .togetherWith(slideOutHorizontally(tween(220)) { it / 4 } + fadeOut(tween(150)))
+            } else {
+                (slideInHorizontally(tween(220)) { it / 4 } + fadeIn(tween(180)))
+                    .togetherWith(slideOutHorizontally(tween(220)) { -it / 4 } + fadeOut(tween(150)))
+            }
+        },
+        label = "mobile_settings_page"
+    ) { page ->
+        when (page) {
+            SettingsPage.HUB -> SettingsHubPage(
+                viewModel = viewModel,
+                onOpenPage = { target -> activePageName = target.name }
+            )
+            SettingsPage.FAVORITES -> MobileFavoritesScreen(
+                viewModel = viewModel,
+                onWatchChannel = onWatchChannel,
+                onBack = goHub
+            )
+            SettingsPage.UTILITIES -> MobileUtilitiesScreen(
+                viewModel = viewModel,
+                onOpenPlayer = onOpenPlayer,
+                onBack = goHub
+            )
+            SettingsPage.PROFILE -> SettingsProfilePage(
+                viewModel = viewModel,
+                settings = settings,
+                activeProfile = activeProfile,
+                onBack = goHub
+            )
+            SettingsPage.APPEARANCE -> SettingsAppearancePlayerPage(
+                viewModel = viewModel,
+                settings = settings,
+                onBack = goHub
+            )
+            SettingsPage.UPSCALE -> SettingsUpscalePage(
+                viewModel = viewModel,
+                settings = settings,
+                onBack = goHub
+            )
+            SettingsPage.CHANNEL_SOURCES -> SettingsChannelSourcesPage(
+                viewModel = viewModel,
+                settings = settings,
+                onChannelAdded = onChannelAdded,
+                onBack = goHub
+            )
+            SettingsPage.NETWORK -> SettingsNetworkPage(
+                viewModel = viewModel,
+                settings = settings,
+                onBack = goHub
+            )
+            SettingsPage.CLOUD_SYNC -> SettingsCloudSyncPage(
+                viewModel = viewModel,
+                settings = settings,
+                onBack = goHub
+            )
+            SettingsPage.SECURITY -> SettingsSecurityPage(
+                viewModel = viewModel,
+                settings = settings,
+                onBack = goHub
+            )
+            SettingsPage.DIAGNOSTICS -> SettingsDiagnosticsPage(
+                viewModel = viewModel,
+                onBack = goHub
+            )
+            SettingsPage.ABOUT -> SettingsAboutPage(
+                viewModel = viewModel,
+                onBack = goHub
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsHubPage(
+    viewModel: QuanglnViewModel,
+    onOpenPage: (SettingsPage) -> Unit
 ) {
     val colors = LocalQuanglnColors.current
-    val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
     val networkProfile by viewModel.networkProfile.collectAsStateWithLifecycle()
     val deviceUpscaleProfile by viewModel.deviceUpscaleProfile.collectAsStateWithLifecycle()
     val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
-    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
-    val otaDownload by viewModel.otaDownloadState.collectAsStateWithLifecycle()
     val logs by viewModel.diagnosticLogs.collectAsStateWithLifecycle()
-    val speedtestStatus by viewModel.speedtestStatus.collectAsStateWithLifecycle()
-    val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
-    val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
-
-    var playlistUrlInput by remember(settings.playlistUrl) { mutableStateOf(settings.playlistUrl) }
-    var newPinInput by remember { mutableStateOf("") }
+    val recentIds by viewModel.recentChannelIds.collectAsStateWithLifecycle()
+    val liveWeather by viewModel.liveWeather.collectAsStateWithLifecycle()
+    val sleepRemaining by viewModel.sleepRemainingSeconds.collectAsStateWithLifecycle()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    val effectiveUpscale = if (settings.upscaleMode == UpscaleMode.AUTO) {
+        deviceUpscaleProfile.recommendedMode
+    } else {
+        settings.upscaleMode
+    }
+    val enabledSources = remember(settings.customChannelSources) {
+        settings.customChannelSources.count { it.enabled }
+    }
+    val visibleCustom = remember(settings.customChannels, settings.customChannelSources) {
+        M3uParser.filterVisibleCustomChannels(settings.customChannels, settings.customChannelSources).size
+    }
+    val hasAdultChannels = remember(settings.customChannelSources, settings.customChannels) {
+        settings.customChannelSources.any { it.isAdult18Plus } || settings.customChannels.any { it.isAdult18Plus }
+    }
+    val errCount = remember(logs) { logs.count { it.level == LogLevel.ERROR } }
+    val hasUpdate = updateCheckResult?.hasUpdate == true
+
+    val groups = remember(
+        settings,
+        activeProfile,
+        networkProfile.summaryLabel,
+        effectiveUpscale,
+        enabledSources,
+        visibleCustom,
+        hasAdultChannels,
+        logs.size,
+        errCount,
+        hasUpdate,
+        recentIds.size,
+        liveWeather.tempDisplay,
+        sleepRemaining
+    ) {
+        val quickFeatures = listOf(
+            SettingsHubEntry(
+                page = SettingsPage.FAVORITES,
+                title = "Yêu thích & Cá nhân",
+                summary = "${settings.favoriteIds.size} kênh yêu thích • ${recentIds.size} kênh vừa xem",
+                icon = Icons.Rounded.Favorite,
+                iconTint = Color(0xFFF43F5E),
+                badgeText = if (settings.favoriteIds.isNotEmpty()) "${settings.favoriteIds.size}" else "",
+                badgeColor = Color(0xFFF43F5E),
+                keywords = "yeu thich favorite sao tim vua xem gan day kenh khoa"
+            ),
+            SettingsHubEntry(
+                page = SettingsPage.UTILITIES,
+                title = "Trung tâm Tiện ích",
+                summary = "${liveWeather.tempDisplay} • ${if (sleepRemaining > 0) "Hẹn ngủ ${(sleepRemaining + 59) / 60}p" else "Thời tiết, Speedtest, DVR, Điều khiển TV"}",
+                icon = Icons.Rounded.Bolt,
+                iconTint = Color(0xFFF59E0B),
+                badgeText = if (sleepRemaining > 0) "${(sleepRemaining + 59) / 60}p" else "",
+                badgeColor = colors.warning,
+                keywords = "tien ich thoi tiet am lich hen gio ngu sleep timer speedtest do mang dvr ghi hinh chup anh dieu khien tv qr"
+            )
+        )
+        val personal = listOf(
+            SettingsHubEntry(
+                page = SettingsPage.PROFILE,
+                title = "Hồ sơ & Gia đình",
+                summary = "${activeProfile.name} • ${settings.profiles.size} hồ sơ${if (settings.seniorMode) " • Chữ to" else ""}",
+                icon = Icons.Rounded.Person,
+                iconTint = colors.accent,
+                keywords = "ho so gia dinh profile tre em nguoi cao tuoi chu to khoi dong"
+            ),
+            SettingsHubEntry(
+                page = SettingsPage.APPEARANCE,
+                title = "Giao diện & Trình phát",
+                summary = "${settings.themeMode.label} • ${settings.accentTheme.label} • Fail-Fast ${settings.failFastSeconds}s",
+                icon = Icons.Rounded.Tune,
+                iconTint = Color(0xFF6366F1),
+                keywords = "giao dien mau sang toi theme accent media3 exoplayer gpu fail fast sleep timer hen gio tat"
+            ),
+            SettingsHubEntry(
+                page = SettingsPage.UPSCALE,
+                title = "Nâng cấp hình ảnh GPU",
+                summary = "${settings.upscaleMode.label} → ${effectiveUpscale.label} • Nét ${(settings.upscaleSharpness * 100).toInt()}%",
+                icon = Icons.Rounded.AutoAwesome,
+                iconTint = Color(0xFFF59E0B),
+                keywords = "upscale gpu cas fsr rcas sac net hinh anh 4k"
+            )
+        )
+        val connectivity = listOf(
+            SettingsHubEntry(
+                page = SettingsPage.CHANNEL_SOURCES,
+                title = "Quản lý nguồn kênh",
+                summary = if (settings.customChannelSources.isNotEmpty()) {
+                    "$enabledSources/${settings.customChannelSources.size} nguồn bật • $visibleCustom/${settings.customChannels.size} kênh hiện"
+                } else {
+                    "${settings.customChannels.size} kênh tự thêm • Nhập Link / File / Kênh lẻ"
+                },
+                icon = Icons.Rounded.LiveTv,
+                iconTint = Color(0xFF06B6D4),
+                badgeText = if (hasAdultChannels) "18+" else "",
+                badgeColor = Color(0xFFE11D48),
+                keywords = "nguon kenh m3u m3u8 json file link kenh le 18+ iptv"
+            ),
+            SettingsHubEntry(
+                page = SettingsPage.NETWORK,
+                title = "Mạng, Multi-ISP & DNS",
+                summary = "${networkProfile.summaryLabel} • DNS: ${settings.secureDnsMode.label}",
+                icon = Icons.Rounded.Router,
+                iconTint = Color(0xFF10B981),
+                keywords = "mang multi isp vnpt fpt viettel 5g 50hz dns doh cloudflare google cdn speedtest json"
+            ),
+            SettingsHubEntry(
+                page = SettingsPage.CLOUD_SYNC,
+                title = "Đồng bộ Đám mây E2EE",
+                summary = if (settings.cloudSyncConfig.isLoggedIn) {
+                    "Đã kết nối • ${settings.cloudSyncConfig.email}"
+                } else {
+                    "Chưa đăng nhập • Mã hóa AES-256-GCM"
+                },
+                icon = Icons.Rounded.CloudDone,
+                iconTint = Color(0xFF3B82F6),
+                badgeText = if (settings.cloudSyncConfig.isLoggedIn) "Bật" else "",
+                badgeColor = colors.success,
+                keywords = "cloud sync dam may e2ee google email sdt qr tv dong bo"
+            )
+        )
+        val system = listOf(
+            SettingsHubEntry(
+                page = SettingsPage.SECURITY,
+                title = "Bảo mật, Khóa Trẻ em & 18+",
+                summary = "PIN 4 số • VOD: ${if (settings.vodLockEnabled) "Khóa" else "Mở"} • 18+: ${if (settings.vodShowAdultContent) "Hiện" else "Ẩn"}",
+                icon = Icons.Rounded.Lock,
+                iconTint = Color(0xFFEC4899),
+                keywords = "bao mat pin khoa tre em 18+ vod mat khau"
+            ),
+            SettingsHubEntry(
+                page = SettingsPage.DIAGNOSTICS,
+                title = "Chẩn đoán & Nhật ký Media3",
+                summary = "${logs.size} dòng nhật ký • $errCount lỗi",
+                icon = Icons.Rounded.Terminal,
+                iconTint = Color(0xFF94A3B8),
+                badgeText = if (errCount > 0) "$errCount lỗi" else "",
+                badgeColor = colors.danger,
+                keywords = "nhat ky log chan doan media3 failover loi debug"
+            ),
+            SettingsHubEntry(
+                page = SettingsPage.ABOUT,
+                title = "Về ứng dụng & Cập nhật",
+                summary = "Phiên bản ${BuildConfig.VERSION_NAME} • Lương Ngọc Quảng",
+                icon = Icons.Rounded.Info,
+                iconTint = colors.accent,
+                badgeText = if (hasUpdate) "Mới" else "",
+                badgeColor = colors.success,
+                keywords = "ve ung dung cap nhat ota phien ban tac gia"
+            )
+        )
+        listOf(
+            "Yêu thích & Tiện ích" to quickFeatures,
+            "Cá nhân & Hiển thị" to personal,
+            "Nguồn kênh & Kết nối" to connectivity,
+            "Bảo mật & Hệ thống" to system
+        )
+    }
+
+    val normQuery = remember(searchQuery) { M3uParser.normalizeVietnamese(searchQuery.trim()) }
+    val filteredEntries = remember(groups, normQuery) {
+        if (normQuery.isBlank()) emptyList()
+        else groups.flatMap { it.second }.filter { entry ->
+            M3uParser.normalizeVietnamese(entry.title).contains(normQuery) ||
+                M3uParser.normalizeVietnamese(entry.summary).contains(normQuery) ||
+                entry.keywords.contains(normQuery)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -131,852 +405,261 @@ fun MobileSettingsScreen(
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 148.dp + navBarBottom),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-        item {
-            Column {
-                Text(
-                    text = "Cài Đặt & Hệ Thống",
-                    color = colors.textPrimary,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "Media3 Fail-Fast • Giao diện • PIN Trẻ em • Nguồn M3U8",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp
-                )
-            }
-        }
-
-        // User Profile Card
-        item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(Icons.Rounded.Person, "Hồ sơ người dùng")
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        ProfileAvatarView(
-                            avatarId = activeProfile.avatarId,
-                            size = 48.dp,
-                            isKids = activeProfile.isKids,
-                            borderColor = colors.accent,
-                            borderWidth = 1.5.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = activeProfile.name,
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${settings.profiles.size} hồ sơ gia đình",
-                                color = colors.textSecondary,
-                                fontSize = 11.5.sp
-                            )
-                        }
-                        OutlinedButton(onClick = { viewModel.reopenProfilePicker() }) {
-                            Text("Đổi hồ sơ", color = colors.accent, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Hỏi chọn người dùng khi mở app", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Hiển thị màn hình Chọn người dùng lúc khởi động", color = colors.textSecondary, fontSize = 11.sp)
-                        }
-                        Switch(
-                            checked = settings.askProfileOnLaunch,
-                            onCheckedChange = { viewModel.setAskProfileOnLaunch(it) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Chế độ Người cao tuổi (Chữ to)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Tăng cỡ chữ, ẩn thông số ms/bitrate, ưu tiên Quốc gia & Địa phương", color = colors.textSecondary, fontSize = 11.sp)
-                        }
-                        Switch(
-                            checked = settings.seniorMode,
-                            onCheckedChange = { viewModel.setSeniorMode(it) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.onAccent)
-                        )
-                    }
-                }
-            }
-        }
-        // Engine & Accent Card
-        item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SectionHeader(Icons.Rounded.Tune, "Lõi Media3 ExoPlayer & Giao diện")
-
-                    Column {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Ngưỡng Fail-Fast Timeout", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("${settings.failFastSeconds} giây", color = colors.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
-                        }
-                        Slider(
-                            value = settings.failFastSeconds.toFloat(),
-                            onValueChange = { viewModel.setFailFastSeconds(it.toInt()) },
-                            valueRange = 2f..10f,
-                            steps = 7,
-                            colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Giải mã phần cứng (Hardware GPU)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Tối ưu 4K60 và tiết kiệm pin", color = colors.textSecondary, fontSize = 11.sp)
-                        }
-                        Switch(
-                            checked = settings.hardwareDecode,
-                            onCheckedChange = { viewModel.setHardwareDecode(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent)
-                        )
-                    }
-
-                    // Equal-width 4-segment Sleep Timer
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Hẹn giờ tắt tự động (Sleep Timer)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(0 to "Tắt", 15 to "15p", 30 to "30p", 60 to "60p").forEach { (mins, label) ->
-                                val selected = settings.sleepTimerMinutes == mins
-                                Surface(
-                                    onClick = { viewModel.setSleepTimer(mins) },
-                                    color = if (selected) colors.accent else colors.surface800,
-                                    shape = RoundedCornerShape(9.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (selected) colors.onAccent else colors.textPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 3-segment Comprehensive Light/Dark/System Theme Mode Selector
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Chế độ giao diện (Sáng / Tối)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ThemeMode.entries.forEach { mode ->
-                                val selected = settings.themeMode == mode
-                                val modeIcon = when (mode) {
-                                    ThemeMode.DARK -> Icons.Rounded.DarkMode
-                                    ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                                    ThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
-                                }
-                                Surface(
-                                    onClick = { viewModel.setThemeMode(mode) },
-                                    color = if (selected) colors.accent.copy(alpha = 0.20f) else colors.surface800,
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, if (selected) colors.accent else Color.Transparent),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
-                                    ) {
-                                        Icon(
-                                            imageVector = modeIcon,
-                                            contentDescription = mode.label,
-                                            tint = if (selected) colors.accent else colors.textSecondary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = mode.label,
-                                            color = if (selected) colors.accent else colors.textPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 2x2 Equal-width Accent Theme Grid
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Màu nhấn giao diện", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        listOf(
-                            AccentTheme.entries.take(2),
-                            AccentTheme.entries.drop(2)
-                        ).forEach { pair ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                pair.forEach { theme ->
-                                    val selected = settings.accentTheme == theme
-                                    val dotColor = when (theme) {
-                                        AccentTheme.CYAN -> CyanAccent
-                                        AccentTheme.INDIGO -> IndigoAccent
-                                        AccentTheme.EMERALD -> EmeraldAccent
-                                        AccentTheme.AMBER -> AmberAccent
-                                    }
-                                    Surface(
-                                        onClick = { viewModel.setAccentTheme(theme) },
-                                        color = if (selected) colors.accent.copy(alpha = 0.20f) else colors.surface800,
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, if (selected) colors.accent else Color.Transparent),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Box(Modifier.size(11.dp).background(dotColor, CircleShape))
-                                            Text(
-                                                text = theme.label,
-                                                color = if (selected) colors.accent else colors.textPrimary,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Smart Multi-ISP & 50fps Router
-        item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(Icons.Rounded.Router, "Smart Multi-ISP & 50fps Router")
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = "Mạng hiện tại: ${networkProfile.summaryLabel}",
-                                color = colors.accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (networkProfile.transport == NetworkTransport.CELLULAR && !networkProfile.hasVpn) {
-                                    "Đang dùng 4G/5G: chặn luồng LAN nội bộ trừ khi bật VPN"
-                                } else {
-                                    "Ưu tiên nguồn khớp ISP, 50fps & Full HD"
-                                },
-                                color = colors.textSecondary,
-                                fontSize = 11.sp
-                            )
-                        }
-                        OutlinedButton(onClick = { viewModel.refreshNetworkContext() }) {
-                            Text("Định vị mạng", color = colors.accent, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Định tuyến thông minh đa mạng (VNPT/FPT/Viettel/5G)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Tự học độ ổn định, tránh nguồn nghẽn (Circuit Breaker) & Happy Eyeballs", color = colors.textSecondary, fontSize = 11.sp)
-                        }
-                        Switch(
-                            checked = settings.smartRouterEnabled,
-                            onCheckedChange = { viewModel.setSmartRouterEnabled(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Tự khớp tần số quét 50Hz/100Hz", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Chuyển màn hình sang 50Hz/100Hz khi xem VTV 50fps mượt hơn", color = colors.textSecondary, fontSize = 11.sp)
-                        }
-                        Switch(
-                            checked = settings.autoFrameRate50Hz,
-                            onCheckedChange = { viewModel.setAutoFrameRate50Hz(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Tiết kiệm data 5G", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Giới hạn 720p (~3.5 Mbps) khi xem bằng 4G/5G", color = colors.textSecondary, fontSize = 11.sp)
-                        }
-                        Switch(
-                            checked = settings.dataSaverOn5g,
-                            onCheckedChange = { viewModel.setDataSaverOn5g(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Đẩy kênh lỗi xuống cuối danh sách", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Tự đưa kênh mất tín hiệu xuống cuối khi duyệt hoặc quét kênh", color = colors.textSecondary, fontSize = 11.sp)
-                        }
-                        Switch(
-                            checked = settings.demoteDeadChannels,
-                            onCheckedChange = { viewModel.setDemoteDeadChannels(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent)
-                        )
-                    }
-                }
-            }
-        }
-
-        // GPU Video Upscaler (Level 2: Auto + CAS + AMD FSR 1.0)
-        item {
-            val effectiveUpscaleMode = if (settings.upscaleMode == UpscaleMode.AUTO) {
-                deviceUpscaleProfile.recommendedMode
-            } else {
-                settings.upscaleMode
-            }
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(Icons.Rounded.AutoAwesome, "Nâng cấp hình ảnh GPU (Upscale Mức 2)")
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(
-                                text = "Phần cứng: ${deviceUpscaleProfile.summaryLine}",
-                                color = colors.accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Đề xuất tự động: ${deviceUpscaleProfile.recommendedMode.label} (${deviceUpscaleProfile.reason})",
-                                color = colors.textSecondary,
-                                fontSize = 11.sp
-                            )
-                        }
-                        OutlinedButton(onClick = { viewModel.refreshDeviceUpscaleProfile() }) {
-                            Text("Quét lại", color = colors.accent, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                        }
-                    }
-
-                    val autoSelected = settings.upscaleMode == UpscaleMode.AUTO
-                    Surface(
-                        onClick = { viewModel.setUpscaleMode(UpscaleMode.AUTO) },
-                        color = if (autoSelected) colors.accent else colors.surface800,
-                        shape = RoundedCornerShape(10.dp),
-                        border = if (autoSelected) null else BorderStroke(1.dp, colors.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Tự động (Đang chọn: ${deviceUpscaleProfile.recommendedMode.label})",
-                            color = if (autoSelected) colors.onAccent else colors.textPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)
-                        )
-                    }
-
-                    val manualModes = UpscaleMode.entries.filter { it != UpscaleMode.AUTO }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        manualModes.chunked(2).forEach { rowModes ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                rowModes.forEach { mode ->
-                                    val selected = settings.upscaleMode == mode
-                                    Surface(
-                                        onClick = { viewModel.setUpscaleMode(mode) },
-                                        color = if (selected) colors.accent else colors.surface800,
-                                        shape = RoundedCornerShape(9.dp),
-                                        border = if (selected) null else BorderStroke(1.dp, colors.borderSubtle),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = mode.label,
-                                            color = if (selected) colors.onAccent else colors.textPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = if (settings.upscaleMode == UpscaleMode.AUTO) {
-                            "${UpscaleMode.AUTO.description} — Đang áp dụng: ${effectiveUpscaleMode.label}"
-                        } else {
-                            settings.upscaleMode.description
-                        },
-                        color = colors.textSecondary,
-                        fontSize = 11.sp
+                        text = "Cài Đặt & Hệ Thống",
+                        color = colors.textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Tự bỏ qua kênh đã đạt chuẩn nét", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text("Tự bỏ qua khi kênh đã đạt độ phân giải đích (1080p cho CAS/FSR, 4K cho FSR 4K)", color = colors.textSecondary, fontSize = 11.sp)
-                        }
-                        Switch(
-                            checked = settings.upscaleAuto720pOnly,
-                            onCheckedChange = { viewModel.setUpscaleAuto720pOnly(it) },
-                            colors = SwitchDefaults.colors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent)
-                        )
-                    }
-
-                    Column {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Độ sắc nét GPU (RCAS)", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(
-                                text = "${(settings.upscaleSharpness * 100).toInt()}%",
-                                color = colors.accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        Slider(
-                            value = settings.upscaleSharpness,
-                            onValueChange = { viewModel.setUpscaleSharpness(it) },
-                            valueRange = 0.2f..1.0f,
-                            enabled = effectiveUpscaleMode != UpscaleMode.OFF,
-                            colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent)
-                        )
-                    }
-                }
-            }
-        }
-
-        // CDN Sync & Speedtest
-        item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(Icons.Rounded.CloudSync, "Đồng bộ Playlist CDN & Speedtest")
-                    OutlinedTextField(
-                        value = playlistUrlInput,
-                        onValueChange = { playlistUrlInput = it },
-                        label = { Text("URL channels.json (GitHub / Cloudflare)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        singleLine = true,
-                        colors = fieldColors(colors),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { viewModel.setPlaylistUrl(playlistUrlInput) },
-                            enabled = !isSyncing,
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = if (isSyncing) "Đang tải..." else "Đồng bộ CDN",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val exported = viewModel.exportChannelsJsonString()
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("channels.json", exported))
-                                viewModel.showToast("Đã sao chép channels.json vào Clipboard")
-                            },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Xuất JSON", color = colors.accent, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(onClick = { viewModel.runSpeedtest() }) {
-                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(4.dp))
-                            Text("Đo mạng", color = colors.accent, maxLines = 1, softWrap = false)
-                        }
-                        Text(
-                            text = speedtestStatus,
-                            color = colors.textSecondary,
-                            fontSize = 11.5.sp,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        // Channel Source Manager (Link / File / Single + 18+ tagging)
-        item {
-            MobileChannelSourceManagerCard(
-                viewModel = viewModel,
-                settings = settings,
-                onChannelAdded = onChannelAdded
-            )
-        }
-
-        // Parental PIN Lock Card
-        item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(Icons.Rounded.Lock, "Bảo vệ Khóa Trẻ em (PIN)")
                     Text(
-                        text = "Mã PIN hiện tại: ${settings.parentalPin} • Yêu cầu khi mở kênh đang khóa.",
+                        text = "Chọn từng mục riêng để quản lý gọn gàng và chi tiết",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = newPinInput,
-                            onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) newPinInput = it },
-                            label = { Text("Mã PIN mới (4 số)") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            colors = fieldColors(colors),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                viewModel.updateParentalPin(newPinInput)
-                                newPinInput = ""
-                            },
-                            enabled = newPinInput.length == 4,
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                }
+            }
+
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Tìm cài đặt (Yêu thích, Tiện ích, PIN, 18+, M3U, DNS...)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.borderSubtle,
+                        focusedContainerColor = colors.surface900,
+                        unfocusedContainerColor = colors.surface900,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
+                        focusedPlaceholderColor = colors.textSecondary,
+                        unfocusedPlaceholderColor = colors.textSecondary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (normQuery.isBlank()) {
+                item {
+                    Surface(
+                        color = colors.surface900,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenPage(SettingsPage.PROFILE) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text("Đổi PIN", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            ProfileAvatarView(
+                                avatarId = activeProfile.avatarId,
+                                size = 46.dp,
+                                isKids = activeProfile.isKids,
+                                borderColor = colors.accent,
+                                borderWidth = 1.5.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = activeProfile.name,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${activeProfile.resolvedMode.label} • ${settings.profiles.size} hồ sơ gia đình",
+                                    color = colors.textSecondary,
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            OutlinedButton(onClick = { viewModel.reopenProfilePicker() }) {
+                                Text("Đổi hồ sơ", color = colors.accent, fontSize = 11.8.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        // VOD 6-digit Password Lock Card
-        item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.40f))
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(Icons.Rounded.Lock, "Bảo mật Kho Phim VOD (Mật khẩu 6 số)")
-                    VodPinManagementContent(
-                        viewModel = viewModel,
-                        vodLockEnabled = settings.vodLockEnabled,
-                        vodShowAdultContent = settings.vodShowAdultContent,
-                        accent = colors.accent
-                    )
-                }
-            }
-        }
-
-        // DoH Secure DNS (100% Free)
-        item {
-            MobileSecureDnsCard(
-                currentMode = settings.secureDnsMode,
-                onSelectMode = { viewModel.setSecureDnsMode(it) }
-            )
-        }
-
-        // E2EE Cloud Sync & TV QR Login (100% Free Cloudflare Workers + D1)
-        item {
-            MobileCloudSyncCard(
-                viewModel = viewModel,
-                settings = settings
-            )
-        }
-
-        // Diagnostic Console
-        item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SectionHeader(Icons.Rounded.Terminal, "Nhật ký Chẩn đoán Media3 & Failover")
-                    logs.take(25).forEach { log ->
-                        val levelColor = when (log.level) {
-                            LogLevel.OK -> colors.success
-                            LogLevel.WARN -> colors.warning
-                            LogLevel.ERROR -> colors.danger
-                            LogLevel.INFO -> colors.textPrimary
+                updateCheckResult?.takeIf { it.hasUpdate }?.let { upd ->
+                    item {
+                        Surface(
+                            onClick = { onOpenPage(SettingsPage.ABOUT) },
+                            color = colors.accent.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Có bản cập nhật mới v${upd.latestVersionName}",
+                                        color = colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = "Chạm để mở chi tiết & tải về OTA",
+                                        color = colors.textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.accent)
+                            }
                         }
-                        Text(
-                            text = "[${log.timestamp}] ${log.message}",
-                            color = levelColor,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp
+                    }
+                }
+
+                groups.forEach { (sectionTitle, entries) ->
+                    item(key = "sec_$sectionTitle") {
+                        SettingsHubGroupCard(
+                            title = sectionTitle,
+                            entries = entries,
+                            onSelect = onOpenPage
+                        )
+                    }
+                }
+            } else {
+                item(key = "search_results") {
+                    if (filteredEntries.isEmpty()) {
+                        Surface(
+                            color = colors.surface900,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.borderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Không tìm thấy mục cài đặt nào khớp \"$searchQuery\".",
+                                color = colors.textSecondary,
+                                fontSize = 12.5.sp,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    } else {
+                        SettingsHubGroupCard(
+                            title = "Kết quả tìm kiếm (${filteredEntries.size})",
+                            entries = filteredEntries,
+                            onSelect = onOpenPage
                         )
                     }
                 }
             }
         }
+    }
+}
 
-        // About Section
-        item {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.borderSubtle)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader(Icons.Rounded.Info, "Về ứng dụng")
-
+@Composable
+private fun SettingsHubGroupCard(
+    title: String,
+    entries: List<SettingsHubEntry>,
+    onSelect: (SettingsPage) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title.uppercase(),
+            color = colors.textSecondary,
+            fontSize = 10.8.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.6.sp,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+        Surface(
+            color = colors.surface900,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.borderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                entries.forEachIndexed { idx, entry ->
+                    if (idx > 0) {
+                        HorizontalDivider(
+                            color = colors.borderSubtle.copy(alpha = 0.55f),
+                            modifier = Modifier.padding(start = 62.dp)
+                        )
+                    }
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(entry.page) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Surface(
-                            color = colors.logoTileBg,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, colors.borderSubtle),
-                            modifier = Modifier.size(52.dp)
+                            color = entry.iconTint.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.quangln_brand_logo),
-                                contentDescription = "QUANGLN TV",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(12.dp))
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = entry.icon,
+                                    contentDescription = entry.title,
+                                    tint = entry.iconTint,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "QUANGLN TV",
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "Phiên bản ${BuildConfig.VERSION_NAME}",
-                                color = colors.accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = "Tác giả: Lương Ngọc Quảng",
-                                color = colors.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-
-                    Surface(
-                        color = colors.surface800.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, colors.borderSubtle)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            AboutDetailRow("Tác giả phát triển", "Lương Ngọc Quảng")
-                            AboutDetailRow("Nền tảng", "Android Mobile & Tablet")
-                            AboutDetailRow("Công nghệ lõi", "Media3 ExoPlayer • Smart Multi-ISP & 50fps Router")
-                            Text(
-                                text = "Ứng dụng xem truyền hình trực tuyến IPTV tối ưu tốc độ cao, tự động định tuyến đa nhà mạng (VNPT, FPT, Viettel, 5G) và hỗ trợ giao diện Sáng / Tối toàn diện.",
-                                color = colors.textSecondary,
-                                fontSize = 11.5.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.checkForAppUpdates(showNoUpdateToast = true) },
-                            enabled = !isCheckingUpdate,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = if (isCheckingUpdate) "Đang kiểm tra..." else "Kiểm tra cập nhật",
-                                color = colors.accent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        Text(
-                            text = "© 2026 Lương Ngọc Quảng • QUANGLN TV",
-                            color = colors.textSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-
-                    updateCheckResult?.let { upd ->
-                        if (upd.hasUpdate && upd.downloadUrl.isNotBlank()) {
-                            com.quangln.tv.ui.shared.MobileSmartUpdateSettingsCard(
-                                update = upd,
-                                fallbackCurrentVersion = BuildConfig.VERSION_NAME,
-                                otaDownload = otaDownload,
-                                onDownload = { viewModel.downloadAndInstallOtaUpdate() },
-                                onInstall = { viewModel.installDownloadedOtaApk() },
-                                onOpenBrowser = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(upd.downloadUrl))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = entry.title,
+                                    color = colors.textPrimary,
+                                    fontSize = 13.8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (entry.badgeText.isNotBlank()) {
+                                    Surface(
+                                        color = entry.badgeColor,
+                                        shape = RoundedCornerShape(5.dp)
+                                    ) {
+                                        Text(
+                                            text = entry.badgeText,
+                                            color = Color.White,
+                                            fontSize = 9.2.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
                                     }
-                                },
-                                onOpenFullDetails = { viewModel.reopenUpdatePrompt() }
+                                }
+                            }
+                            Text(
+                                text = entry.summary,
+                                color = colors.textSecondary,
+                                fontSize = 11.4.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
         }
-        }
     }
 }
-
-@Composable
-private fun SectionHeader(icon: ImageVector, title: String) {
-    val colors = LocalQuanglnColors.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Surface(color = colors.accent.copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
-            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.padding(5.dp).size(16.dp))
-        }
-        Text(
-            text = title,
-            color = colors.accent,
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun AboutDetailRow(label: String, value: String) {
-    val colors = LocalQuanglnColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            color = colors.textSecondary,
-            fontSize = 11.5.sp
-        )
-        Text(
-            text = value,
-            color = colors.textPrimary,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 11.5.sp,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 12.dp)
-        )
-    }
-}
-
-@Composable
-private fun fieldColors(colors: QuanglnExtendedColors) = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = colors.accent,
-    unfocusedBorderColor = colors.borderSubtle,
-    focusedTextColor = colors.textPrimary,
-    unfocusedTextColor = colors.textPrimary,
-    focusedLabelColor = colors.accent,
-    unfocusedLabelColor = colors.textSecondary
-)

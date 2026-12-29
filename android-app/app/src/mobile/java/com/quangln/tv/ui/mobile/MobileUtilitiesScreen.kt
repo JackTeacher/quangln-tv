@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Bedtime
@@ -89,7 +90,8 @@ import com.quangln.tv.ui.theme.LocalQuanglnColors
 @Composable
 fun MobileUtilitiesScreen(
     viewModel: QuanglnViewModel,
-    onOpenPlayer: () -> Unit
+    onOpenPlayer: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
     val context = LocalContext.current
@@ -149,75 +151,150 @@ fun MobileUtilitiesScreen(
         )
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background950)
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .widthIn(max = 860.dp)
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(
-                start = 14.dp,
-                end = 14.dp,
-                top = 8.dp,
-                bottom = 148.dp + navBarBottom
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        if (onBack != null) {
+            Surface(
+                color = colors.surface900.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = "Trung Tâm Tiện Ích",
-                        color = colors.textPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "Thời tiết thực • Hẹn giờ ngủ • Đo nguồn phát • DVR & PNG",
-                        color = colors.textSecondary,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Surface(
-                    onClick = { viewModel.toggleLightDarkTheme(colors.isDark) },
-                    color = colors.surface900,
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, colors.borderSubtle)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
                         Icon(
-                            imageVector = if (colors.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "Đổi Sáng/Tối",
-                            tint = colors.accent,
-                            modifier = Modifier.size(16.dp)
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Quay lại",
+                            tint = colors.textPrimary
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Trung Tâm Tiện Ích",
+                            color = colors.textPrimary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (colors.isDark) "Sáng" else "Tối",
-                            color = colors.textPrimary,
+                            text = "Thời tiết • Hẹn ngủ • Speedtest • DVR",
+                            color = colors.textSecondary,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            softWrap = false
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    Surface(
+                        onClick = { viewModel.toggleLightDarkTheme(colors.isDark) },
+                        color = colors.surface800,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, colors.borderSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (colors.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = "Đổi Sáng/Tối",
+                                tint = colors.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (colors.isDark) "Sáng" else "Tối",
+                                color = colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = 860.dp)
+                    .fillMaxSize()
+                    .then(if (onBack == null) Modifier.statusBarsPadding() else Modifier),
+                contentPadding = PaddingValues(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = 8.dp,
+                    bottom = 148.dp + navBarBottom
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+            if (onBack == null) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Trung Tâm Tiện Ích",
+                                color = colors.textPrimary,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "Thời tiết thực • Hẹn giờ ngủ • Đo nguồn phát • DVR & PNG",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = { viewModel.toggleLightDarkTheme(colors.isDark) },
+                            color = colors.surface900,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, colors.borderSubtle)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (colors.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                    contentDescription = "Đổi Sáng/Tối",
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (colors.isDark) "Sáng" else "Tối",
+                                    color = colors.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
         // LIVE WEATHER & LUNAR CALENDAR CARD
         item {
@@ -629,6 +706,7 @@ fun MobileUtilitiesScreen(
         }
 
         item { Spacer(Modifier.height(16.dp)) }
+            }
         }
     }
 }

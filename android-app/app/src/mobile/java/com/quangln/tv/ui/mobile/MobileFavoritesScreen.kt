@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
@@ -56,7 +57,8 @@ import com.quangln.tv.ui.theme.LocalQuanglnColors
 @Composable
 fun MobileFavoritesScreen(
     viewModel: QuanglnViewModel,
-    onWatchChannel: (Channel) -> Unit
+    onWatchChannel: (Channel) -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val colors = LocalQuanglnColors.current
     val configuration = LocalConfiguration.current
@@ -83,35 +85,83 @@ fun MobileFavoritesScreen(
         allChannels.filter { it.locked || it.id in settings.lockedChannelIds }
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background950)
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .widthIn(max = 860.dp)
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 148.dp + navBarBottom),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-        item {
-            Column {
-                Text(
-                    text = "Yêu Thích & Cá Nhân",
-                    color = colors.textPrimary,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = "${favoriteChannels.size} kênh yêu thích • ${recentChannels.size} kênh vừa xem",
-                    color = colors.textSecondary,
-                    fontSize = 12.sp
-                )
+        if (onBack != null) {
+            Surface(
+                color = colors.surface900.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, colors.borderSubtle.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Quay lại",
+                            tint = colors.textPrimary
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Yêu Thích & Cá Nhân",
+                            color = colors.textPrimary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${favoriteChannels.size} kênh yêu thích • ${recentChannels.size} kênh vừa xem",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = 860.dp)
+                    .fillMaxSize()
+                    .then(if (onBack == null) Modifier.statusBarsPadding() else Modifier),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 148.dp + navBarBottom),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+            if (onBack == null) {
+                item {
+                    Column {
+                        Text(
+                            text = "Yêu Thích & Cá Nhân",
+                            color = colors.textPrimary,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "${favoriteChannels.size} kênh yêu thích • ${recentChannels.size} kênh vừa xem",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
 
         // FAVORITES LOGO GRID
         item {
@@ -488,6 +538,7 @@ fun MobileFavoritesScreen(
         }
 
         item { Spacer(Modifier.height(16.dp)) }
+            }
         }
     }
 }

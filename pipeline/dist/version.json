@@ -1,13 +1,28 @@
 {
-  "versionCode": 44,
-  "versionName": "4.6.2",
+  "versionCode": 45,
+  "versionName": "4.7.0",
   "releasedAt": "2026-12-29",
-  "mobileSizeBytes": 44323732,
-  "tvSizeBytes": 43643632,
-  "releaseNotes": "• v4.6.2 (Sửa xoay màn hình, chuyển luồng WebView → ExoPlayer & tắt/ẩn nguồn kênh): (1) Chấm dứt lỗi xoay ngang ↔ ngược liên tục khi phóng to toàn màn hình & hỗ trợ phóng to dọc cho video WebView 9:16; (2) Sửa lỗi bấm ExoPlayer từ WebView bị bật ngược bởi state lỗi cũ, đồng bộ cookie trước khi phát, ưu tiên playlist HLS master, loại trừ tệp tĩnh giả & rút gọn thanh công cụ WebView hết cắt mép phải; (3) Sửa triệt để lỗi tắt nguồn kênh nhưng kênh chưa ẩn (lọc cả bản trùng cũ không gắn sourceId, tự dừng/chuyển kênh đang phát, tự đặt lại nhóm lọc trống, hiện nhãn Đang tắt / Đã ẩn & đồng bộ Cloud E2EE); (4) Gắn DNS bảo mật (DoH) khi nhập M3U từ Link & rút gọn nhãn tab Kênh lẻ.",
+  "mobileSizeBytes": 44380116,
+  "tvSizeBytes": 43648920,
+  "releaseNotes": "• v4.7.0 (Trang chủ G2-B Final, 6 bảng màu OLED, Cài đặt đa trang, 5 tab có Bóng đá & Trích xuất VOD trực tiếp): (1) Làm mới hoàn toàn Trang chủ Mobile G2-B Final với nút Tìm kiếm gọn cạnh Avatar, dải Thời tiết động + Lịch Dương/Âm, Hero chia 2 cột xem trước LIVE & cặp Bento Bóng đá / VOD; (2) Nâng cấp 6 bảng màu OLED đồng bộ (thêm Crimson & Violet cho cả Mobile và Android TV); (3) Tách Cài đặt đa trang, tích hợp Yêu thích & Tiện ích thành trang con riêng và đưa Bóng đá xuống thanh trượt nổi 5 tab phía dưới; (4) Thêm bộ trích xuất luồng trực tiếp ExoPlayer cho các host embed video (giải nén JS đóng gói & API stream) và khắc phục lỗi màn đen / mất nút Exo trên WebView.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 45,
+      "versionName": "4.7.0",
+      "date": "2026-12-29",
+      "title": "Trang chủ mới, 6 bảng màu OLED, Cài đặt đa trang & Trích xuất VOD trực tiếp",
+      "category": "feature",
+      "highlights": [
+        "Trang chủ Mobile G2-B Final: Header gọn với icon tròn Tìm kiếm chỉ mở khi chạm, dải Thời tiết động đổi hiệu ứng theo giờ/thời tiết kèm Lịch Dương/Âm, Hero chia 2 cột xem trước LIVE có sóng equalizer & EPG thật, cặp Bento Bóng đá/VOD và đầy đủ các kệ phía dưới.",
+        "Hệ thống 6 bảng màu OLED đồng bộ (thêm Crimson & Violet bên cạnh Cyan, Indigo, Emerald, Amber tinh chỉnh): tự đổi đồng điệu nền tối, card, viền và thanh điều hướng; lưới chọn màu 3×2 có chấm đôi trên Mobile & 2 hàng D-Pad trên Android TV.",
+        "Cài đặt đa trang chi tiết: chia mỗi phần thành 1 trang con có tìm kiếm nhanh tiếng Việt, tích hợp Yêu thích & Trung tâm Tiện ích vào nhóm đầu tiên của Cài đặt kèm badge trạng thái trực tiếp.",
+        "Thanh trượt nổi dưới gọn 5 tab (Trang chủ • TV • Phim • Bóng đá • Cài đặt): đưa Bóng đá xuống làm tab chính kèm đệm cuộn an toàn cho cả 3 mục Lịch & Tỉ số, Bảng XH và Kênh 24/7.",
+        "Trích xuất luồng phát trực tiếp ExoPlayer cho nhiều host embed video (giải nén JS đóng gói & gọi API stream), tránh chạm lớp chống adblock gây màn đen WebView và mở rộng bộ bắt nút Exo cho URL video không đuôi mở rộng."
+      ],
+      "notes": "Bản phát hành v4.7.0: (1) Thiết kế lại Trang chủ Mobile G2-B Final (MobileHomeScreen.kt + MobileHomeComponents.kt) với tìm kiếm thu gọn cạnh Avatar, dải Thời tiết động Canvas + Lịch Dương/Âm, Hero chia 2 cột G2, cặp Bento Bóng đá/VOD, Xem nhanh 4x2 có dải màu kênh, Thể loại phối màu & hàng 3 ô tiện ích gọn; (2) Mở rộng AccentTheme lên 6 bảng màu OLED đồng bộ (thêm Crimson & Violet trong ChannelModels.kt, Theme.kt, MobileSettingsPages.kt, TvOverlays.kt); (3) Tái cấu trúc Cài đặt đa trang (MobileSettingsScreen.kt + MobileSettingsPages.kt) tích hợp Yêu thích & Tiện ích thành trang con có nút Quay lại, chuyển Bóng đá xuống thanh trượt nổi 5 tab (MobileRootScreen.kt + MobileFootballScreen.kt); (4) Tạo VodEmbedStreamExtractor.kt (kotlinx.serialization.json, giải nén JS Dean Edwards & API stream) nối vào nguồn embed HTML, mở rộng isAntiAdblockEmbedPage/JS_PROBE_VIDEO_SRC/detectSniffedStreamType trong VodEmbedPlayerOverlay.kt; 113/113 unit test PASS, DEX Release 123 regs (< 235)."
+    },
     {
       "versionCode": 44,
       "versionName": "4.6.2",

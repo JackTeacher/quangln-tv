@@ -242,14 +242,16 @@ fun TvSettingsOverlay(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Màu nhấn giao diện", color = colors.textPrimary, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AccentTheme.entries.forEach { theme ->
-                                TvFocusButton(
-                                    label = theme.label,
-                                    onClick = { viewModel.setAccentTheme(theme) },
-                                    modifier = Modifier.weight(1f),
-                                    selected = settings.accentTheme == theme
-                                )
+                        AccentTheme.entries.chunked(3).forEach { rowThemes ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowThemes.forEach { theme ->
+                                    TvFocusButton(
+                                        label = theme.label,
+                                        onClick = { viewModel.setAccentTheme(theme) },
+                                        modifier = Modifier.weight(1f),
+                                        selected = settings.accentTheme == theme
+                                    )
+                                }
                             }
                         }
                     }

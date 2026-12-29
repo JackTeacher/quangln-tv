@@ -571,10 +571,12 @@ fun VodEmbedPlayerOverlay(
                                         view?.evaluateJavascript(JS_ISOLATE_PLAYER, null)
                                     }
                                 }
-                                // Probe direct <video src="..."> players (e.g. MixDrop/Uqload MP4) for ExoPlayer handoff.
+                                // Probe direct <video src="..."> / MDCore / JWPlayer sources for ExoPlayer handoff.
                                 val ua = view?.settings?.userAgentString.orEmpty().ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
-                                scheduleDirectVideoSrcProbe(view, currentUrl, ua, 1_500L)
-                                scheduleDirectVideoSrcProbe(view, currentUrl, ua, 3_500L)
+                                scheduleDirectVideoSrcProbe(view, currentUrl, ua, 1_200L)
+                                scheduleDirectVideoSrcProbe(view, currentUrl, ua, 2_800L)
+                                scheduleDirectVideoSrcProbe(view, currentUrl, ua, 5_500L)
+                                scheduleDirectVideoSrcProbe(view, currentUrl, ua, 9_000L)
                                 mainHandler.postDelayed({
                                     if (webViewHolder[0] === view) probeVideoAspect(view)
                                 }, 1_200L)
@@ -598,7 +600,8 @@ fun VodEmbedPlayerOverlay(
                                         if (raw.isNullOrBlank() || raw == "null") ""
                                         else (org.json.JSONTokener(raw).nextValue() as? String).orEmpty()
                                     }.getOrDefault("").trim()
-                                    val sniffed = detectSniffedStreamType(decoded) ?: return@evaluateJavascript
+                                    val normalized = if (decoded.startsWith("//")) "https:$decoded" else decoded
+                                    val sniffed = detectSniffedStreamType(normalized, fromVideoDom = true) ?: return@evaluateJavascript
                                     if (detectedM3u8Url == null || (detectedStreamType != "hls" && sniffed == "hls")) {
                                         val livePageUrl = wv.url.orEmpty().ifBlank { pageUrl }
                                         val hdrs = mergeSniffedHeaders(
@@ -606,11 +609,13 @@ fun VodEmbedPlayerOverlay(
                                             reqHeaders = emptyMap(),
                                             currentPageUrl = livePageUrl,
                                             webViewUserAgent = wvUa,
-                                            reqUrl = decoded
+                                            reqUrl = normalized
                                         )
-                                        detectedM3u8Url = decoded
+                                        detectedM3u8Url = normalized
                                         detectedStreamType = sniffed
                                         detectedStreamHeaders = hdrs
+                                        showControls = true
+                                        interactionTick++
                                     }
                                 }
                             }, delayMs)
@@ -693,7 +698,8 @@ fun VodEmbedPlayerOverlay(
                             if (pathLowerForJs.endsWith(".js") && reqUrl.contains("doppio", ignoreCase = true)) {
                                 StripchatMouflonDecryptor.rememberDoppioJsUrl(reqUrl)
                             }
-                            val sniffedType = detectSniffedStreamType(reqUrl)
+                            val reqHeaders = req?.requestHeaders.orEmpty()
+                            val sniffedType = detectSniffedStreamType(reqUrl, requestHeaders = reqHeaders)
                             val shouldUpdateSniff = sniffedType != null && shouldReplaceSniffedStream(
                                 currentUrl = detectedM3u8Url,
                                 currentType = detectedStreamType,
@@ -705,7 +711,7 @@ fun VodEmbedPlayerOverlay(
                                 val wvUa = webViewUaHolder[0].ifBlank { VodWebPageResolver.MOBILE_CHROME_UA }
                                 val mergedHdrs = mergeSniffedHeaders(
                                     baseHeaders = initialHeaders,
-                                    reqHeaders = req?.requestHeaders.orEmpty(),
+                                    reqHeaders = reqHeaders,
                                     currentPageUrl = pageUrl,
                                     webViewUserAgent = wvUa,
                                     reqUrl = reqUrl
@@ -914,7 +920,15 @@ private fun isAntiAdblockEmbedPage(rawUrl: String): Boolean {
         "nguonc" in lower ||
         "embedc." in lower ||
         "phimapi." in lower ||
-        "ophim" in lower
+        "ophim" in lower ||
+        "mixdrop" in lower ||
+        "mixdroop" in lower ||
+        "mxdrop" in lower ||
+        "m1xdrop" in lower ||
+        "mdzsmut" in lower ||
+        "vidara." in lower ||
+        "ogbnequ." in lower ||
+        "abstream." in lower
 }
 
 internal fun isSameTargetSiteFamily(rawUrl: String, allowedRootDomain: String): Boolean {
@@ -975,13 +989,19 @@ internal fun isBlockedAdRequest(
         "okfun88" in lower
 }
 
-internal fun detectSniffedStreamType(rawUrl: String): String? {
+internal fun detectSniffedStreamType(
+    rawUrl: String,
+    fromVideoDom: Boolean = false,
+    requestHeaders: Map<String, String> = emptyMap()
+): String? {
     if (!rawUrl.startsWith("http", ignoreCase = true)) return null
     val lower = rawUrl.lowercase(Locale.US)
     val pathOnly = lower.substringBefore('?').substringBefore('#')
     if ("/ads/" in lower || "/cpa/" in lower || "advert" in lower || "vast" in lower || "preroll" in lower || "doubleclick" in lower) return null
     if (pathOnly.endsWith(".ts") ||
         pathOnly.endsWith(".m4s") ||
+        pathOnly.endsWith(".mp3") ||
+        pathOnly.endsWith(".aac") ||
         pathOnly.endsWith(".jpg") ||
         pathOnly.endsWith(".jpeg") ||
         pathOnly.endsWith(".png") ||
@@ -996,30 +1016,45 @@ internal fun detectSniffedStreamType(rawUrl: String): String? {
     ) {
         return null
     }
-    return when {
+    val isJunkVideo = "thumb" in lower ||
+        "preview" in lower ||
+        "ad_" in lower ||
+        pathOnly.endsWith("/media.mp4") ||
+        pathOnly == "media.mp4" ||
+        "_init_" in pathOnly ||
+        "_init." in pathOnly ||
+        ".doppiocdn." in lower
+    val explicitMatch = when {
         ".m3u8" in lower ||
             ("/manifest-s1/" in lower && pathOnly.endsWith(".vl")) ||
             pathOnly.endsWith(".vl") ||
             ("/hls2/" in pathOnly && pathOnly.endsWith(".txt")) ||
             pathOnly.endsWith("/master.txt") -> "hls"
-        "googlevideo.com/videoplayback" in lower -> "mp4"
+        "googlevideo.com/videoplayback" in lower ||
+            "mxcontent.net/v" in lower ||
+            "mxdcontent.net/v" in lower ||
+            "tapecontent.net/get_video" in lower -> "mp4"
         pathOnly.endsWith(".mp4") || pathOnly.endsWith(".mkv") || pathOnly.endsWith(".webm") -> {
-            if ("thumb" in lower ||
-                "preview" in lower ||
-                "ad_" in lower ||
-                pathOnly.endsWith("/media.mp4") ||
-                pathOnly == "media.mp4" ||
-                "_init_" in pathOnly ||
-                "_init." in pathOnly ||
-                ".doppiocdn." in lower
-            ) {
-                null
-            } else {
-                "mp4"
-            }
+            if (isJunkVideo) null else "mp4"
         }
         else -> null
     }
+    if (explicitMatch != null) return explicitMatch
+    if (fromVideoDom && !isJunkVideo) {
+        return if (".m3u8" in lower) "hls" else "mp4"
+    }
+    if (requestHeaders.isNotEmpty() && !isJunkVideo) {
+        val fetchDest = requestHeaders.entries
+            .firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }
+            ?.value?.lowercase(Locale.US).orEmpty()
+        val rangeHdr = requestHeaders.entries
+            .firstOrNull { it.key.equals("Range", ignoreCase = true) }
+            ?.value?.lowercase(Locale.US).orEmpty()
+        if (fetchDest == "video" || rangeHdr.startsWith("bytes=")) {
+            return if (".m3u8" in lower) "hls" else "mp4"
+        }
+    }
+    return null
 }
 
 internal fun shouldReplaceSniffedStream(
@@ -1146,7 +1181,18 @@ private const val JS_BLOCK_POPUPS =
     "(function(){try{window.open=function(){return {closed:false,close:function(){},focus:function(){},blur:function(){},postMessage:function(){}};};window.alert=function(){};window.confirm=function(){return false;};}catch(e){}})();"
 
 private const val JS_PROBE_VIDEO_SRC =
-    "(function(){try{var v=document.querySelector('video');if(!v)return '';var s=v.currentSrc||v.getAttribute('src')||'';if(!s){var srcEl=v.querySelector('source');if(srcEl)s=srcEl.getAttribute('src')||'';}return s;}catch(e){return '';}})();"
+    "(function(){try{" +
+        "function norm(u){if(!u)return '';u=(''+u).trim();if(!u||u.indexOf('blob:')===0||u.indexOf('data:')===0)return '';if(u.indexOf('//')===0)return 'https:'+u;return u.indexOf('http')===0?u:'';}" +
+        "if(window.MDCore){var m=norm(window.MDCore.wurl||window.MDCore.furl||'');if(m)return m;}" +
+        "try{if(typeof window.jwplayer==='function'){var pi=window.jwplayer().getPlaylistItem();if(pi){var jf=norm(pi.file||(pi.sources&&pi.sources[0]&&pi.sources[0].file)||'');if(jf)return jf;}}}catch(e){}" +
+        "try{if(window.videojs&&typeof window.videojs.getAllPlayers==='function'){var ps=window.videojs.getAllPlayers();if(ps&&ps[0]&&typeof ps[0].currentSrc==='function'){var vf=norm(ps[0].currentSrc());if(vf)return vf;}}}catch(e){}" +
+        "var v=document.querySelector('video');" +
+        "if(!v){var fs=document.querySelectorAll('iframe');for(var i=0;i<fs.length;i++){try{v=fs[i].contentDocument.querySelector('video');if(v)break;}catch(e){}}}" +
+        "if(!v)return '';" +
+        "var s=norm(v.currentSrc||v.getAttribute('src')||'');" +
+        "if(!s){var srcEl=v.querySelector('source');if(srcEl)s=norm(srcEl.getAttribute('src')||'');}" +
+        "return s;" +
+        "}catch(e){return '';}})();"
 
 private const val JS_PROBE_VIDEO_ASPECT =
     "(function(){try{var v=document.querySelector('video');if(!v){var fs=document.querySelectorAll('iframe');for(var i=0;i<fs.length;i++){try{v=fs[i].contentDocument.querySelector('video');if(v)break;}catch(e){}}}if(v&&v.videoWidth>0&&v.videoHeight>0){return v.videoWidth+'x'+v.videoHeight;}return '';}catch(e){return '';}})();"

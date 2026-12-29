@@ -191,18 +191,35 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             .take(18)
             .toList()
 
-        val episodes = if (embedUrl.isNotBlank()) {
-            listOf(
-                VodEpisode(
-                    label = "${embedHostLabel(embedUrl)} (Web)",
-                    url = embedUrl,
-                    streamType = "embed",
-                    headers = mapOf("Referer" to "$origin/"),
-                    skipDefaultReferer = true
-                )
-            )
+        val hostLbl = embedHostLabel(embedUrl)
+        val direct = if (embedUrl.isNotBlank()) {
+            VodEmbedStreamExtractor.resolveDirectStream(client, embedUrl, "$origin/", hostLbl)
         } else {
-            emptyList()
+            null
+        }
+        val episodes = buildList {
+            if (direct != null) {
+                add(
+                    VodEpisode(
+                        label = direct.label,
+                        url = direct.url,
+                        streamType = direct.streamType,
+                        headers = direct.headers,
+                        skipDefaultReferer = true
+                    )
+                )
+            }
+            if (embedUrl.isNotBlank()) {
+                add(
+                    VodEpisode(
+                        label = "$hostLbl (Web)",
+                        url = embedUrl,
+                        streamType = "embed",
+                        headers = mapOf("Referer" to "$origin/"),
+                        skipDefaultReferer = true
+                    )
+                )
+            }
         }
 
         val related = runCatching {
@@ -1309,8 +1326,8 @@ internal class VodLiveCamRipsAdapter(private val client: OkHttpClient) {
             "uqload" in host -> "Uqload"
             "streamcash" in host -> "StreamCash"
             "abstream" in host -> "AbStream"
-            "vidara" in host -> "Vidara"
-            "mixdrop" in host -> "MixDrop"
+            "vidara" in host || "ogbnequ" in host -> "Vidara"
+            "mixdrop" in host || "mixdroop" in host || "m1xdrop" in host || "mxdrop" in host || "mdzsmut" in host -> "MixDrop"
             "dood" in host -> "DoodStream"
             else -> host.substringBefore('.').replaceFirstChar { it.uppercaseChar() }
         }

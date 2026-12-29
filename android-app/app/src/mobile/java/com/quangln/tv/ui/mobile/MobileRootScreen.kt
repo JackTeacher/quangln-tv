@@ -26,8 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
@@ -36,6 +34,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TimerOff
 import androidx.compose.material3.AlertDialog
@@ -91,8 +90,7 @@ private val mobileTabs = listOf(
     MobileTab("Trang chủ", Icons.Rounded.Home),
     MobileTab("TV", Icons.Rounded.LiveTv),
     MobileTab("Phim", Icons.Rounded.Movie),
-    MobileTab("Yêu thích", Icons.Rounded.Favorite),
-    MobileTab("Tiện ích", Icons.Rounded.Bolt),
+    MobileTab("Bóng đá", Icons.Rounded.SportsSoccer),
     MobileTab("Cài đặt", Icons.Rounded.Person)
 )
 
@@ -114,10 +112,14 @@ fun MobileRootScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var isFullscreenVideo by rememberSaveable { mutableStateOf(false) }
     var openSearchOnLive by remember { mutableStateOf(false) }
-    var showFootballHub by rememberSaveable { mutableStateOf(false) }
+    var pendingSettingsPage by remember { mutableStateOf<SettingsPage?>(null) }
     var isVodFullOverlayOpen by remember { mutableStateOf(false) }
     var isVodFullscreen by remember { mutableStateOf(false) }
     var isVodPlayingEmbed by remember { mutableStateOf(false) }
+    val openSettingsPage: (SettingsPage) -> Unit = { page ->
+        pendingSettingsPage = page
+        selectedTab = 4
+    }
 
     val uiState by viewModel.coordinator.uiState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -215,9 +217,8 @@ fun MobileRootScreen(
         }
     }
 
-    BackHandler(enabled = showFootballHub || (selectedTab == 1 && effectiveFullscreen) || selectedTab != 0) {
+    BackHandler(enabled = (selectedTab == 1 && effectiveFullscreen) || selectedTab != 0) {
         when {
-            showFootballHub -> showFootballHub = false
             selectedTab == 1 && effectiveFullscreen -> {
                 isFullscreenVideo = false
                 activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -234,117 +235,110 @@ fun MobileRootScreen(
             .fillMaxSize()
             .background(colors.background950)
     ) {
-        if (showFootballHub) {
-            MobileFootballScreen(
+        when (selectedTab) {
+            0 -> MobileHomeScreen(
                 viewModel = viewModel,
                 onWatchChannel = { ch ->
-                    showFootballHub = false
                     viewModel.selectChannel(ch, 0)
                     selectedTab = 1
                 },
-                onBack = { showFootballHub = false }
+                onOpenCategory = { grp ->
+                    viewModel.selectGroup(grp)
+                    selectedTab = 1
+                },
+                onOpenLiveSearch = {
+                    openSearchOnLive = true
+                    selectedTab = 1
+                },
+                onOpenFavorites = { openSettingsPage(SettingsPage.FAVORITES) },
+                onOpenUtilities = { openSettingsPage(SettingsPage.UTILITIES) },
+                onOpenFootball = { selectedTab = 3 },
+                onOpenVod = { selectedTab = 2 }
             )
-        } else {
-            when (selectedTab) {
-                0 -> MobileHomeScreen(
+            1 -> MobileLiveScreen(
+                viewModel = viewModel,
+                isFullscreen = effectiveFullscreen,
+                isInPipMode = isInPipMode,
+                initialShowSearch = openSearchOnLive,
+                onConsumeInitialSearch = { openSearchOnLive = false },
+                onBackToHome = { selectedTab = 0 },
+                onEnterPip = onEnterPip,
+                onToggleFullscreen = { next ->
+                    isFullscreenVideo = next
+                    activity?.requestedOrientation = if (next) {
+                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    }
+                },
+                onRotateOrientation = {
+                    isFullscreenVideo = true
+                    activity?.requestedOrientation = if (isLandscape) {
+                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    }
+                },
+                onOpenUtilitiesTab = { openSettingsPage(SettingsPage.UTILITIES) }
+            )
+            2 -> {
+                val lazyVodVm = remember { getVodViewModel() }
+                MobileVodScreen(
                     viewModel = viewModel,
-                    onWatchChannel = { ch ->
-                        viewModel.selectChannel(ch, 0)
-                        selectedTab = 1
-                    },
-                    onOpenCategory = { grp ->
-                        viewModel.selectGroup(grp)
-                        selectedTab = 1
-                    },
-                    onOpenLiveSearch = {
-                        openSearchOnLive = true
-                        selectedTab = 1
-                    },
-                    onOpenFavorites = { selectedTab = 3 },
-                    onOpenUtilities = { selectedTab = 4 },
-                    onOpenFootball = { showFootballHub = true },
-                    onOpenVod = { selectedTab = 2 }
-                )
-                1 -> MobileLiveScreen(
-                    viewModel = viewModel,
-                    isFullscreen = effectiveFullscreen,
-                    isInPipMode = isInPipMode,
-                    initialShowSearch = openSearchOnLive,
-                    onConsumeInitialSearch = { openSearchOnLive = false },
-                    onBackToHome = { selectedTab = 0 },
-                    onEnterPip = onEnterPip,
-                    onToggleFullscreen = { next ->
-                        isFullscreenVideo = next
-                        activity?.requestedOrientation = if (next) {
-                            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                        } else {
-                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    vodViewModel = lazyVodVm,
+                    isLandscape = isLandscape,
+                    isEmbedFullscreen = isVodFullscreen,
+                    onSetVodFullscreen = { fullscreen, preferPortrait ->
+                        isVodFullscreen = fullscreen
+                        activity?.requestedOrientation = when {
+                            fullscreen && preferPortrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                            fullscreen -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                         }
                     },
-                    onRotateOrientation = {
-                        isFullscreenVideo = true
+                    onRotateVodOrientation = {
+                        isVodFullscreen = true
                         activity?.requestedOrientation = if (isLandscape) {
                             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                         } else {
                             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                         }
                     },
-                    onOpenUtilitiesTab = { selectedTab = 4 }
-                )
-                2 -> {
-                    val lazyVodVm = remember { getVodViewModel() }
-                    MobileVodScreen(
-                        viewModel = viewModel,
-                        vodViewModel = lazyVodVm,
-                        isLandscape = isLandscape,
-                        isEmbedFullscreen = isVodFullscreen,
-                        onSetVodFullscreen = { fullscreen, preferPortrait ->
-                            isVodFullscreen = fullscreen
-                            activity?.requestedOrientation = when {
-                                fullscreen && preferPortrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                fullscreen -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                            }
-                        },
-                        onRotateVodOrientation = {
-                            isVodFullscreen = true
-                            activity?.requestedOrientation = if (isLandscape) {
-                                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                            } else {
-                                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                            }
-                        },
-                        onEmbedPlayingChanged = { playing ->
-                            isVodPlayingEmbed = playing
-                            if (!playing) {
-                                isVodFullscreen = false
-                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            }
-                        },
-                        onBack = { selectedTab = 0 },
-                        onOverlayVisibilityChanged = { isVodFullOverlayOpen = it }
-                    )
-                }
-                3 -> MobileFavoritesScreen(
-                    viewModel = viewModel,
-                    onWatchChannel = { ch ->
-                        viewModel.selectChannel(ch, 0)
-                        selectedTab = 1
-                    }
-                )
-                4 -> MobileUtilitiesScreen(
-                    viewModel = viewModel,
-                    onOpenPlayer = { selectedTab = 1 }
-                )
-                else -> MobileSettingsScreen(
-                    viewModel = viewModel,
-                    onChannelAdded = { selectedTab = 1 }
+                    onEmbedPlayingChanged = { playing ->
+                        isVodPlayingEmbed = playing
+                        if (!playing) {
+                            isVodFullscreen = false
+                            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        }
+                    },
+                    onBack = { selectedTab = 0 },
+                    onOverlayVisibilityChanged = { isVodFullOverlayOpen = it }
                 )
             }
+            3 -> MobileFootballScreen(
+                viewModel = viewModel,
+                onWatchChannel = { ch ->
+                    viewModel.selectChannel(ch, 0)
+                    selectedTab = 1
+                },
+                onBack = { selectedTab = 0 },
+                showBackButton = false
+            )
+            else -> MobileSettingsScreen(
+                viewModel = viewModel,
+                onChannelAdded = { selectedTab = 1 },
+                onWatchChannel = { ch ->
+                    viewModel.selectChannel(ch, 0)
+                    selectedTab = 1
+                },
+                onOpenPlayer = { selectedTab = 1 },
+                initialPageRequest = pendingSettingsPage,
+                onConsumeInitialPageRequest = { pendingSettingsPage = null }
+            )
         }
 
         // FLOATING MINI-PLAYER + FLOATING CAPSULE BOTTOM NAVIGATION BAR
-        if (!effectiveFullscreen && !showFootballHub && !isVodFullOverlayOpen) {
+        if (!effectiveFullscreen && !isVodFullOverlayOpen) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -355,7 +349,7 @@ fun MobileRootScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val miniChannel = activeSlot?.channel
-                if (selectedTab in listOf(3, 4, 5) && miniChannel != null && !miniChannel.id.startsWith("vod_")) {
+                if (selectedTab in listOf(3, 4) && miniChannel != null && !miniChannel.id.startsWith("vod_")) {
                     Surface(
                         color = colors.surface900.copy(alpha = 0.96f),
                         shape = RoundedCornerShape(16.dp),
@@ -457,7 +451,12 @@ fun MobileRootScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(if (selected) colors.navActivePill else Color.Transparent)
-                                    .clickable { selectedTab = index }
+                                    .clickable {
+                                        if (index == 4 && selectedTab == 4) {
+                                            pendingSettingsPage = SettingsPage.HUB
+                                        }
+                                        selectedTab = index
+                                    }
                                     .padding(
                                         horizontal = if (selected) 11.dp else 8.dp,
                                         vertical = 8.dp
