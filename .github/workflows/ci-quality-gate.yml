@@ -71,7 +71,9 @@ jobs:
         working-directory: android-app
         run: |
           chmod +x gradlew
-          ./gradlew testMobileDebugUnitTest assembleMobileDebug assembleTvDebug --max-workers=2 --no-daemon --console=plain
+          ./gradlew testMobileDebugUnitTest --max-workers=2 --no-daemon --console=plain --stacktrace
+          ./gradlew assembleMobileDebug --max-workers=2 --no-daemon --console=plain --stacktrace
+          ./gradlew assembleTvDebug --max-workers=2 --no-daemon --console=plain --stacktrace
 
       - name: Check DEX Register Budget (< 235)
         run: |
