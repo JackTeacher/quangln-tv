@@ -8,16 +8,20 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,12 +29,19 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -41,62 +52,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.quangln.tv.R
 import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.FestiveThemeResolver
 import com.quangln.tv.ui.theme.LocalQuanglnColors
+import kotlinx.coroutines.delay
+import nl.dionsegijn.konfetti.compose.KonfettiView
+import nl.dionsegijn.konfetti.core.Party
+import nl.dionsegijn.konfetti.core.Position
+import nl.dionsegijn.konfetti.core.emitter.Emitter
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.random.Random
-
-private data class FestiveParticle(
-    val xRatio: Float,
-    val yOffset: Float,
-    val sizeDp: Float,
-    val speedCycles: Int,
-    val swayAmp: Float,
-    val swayPhase: Float,
-    val alpha: Float,
-    val variant: Int
-)
-
-private data class FireworkBurst(
-    val cxRatio: Float,
-    val cyRatio: Float,
-    val maxRadiusRatio: Float,
-    val startPhase: Float,
-    val colorHex: Color,
-    val rays: Int
-)
-
-private fun buildParticles(seed: Int, count: Int, maxSize: Float, speedRange: IntRange): List<FestiveParticle> {
-    val rnd = Random(seed)
-    return List(count) { i ->
-        FestiveParticle(
-            xRatio = rnd.nextFloat(),
-            yOffset = rnd.nextFloat(),
-            sizeDp = 1.6f + rnd.nextFloat() * maxSize,
-            speedCycles = rnd.nextInt(speedRange.first, speedRange.last + 1),
-            swayAmp = 10f + rnd.nextFloat() * 26f,
-            swayPhase = rnd.nextFloat() * (2f * PI.toFloat()),
-            alpha = 0.28f + rnd.nextFloat() * 0.56f,
-            variant = i % 3
-        )
-    }
-}
-
-private fun buildFireworkBursts(): List<FireworkBurst> = listOf(
-    FireworkBurst(0.18f, 0.14f, 0.13f, 0.00f, Color(0xFFFACC15), 14),
-    FireworkBurst(0.82f, 0.17f, 0.14f, 0.25f, Color(0xFF38BDF8), 16),
-    FireworkBurst(0.50f, 0.10f, 0.15f, 0.50f, Color(0xFFFB7185), 16),
-    FireworkBurst(0.32f, 0.22f, 0.11f, 0.75f, Color(0xFFC084FC), 12)
-)
 
 internal fun festiveIconFor(theme: FestiveTheme): ImageVector = when (theme) {
     FestiveTheme.CHRISTMAS -> Icons.Rounded.AcUnit
@@ -105,9 +91,23 @@ internal fun festiveIconFor(theme: FestiveTheme): ImageVector = when (theme) {
     else -> Icons.Rounded.Palette
 }
 
+internal fun festiveStageDrawable(theme: FestiveTheme): Int = when (theme) {
+    FestiveTheme.NEW_YEAR_2027 -> R.drawable.festive_stage_newyear_2027
+    FestiveTheme.TET_2027 -> R.drawable.festive_stage_tet_2027
+    FestiveTheme.CHRISTMAS -> R.drawable.festive_stage_christmas
+    else -> R.drawable.festive_stage_newyear_2027
+}
+
+internal fun festiveLottieRaw(theme: FestiveTheme): Int = when (theme) {
+    FestiveTheme.NEW_YEAR_2027 -> R.raw.festive_lottie_newyear
+    FestiveTheme.TET_2027 -> R.raw.festive_lottie_tet
+    FestiveTheme.CHRISTMAS -> R.raw.festive_lottie_christmas
+    else -> R.raw.festive_lottie_newyear
+}
+
 /**
- * Zero-dependency, non-interactive animated ambient layer drawn behind/around UI chrome.
- * Touch events pass straight through because no pointer/clickable modifiers are attached.
+ * Legacy-compatible ambient wrapper that now delegates cleanly to Layer 0 AGSL/bokeh backdrop
+ * so particles NEVER obscure foreground text, buttons, or the Android status bar.
  */
 @Composable
 fun FestiveAmbientOverlay(
@@ -115,255 +115,227 @@ fun FestiveAmbientOverlay(
     modifier: Modifier = Modifier,
     isTv: Boolean = false
 ) {
-    if (festiveTheme == FestiveTheme.NONE || festiveTheme == FestiveTheme.AUTO) return
+    FestiveBackdropLayer(
+        festiveTheme = festiveTheme,
+        modifier = modifier,
+        isTv = isTv
+    )
+}
 
-    val transition = rememberInfiniteTransition(label = "festive_ambient")
+/**
+ * Delicate seasonal top canopy placed strictly BELOW statusBarsPadding() inside scrollable content,
+ * completely eliminating lantern / fairy-light overlap with the system clock or battery icons.
+ */
+@Composable
+fun FestiveTopCanopy(
+    festiveTheme: FestiveTheme,
+    modifier: Modifier = Modifier
+) {
+    if (festiveTheme == FestiveTheme.NONE || festiveTheme == FestiveTheme.AUTO) return
+    val transition = rememberInfiniteTransition(label = "festive_canopy")
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 14000, easing = LinearEasing),
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "festive_phase"
+        label = "canopy_phase"
     )
-
-    val particles = remember(festiveTheme, isTv) {
-        val count = when (festiveTheme) {
-            FestiveTheme.CHRISTMAS -> if (isTv) 48 else 34
-            FestiveTheme.TET_2027 -> if (isTv) 28 else 20
-            FestiveTheme.NEW_YEAR_2027 -> if (isTv) 32 else 22
-            else -> 0
-        }
-        when (festiveTheme) {
-            FestiveTheme.CHRISTMAS -> buildParticles(20261225, count, 3.4f, 1..2)
-            FestiveTheme.TET_2027 -> buildParticles(20270206, count, 4.4f, 1..2)
-            else -> buildParticles(20270101, count, 2.2f, 1..3)
-        }
+    val heightDp = when (festiveTheme) {
+        FestiveTheme.TET_2027 -> 34.dp
+        FestiveTheme.CHRISTMAS -> 28.dp
+        else -> 22.dp
     }
-    val bursts = remember { buildFireworkBursts() }
-
-    Canvas(modifier = modifier) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heightDp)
+    ) {
         when (festiveTheme) {
-            FestiveTheme.CHRISTMAS -> drawChristmasSnowAndLights(phase, particles)
-            FestiveTheme.NEW_YEAR_2027 -> drawNewYearFireworks(phase, bursts, particles)
-            FestiveTheme.TET_2027 -> drawTetBlossomsAndLanterns(phase, particles)
+            FestiveTheme.TET_2027 -> drawTetCanopy(phase)
+            FestiveTheme.CHRISTMAS -> drawChristmasCanopy(phase)
+            FestiveTheme.NEW_YEAR_2027 -> drawNewYearCanopy(phase)
             else -> Unit
         }
     }
 }
 
-private fun DrawScope.drawChristmasSnowAndLights(
-    phase: Float,
-    particles: List<FestiveParticle>
-) {
+private fun DrawScope.drawTetCanopy(phase: Float) {
     val w = size.width
     val h = size.height
-    if (w <= 0f || h <= 0f) return
+    val branch = Color(0xFFD97706).copy(alpha = 0.65f)
+    val leftPath = Path().apply {
+        moveTo(0f, 4.dp.toPx())
+        quadraticTo(w * 0.18f, h * 0.50f, w * 0.34f, 6.dp.toPx())
+    }
+    val rightPath = Path().apply {
+        moveTo(w, 4.dp.toPx())
+        quadraticTo(w * 0.82f, h * 0.50f, w * 0.66f, 6.dp.toPx())
+    }
+    drawPath(leftPath, branch, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(rightPath, branch, style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round))
 
-    // Subtle top fairy light string
-    val bulbColors = listOf(Color(0xFFEF4444), Color(0xFFFDE68A), Color(0xFF34D399), Color(0xFFF8FAFC))
-    val bulbCount = 11
-    val stepX = w / (bulbCount - 1).coerceAtLeast(1)
-    for (i in 0 until bulbCount) {
-        val bx = i * stepX
-        val sag = sin((i.toFloat() / (bulbCount - 1).coerceAtLeast(1)) * PI).toFloat() * 16.dp.toPx()
-        val by = 10.dp.toPx() + sag
-        val twinkle = 0.50f + 0.50f * sin((phase * 2f * PI.toFloat() * 3f) + i * 1.1f)
-        val c = bulbColors[i % bulbColors.size]
-        drawCircle(color = c.copy(alpha = twinkle * 0.22f), radius = 12.dp.toPx(), center = Offset(bx, by))
-        drawCircle(color = c.copy(alpha = 0.40f + twinkle * 0.55f), radius = 2.6.dp.toPx(), center = Offset(bx, by))
+    // Miniature blossoms along the branches
+    val pts = listOf(
+        Triple(w * 0.16f, 11.dp.toPx(), Color(0xFFFBBF24)),
+        Triple(w * 0.24f, 12.dp.toPx(), Color(0xFFFDA4AF)),
+        Triple(w * 0.31f, 8.dp.toPx(), Color(0xFFFBBF24)),
+        Triple(w * 0.84f, 11.dp.toPx(), Color(0xFFFDA4AF)),
+        Triple(w * 0.76f, 12.dp.toPx(), Color(0xFFFBBF24)),
+        Triple(w * 0.69f, 8.dp.toPx(), Color(0xFFFDA4AF))
+    )
+    pts.forEach { (cx, cy, col) ->
+        drawCircle(col.copy(alpha = 0.85f), 3.6.dp.toPx(), Offset(cx, cy))
+        drawCircle(Color(0xFFDC2626), 1.3.dp.toPx(), Offset(cx, cy))
     }
 
-    // Multi-depth drifting snowflakes and crystal stars
-    particles.forEach { p ->
-        val progress = (p.yOffset + phase * p.speedCycles) % 1f
-        val y = progress * (h + 24.dp.toPx()) - 12.dp.toPx()
-        val x = p.xRatio * w + sin(phase * 2f * PI.toFloat() * p.speedCycles + p.swayPhase) * p.swayAmp
-        val r = p.sizeDp.dp.toPx()
-        val center = Offset(x, y)
-        if (p.variant == 0 && r >= 2.8.dp.toPx()) {
-            // 6-point crystal snowflake
-            val stroke = 1.dp.toPx()
-            for (k in 0..2) {
-                val ang = k * (PI.toFloat() / 3f) + phase * 2f * PI.toFloat()
-                val dx = cos(ang) * r * 1.35f
-                val dy = sin(ang) * r * 1.35f
-                drawLine(
-                    color = Color.White.copy(alpha = p.alpha * 0.72f),
-                    start = Offset(x - dx, y - dy),
-                    end = Offset(x + dx, y + dy),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
-                )
-            }
-        } else {
-            drawCircle(
-                color = Color.White.copy(alpha = p.alpha * 0.62f),
-                radius = r,
-                center = center
-            )
-        }
-    }
+    val swayL = sin(phase * 2f * PI.toFloat()) * 4.5f
+    val swayR = -sin(phase * 2f * PI.toFloat() + 0.5f) * 4.5f
+    drawMiniCanopyLantern(Offset(26.dp.toPx(), 0f), swayL)
+    drawMiniCanopyLantern(Offset(w - 26.dp.toPx(), 0f), swayR)
 }
 
-private fun DrawScope.drawNewYearFireworks(
-    phase: Float,
-    bursts: List<FireworkBurst>,
-    sparks: List<FestiveParticle>
-) {
-    val w = size.width
-    val h = size.height
-    if (w <= 0f || h <= 0f) return
-
-    // Rising golden champagne stardust
-    sparks.forEach { p ->
-        val progress = (p.yOffset + phase * p.speedCycles) % 1f
-        val y = h - progress * h
-        val x = p.xRatio * w + sin(phase * 2f * PI.toFloat() + p.swayPhase) * (p.swayAmp * 0.55f)
-        val twinkle = 0.45f + 0.55f * sin(phase * 2f * PI.toFloat() * 4f + p.swayPhase)
-        val c = if (p.variant == 0) Color(0xFFFACC15) else Color(0xFF38BDF8)
-        drawCircle(
-            color = c.copy(alpha = p.alpha * twinkle * 0.48f),
-            radius = p.sizeDp.dp.toPx(),
-            center = Offset(x, y)
-        )
-    }
-
-    // 4 staggered upper-sky firework bursts
-    bursts.forEach { burst ->
-        val local = (phase - burst.startPhase + 1f) % 1f
-        val cycle = (local * 2.5f)
-        if (cycle <= 1f) {
-            val ease = 1f - (1f - cycle) * (1f - cycle)
-            val fade = (1f - cycle).coerceIn(0f, 1f)
-            val cx = burst.cxRatio * w
-            val cy = burst.cyRatio * h
-            val maxR = burst.maxRadiusRatio * minOf(w, h)
-            val rInner = maxR * (ease * 0.35f)
-            val rOuter = maxR * ease
-            val alpha = fade * 0.52f
-
-            drawCircle(
-                color = burst.colorHex.copy(alpha = alpha * 0.32f),
-                radius = rOuter * 0.55f,
-                center = Offset(cx, cy)
-            )
-            for (k in 0 until burst.rays) {
-                val ang = k * (2f * PI.toFloat() / burst.rays)
-                val sx = cx + cos(ang) * rInner
-                val sy = cy + sin(ang) * rInner
-                val ex = cx + cos(ang) * rOuter
-                val ey = cy + sin(ang) * rOuter + cycle * cycle * 12.dp.toPx()
-                drawLine(
-                    color = burst.colorHex.copy(alpha = alpha),
-                    start = Offset(sx, sy),
-                    end = Offset(ex, ey),
-                    strokeWidth = 1.8.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = alpha * 0.9f),
-                    radius = 1.9.dp.toPx(),
-                    center = Offset(ex, ey)
-                )
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawTetBlossomsAndLanterns(
-    phase: Float,
-    petals: List<FestiveParticle>
-) {
-    val w = size.width
-    val h = size.height
-    if (w <= 0f || h <= 0f) return
-
-    // Subtle hanging traditional red-gold lanterns in top corners
-    val swayLeft = sin(phase * 2f * PI.toFloat() * 2f) * 5f
-    val swayRight = -sin(phase * 2f * PI.toFloat() * 2f + 0.6f) * 5f
-    drawMiniLantern(Offset(w * 0.08f, 0f), swayLeft, scale = 0.92f)
-    drawMiniLantern(Offset(w * 0.92f, 0f), swayRight, scale = 0.92f)
-
-    // Drifting 5-petal Hoa Mai (yellow) & Hoa Đào (pink) blossoms
-    petals.forEach { p ->
-        val progress = (p.yOffset + phase * p.speedCycles) % 1f
-        val y = progress * (h + 24.dp.toPx()) - 12.dp.toPx()
-        val x = p.xRatio * w + sin(phase * 2f * PI.toFloat() * p.speedCycles + p.swayPhase) * p.swayAmp
-        val r = p.sizeDp.dp.toPx()
-        val isMai = p.variant != 2
-        val petalColor = if (isMai) Color(0xFFFBBF24) else Color(0xFFFDA4AF)
-        val centerColor = if (isMai) Color(0xFFF97316) else Color(0xFFF43F5E)
-        val spin = (phase * 360f * p.speedCycles) + p.swayPhase * 57f
-
-        rotate(degrees = spin, pivot = Offset(x, y)) {
-            if (p.variant == 0) {
-                for (k in 0 until 5) {
-                    val ang = k * (2f * PI.toFloat() / 5f)
-                    val px = x + cos(ang) * r * 0.72f
-                    val py = y + sin(ang) * r * 0.72f
-                    drawCircle(
-                        color = petalColor.copy(alpha = p.alpha * 0.65f),
-                        radius = r * 0.50f,
-                        center = Offset(px, py)
-                    )
-                }
-                drawCircle(
-                    color = centerColor.copy(alpha = p.alpha * 0.78f),
-                    radius = r * 0.28f,
-                    center = Offset(x, y)
-                )
-            } else {
-                drawOval(
-                    color = petalColor.copy(alpha = p.alpha * 0.58f),
-                    topLeft = Offset(x - r * 0.85f, y - r * 0.45f),
-                    size = Size(r * 1.7f, r * 0.9f)
-                )
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawMiniLantern(anchor: Offset, swayDeg: Float, scale: Float) {
-    val cordLen = 14.dp.toPx() * scale
-    val lw = 18.dp.toPx() * scale
-    val lh = 22.dp.toPx() * scale
+private fun DrawScope.drawMiniCanopyLantern(anchor: Offset, swayDeg: Float) {
+    val cord = 7.dp.toPx()
+    val lw = 15.dp.toPx()
+    val lh = 17.dp.toPx()
     rotate(degrees = swayDeg, pivot = anchor) {
-        drawLine(
-            color = Color(0xFFFBBF24).copy(alpha = 0.52f),
-            start = anchor,
-            end = Offset(anchor.x, anchor.y + cordLen),
-            strokeWidth = 1.4.dp.toPx()
-        )
-        val bodyTop = anchor.y + cordLen
-        drawCircle(
-            color = Color(0xFFFBBF24).copy(alpha = 0.14f),
-            radius = lw * 1.25f,
-            center = Offset(anchor.x, bodyTop + lh * 0.5f)
+        drawLine(Color(0xFFFBBF24), anchor, Offset(anchor.x, cord), strokeWidth = 1.2.dp.toPx())
+        drawCircle(Color(0xFFFBBF24).copy(alpha = 0.16f), lw * 1.15f, Offset(anchor.x, cord + lh * 0.5f))
+        drawRoundRect(
+            color = Color(0xFFDC2626),
+            topLeft = Offset(anchor.x - lw / 2f, cord),
+            size = Size(lw, lh),
+            cornerRadius = CornerRadius(lw * 0.45f, lh * 0.45f)
         )
         drawRoundRect(
-            color = Color(0xFFDC2626).copy(alpha = 0.55f),
-            topLeft = Offset(anchor.x - lw / 2f, bodyTop),
-            size = Size(lw, lh),
-            cornerRadius = CornerRadius(lw * 0.46f, lh * 0.46f)
+            color = Color(0xFFFBBF24),
+            topLeft = Offset(anchor.x - lw * 0.28f, cord - 1.5.dp.toPx()),
+            size = Size(lw * 0.56f, 2.5.dp.toPx()),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
         )
-        drawRect(
-            color = Color(0xFFFBBF24).copy(alpha = 0.65f),
-            topLeft = Offset(anchor.x - lw * 0.30f, bodyTop - 2.dp.toPx()),
-            size = Size(lw * 0.60f, 3.dp.toPx())
-        )
-        drawRect(
-            color = Color(0xFFFBBF24).copy(alpha = 0.65f),
-            topLeft = Offset(anchor.x - lw * 0.28f, bodyTop + lh - 1.dp.toPx()),
-            size = Size(lw * 0.56f, 2.5.dp.toPx())
+        drawRoundRect(
+            color = Color(0xFFFBBF24),
+            topLeft = Offset(anchor.x - lw * 0.25f, cord + lh - 1.dp.toPx()),
+            size = Size(lw * 0.50f, 2.2.dp.toPx()),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
         )
         drawLine(
-            color = Color(0xFFFBBF24).copy(alpha = 0.60f),
-            start = Offset(anchor.x, bodyTop + lh + 1.dp.toPx()),
-            end = Offset(anchor.x, bodyTop + lh + 10.dp.toPx()),
-            strokeWidth = 1.5.dp.toPx(),
+            Color(0xFFFBBF24),
+            Offset(anchor.x, cord + lh + 1.dp.toPx()),
+            Offset(anchor.x, cord + lh + 7.dp.toPx()),
+            strokeWidth = 1.4.dp.toPx(),
             cap = StrokeCap.Round
+        )
+    }
+}
+
+private fun DrawScope.drawChristmasCanopy(phase: Float) {
+    val w = size.width
+    val h = size.height
+    val wire = Path().apply {
+        moveTo(0f, 5.dp.toPx())
+        quadraticTo(w * 0.25f, h * 0.90f, w * 0.50f, 7.dp.toPx())
+        quadraticTo(w * 0.75f, h * 0.90f, w, 5.dp.toPx())
+    }
+    drawPath(wire, Color(0xFF34D399).copy(alpha = 0.65f), style = Stroke(width = 1.4.dp.toPx()))
+    val palette = listOf(Color(0xFFEF4444), Color(0xFFFDE68A), Color(0xFF34D399), Color(0xFFFFFFFF))
+    val n = 9
+    for (i in 0 until n) {
+        val t = i.toFloat() / (n - 1).coerceAtLeast(1)
+        val x = w * (0.06f + t * 0.88f)
+        val seg = if (t < 0.5f) t * 2f else (t - 0.5f) * 2f
+        val y = 6.dp.toPx() + sin(seg * PI).toFloat() * (h * 0.42f)
+        val twinkle = 0.55f + 0.45f * sin(phase * 2f * PI.toFloat() * 2f + i * 0.9f)
+        val col = palette[i % palette.size]
+        drawCircle(col.copy(alpha = twinkle * 0.26f), 8.5.dp.toPx(), Offset(x, y))
+        drawCircle(col.copy(alpha = 0.55f + twinkle * 0.45f), 2.8.dp.toPx(), Offset(x, y))
+    }
+}
+
+private fun DrawScope.drawNewYearCanopy(phase: Float) {
+    val w = size.width
+    val h = size.height
+    val arch = Path().apply {
+        moveTo(w * 0.04f, h * 0.75f)
+        quadraticTo(w * 0.5f, 2.dp.toPx(), w * 0.96f, h * 0.75f)
+    }
+    drawPath(
+        arch,
+        Brush.horizontalGradient(
+            listOf(Color.Transparent, Color(0xFFFACC15).copy(alpha = 0.7f), Color.White, Color(0xFF38BDF8).copy(alpha = 0.7f), Color.Transparent)
+        ),
+        style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+    )
+    val twinkle = 0.55f + 0.45f * sin(phase * 2f * PI.toFloat() * 2f)
+    drawCircle(Color(0xFFFACC15).copy(alpha = twinkle * 0.30f), 7.dp.toPx(), Offset(w * 0.5f, 6.dp.toPx()))
+    drawCircle(Color.White.copy(alpha = 0.75f + twinkle * 0.25f), 2.5.dp.toPx(), Offset(w * 0.5f, 6.dp.toPx()))
+}
+
+/**
+ * Interactive 3D physics celebration bursts powered by Konfetti Compose 2.0.5.
+ */
+@Composable
+fun FestiveKonfettiOverlay(
+    festiveTheme: FestiveTheme,
+    burstToken: Int,
+    modifier: Modifier = Modifier
+) {
+    if (burstToken <= 0 || festiveTheme == FestiveTheme.NONE || festiveTheme == FestiveTheme.AUTO) return
+    val parties = remember(festiveTheme, burstToken) {
+        when (festiveTheme) {
+            FestiveTheme.NEW_YEAR_2027 -> listOf(
+                Party(
+                    speed = 4f,
+                    maxSpeed = 24f,
+                    damping = 0.90f,
+                    spread = 360,
+                    colors = listOf(0xFACC15, 0x38BDF8, 0xFFFFFF, 0xFB7185),
+                    emitter = Emitter(duration = 280, TimeUnit.MILLISECONDS).max(46),
+                    position = Position.Relative(0.28, 0.22)
+                ),
+                Party(
+                    speed = 4f,
+                    maxSpeed = 24f,
+                    damping = 0.90f,
+                    spread = 360,
+                    colors = listOf(0x38BDF8, 0xFACC15, 0xC084FC, 0xFFFFFF),
+                    emitter = Emitter(duration = 320, TimeUnit.MILLISECONDS).max(46),
+                    position = Position.Relative(0.72, 0.26)
+                )
+            )
+            FestiveTheme.TET_2027 -> listOf(
+                Party(
+                    speed = 2f,
+                    maxSpeed = 16f,
+                    damping = 0.92f,
+                    spread = 110,
+                    angle = 270,
+                    colors = listOf(0xFBBF24, 0xDC2626, 0xFDA4AF, 0xFEF08A),
+                    emitter = Emitter(duration = 450, TimeUnit.MILLISECONDS).max(60),
+                    position = Position.Relative(0.5, 0.16)
+                )
+            )
+            FestiveTheme.CHRISTMAS -> listOf(
+                Party(
+                    speed = 0f,
+                    maxSpeed = 8f,
+                    damping = 0.95f,
+                    spread = 140,
+                    angle = 90,
+                    colors = listOf(0xFFFFFF, 0xBAE6FD, 0xFDE68A, 0x34D399),
+                    emitter = Emitter(duration = 800, TimeUnit.MILLISECONDS).max(65),
+                    position = Position.Relative(0.5, 0.0)
+                )
+            )
+            else -> emptyList()
+        }
+    }
+    if (parties.isNotEmpty()) {
+        KonfettiView(
+            modifier = modifier.fillMaxSize(),
+            parties = parties
         )
     }
 }
@@ -394,7 +366,7 @@ fun FestiveHeaderBadge(
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
@@ -402,12 +374,12 @@ fun FestiveHeaderBadge(
                 imageVector = festiveIconFor(festiveTheme),
                 contentDescription = festiveTheme.label,
                 tint = badgeTint,
-                modifier = Modifier.size(11.dp)
+                modifier = Modifier.size(10.dp)
             )
             Text(
                 text = festiveTheme.badgeText,
                 color = badgeTint,
-                fontSize = 9.5.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 softWrap = false
@@ -416,114 +388,183 @@ fun FestiveHeaderBadge(
     }
 }
 
+/**
+ * Full-bleed editorial festive stage card combining bespoke Nano Banana artwork,
+ * Lottie vector motion, metallic shimmer sweep, Playfair Display typography,
+ * live 4-cell countdown clock, and haptic interactive CTA.
+ */
 @Composable
-fun FestiveHeroBannerCard(
+fun FestiveEditorialStageCard(
     festiveTheme: FestiveTheme,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    onTriggerCelebration: () -> Unit = {},
     onChangeTheme: (() -> Unit)? = null
 ) {
     if (festiveTheme == FestiveTheme.NONE || festiveTheme == FestiveTheme.AUTO) return
-    val colors = LocalQuanglnColors.current
-    val title = remember(festiveTheme) { FestiveThemeResolver.bannerTitle(festiveTheme) }
-    val subtitle = remember(festiveTheme) { FestiveThemeResolver.bannerSubtitleToday(festiveTheme) }
-
-    val bgBrush = when (festiveTheme) {
-        FestiveTheme.NEW_YEAR_2027 -> Brush.horizontalGradient(
-            listOf(Color(0xFF0E1736), Color(0xFF1D244B), Color(0xFF10223E))
-        )
-        FestiveTheme.TET_2027 -> Brush.horizontalGradient(
-            listOf(Color(0xFF5A0F14), Color(0xFF7A151B), Color(0xFF470C12))
-        )
-        FestiveTheme.CHRISTMAS -> Brush.horizontalGradient(
-            listOf(Color(0xFF0A2A20), Color(0xFF123F30), Color(0xFF2B181A))
-        )
-        else -> Brush.horizontalGradient(listOf(colors.surface900, colors.surface800))
+    val haptics = LocalHapticFeedback.current
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(festiveTheme) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1_000L)
+        }
     }
+    val countdown = remember(festiveTheme, nowMs / 1000L) {
+        FestiveThemeResolver.computeCountdown(festiveTheme, nowMs)
+    }
+    val lottieComposition by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(festiveLottieRaw(festiveTheme))
+    )
+
     val highlight = when (festiveTheme) {
         FestiveTheme.NEW_YEAR_2027 -> Color(0xFFFACC15)
         FestiveTheme.TET_2027 -> Color(0xFFFBBF24)
         FestiveTheme.CHRISTMAS -> Color(0xFFFDE68A)
-        else -> colors.accent
+        else -> Color.White
     }
+    val ctaBg = when (festiveTheme) {
+        FestiveTheme.CHRISTMAS -> Color(0xFFEF4444)
+        FestiveTheme.TET_2027 -> Color(0xFFFBBF24)
+        else -> Color(0xFFFACC15)
+    }
+    val ctaText = if (festiveTheme == FestiveTheme.CHRISTMAS) Color.White else Color(0xFF1F0A0C)
+    val scrimStart = when (festiveTheme) {
+        FestiveTheme.TET_2027 -> Color(0xE642070C)
+        FestiveTheme.CHRISTMAS -> Color(0xE605211A)
+        else -> Color(0xE6070B1E)
+    }
+    val scrimMid = scrimStart.copy(alpha = 0.68f)
 
     Surface(
         color = Color.Transparent,
-        shape = RoundedCornerShape(if (compact) 14.dp else 18.dp),
+        shape = RoundedCornerShape(if (compact) 16.dp else 20.dp),
         border = BorderStroke(1.dp, highlight.copy(alpha = 0.50f)),
+        shadowElevation = 6.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(bgBrush)
-                .height(if (compact) 68.dp else 82.dp)
+                .height(if (compact) 108.dp else 158.dp)
         ) {
-            FestiveBannerMiniScene(
-                festiveTheme = festiveTheme,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(width = 136.dp, height = if (compact) 68.dp else 82.dp)
+            Image(
+                painter = painterResource(festiveStageDrawable(festiveTheme)),
+                contentDescription = festiveTheme.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
-
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to scrimStart,
+                            0.55f to scrimMid,
+                            1f to Color(0x28000000)
+                        )
+                    )
+            )
+            if (lottieComposition != null) {
+                LottieAnimation(
+                    composition = lottieComposition,
+                    iterations = LottieConstants.IterateForever,
                     modifier = Modifier
-                        .size(if (compact) 36.dp else 42.dp)
-                        .background(highlight.copy(alpha = 0.20f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = festiveIconFor(festiveTheme),
-                        contentDescription = null,
-                        tint = highlight,
-                        modifier = Modifier.size(if (compact) 20.dp else 22.dp)
-                    )
-                }
+                        .align(Alignment.CenterEnd)
+                        .padding(end = if (compact) 12.dp else 10.dp)
+                        .size(if (compact) 46.dp else 56.dp)
+                )
+            }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = if (compact) 10.dp else 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = title,
-                        color = highlight,
-                        fontSize = if (compact) 13.5.sp else 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = subtitle,
-                        color = Color.White.copy(alpha = 0.90f),
-                        fontSize = if (compact) 11.sp else 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (onChangeTheme != null) {
                     Surface(
-                        onClick = onChangeTheme,
                         color = Color.Black.copy(alpha = 0.36f),
                         shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, highlight.copy(alpha = 0.45f))
+                        border = BorderStroke(1.dp, highlight.copy(alpha = 0.38f))
                     ) {
                         Text(
-                            text = "Đổi",
+                            text = FestiveThemeResolver.stageTag(festiveTheme),
                             color = highlight,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.5.sp,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
+                        )
+                    }
+                    if (onChangeTheme != null) {
+                        Surface(
+                            onClick = onChangeTheme,
+                            color = Color.Black.copy(alpha = 0.44f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapHoriz,
+                                    contentDescription = "Đổi giao diện lễ hội",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = FestiveThemeResolver.shortBannerTitle(festiveTheme),
+                        fontFamily = FestiveDisplayFontFamily,
+                        color = Color.White,
+                        fontSize = if (compact) 16.sp else 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = FestiveThemeResolver.shortBannerSubtitle(festiveTheme),
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontSize = if (compact) 11.sp else 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FestiveCountdownRow(countdown = countdown, compact = compact)
+                    Surface(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onTriggerCelebration()
+                        },
+                        color = ctaBg,
+                        shape = RoundedCornerShape(10.dp),
+                        shadowElevation = 2.dp
+                    ) {
+                        Text(
+                            text = FestiveThemeResolver.actionShortLabel(festiveTheme),
+                            color = ctaText,
+                            fontSize = if (compact) 10.5.sp else 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -533,106 +574,196 @@ fun FestiveHeroBannerCard(
 }
 
 @Composable
-private fun FestiveBannerMiniScene(
-    festiveTheme: FestiveTheme,
-    modifier: Modifier = Modifier
+private fun FestiveCountdownRow(
+    countdown: FestiveThemeResolver.FestiveCountdown,
+    compact: Boolean
 ) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        when (festiveTheme) {
-            FestiveTheme.CHRISTMAS -> {
-                // Stylized pine tree + golden star + ornaments on the right
-                val cx = w * 0.72f
-                val treeColor = Color(0xFF10B981).copy(alpha = 0.45f)
-                val tier1 = Path().apply {
-                    moveTo(cx, h * 0.16f)
-                    lineTo(cx - 18.dp.toPx(), h * 0.46f)
-                    lineTo(cx + 18.dp.toPx(), h * 0.46f)
-                    close()
-                }
-                val tier2 = Path().apply {
-                    moveTo(cx, h * 0.36f)
-                    lineTo(cx - 26.dp.toPx(), h * 0.78f)
-                    lineTo(cx + 26.dp.toPx(), h * 0.78f)
-                    close()
-                }
-                drawPath(tier2, treeColor)
-                drawPath(tier1, treeColor.copy(alpha = 0.60f))
-                drawRect(
-                    color = Color(0xFF78350F).copy(alpha = 0.65f),
-                    topLeft = Offset(cx - 4.dp.toPx(), h * 0.78f),
-                    size = Size(8.dp.toPx(), h * 0.16f)
-                )
-                drawCircle(Color(0xFFFACC15).copy(alpha = 0.90f), 4.5.dp.toPx(), Offset(cx, h * 0.14f))
-                drawCircle(Color(0xFFEF4444).copy(alpha = 0.85f), 2.8.dp.toPx(), Offset(cx - 9.dp.toPx(), h * 0.56f))
-                drawCircle(Color(0xFFFDE68A).copy(alpha = 0.85f), 2.4.dp.toPx(), Offset(cx + 10.dp.toPx(), h * 0.62f))
-                drawCircle(Color(0xFF38BDF8).copy(alpha = 0.85f), 2.2.dp.toPx(), Offset(cx + 4.dp.toPx(), h * 0.40f))
-                drawCircle(Color.White.copy(alpha = 0.55f), 2.2.dp.toPx(), Offset(w * 0.28f, h * 0.28f))
-                drawCircle(Color.White.copy(alpha = 0.45f), 1.6.dp.toPx(), Offset(w * 0.42f, h * 0.70f))
-            }
-            FestiveTheme.NEW_YEAR_2027 -> {
-                // Dual celebratory burst rings + golden dots
-                val c1 = Offset(w * 0.74f, h * 0.42f)
-                val c2 = Offset(w * 0.42f, h * 0.30f)
-                for (k in 0 until 12) {
-                    val ang = k * (2f * PI.toFloat() / 12f)
-                    drawLine(
-                        color = Color(0xFFFACC15).copy(alpha = 0.55f),
-                        start = Offset(c1.x + cos(ang) * 7.dp.toPx(), c1.y + sin(ang) * 7.dp.toPx()),
-                        end = Offset(c1.x + cos(ang) * 24.dp.toPx(), c1.y + sin(ang) * 24.dp.toPx()),
-                        strokeWidth = 1.6.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-                for (k in 0 until 8) {
-                    val ang = k * (2f * PI.toFloat() / 8f)
-                    drawLine(
-                        color = Color(0xFF38BDF8).copy(alpha = 0.50f),
-                        start = Offset(c2.x + cos(ang) * 4.dp.toPx(), c2.y + sin(ang) * 4.dp.toPx()),
-                        end = Offset(c2.x + cos(ang) * 14.dp.toPx(), c2.y + sin(ang) * 14.dp.toPx()),
-                        strokeWidth = 1.4.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-                drawCircle(Color(0xFFFB7185).copy(alpha = 0.65f), 2.5.dp.toPx(), Offset(w * 0.58f, h * 0.72f))
-                drawCircle(Color(0xFFFACC15).copy(alpha = 0.75f), 2.0.dp.toPx(), Offset(w * 0.88f, h * 0.76f))
-            }
-            FestiveTheme.TET_2027 -> {
-                // Stylized branch of Hoa Mai vàng & Hoa Đào hồng + lantern accent
-                drawLine(
-                    color = Color(0xFF92400E).copy(alpha = 0.65f),
-                    start = Offset(w, h * 0.12f),
-                    end = Offset(w * 0.34f, h * 0.78f),
-                    strokeWidth = 2.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = Color(0xFF92400E).copy(alpha = 0.55f),
-                    start = Offset(w * 0.68f, h * 0.42f),
-                    end = Offset(w * 0.56f, h * 0.18f),
-                    strokeWidth = 1.8.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                val blossoms = listOf(
-                    Triple(Offset(w * 0.56f, h * 0.22f), 5.5.dp.toPx(), Color(0xFFFBBF24)),
-                    Triple(Offset(w * 0.76f, h * 0.34f), 6.0.dp.toPx(), Color(0xFFFDA4AF)),
-                    Triple(Offset(w * 0.48f, h * 0.64f), 5.0.dp.toPx(), Color(0xFFFBBF24)),
-                    Triple(Offset(w * 0.86f, h * 0.58f), 4.5.dp.toPx(), Color(0xFFFBBF24))
-                )
-                blossoms.forEach { (center, rad, col) ->
-                    for (k in 0 until 5) {
-                        val ang = k * (2f * PI.toFloat() / 5f)
-                        drawCircle(
-                            color = col.copy(alpha = 0.78f),
-                            radius = rad * 0.48f,
-                            center = Offset(center.x + cos(ang) * rad * 0.68f, center.y + sin(ang) * rad * 0.68f)
-                        )
-                    }
-                    drawCircle(Color(0xFFDC2626).copy(alpha = 0.80f), rad * 0.25f, center)
-                }
-            }
-            else -> Unit
+    if (countdown.isHolidayNow) {
+        Surface(
+            color = Color.Black.copy(alpha = 0.40f),
+            shape = RoundedCornerShape(9.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+        ) {
+            Text(
+                text = countdown.holidayLabel,
+                color = Color.White,
+                fontSize = if (compact) 10.sp else 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        return
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        CountdownFlipCell(countdown.days, "NGÀY", compact)
+        Text(":", color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        CountdownFlipCell(countdown.hours, "GIỜ", compact)
+        Text(":", color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        CountdownFlipCell(countdown.minutes, "PHÚT", compact)
+        Text(":", color = Color.White.copy(alpha = 0.55f), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        CountdownFlipCell(countdown.seconds, "GIÂY", compact)
+    }
+}
+
+@Composable
+private fun CountdownFlipCell(value: Int, unit: String, compact: Boolean) {
+    Surface(
+        color = Color.Black.copy(alpha = 0.46f),
+        shape = RoundedCornerShape(7.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        modifier = Modifier.widthIn(min = if (compact) 31.dp else 36.dp)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = String.format(Locale.US, "%02d", value.coerceAtLeast(0)),
+                color = Color.White,
+                fontSize = if (compact) 10.5.sp else 11.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+            Text(
+                text = unit,
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 7.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
         }
     }
+}
+
+/**
+ * Interactive Vietnamese red-and-gold lucky envelope dialog for Tết Cổ Truyền 2027 (Đinh Mùi).
+ */
+@Composable
+fun FestiveTetLuckyEnvelopeDialog(
+    wish: FestiveThemeResolver.TetLuckyWish,
+    onDrawAnother: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val lottieComp by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(R.raw.festive_lottie_tet)
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = Color.Transparent,
+            shape = RoundedCornerShape(26.dp),
+            border = BorderStroke(2.dp, Color(0xFFFBBF24)),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .widthIn(max = 360.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF991B1B), Color(0xFF7F1D1D), Color(0xFF450A0A))
+                        )
+                    )
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (lottieComp != null) {
+                        LottieAnimation(
+                            composition = lottieComp,
+                            iterations = LottieConstants.IterateForever,
+                            modifier = Modifier.size(84.dp)
+                        )
+                    }
+                    Surface(
+                        color = Color(0xFFFBBF24),
+                        shape = CircleShape,
+                        border = BorderStroke(2.dp, Color(0xFFFEF08A)),
+                        modifier = Modifier.size(54.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = wish.badge,
+                                fontFamily = FestiveDisplayFontFamily,
+                                color = Color(0xFF7F1D1D),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = "LÌ XÌ XUÂN ĐINH MÙI 2027",
+                    color = Color(0xFFFDE68A),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = wish.title,
+                    fontFamily = FestiveDisplayFontFamily,
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = wish.message,
+                    color = Color(0xFFFEE2E2),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDrawAnother,
+                        border = BorderStroke(1.dp, Color(0xFFFBBF24)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Rút quẻ khác", color = Color(0xFFFDE68A), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFBBF24), contentColor = Color(0xFF450A0A)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Nhận lộc", fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Legacy banner alias kept for compatibility.
+ */
+@Composable
+fun FestiveHeroBannerCard(
+    festiveTheme: FestiveTheme,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    onChangeTheme: (() -> Unit)? = null
+) {
+    FestiveEditorialStageCard(
+        festiveTheme = festiveTheme,
+        modifier = modifier,
+        compact = compact,
+        onChangeTheme = onChangeTheme
+    )
 }

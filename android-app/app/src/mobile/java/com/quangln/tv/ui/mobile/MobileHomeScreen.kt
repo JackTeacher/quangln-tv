@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
@@ -85,8 +86,10 @@ import com.quangln.tv.core.data.M3uParser
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.data.UserProfile
 import com.quangln.tv.ui.shared.ChannelLogoBadge
+import com.quangln.tv.ui.shared.FestiveEditorialStageCard
 import com.quangln.tv.ui.shared.FestiveHeaderBadge
-import com.quangln.tv.ui.shared.FestiveHeroBannerCard
+import com.quangln.tv.ui.shared.FestiveTetLuckyEnvelopeDialog
+import com.quangln.tv.ui.shared.FestiveTopCanopy
 import com.quangln.tv.ui.shared.LunarCalendarUtil
 import com.quangln.tv.ui.shared.ProfileAvatarView
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -104,7 +107,8 @@ fun MobileHomeScreen(
     onOpenUtilities: () -> Unit,
     onOpenFootball: () -> Unit = {},
     onOpenVod: () -> Unit = {},
-    onOpenAppearance: () -> Unit = {}
+    onOpenAppearance: () -> Unit = {},
+    onTriggerFestiveBurst: () -> Unit = {}
 ) {
     val colors = LocalQuanglnColors.current
     val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
@@ -200,11 +204,12 @@ fun MobileHomeScreen(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var showQuickProfileSheet by remember { mutableStateOf(false) }
     var pinSwitchTarget by remember { mutableStateOf<UserProfile?>(null) }
+    var activeLuckyWish by remember { mutableStateOf<FestiveThemeResolver.TetLuckyWish?>(null) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background950)
+            .background(if (hasFestive) Color.Transparent else colors.background950)
     ) {
         LazyColumn(
             modifier = Modifier
@@ -212,9 +217,16 @@ fun MobileHomeScreen(
                 .widthIn(max = 920.dp)
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(top = 10.dp, bottom = 116.dp + navBarBottom),
-            verticalArrangement = Arrangement.spacedBy(15.dp)
+            contentPadding = PaddingValues(top = if (hasFestive) 0.dp else 10.dp, bottom = 116.dp + navBarBottom),
+            verticalArrangement = Arrangement.spacedBy(if (hasFestive) 12.dp else 15.dp)
         ) {
+            // 0. CLEAN TOP FESTIVE CANOPY (Safely BELOW statusBarsPadding(), never covers clock/battery!)
+            if (hasFestive) {
+                item(key = "festive_top_canopy") {
+                    FestiveTopCanopy(festiveTheme = colors.festiveTheme)
+                }
+            }
+
             // 1. G2-B FINAL COMPACT HEADER (Logo + Greeting + Search Toggle + Profile Avatar)
             item {
                 Row(
@@ -473,11 +485,17 @@ fun MobileHomeScreen(
                     }
                 }
             } else {
-                // 1b. SEASONAL FESTIVE BANNER (when Happy New Year 2027 / Tết Đinh Mùi / Giáng Sinh is active)
+                // 1b. SEASONAL FESTIVE EDITORIAL STAGE (Nano Banana artwork + Lottie + Countdown + Interactive CTA)
                 if (hasFestive) {
                     item(key = "festive_home_banner") {
-                        FestiveHeroBannerCard(
+                        FestiveEditorialStageCard(
                             festiveTheme = colors.festiveTheme,
+                            onTriggerCelebration = {
+                                onTriggerFestiveBurst()
+                                if (colors.festiveTheme == FestiveTheme.TET_2027) {
+                                    activeLuckyWish = FestiveThemeResolver.TET_LUCKY_WISHES.random()
+                                }
+                            },
                             onChangeTheme = onOpenAppearance,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
@@ -665,6 +683,18 @@ fun MobileHomeScreen(
                 }
             }
         }
+    }
+
+    activeLuckyWish?.let { wish ->
+        FestiveTetLuckyEnvelopeDialog(
+            wish = wish,
+            onDrawAnother = {
+                onTriggerFestiveBurst()
+                val others = FestiveThemeResolver.TET_LUCKY_WISHES.filter { it.badge != wish.badge }
+                activeLuckyWish = (if (others.isNotEmpty()) others else FestiveThemeResolver.TET_LUCKY_WISHES).random()
+            },
+            onDismiss = { activeLuckyWish = null }
+        )
     }
 
     if (showQuickProfileSheet) {

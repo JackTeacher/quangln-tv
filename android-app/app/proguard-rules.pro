@@ -51,3 +51,8 @@
 -keep class com.quangln.tv.core.player.LiveVietsubMode** { *; }
 -keep class com.quangln.tv.core.player.LiveSourceLanguage** { *; }
 -keep class com.quangln.tv.core.network.CloudSyncStateConfig** { *; }
+
+# Festive UI libraries (Lottie, Konfetti, Haze)
+-dontwarn com.airbnb.lottie.**
+-dontwarn nl.dionsegijn.konfetti.**
+-dontwarn dev.chrisbanes.haze.**

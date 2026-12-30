@@ -176,8 +176,8 @@ enum class FestiveTheme(
     NONE("none", "Mặc định", "Mặc định", "Dùng bảng màu nhấn tiêu chuẩn", ""),
     AUTO("auto", "Tự động theo lịch lễ", "Tự động", "Tự đổi Noel, Năm Mới 2027 & Tết Đinh Mùi", "AUTO"),
     NEW_YEAR_2027("new_year_2027", "Happy New Year 2027", "New Year 2027", "Pháo hoa giao thừa • Đêm Champagne Vàng Gold", "2027"),
-    TET_2027("tet_2027", "Tết Cổ Truyền 2027", "Tết Đinh Mùi", "Hoa mai & hoa đào rơi • Đỏ son Hoàng Kim", "TẾT 2027"),
-    CHRISTMAS("christmas", "Giáng Sinh An Lành", "Giáng Sinh", "Tuyết rơi lung linh • Xanh thông & Đỏ Noel", "NOEL");
+    TET_2027("tet_2027", "Tết Cổ Truyền 2027", "Tết Đinh Mùi", "Hoa mai & hoa đào rơi • Đỏ son Hoàng Kim", "Đinh Mùi"),
+    CHRISTMAS("christmas", "Giáng Sinh An Lành", "Giáng Sinh", "Tuyết rơi lung linh • Xanh thông & Đỏ Noel", "Noel");
 
     companion object {
         fun fromId(id: String): FestiveTheme =

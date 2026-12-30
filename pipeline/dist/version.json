@@ -1,13 +1,28 @@
 {
-  "versionCode": 46,
-  "versionName": "4.8.0",
+  "versionCode": 47,
+  "versionName": "4.8.1",
   "releasedAt": "2026-12-30",
-  "mobileSizeBytes": 44429508,
-  "tvSizeBytes": 43666976,
-  "releaseNotes": "• v4.8.0 (Giao diện Lễ hội 2027, Trung tâm Bóng đá F7, Chọn nhiều kênh lẻ, Cách ly nguồn VOD & Sửa cắt nút bộ lọc): (1) Bổ sung 3 giao diện lễ hội đồng bộ Tối OLED & Sáng — Happy New Year 2027 (pháo hoa Champagne Gold), Tết Cổ Truyền Việt Nam 2027 Đinh Mùi (hoa mai/hoa đào rơi & đèn lồng đỏ) và Giáng Sinh An Lành (tuyết rơi & dây đèn) kèm chế độ Tự động theo lịch lễ trên cả Mobile và Android TV; (2) Làm mới Trung tâm Bóng đá Mobile phong cách F7 Champions Night Poster; (3) Thêm chọn nhiều / chọn tất cả, tìm nhanh, khóa PIN, gắn 18+ và xóa hàng loạt kênh lẻ; (4) Cách ly tuyệt đối Xem tiếp và Gương mặt & Chủ đề nổi bật theo đúng nguồn VOD đang mở; (5) Sửa triệt để lỗi cắt hai nút Ghim kệ / Áp dụng bộ lọc dưới đáy màn hình edge-to-edge.",
+  "mobileSizeBytes": 44765639,
+  "tvSizeBytes": 43942638,
+  "releaseNotes": "• v4.8.1 (Nâng cấp chuyên sâu 3 giao diện Lễ hội 2027 với 6 thư viện & khắc phục 6 lỗi hiển thị): (1) Tích hợp tranh nền độc quyền cho cả 3 mùa lễ, Lottie Compose 6.6.7, Konfetti Compose 2.0.5 (hạt vật lý 3D + rung phản hồi), kính mờ thời gian thực Haze 1.1.1 trên thanh trượt nổi 5 tab, shader AGSL Android 13+ và phông chữ Playfair Display; (2) Khắc phục toàn bộ 6 lỗi chồng chữ/cắt badge từ v4.8.0: dải trang trí tách hẳn dưới thanh trạng thái, huy hiệu header gọn (2027 / Đinh Mùi / Noel), thẻ Editorial rộng thoáng kèm đồng hồ đếm ngược trực tiếp NGÀY : GIỜ : PHÚT : GIÂY, nút Đổi tách riêng, dải Thời tiết đồng bộ tông màu & hộp thoại rút Bao Lì Xì Xuân Đinh Mùi 2027.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 47,
+      "versionName": "4.8.1",
+      "date": "2026-12-30",
+      "title": "Nâng cấp chuyên sâu 3 giao diện Lễ hội 2027 (Lottie, Konfetti, Haze, AGSL & 6 bản vá)",
+      "category": "fix",
+      "highlights": [
+        "3 tranh nền lễ hội độc quyền (960×420, tổng chỉ 157 KB) kết hợp Lottie Compose 6.6.7 (vector động đèn lồng, sao 2027, tinh thể tuyết), Konfetti Compose 2.0.5 (hạt vật lý 3D + rung phản hồi), AGSL RuntimeShader (Android 13+, tự fallback mượt trên máy đời cũ) & Playfair Display.",
+        "Kính mờ thời gian thực (Haze 1.1.1) cho thanh điều hướng nổi 5 tab trên Mobile, giúp chuyển động nền lễ hội và thẻ phim mờ dịu tự nhiên phía dưới.",
+        "Sửa triệt để lỗi đè thanh trạng thái & cắt badge: chuyển đèn lồng/dây đèn/vòm sao xuống FestiveTopCanopy bên dưới statusBarsPadding(), rút gọn nhãn header (2027 / Đinh Mùi / Noel).",
+        "Nâng cấp thẻ Lễ hội Editorial rộng thoáng không bị cắt chữ (...), đồng hồ đếm ngược trực tiếp 4 ô (NGÀY : GIỜ : PHÚT : GIÂY), nút Đổi tách riêng góc trên-phải & dải Thời tiết tự phối màu theo từng mùa lễ.",
+        "Thêm tương tác Bắn pháo hoa 2027, Lắc cầu tuyết & Hộp thoại Bao Lì Xì Xuân Đinh Mùi 2027 (6 lời chúc PHÚC/LỘC/THỌ/KHANG/TÀI/AN) đồng bộ trên cả Mobile và Android TV."
+      ],
+      "notes": "Bản vá v4.8.1: (1) Tích hợp com.airbnb.android:lottie-compose:6.6.7 + 3 Lottie JSON (res/raw/), nl.dionsegijn:konfetti-compose:2.0.5, dev.chrisbanes.haze:haze:1.1.1 (kính mờ thanh trượt 5 tab), androidx.compose.ui:ui-text-google-fonts (Playfair Display + font_certs.xml chính thức từ androidx), Android 13+ AGSL RuntimeShader (FestiveAgslShaders.kt) & 3 drawable-nodpi artwork nén 960x420 JPEG (157.3 KB tổng); (2) Vá đủ 6 lỗi từ ảnh v4.8.0 (FestiveTopCanopy dưới status bar, badge <= 10 ký tự, FestiveEditorialStageCard + đồng hồ đếm ngược 4 ô, nút Đổi tách riêng, phân lớp Z-index nền trong suốt, đồng bộ màu HomeAnimatedWeatherRibbon) + FestiveTetLuckyEnvelopeDialog trên Mobile & TV; (3) 121/121 unit test PASS, DEX Release 123 regs (< 235), Mobile 42.69 MB (+0.32 MB), TV 41.91 MB (+0.27 MB)."
+    },
     {
       "versionCode": 46,
       "versionName": "4.8.0",

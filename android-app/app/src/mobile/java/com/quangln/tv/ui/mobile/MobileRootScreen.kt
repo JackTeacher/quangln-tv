@@ -79,12 +79,18 @@ import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.KidsLockReason
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.ChannelLogoBadge
-import com.quangln.tv.ui.shared.FestiveAmbientOverlay
+import com.quangln.tv.ui.shared.FestiveBackdropLayer
+import com.quangln.tv.ui.shared.FestiveKonfettiOverlay
 import com.quangln.tv.ui.shared.LivePulseDot
 import com.quangln.tv.ui.shared.MobileSmartUpdateDialog
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.shared.VideoSlotSurface
 import com.quangln.tv.ui.theme.LocalQuanglnColors
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 
 private data class MobileTab(val label: String, val icon: ImageVector)
 
@@ -232,11 +238,28 @@ fun MobileRootScreen(
         }
     }
 
+    val hazeState = remember { HazeState() }
+    var festiveBurstToken by remember { mutableIntStateOf(0) }
+    val showFestiveChrome = !effectiveFullscreen && !isInPipMode && !isVodFullOverlayOpen &&
+        selectedTab != 1 &&
+        colors.festiveTheme != FestiveTheme.NONE &&
+        colors.festiveTheme != FestiveTheme.AUTO
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background950)
     ) {
+        // LAYER 0: AGSL Shader + Bokeh strictly BEHIND all UI cards
+        if (showFestiveChrome) {
+            FestiveBackdropLayer(
+                festiveTheme = colors.festiveTheme,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // LAYER 1: Screen content captured for Haze frosted-glass bottom nav
+        Box(modifier = Modifier.fillMaxSize().haze(state = hazeState)) {
         when (selectedTab) {
             0 -> MobileHomeScreen(
                 viewModel = viewModel,
@@ -256,7 +279,8 @@ fun MobileRootScreen(
                 onOpenUtilities = { openSettingsPage(SettingsPage.UTILITIES) },
                 onOpenFootball = { selectedTab = 3 },
                 onOpenVod = { selectedTab = 2 },
-                onOpenAppearance = { openSettingsPage(SettingsPage.APPEARANCE) }
+                onOpenAppearance = { openSettingsPage(SettingsPage.APPEARANCE) },
+                onTriggerFestiveBurst = { festiveBurstToken++ }
             )
             1 -> MobileLiveScreen(
                 viewModel = viewModel,
@@ -339,16 +363,9 @@ fun MobileRootScreen(
                 onConsumeInitialPageRequest = { pendingSettingsPage = null }
             )
         }
+        } // end Haze source content box
 
-        // FLOATING MINI-PLAYER + FLOATING CAPSULE BOTTOM NAVIGATION BAR
-        if (!effectiveFullscreen && !isInPipMode && !isVodFullOverlayOpen && selectedTab != 1 &&
-            colors.festiveTheme != FestiveTheme.NONE && colors.festiveTheme != FestiveTheme.AUTO
-        ) {
-            FestiveAmbientOverlay(
-                festiveTheme = colors.festiveTheme,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        // FLOATING MINI-PLAYER + HAZE FROSTED GLASS CAPSULE NAVIGATION BAR
         if (!effectiveFullscreen && !isVodFullOverlayOpen) {
             Column(
                 modifier = Modifier
@@ -441,13 +458,26 @@ fun MobileRootScreen(
                     }
                 }
 
-                // Floating Rounded Capsule Navigation Bar
+                // Floating Rounded Capsule Navigation Bar with Real-Time Haze Frosted Glass
+                val navHazeStyle = remember(colors.navBarBg) {
+                    HazeStyle(
+                        backgroundColor = colors.navBarBg.copy(alpha = 0.72f),
+                        tint = HazeTint(colors.navBarBg.copy(alpha = 0.56f)),
+                        blurRadius = 20.dp
+                    )
+                }
                 Surface(
-                    color = colors.navBarBg,
+                    color = Color.Transparent,
                     shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(1.dp, colors.borderSubtle),
                     shadowElevation = 10.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(999.dp))
+                        .hazeChild(
+                            state = hazeState,
+                            style = navHazeStyle
+                        )
                 ) {
                     Row(
                         modifier = Modifier
@@ -501,6 +531,15 @@ fun MobileRootScreen(
                     }
                 }
             }
+        }
+
+        // LAYER 3: Transient physics celebration burst (Konfetti Compose)
+        if (showFestiveChrome && festiveBurstToken > 0) {
+            FestiveKonfettiOverlay(
+                festiveTheme = colors.festiveTheme,
+                burstToken = festiveBurstToken,
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         if (!toastMsg.isNullOrBlank() && !isInPipMode) {

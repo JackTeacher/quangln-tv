@@ -87,9 +87,11 @@ import com.quangln.tv.core.data.FestiveThemeResolver
 import com.quangln.tv.ui.shared.ChannelLogoBadge
 import com.quangln.tv.ui.shared.ChannelQualityBadge
 import com.quangln.tv.ui.shared.EpgProgressBar
-import com.quangln.tv.ui.shared.FestiveAmbientOverlay
+import com.quangln.tv.ui.shared.FestiveBackdropLayer
+import com.quangln.tv.ui.shared.FestiveEditorialStageCard
 import com.quangln.tv.ui.shared.FestiveHeaderBadge
-import com.quangln.tv.ui.shared.FestiveHeroBannerCard
+import com.quangln.tv.ui.shared.FestiveKonfettiOverlay
+import com.quangln.tv.ui.shared.FestiveTetLuckyEnvelopeDialog
 import com.quangln.tv.ui.shared.LunarCalendarUtil
 import com.quangln.tv.ui.shared.ProfileAvatarView
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -175,6 +177,8 @@ fun TvHomeOverlay(
     }
     val greeting = FestiveThemeResolver.greetingPrefix(colors.festiveTheme, baseGreeting)
     val hasFestive = colors.festiveTheme != FestiveTheme.NONE && colors.festiveTheme != FestiveTheme.AUTO
+    var tvFestiveBurstToken by remember { mutableStateOf(0) }
+    var tvLuckyWish by remember { mutableStateOf<FestiveThemeResolver.TetLuckyWish?>(null) }
     val popularChannels = remember(allChannels) {
         val preferred = listOf("vtv1", "vtv2", "vtv3", "vtv5", "htv7", "htv9", "thvl1", "hanoi1")
         val picked = preferred.mapNotNull { id -> allChannels.firstOrNull { it.id == id } }
@@ -267,7 +271,7 @@ fun TvHomeOverlay(
             )
     ) {
         if (hasFestive) {
-            FestiveAmbientOverlay(
+            FestiveBackdropLayer(
                 festiveTheme = colors.festiveTheme,
                 modifier = Modifier.fillMaxSize(),
                 isTv = true
@@ -323,9 +327,15 @@ fun TvHomeOverlay(
                     // SEASONAL FESTIVE BANNER (compact 10-foot style)
                     if (hasFestive) {
                         item(key = "tv_festive_banner") {
-                            FestiveHeroBannerCard(
+                            FestiveEditorialStageCard(
                                 festiveTheme = colors.festiveTheme,
-                                compact = true
+                                compact = true,
+                                onTriggerCelebration = {
+                                    tvFestiveBurstToken++
+                                    if (colors.festiveTheme == FestiveTheme.TET_2027) {
+                                        tvLuckyWish = FestiveThemeResolver.TET_LUCKY_WISHES.random()
+                                    }
+                                }
                             )
                         }
                     }
@@ -433,6 +443,24 @@ fun TvHomeOverlay(
             }
                 }
             }
+        }
+        if (hasFestive && tvFestiveBurstToken > 0) {
+            FestiveKonfettiOverlay(
+                festiveTheme = colors.festiveTheme,
+                burstToken = tvFestiveBurstToken,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        tvLuckyWish?.let { wish ->
+            FestiveTetLuckyEnvelopeDialog(
+                wish = wish,
+                onDrawAnother = {
+                    tvFestiveBurstToken++
+                    val others = FestiveThemeResolver.TET_LUCKY_WISHES.filter { it.badge != wish.badge }
+                    tvLuckyWish = (if (others.isNotEmpty()) others else FestiveThemeResolver.TET_LUCKY_WISHES).random()
+                },
+                onDismiss = { tvLuckyWish = null }
+            )
         }
     }
 }

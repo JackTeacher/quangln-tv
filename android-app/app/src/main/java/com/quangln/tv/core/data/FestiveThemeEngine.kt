@@ -15,6 +15,95 @@ object FestiveThemeResolver {
     const val TET_2027_SOLAR_MONTH = 2
     const val TET_2027_SOLAR_YEAR = 2027
 
+    // Fixed UTC+7 holiday midnights for timezone-independent countdowns
+    const val NEW_YEAR_2027_EPOCH_MS = 1_798_736_400_000L // 2027-01-01T00:00:00+07:00
+    const val TET_2027_EPOCH_MS = 1_801_846_800_000L      // 2027-02-06T00:00:00+07:00
+    const val CHRISTMAS_2026_EPOCH_MS = 1_798_131_600_000L // 2026-12-25T00:00:00+07:00
+
+    data class FestiveCountdown(
+        val isHolidayNow: Boolean,
+        val days: Int = 0,
+        val hours: Int = 0,
+        val minutes: Int = 0,
+        val seconds: Int = 0,
+        val holidayLabel: String = ""
+    )
+
+    data class TetLuckyWish(
+        val badge: String,
+        val title: String,
+        val message: String
+    )
+
+    val TET_LUCKY_WISHES: List<TetLuckyWish> = listOf(
+        TetLuckyWish("PHÚC", "Vạn Sự Như Ý • Bình An", "Chúc gia đình năm Đinh Mùi 2027 sức khỏe dồi dào, niềm vui trọn vẹn mỗi ngày."),
+        TetLuckyWish("LỘC", "Tấn Tài Tấn Lộc • Thịnh Vượng", "Mọi dự định hanh thông, công việc thăng hoa, lộc xuân gõ cửa quanh năm."),
+        TetLuckyWish("THỌ", "Gia Đình Sum Vầy • Hạnh Phúc", "Tết ấm áp bên người thân, tiếng cười rộn rã, trăm năm an khang."),
+        TetLuckyWish("KHANG", "Xuân Đinh Mùi Rực Rỡ", "Khởi đầu mới tràn năng lượng, vạn dặm bình an, tận hưởng giải trí nét 4K."),
+        TetLuckyWish("TÀI", "Khai Xuân Đắc Lộc", "Thuận buồm xuôi gió, tài lộc dồi dào, gặp nhiều may mắn bất ngờ."),
+        TetLuckyWish("AN", "Tâm An Trí Sáng", "Bốn mùa tươi đẹp, lòng nhẹ an yên, trọn vẹn từng khoảnh khắc bên QUANGLN TV.")
+    )
+
+    fun targetEpochMs(theme: FestiveTheme): Long? = when (theme) {
+        FestiveTheme.NEW_YEAR_2027 -> NEW_YEAR_2027_EPOCH_MS
+        FestiveTheme.TET_2027 -> TET_2027_EPOCH_MS
+        FestiveTheme.CHRISTMAS -> CHRISTMAS_2026_EPOCH_MS
+        else -> null
+    }
+
+    fun computeCountdown(theme: FestiveTheme, nowEpochMs: Long): FestiveCountdown {
+        val target = targetEpochMs(theme) ?: return FestiveCountdown(isHolidayNow = true)
+        val diff = target - nowEpochMs
+        if (diff <= 0L) {
+            val label = when (theme) {
+                FestiveTheme.CHRISTMAS -> "Đang trong mùa Giáng Sinh An Lành"
+                FestiveTheme.TET_2027 -> "Chúc Mừng Năm Mới • Tết Đinh Mùi"
+                else -> "Chúc Mừng Năm Mới 2027 Rực Rỡ"
+            }
+            return FestiveCountdown(isHolidayNow = true, holidayLabel = label)
+        }
+        val totalSec = diff / 1000L
+        val days = (totalSec / 86_400L).toInt()
+        val hours = ((totalSec % 86_400L) / 3_600L).toInt()
+        val minutes = ((totalSec % 3_600L) / 60L).toInt()
+        val seconds = (totalSec % 60L).toInt()
+        return FestiveCountdown(
+            isHolidayNow = false,
+            days = days,
+            hours = hours,
+            minutes = minutes,
+            seconds = seconds
+        )
+    }
+
+    fun stageTag(theme: FestiveTheme): String = when (theme) {
+        FestiveTheme.NEW_YEAR_2027 -> "ĐÊM GALA GIAO THỪA"
+        FestiveTheme.TET_2027 -> "XUÂN ĐINH MÙI • 06/02"
+        FestiveTheme.CHRISTMAS -> "MERRY CHRISTMAS"
+        else -> ""
+    }
+
+    fun shortBannerTitle(theme: FestiveTheme): String = when (theme) {
+        FestiveTheme.NEW_YEAR_2027 -> "Happy New Year 2027"
+        FestiveTheme.TET_2027 -> "Tết Cổ Truyền 2027"
+        FestiveTheme.CHRISTMAS -> "Giáng Sinh An Lành"
+        else -> ""
+    }
+
+    fun shortBannerSubtitle(theme: FestiveTheme): String = when (theme) {
+        FestiveTheme.NEW_YEAR_2027 -> "Pháo hoa rực sáng • Khởi đầu thịnh vượng"
+        FestiveTheme.TET_2027 -> "Trống đồng • Mai đào • An Khang Thịnh Vượng"
+        FestiveTheme.CHRISTMAS -> "Cực quang Bắc Âu • Ấm áp bên gia đình"
+        else -> ""
+    }
+
+    fun actionShortLabel(theme: FestiveTheme): String = when (theme) {
+        FestiveTheme.NEW_YEAR_2027 -> "Bắn pháo hoa"
+        FestiveTheme.TET_2027 -> "Rút lì xì"
+        FestiveTheme.CHRISTMAS -> "Lắc cầu tuyết"
+        else -> ""
+    }
+
     fun resolve(
         selected: FestiveTheme,
         solarDay: Int,

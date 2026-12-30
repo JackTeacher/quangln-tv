@@ -15,8 +15,8 @@ android {
         applicationId = "com.quangln.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "4.8.0"
+        versionCode = 47
+        versionName = "4.8.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -110,6 +110,7 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-text-google-fonts")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
@@ -147,6 +148,11 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-svg:2.7.0")
     implementation("com.google.zxing:core:3.5.3")
+
+    // Deep Festive 2027 UI (Lottie, Konfetti physics, Haze frosted glass)
+    implementation("com.airbnb.android:lottie-compose:6.6.7")
+    implementation("nl.dionsegijn:konfetti-compose:2.0.5")
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
 
     // Zero-API-Key On-Device Vietsub AI (Silero VAD + SenseVoice ONNX + ML Kit Offline Translate & Multi-Script Hardsub OCR)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")

@@ -66,4 +66,23 @@ class FestiveThemeEngineTest {
                 .contains("Đêm Giáng Sinh An Lành")
         )
     }
+
+    @Test
+    fun computeCountdownAndTetWishesIntegrity() {
+        val twoDaysBeforeNy = FestiveThemeResolver.NEW_YEAR_2027_EPOCH_MS - (2 * 86_400_000L + 3 * 3_600_000L + 15 * 60_000L + 9_000L)
+        val nyCd = FestiveThemeResolver.computeCountdown(FestiveTheme.NEW_YEAR_2027, twoDaysBeforeNy)
+        assertEquals(false, nyCd.isHolidayNow)
+        assertEquals(2, nyCd.days)
+        assertEquals(3, nyCd.hours)
+        assertEquals(15, nyCd.minutes)
+        assertEquals(9, nyCd.seconds)
+
+        val duringXmas = FestiveThemeResolver.computeCountdown(FestiveTheme.CHRISTMAS, FestiveThemeResolver.CHRISTMAS_2026_EPOCH_MS + 3_600_000L)
+        assertTrue(duringXmas.isHolidayNow)
+        assertTrue(duringXmas.holidayLabel.contains("Giáng Sinh"))
+
+        assertTrue(FestiveThemeResolver.TET_LUCKY_WISHES.size >= 6)
+        assertTrue(FestiveThemeResolver.TET_LUCKY_WISHES.all { it.badge.isNotBlank() && it.title.isNotBlank() && it.message.isNotBlank() })
+        assertTrue(FestiveTheme.entries.all { it.badgeText.length <= 10 })
+    }
 }

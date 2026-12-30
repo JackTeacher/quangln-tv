@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.EpgProgram
+import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.FootballMatch
 import com.quangln.tv.core.data.WeatherInfo
 import com.quangln.tv.ui.shared.ChannelLogoBadge
@@ -160,7 +161,26 @@ internal fun HomeAnimatedWeatherRibbon(
         label = "weather_phase"
     )
 
-    val gradientColors = if (colors.isDark) {
+    val activeFestive = colors.festiveTheme
+    val gradientColors = if (activeFestive != FestiveTheme.NONE && activeFestive != FestiveTheme.AUTO) {
+        when (activeFestive) {
+            FestiveTheme.TET_2027 -> if (colors.isDark) {
+                listOf(Color(0xFF340B10), Color(0xFF471217), Color(0xFF3A1610))
+            } else {
+                listOf(Color(0xFFFFF1F2), Color(0xFFFEF3C7), Color(0xFFFFE4E6))
+            }
+            FestiveTheme.CHRISTMAS -> if (colors.isDark) {
+                listOf(Color(0xFF0A281F), Color(0xFF103429), Color(0xFF102A33))
+            } else {
+                listOf(Color(0xFFECFDF5), Color(0xFFF0F9FF), Color(0xFFD1FAE5))
+            }
+            else -> if (colors.isDark) {
+                listOf(Color(0xFF0E1738), Color(0xFF17224C), Color(0xFF0F2640))
+            } else {
+                listOf(Color(0xFFFFFBEB), Color(0xFFEFF6FF), Color(0xFFFEF9C3))
+            }
+        }
+    } else if (colors.isDark) {
         when (scene) {
             WeatherScene.RAIN -> listOf(Color(0xFF0E1B30), Color(0xFF162742), Color(0xFF1E2B48))
             WeatherScene.NIGHT -> listOf(Color(0xFF0D1633), Color(0xFF152248), Color(0xFF1E1B42))
@@ -176,11 +196,14 @@ internal fun HomeAnimatedWeatherRibbon(
         }
     }
 
-    val borderTint = when (scene) {
-        WeatherScene.RAIN -> Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.34f else 0.45f)
-        WeatherScene.NIGHT -> Color(0xFF818CF8).copy(alpha = if (colors.isDark) 0.32f else 0.40f)
-        WeatherScene.MORNING -> Color(0xFFF59E0B).copy(alpha = if (colors.isDark) 0.34f else 0.45f)
-        WeatherScene.AFTERNOON -> Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.30f else 0.40f)
+    val borderTint = when {
+        activeFestive == FestiveTheme.TET_2027 -> Color(0xFFFBBF24).copy(alpha = if (colors.isDark) 0.42f else 0.48f)
+        activeFestive == FestiveTheme.CHRISTMAS -> Color(0xFF34D399).copy(alpha = if (colors.isDark) 0.40f else 0.45f)
+        activeFestive == FestiveTheme.NEW_YEAR_2027 -> Color(0xFFFACC15).copy(alpha = if (colors.isDark) 0.40f else 0.48f)
+        scene == WeatherScene.RAIN -> Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.34f else 0.45f)
+        scene == WeatherScene.NIGHT -> Color(0xFF818CF8).copy(alpha = if (colors.isDark) 0.32f else 0.40f)
+        scene == WeatherScene.MORNING -> Color(0xFFF59E0B).copy(alpha = if (colors.isDark) 0.34f else 0.45f)
+        else -> Color(0xFF38BDF8).copy(alpha = if (colors.isDark) 0.30f else 0.40f)
     }
 
     val weatherIcon = when (scene) {

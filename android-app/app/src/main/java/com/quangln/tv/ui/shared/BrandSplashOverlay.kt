@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.rememberLottieComposition
 import com.quangln.tv.R
 import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.FestiveThemeResolver
@@ -117,6 +122,9 @@ fun BrandSplashOverlay(
     val noRipple = remember { MutableInteractionSource() }
     val activeFestive = colors.festiveTheme
     val hasFestive = activeFestive != FestiveTheme.NONE && activeFestive != FestiveTheme.AUTO
+    val lottieComp by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(festiveLottieRaw(if (hasFestive) activeFestive else FestiveTheme.NEW_YEAR_2027))
+    )
 
     Box(
         modifier = Modifier
@@ -141,11 +149,21 @@ fun BrandSplashOverlay(
         contentAlignment = Alignment.Center
     ) {
         if (hasFestive) {
-            FestiveAmbientOverlay(
+            FestiveBackdropLayer(
                 festiveTheme = activeFestive,
                 modifier = Modifier.fillMaxSize(),
                 isTv = isWideScreen
             )
+            if (lottieComp != null) {
+                LottieAnimation(
+                    composition = lottieComp,
+                    iterations = LottieConstants.IterateForever,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = if (isWideScreen) 52.dp else 96.dp)
+                        .size(if (isWideScreen) 108.dp else 88.dp)
+                )
+            }
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -202,6 +220,7 @@ fun BrandSplashOverlay(
             ) {
                 Text(
                     text = "QUANGLN TV",
+                    fontFamily = if (hasFestive) FestiveDisplayFontFamily else null,
                     color = colors.textPrimary,
                     fontSize = if (isWideScreen) 28.sp else 24.sp,
                     fontWeight = FontWeight.ExtraBold,
