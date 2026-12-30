@@ -75,9 +75,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.BuildConfig
+import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.KidsLockReason
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.ChannelLogoBadge
+import com.quangln.tv.ui.shared.FestiveAmbientOverlay
 import com.quangln.tv.ui.shared.LivePulseDot
 import com.quangln.tv.ui.shared.MobileSmartUpdateDialog
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -253,7 +255,8 @@ fun MobileRootScreen(
                 onOpenFavorites = { openSettingsPage(SettingsPage.FAVORITES) },
                 onOpenUtilities = { openSettingsPage(SettingsPage.UTILITIES) },
                 onOpenFootball = { selectedTab = 3 },
-                onOpenVod = { selectedTab = 2 }
+                onOpenVod = { selectedTab = 2 },
+                onOpenAppearance = { openSettingsPage(SettingsPage.APPEARANCE) }
             )
             1 -> MobileLiveScreen(
                 viewModel = viewModel,
@@ -338,6 +341,14 @@ fun MobileRootScreen(
         }
 
         // FLOATING MINI-PLAYER + FLOATING CAPSULE BOTTOM NAVIGATION BAR
+        if (!effectiveFullscreen && !isInPipMode && !isVodFullOverlayOpen && selectedTab != 1 &&
+            colors.festiveTheme != FestiveTheme.NONE && colors.festiveTheme != FestiveTheme.AUTO
+        ) {
+            FestiveAmbientOverlay(
+                festiveTheme = colors.festiveTheme,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
         if (!effectiveFullscreen && !isVodFullOverlayOpen) {
             Column(
                 modifier = Modifier

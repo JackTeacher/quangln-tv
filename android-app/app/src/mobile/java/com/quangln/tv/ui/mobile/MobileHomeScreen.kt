@@ -79,10 +79,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.R
 import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.FestiveTheme
+import com.quangln.tv.core.data.FestiveThemeResolver
 import com.quangln.tv.core.data.M3uParser
 import com.quangln.tv.core.data.ProfileMode
 import com.quangln.tv.core.data.UserProfile
 import com.quangln.tv.ui.shared.ChannelLogoBadge
+import com.quangln.tv.ui.shared.FestiveHeaderBadge
+import com.quangln.tv.ui.shared.FestiveHeroBannerCard
 import com.quangln.tv.ui.shared.LunarCalendarUtil
 import com.quangln.tv.ui.shared.ProfileAvatarView
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -99,7 +103,8 @@ fun MobileHomeScreen(
     onOpenFavorites: () -> Unit,
     onOpenUtilities: () -> Unit,
     onOpenFootball: () -> Unit = {},
-    onOpenVod: () -> Unit = {}
+    onOpenVod: () -> Unit = {},
+    onOpenAppearance: () -> Unit = {}
 ) {
     val colors = LocalQuanglnColors.current
     val allChannels by viewModel.allChannels.collectAsStateWithLifecycle()
@@ -113,7 +118,7 @@ fun MobileHomeScreen(
     val footballMatches by viewModel.footballMatches.collectAsStateWithLifecycle()
     val lunar = remember { LunarCalendarUtil.getTodayLunar() }
 
-    val greeting = remember {
+    val baseGreeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
             in 5..10 -> "Chào buổi sáng"
             in 11..13 -> "Chào buổi trưa"
@@ -121,6 +126,8 @@ fun MobileHomeScreen(
             else -> "Chào buổi tối"
         }
     }
+    val greeting = FestiveThemeResolver.greetingPrefix(colors.festiveTheme, baseGreeting)
+    val hasFestive = colors.festiveTheme != FestiveTheme.NONE && colors.festiveTheme != FestiveTheme.AUTO
 
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var homeQuery by rememberSaveable { mutableStateOf("") }
@@ -234,14 +241,22 @@ fun MobileHomeScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "QUANGLN TV",
-                            color = colors.textPrimary,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 16.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "QUANGLN TV",
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (hasFestive) {
+                                FestiveHeaderBadge(festiveTheme = colors.festiveTheme)
+                            }
+                        }
                     }
 
                     // Circular search toggle button (opens inline search only when tapped)
@@ -458,6 +473,17 @@ fun MobileHomeScreen(
                     }
                 }
             } else {
+                // 1b. SEASONAL FESTIVE BANNER (when Happy New Year 2027 / Tết Đinh Mùi / Giáng Sinh is active)
+                if (hasFestive) {
+                    item(key = "festive_home_banner") {
+                        FestiveHeroBannerCard(
+                            festiveTheme = colors.festiveTheme,
+                            onChangeTheme = onOpenAppearance,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+
                 // 2. ANIMATED WEATHER & SOLAR/LUNAR CALENDAR RIBBON
                 item {
                     HomeAnimatedWeatherRibbon(

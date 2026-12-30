@@ -143,12 +143,28 @@ fun TvVodOverlay(
     val visibleWatchHistory = remember(activeProfile.vodWatchHistory, allowAdultVod) {
         VodWatchProgressRules.visibleWatchHistory(activeProfile.vodWatchHistory, allowAdultVod)
     }
+    val sourceWatchHistory = remember(
+        visibleWatchHistory,
+        allowAdultVod,
+        activeSource?.id,
+        activeSource?.baseUrl,
+        activeSource?.name
+    ) {
+        VodWatchProgressRules.visibleWatchHistoryForSource(
+            list = visibleWatchHistory,
+            allowAdultContent = allowAdultVod,
+            activeSourceId = activeSource?.id.orEmpty(),
+            activeSourceBaseUrl = activeSource?.baseUrl.orEmpty(),
+            activeSourceName = activeSource?.name.orEmpty()
+        )
+    }
     var pendingResumeWatch by remember { mutableStateOf<VodWatchProgress?>(null) }
     val visibleFollowedModels = remember(activeProfile.vodFollowedModels, allowAdultVod) {
         activeProfile.vodFollowedModels.visibleVodFollowedModels(allowAdultVod)
     }
     val sourceFollowedModels = remember(
         visibleFollowedModels,
+        state.isHtmlNativeSource,
         state.stripchatFilter.enabled,
         state.pimpBunnyFilter.enabled,
         state.activeSourceId
@@ -156,7 +172,8 @@ fun TvVodOverlay(
         when {
             state.pimpBunnyFilter.enabled -> visibleFollowedModels.filterForPimpBunnySource(state.activeSourceId)
             state.stripchatFilter.enabled -> visibleFollowedModels.filterForStripchatSource(state.activeSourceId)
-            else -> visibleFollowedModels.filterForLiveCamRipsSource()
+            state.isHtmlNativeSource -> visibleFollowedModels.filterForLiveCamRipsSource()
+            else -> emptyList()
         }
     }
     var favoritesOnly by remember { mutableStateOf(false) }
@@ -496,9 +513,9 @@ fun TvVodOverlay(
                     onClose = onClose
                 )
             } else {
-                if (!favoritesOnly && !followingOnly && state.keyword.isBlank() && visibleWatchHistory.isNotEmpty()) {
+                if (!favoritesOnly && !followingOnly && state.keyword.isBlank() && sourceWatchHistory.isNotEmpty()) {
                     TvContinueWatchingStrip(
-                        items = visibleWatchHistory,
+                        items = sourceWatchHistory,
                         accent = vodAccent,
                         onResume = { entry ->
                             pendingResumeWatch = entry
@@ -627,7 +644,7 @@ fun TvVodOverlay(
                     onGoToPage = { p -> vodViewModel.goToPage(p) },
                     cinemaExtras = TvVodCinemaExtras(
                         pinnedShelves = activeProfile.vodPinnedShelves,
-                        watchHistory = visibleWatchHistory,
+                        watchHistory = sourceWatchHistory,
                         followedModels = sourceFollowedModels,
                         onOpenFilterDrawer = { showFilterDrawer = true },
                         onApplyPinnedShelf = { shelf ->

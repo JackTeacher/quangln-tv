@@ -15,8 +15,8 @@ android {
         applicationId = "com.quangln.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 45
-        versionName = "4.7.0"
+        versionCode = 46
+        versionName = "4.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {

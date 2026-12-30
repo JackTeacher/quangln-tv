@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.quangln.tv.BuildConfig
 import com.quangln.tv.core.data.AccentTheme
+import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.AppPreferences
 import com.quangln.tv.core.data.Channel
 import com.quangln.tv.core.data.ChannelHealth
@@ -885,12 +886,16 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         if (profile.resolvedMode == ProfileMode.GUEST) return
         val key = VodWatchProgressRules.progressKey(item)
         if (key.isBlank()) return
+        val fallbackSource = s.vodSources.firstOrNull { it.id == s.activeVodSourceId }
+        val resolvedSourceId = item.sourceId.ifBlank { fallbackSource?.id.orEmpty() }
+        val resolvedSourceName = item.sourceName.ifBlank { fallbackSource?.name.orEmpty() }
+        val resolvedSourceBaseUrl = item.sourceBaseUrl.ifBlank { fallbackSource?.baseUrl.orEmpty() }
         val incoming = VodWatchProgress(
             key = key,
             itemId = item.id,
-            sourceId = item.sourceId,
-            sourceName = item.sourceName,
-            sourceBaseUrl = item.sourceBaseUrl,
+            sourceId = resolvedSourceId,
+            sourceName = resolvedSourceName,
+            sourceBaseUrl = resolvedSourceBaseUrl,
             referer = item.referer,
             title = item.title.trim(),
             posterUrl = item.posterUrl,
@@ -1444,6 +1449,14 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { preferences.setThemeMode(mode) }
     }
 
+    fun setFestiveTheme(theme: FestiveTheme) {
+        viewModelScope.launch {
+            preferences.setFestiveTheme(theme)
+            showToast("Đã bật giao diện: ${theme.label}")
+            scheduleCloudAutoSync()
+        }
+    }
+
     fun toggleLightDarkTheme(currentlyDark: Boolean) {
         val target = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
         setThemeMode(target)
@@ -1789,6 +1802,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     }
                     payload.seniorMode?.let { preferences.setSeniorMode(it) }
                     payload.themeModeId?.let { preferences.setThemeMode(ThemeMode.fromId(it)) }
+                    payload.festiveThemeId?.let { preferences.setFestiveTheme(FestiveTheme.fromId(it)) }
                     if (payload.profiles.isNotEmpty()) {
                         preferences.saveProfiles(payload.profiles)
                     }
@@ -1953,6 +1967,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             customChannelSources = s.customChannelSources,
             seniorMode = s.seniorMode,
             themeModeId = s.themeMode.id,
+            festiveThemeId = s.festiveTheme.id,
             profiles = s.profiles,
             vodShowAdultContent = s.vodShowAdultContent,
             liveTvVietsubConfig = s.liveTvVietsubConfig,
@@ -2013,6 +2028,16 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             preferences.toggleChannelLock(channelId)
             val lockedNow = channelId !in settings.value.lockedChannelIds
             showToast(if (lockedNow) "Đã khóa PIN kênh" else "Đã mở khóa kênh")
+        }
+    }
+
+    fun setChannelsLocked(channelIds: Collection<String>, locked: Boolean) {
+        val ids = channelIds.filter { it.isNotBlank() }.toSet()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            preferences.setChannelsLocked(ids, locked)
+            scheduleCloudAutoSync()
+            showToast(if (locked) "Đã khóa PIN ${ids.size} kênh" else "Đã mở khóa ${ids.size} kênh")
         }
     }
 
@@ -2384,15 +2409,50 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setCustomChannelsAdult(channelIds: Collection<String>, isAdult18Plus: Boolean) {
+        val ids = channelIds.filter { it.isNotBlank() }.toSet()
+        if (ids.isEmpty()) return
+        val cur = settings.value.customChannels
+        val updated = cur.map { ch ->
+            if (ch.id in ids) ch.copy(ageRating = if (isAdult18Plus) "18+" else "") else ch
+        }
+        viewModelScope.launch {
+            preferences.saveCustomChannels(updated)
+            if (isAdult18Plus && !settings.value.vodShowAdultContent) {
+                handleHiddenChannelsInPlayer { it.id in ids }
+            }
+            scheduleCloudAutoSync()
+            showToast(
+                if (isAdult18Plus) "Đã gắn 18+ cho ${ids.size} kênh lẻ"
+                else "Đã gỡ nhãn 18+ cho ${ids.size} kênh lẻ"
+            )
+        }
+    }
+
     fun deleteCustomChannel(channelId: String) {
         val cur = settings.value.customChannels
         val target = cur.firstOrNull { it.id == channelId } ?: return
         val updated = cur.filterNot { it.id == channelId }
         viewModelScope.launch {
-            preferences.saveCustomChannels(updated)
+            preferences.deleteCustomChannelsAndCleanup(updated, setOf(channelId))
             handleHiddenChannelsInPlayer { it.id == channelId }
             scheduleCloudAutoSync()
             showToast("Đã xóa kênh \"${target.name}\"")
+        }
+    }
+
+    fun deleteCustomChannels(channelIds: Collection<String>) {
+        val ids = channelIds.filter { it.isNotBlank() }.toSet()
+        if (ids.isEmpty()) return
+        val cur = settings.value.customChannels
+        val updated = cur.filterNot { it.id in ids }
+        val removedCount = cur.size - updated.size
+        if (removedCount <= 0) return
+        viewModelScope.launch {
+            preferences.deleteCustomChannelsAndCleanup(updated, ids)
+            handleHiddenChannelsInPlayer { it.id in ids }
+            scheduleCloudAutoSync()
+            showToast("Đã xóa $removedCount kênh lẻ")
         }
     }
 
@@ -3812,6 +3872,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 customChannelSources = local.customChannelSources,
                 seniorMode = local.seniorMode,
                 themeModeId = local.themeMode.id,
+                festiveThemeId = local.festiveTheme.id,
                 profiles = local.profiles,
                 vodSources = local.vodSources,
                 activeVodSourceId = local.activeVodSourceId,
@@ -3845,6 +3906,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             customChannelSources = mergedChannelSources,
             seniorMode = local.seniorMode,
             themeModeId = local.themeMode.id,
+            festiveThemeId = local.festiveTheme.id,
             profiles = mergedProfiles.ifEmpty { local.profiles },
             vodSources = mergedSources,
             activeVodSourceId = local.activeVodSourceId.ifBlank { remote.activeVodSourceId.orEmpty() },
@@ -3882,6 +3944,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             AppSecureDns.mode = m
             preferences.setSecureDnsMode(m)
         }
+        payload.festiveThemeId?.let { preferences.setFestiveTheme(FestiveTheme.fromId(it)) }
     }
 
     override fun onCleared() {

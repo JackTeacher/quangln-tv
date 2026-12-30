@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -88,6 +89,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.BuildConfig
 import com.quangln.tv.R
 import com.quangln.tv.core.data.AccentTheme
+import com.quangln.tv.core.data.FestiveTheme
+import com.quangln.tv.core.data.FestiveThemeResolver
 import com.quangln.tv.core.data.LogLevel
 import com.quangln.tv.core.data.M3uParser
 import com.quangln.tv.core.data.ProfileMode
@@ -99,6 +102,7 @@ import com.quangln.tv.core.network.NetworkTransport
 import com.quangln.tv.ui.shared.MobileSmartUpdateSettingsCard
 import com.quangln.tv.ui.shared.ProfileAvatarView
 import com.quangln.tv.ui.shared.QuanglnViewModel
+import com.quangln.tv.ui.shared.festiveIconFor
 import com.quangln.tv.ui.theme.AmberAccent
 import com.quangln.tv.ui.theme.CrimsonAccent
 import com.quangln.tv.ui.theme.CyanAccent
@@ -431,9 +435,21 @@ internal fun SettingsAppearancePlayerPage(
 
     SettingsDetailPageScaffold(
         title = "Giao diện & Trình phát",
-        subtitle = "${settings.themeMode.label} • ${settings.accentTheme.label} • Fail-Fast ${settings.failFastSeconds}s",
+        subtitle = buildString {
+            if (settings.festiveTheme != FestiveTheme.NONE) {
+                append(settings.festiveTheme.shortLabel)
+                append(" • ")
+            }
+            append("${settings.themeMode.label} • ${settings.accentTheme.label} • Fail-Fast ${settings.failFastSeconds}s")
+        },
         onBack = onBack
     ) {
+        item {
+            FestiveThemeSelectorCard(
+                selectedTheme = settings.festiveTheme,
+                onSelect = { viewModel.setFestiveTheme(it) }
+            )
+        }
         item {
             SettingsSectionCard(Icons.Rounded.DarkMode, "Chế độ giao diện & Màu nhấn") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -531,7 +547,15 @@ internal fun SettingsAppearancePlayerPage(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Đang áp dụng: ${settings.themeMode.label} • Màu ${settings.accentTheme.label}",
+                        text = buildString {
+                            append("Đang áp dụng: ")
+                            if (settings.festiveTheme != FestiveTheme.NONE) {
+                                append("Lễ hội ")
+                                append(settings.festiveTheme.shortLabel)
+                                append(" • ")
+                            }
+                            append("${settings.themeMode.label} • Màu ${settings.accentTheme.label}")
+                        },
                         color = colors.accent,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -1300,6 +1324,155 @@ private fun SettingsDetailRow(label: String, value: String) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 12.dp)
         )
+    }
+}
+
+@Composable
+private fun FestiveThemeSelectorCard(
+    selectedTheme: FestiveTheme,
+    onSelect: (FestiveTheme) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    val resolvedAuto = remember { FestiveThemeResolver.resolveToday(FestiveTheme.AUTO) }
+    val festiveCards = listOf(
+        Triple(FestiveTheme.NEW_YEAR_2027, Color(0xFF0D1226), Color(0xFFFACC15) to Color(0xFF38BDF8)),
+        Triple(FestiveTheme.TET_2027, Color(0xFF3E0A10), Color(0xFFFBBF24) to Color(0xFFFB7185)),
+        Triple(FestiveTheme.CHRISTMAS, Color(0xFF0B291E), Color(0xFFEF4444) to Color(0xFF34D399))
+    )
+
+    SettingsSectionCard(Icons.Rounded.Celebration, "Giao diện Lễ hội & Năm mới 2027") {
+        Text(
+            text = "Đổi toàn bộ bảng màu, banner đếm ngược & hiệu ứng động trên Trang chủ, Màn hình chờ (tắt tự động khi xem TV toàn màn hình).",
+            color = colors.textSecondary,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp
+        )
+
+        festiveCards.forEach { (theme, previewBg, dots) ->
+            val selected = selectedTheme == theme
+            Surface(
+                onClick = { onSelect(theme) },
+                color = if (selected) dots.first.copy(alpha = 0.16f) else colors.surface800,
+                shape = RoundedCornerShape(13.dp),
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) dots.first else colors.borderSubtle.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(previewBg, RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = festiveIconFor(theme),
+                            contentDescription = theme.label,
+                            tint = dots.first,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = theme.label,
+                                color = if (selected) colors.textPrimary else colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(
+                                color = dots.first.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = theme.badgeText,
+                                    color = if (colors.isDark) dots.first else colors.textPrimary,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = theme.subtitle,
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
+                        Box(Modifier.size(11.dp).background(dots.first, CircleShape))
+                        Box(Modifier.size(11.dp).background(dots.second, CircleShape))
+                    }
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Đang chọn",
+                            tint = dots.first,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(FestiveTheme.AUTO, FestiveTheme.NONE).forEach { mode ->
+                val selected = selectedTheme == mode
+                Surface(
+                    onClick = { onSelect(mode) },
+                    color = if (selected) colors.accent.copy(alpha = 0.20f) else colors.surface800,
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) colors.accent else colors.borderSubtle.copy(alpha = 0.55f)
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = if (mode == FestiveTheme.AUTO) "Tự động theo lịch" else "Mặc định",
+                            color = if (selected) colors.accent else colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (mode == FestiveTheme.AUTO) {
+                                "Hôm nay: ${resolvedAuto.shortLabel}"
+                            } else {
+                                "Tắt hiệu ứng lễ hội"
+                            },
+                            color = colors.textSecondary,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

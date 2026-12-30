@@ -166,6 +166,25 @@ enum class AccentTheme(val id: String, val label: String) {
     }
 }
 
+enum class FestiveTheme(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val subtitle: String,
+    val badgeText: String
+) {
+    NONE("none", "Mặc định", "Mặc định", "Dùng bảng màu nhấn tiêu chuẩn", ""),
+    AUTO("auto", "Tự động theo lịch lễ", "Tự động", "Tự đổi Noel, Năm Mới 2027 & Tết Đinh Mùi", "AUTO"),
+    NEW_YEAR_2027("new_year_2027", "Happy New Year 2027", "New Year 2027", "Pháo hoa giao thừa • Đêm Champagne Vàng Gold", "2027"),
+    TET_2027("tet_2027", "Tết Cổ Truyền 2027", "Tết Đinh Mùi", "Hoa mai & hoa đào rơi • Đỏ son Hoàng Kim", "TẾT 2027"),
+    CHRISTMAS("christmas", "Giáng Sinh An Lành", "Giáng Sinh", "Tuyết rơi lung linh • Xanh thông & Đỏ Noel", "NOEL");
+
+    companion object {
+        fun fromId(id: String): FestiveTheme =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: NONE
+    }
+}
+
 enum class ThemeMode(val id: String, val label: String) {
     DARK("dark", "Tối"),
     LIGHT("light", "Sáng"),
@@ -335,6 +354,7 @@ data class CompanionSyncPayload(
     val customChannelSources: List<CustomChannelSource> = emptyList(),
     val seniorMode: Boolean? = null,
     val themeModeId: String? = null,
+    val festiveThemeId: String? = null,
     val profiles: List<UserProfile> = emptyList(),
     val vodSources: List<VodApiSource> = emptyList(),
     val activeVodSourceId: String? = null,

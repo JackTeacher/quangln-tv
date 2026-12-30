@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.BuildConfig
 import com.quangln.tv.core.data.AccentTheme
+import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.LogLevel
 import com.quangln.tv.core.data.ThemeMode
 import com.quangln.tv.core.data.UpscaleMode
@@ -237,6 +238,13 @@ fun TvSettingsOverlay(
                             }
                         }
                     }
+                }
+
+                item {
+                    TvFestiveThemeSelectorSection(
+                        selectedTheme = settings.festiveTheme,
+                        onSelect = { viewModel.setFestiveTheme(it) }
+                    )
                 }
 
                 item {
@@ -1122,6 +1130,37 @@ fun TvPinModal(
                     }
                 }
                 TvFocusButton(label = "Hủy", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvFestiveThemeSelectorSection(
+    selectedTheme: FestiveTheme,
+    onSelect: (FestiveTheme) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Giao diện Lễ hội & Năm mới 2027", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(FestiveTheme.NONE, FestiveTheme.AUTO).forEach { theme ->
+                TvFocusButton(
+                    label = theme.shortLabel,
+                    onClick = { onSelect(theme) },
+                    modifier = Modifier.weight(1f),
+                    selected = selectedTheme == theme
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(FestiveTheme.NEW_YEAR_2027, FestiveTheme.TET_2027, FestiveTheme.CHRISTMAS).forEach { theme ->
+                TvFocusButton(
+                    label = theme.shortLabel,
+                    onClick = { onSelect(theme) },
+                    modifier = Modifier.weight(1f),
+                    selected = selectedTheme == theme
+                )
             }
         }
     }

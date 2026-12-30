@@ -291,10 +291,16 @@ private fun SettingsHubPage(
             SettingsHubEntry(
                 page = SettingsPage.APPEARANCE,
                 title = "Giao diện & Trình phát",
-                summary = "${settings.themeMode.label} • ${settings.accentTheme.label} • Fail-Fast ${settings.failFastSeconds}s",
+                summary = buildString {
+                    if (settings.festiveTheme.id != "none") {
+                        append(settings.festiveTheme.shortLabel)
+                        append(" • ")
+                    }
+                    append("${settings.themeMode.label} • ${settings.accentTheme.label} • Fail-Fast ${settings.failFastSeconds}s")
+                },
                 icon = Icons.Rounded.Tune,
                 iconTint = Color(0xFF6366F1),
-                keywords = "giao dien mau sang toi theme accent media3 exoplayer gpu fail fast sleep timer hen gio tat"
+                keywords = "giao dien mau sang toi theme accent le hoi tet 2027 dinh mui giang sinh noel happy new year phao hoa hoa mai hoa dao media3 exoplayer gpu fail fast sleep timer hen gio tat"
             ),
             SettingsHubEntry(
                 page = SettingsPage.UPSCALE,

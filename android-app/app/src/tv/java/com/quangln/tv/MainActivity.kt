@@ -53,6 +53,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.core.data.FestiveThemeResolver
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.BrandSplashOverlay
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -204,9 +205,13 @@ class MainActivity : ComponentActivity() {
                 val settings by viewModel.settings.collectAsStateWithLifecycle()
                 val showLaunchSplash by viewModel.showLaunchSplash.collectAsStateWithLifecycle()
 
+                val resolvedFestive = remember(settings.festiveTheme) {
+                    FestiveThemeResolver.resolveToday(settings.festiveTheme)
+                }
                 QuanglnTvTheme(
                     accentTheme = settings.accentTheme,
-                    themeMode = settings.themeMode
+                    themeMode = settings.themeMode,
+                    festiveTheme = resolvedFestive
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         TvRootScreen(

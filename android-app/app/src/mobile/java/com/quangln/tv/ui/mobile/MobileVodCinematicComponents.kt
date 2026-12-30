@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -627,14 +629,17 @@ internal fun MobileVodAdvancedFilterDialog(
     var tempNetworkSlug by remember(videoLibraryFilter?.selectedNetworkSlug) { mutableStateOf(videoLibraryFilter?.selectedNetworkSlug.orEmpty()) }
     var tempNetworkName by remember(videoLibraryFilter?.selectedNetworkName) { mutableStateOf(videoLibraryFilter?.selectedNetworkName.orEmpty()) }
 
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp.coerceAtLeast(340.dp)
+
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.55f)),
+                .background(Color.Black.copy(alpha = 0.55f))
+                .statusBarsPadding(),
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
@@ -643,13 +648,14 @@ internal fun MobileVodAdvancedFilterDialog(
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 580.dp)
+                    .heightIn(max = maxSheetHeight)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .imePadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(

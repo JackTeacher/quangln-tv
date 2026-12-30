@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,17 +52,21 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,12 +76,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.quangln.tv.core.vod.DEFAULT_VOD_YEARS
 import com.quangln.tv.core.vod.VideoLibraryFilterState
 import com.quangln.tv.core.vod.VodCapabilityFilter
@@ -922,7 +925,7 @@ private fun RemovableFilterToken(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun MobileVodProFilterSheet(
     categories: List<VodCategory>,
@@ -987,282 +990,321 @@ internal fun MobileVodProFilterSheet(
         if (q.isEmpty()) categories else categories.filter { it.name.lowercase(Locale.US).contains(q) }
     }
 
-    Dialog(
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val maxSheetHeight = (screenHeightDp * 0.78f).dp.coerceAtLeast(360.dp)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.surface900,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.22f))
+        }
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f)),
-            contentAlignment = Alignment.BottomCenter
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                color = colors.surface900,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 690.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.FilterList, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                            Column {
-                                Text(
-                                    text = "Bộ lọc chuyên sâu",
-                                    color = colors.textPrimary,
-                                    fontSize = 16.5.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "Khớp $matchedCount/$totalLoaded phim trên trang hiện tại",
-                                    color = colors.textSecondary,
-                                    fontSize = 11.sp
-                                )
-                            }
+            MobileVodProFilterHeader(
+                matchedCount = matchedCount,
+                totalLoaded = totalLoaded,
+                accent = accent,
+                onReset = {
+                    tempCat = "all"
+                    tempCountry = "all"
+                    tempYear = "all"
+                    tempCap = VodCapabilityFilter()
+                    tempOnly4k = false
+                    tempSort = VodVideoLibrarySort.LATEST
+                    tempActorSlug = ""; tempActorName = ""
+                    tempChannelSlug = ""; tempChannelName = ""
+                    tempNetworkSlug = ""; tempNetworkName = ""
+                },
+                onDismiss = onDismiss
+            )
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                singleLine = true,
+                placeholder = { Text("Tìm quốc gia, năm hoặc thể loại...", fontSize = 12.sp, color = colors.textSecondary) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
                         }
-                        TextButton(
-                            onClick = {
-                                tempCat = "all"
-                                tempCountry = "all"
-                                tempYear = "all"
-                                tempCap = VodCapabilityFilter()
-                                tempOnly4k = false
-                                tempSort = VodVideoLibrarySort.LATEST
-                                tempActorSlug = ""; tempActorName = ""
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accent,
+                    unfocusedBorderColor = colors.borderSubtle,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary,
+                    cursorColor = accent
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Chất lượng & Trình phát",
+                    color = colors.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                MobileCapabilityToggleGrid(
+                    filter = tempCap,
+                    accent = accent,
+                    onToggle = { flag -> tempCap = tempCap.toggle(flag) }
+                )
+
+                if (videoLibraryFilter?.enabled == true) {
+                    MobileVodVideoLibraryFilterSections(
+                        filterState = videoLibraryFilter,
+                        tempOnly4k = tempOnly4k,
+                        tempSort = tempSort,
+                        tempActorSlug = tempActorSlug,
+                        tempActorName = tempActorName,
+                        tempChannelSlug = tempChannelSlug,
+                        tempChannelName = tempChannelName,
+                        tempNetworkSlug = tempNetworkSlug,
+                        tempNetworkName = tempNetworkName,
+                        accent = accent,
+                        onToggle4k = { tempOnly4k = !tempOnly4k },
+                        onSelectSort = { tempSort = it },
+                        onSearchActorQueryChange = onSearchActorQueryChange,
+                        onPickActor = { slug, name ->
+                            tempActorSlug = slug; tempActorName = name
+                            if (slug.isNotBlank()) {
                                 tempChannelSlug = ""; tempChannelName = ""
                                 tempNetworkSlug = ""; tempNetworkName = ""
                             }
-                        ) {
-                            Text("Đặt lại", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = colors.textSecondary)
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        placeholder = { Text("Tìm quốc gia, năm hoặc thể loại...", fontSize = 12.sp, color = colors.textSecondary) },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp)) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
-                                }
+                        },
+                        onPickChannel = { slug, name ->
+                            tempChannelSlug = slug; tempChannelName = name
+                            if (slug.isNotBlank()) {
+                                tempActorSlug = ""; tempActorName = ""
+                                tempNetworkSlug = ""; tempNetworkName = ""
                             }
                         },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accent,
-                            unfocusedBorderColor = colors.borderSubtle,
-                            focusedTextColor = colors.textPrimary,
-                            unfocusedTextColor = colors.textPrimary,
-                            cursorColor = accent
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        onPickNetwork = { slug, name ->
+                            tempNetworkSlug = slug; tempNetworkName = name
+                            if (slug.isNotBlank()) {
+                                tempActorSlug = ""; tempActorName = ""
+                                tempChannelSlug = ""; tempChannelName = ""
+                            }
+                        }
                     )
+                }
 
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                FilterAccordionSection(
+                    title = "Quốc gia",
+                    icon = Icons.Rounded.Public,
+                    activeValue = countries.firstOrNull { it.slug == tempCountry }?.shortLabel ?: "Tất cả",
+                    isActive = tempCountry != "all",
+                    expanded = expandCountry,
+                    accent = accent,
+                    onToggle = { expandCountry = !expandCountry }
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Text(
-                            text = "Chất lượng & Trình phát",
-                            color = colors.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        MobileCapabilityToggleGrid(
-                            filter = tempCap,
-                            accent = accent,
-                            onToggle = { flag -> tempCap = tempCap.toggle(flag) }
-                        )
-
-                        if (videoLibraryFilter?.enabled == true) {
-                            MobileVodVideoLibraryFilterSections(
-                                filterState = videoLibraryFilter,
-                                tempOnly4k = tempOnly4k,
-                                tempSort = tempSort,
-                                tempActorSlug = tempActorSlug,
-                                tempActorName = tempActorName,
-                                tempChannelSlug = tempChannelSlug,
-                                tempChannelName = tempChannelName,
-                                tempNetworkSlug = tempNetworkSlug,
-                                tempNetworkName = tempNetworkName,
-                                accent = accent,
-                                onToggle4k = { tempOnly4k = !tempOnly4k },
-                                onSelectSort = { tempSort = it },
-                                onSearchActorQueryChange = onSearchActorQueryChange,
-                                onPickActor = { slug, name ->
-                                    tempActorSlug = slug; tempActorName = name
-                                    if (slug.isNotBlank()) {
-                                        tempChannelSlug = ""; tempChannelName = ""
-                                        tempNetworkSlug = ""; tempNetworkName = ""
-                                    }
-                                },
-                                onPickChannel = { slug, name ->
-                                    tempChannelSlug = slug; tempChannelName = name
-                                    if (slug.isNotBlank()) {
-                                        tempActorSlug = ""; tempActorName = ""
-                                        tempNetworkSlug = ""; tempNetworkName = ""
-                                    }
-                                },
-                                onPickNetwork = { slug, name ->
-                                    tempNetworkSlug = slug; tempNetworkName = name
-                                    if (slug.isNotBlank()) {
-                                        tempActorSlug = ""; tempActorName = ""
-                                        tempChannelSlug = ""; tempChannelName = ""
-                                    }
-                                }
-                            )
-                        }
-
-                        FilterAccordionSection(
-                            title = "Quốc gia",
-                            icon = Icons.Rounded.Public,
-                            activeValue = countries.firstOrNull { it.slug == tempCountry }?.shortLabel ?: "Tất cả",
-                            isActive = tempCountry != "all",
-                            expanded = expandCountry,
-                            accent = accent,
-                            onToggle = { expandCountry = !expandCountry }
-                        ) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                filteredCountries.forEach { c ->
-                                    PrecisionOptionChip(c.label, tempCountry == c.slug, accent) { tempCountry = c.slug }
-                                }
-                            }
-                        }
-
-                        FilterAccordionSection(
-                            title = "Năm phát hành",
-                            icon = Icons.Rounded.DateRange,
-                            activeValue = if (tempYear == "all") "Tất cả" else tempYear,
-                            isActive = tempYear != "all",
-                            expanded = expandYear,
-                            accent = accent,
-                            onToggle = { expandYear = !expandYear }
-                        ) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                filteredYears.forEach { yr ->
-                                    PrecisionOptionChip(if (yr == "all") "Tất cả" else yr, tempYear == yr, accent) { tempYear = yr }
-                                }
-                            }
-                        }
-
-                        FilterAccordionSection(
-                            title = "Danh mục & Thể loại",
-                            icon = Icons.Rounded.Category,
-                            activeValue = categories.firstOrNull { it.id == tempCat }?.name ?: "Tất cả",
-                            isActive = tempCat != "all",
-                            expanded = expandCategory,
-                            accent = accent,
-                            onToggle = { expandCategory = !expandCategory }
-                        ) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                filteredCategories.forEach { cat ->
-                                    PrecisionOptionChip(cat.name, tempCat == cat.id, accent) { tempCat = cat.id }
-                                }
-                            }
+                        filteredCountries.forEach { c ->
+                            PrecisionOptionChip(c.label, tempCountry == c.slug, accent) { tempCountry = c.slug }
                         }
                     }
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                FilterAccordionSection(
+                    title = "Năm phát hành",
+                    icon = Icons.Rounded.DateRange,
+                    activeValue = if (tempYear == "all") "Tất cả" else tempYear,
+                    isActive = tempYear != "all",
+                    expanded = expandYear,
+                    accent = accent,
+                    onToggle = { expandYear = !expandYear }
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                val catName = categories.firstOrNull { it.id == tempCat }?.name.orEmpty()
-                                val countryName = if (tempCountry == "all") "" else countries.firstOrNull { it.slug == tempCountry }?.shortLabel.orEmpty()
-                                val label = VodTasteEngine.buildDefaultShelfLabel(catName, countryName, tempYear, tempCap)
-                                onPinShelf(
-                                    VodPinnedFilterShelf(
-                                        id = "shelf_${System.currentTimeMillis()}_${tempCat.hashCode()}",
-                                        label = label,
-                                        sourceId = sourceId,
-                                        sourceName = sourceName,
-                                        categoryId = tempCat,
-                                        categoryLabel = if (tempCat == "all") "" else catName,
-                                        countrySlug = tempCountry,
-                                        countryLabel = countryName,
-                                        year = tempYear,
-                                        only4k = tempCap.only4k || tempOnly4k,
-                                        exoOnly = tempCap.exoOnly,
-                                        vietsubOnly = tempCap.vietsubOnly,
-                                        hideWatched = tempCap.hideWatched,
-                                        vlSortId = if (videoLibraryFilter?.enabled == true) tempSort.id else "",
-                                        createdAtMs = System.currentTimeMillis()
-                                    )
-                                )
-                            },
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.height(46.dp)
-                        ) {
-                            Icon(Icons.Rounded.PushPin, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Ghim kệ", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                        filteredYears.forEach { yr ->
+                            PrecisionOptionChip(if (yr == "all") "Tất cả" else yr, tempYear == yr, accent) { tempYear = yr }
                         }
+                    }
+                }
 
-                        Button(
-                            onClick = {
-                                onApplyCapability(tempCap)
-                                if (videoLibraryFilter?.enabled == true && onApplyVideoLibrary != null) {
-                                    onApplyVideoLibrary(
-                                        tempCat, tempCountry, tempYear,
-                                        tempOnly4k, tempSort,
-                                        tempActorSlug, tempActorName,
-                                        tempChannelSlug, tempChannelName,
-                                        tempNetworkSlug, tempNetworkName
-                                    )
-                                } else {
-                                    onApply(tempCat, tempCountry, tempYear)
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                        ) {
-                            Text("Áp dụng bộ lọc", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp)
+                FilterAccordionSection(
+                    title = "Danh mục & Thể loại",
+                    icon = Icons.Rounded.Category,
+                    activeValue = categories.firstOrNull { it.id == tempCat }?.name ?: "Tất cả",
+                    isActive = tempCat != "all",
+                    expanded = expandCategory,
+                    accent = accent,
+                    onToggle = { expandCategory = !expandCategory }
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        filteredCategories.forEach { cat ->
+                            PrecisionOptionChip(cat.name, tempCat == cat.id, accent) { tempCat = cat.id }
                         }
                     }
                 }
             }
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+            MobileVodProFilterFooter(
+                accent = accent,
+                onPinShelf = {
+                    val catName = categories.firstOrNull { it.id == tempCat }?.name.orEmpty()
+                    val countryName = if (tempCountry == "all") "" else countries.firstOrNull { it.slug == tempCountry }?.shortLabel.orEmpty()
+                    val label = VodTasteEngine.buildDefaultShelfLabel(catName, countryName, tempYear, tempCap)
+                    onPinShelf(
+                        VodPinnedFilterShelf(
+                            id = "shelf_${System.currentTimeMillis()}_${tempCat.hashCode()}",
+                            label = label,
+                            sourceId = sourceId,
+                            sourceName = sourceName,
+                            categoryId = tempCat,
+                            categoryLabel = if (tempCat == "all") "" else catName,
+                            countrySlug = tempCountry,
+                            countryLabel = countryName,
+                            year = tempYear,
+                            only4k = tempCap.only4k || tempOnly4k,
+                            exoOnly = tempCap.exoOnly,
+                            vietsubOnly = tempCap.vietsubOnly,
+                            hideWatched = tempCap.hideWatched,
+                            vlSortId = if (videoLibraryFilter?.enabled == true) tempSort.id else "",
+                            createdAtMs = System.currentTimeMillis()
+                        )
+                    )
+                },
+                onApply = {
+                    onApplyCapability(tempCap)
+                    if (videoLibraryFilter?.enabled == true && onApplyVideoLibrary != null) {
+                        onApplyVideoLibrary(
+                            tempCat, tempCountry, tempYear,
+                            tempOnly4k, tempSort,
+                            tempActorSlug, tempActorName,
+                            tempChannelSlug, tempChannelName,
+                            tempNetworkSlug, tempNetworkName
+                        )
+                    } else {
+                        onApply(tempCat, tempCountry, tempYear)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MobileVodProFilterHeader(
+    matchedCount: Int,
+    totalLoaded: Int,
+    accent: Color,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Rounded.FilterList, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Column {
+                Text(
+                    text = "Bộ lọc chuyên sâu",
+                    color = colors.textPrimary,
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Khớp $matchedCount/$totalLoaded phim trên trang hiện tại",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        TextButton(onClick = onReset) {
+            Text("Đặt lại", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = colors.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun MobileVodProFilterFooter(
+    accent: Color,
+    onPinShelf: () -> Unit,
+    onApply: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = onPinShelf,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.height(46.dp)
+        ) {
+            Icon(Icons.Rounded.PushPin, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = "Ghim kệ",
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        Button(
+            onClick = onApply,
+            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = colors.onAccent),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .weight(1f)
+                .height(46.dp)
+        ) {
+            Text(
+                text = "Áp dụng bộ lọc",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 13.5.sp,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

@@ -244,4 +244,131 @@ class VodTasteAndFilterTest {
         val shelves = merged.first().vodPinnedShelves
         assertEquals(listOf("remote_1", "local_1"), shelves.map { it.id })
     }
+
+    @Test
+    fun visibleWatchHistoryForSourceIsolatesStrictlyBySourceId() {
+        val history = listOf(
+            VodWatchProgress(
+                key = "src_a:1",
+                itemId = "1",
+                sourceId = "src_a",
+                sourceName = "Caiji",
+                sourceBaseUrl = "https://caiji.example/api",
+                title = "Phim nguồn A",
+                positionMs = 120_000L,
+                durationMs = 1_200_000L,
+                updatedAtMs = 3000L
+            ),
+            VodWatchProgress(
+                key = "src_b:2",
+                itemId = "2",
+                sourceId = "src_b",
+                sourceName = "Nguon Khac",
+                sourceBaseUrl = "https://other.example/api",
+                title = "Phim nguồn B",
+                positionMs = 90_000L,
+                durationMs = 900_000L,
+                updatedAtMs = 4000L
+            )
+        )
+
+        val forA = VodWatchProgressRules.visibleWatchHistoryForSource(
+            list = history,
+            allowAdultContent = true,
+            activeSourceId = "src_a",
+            activeSourceBaseUrl = "https://caiji.example/api",
+            activeSourceName = "Caiji"
+        )
+        assertEquals(listOf("1"), forA.map { it.itemId })
+
+        val forB = VodWatchProgressRules.visibleWatchHistoryForSource(
+            list = history,
+            allowAdultContent = true,
+            activeSourceId = "src_b",
+            activeSourceBaseUrl = "https://other.example/api",
+            activeSourceName = "Nguon Khac"
+        )
+        assertEquals(listOf("2"), forB.map { it.itemId })
+
+        val forC = VodWatchProgressRules.visibleWatchHistoryForSource(
+            list = history,
+            allowAdultContent = true,
+            activeSourceId = "src_c",
+            activeSourceBaseUrl = "https://third.example/api",
+            activeSourceName = "Nguon C"
+        )
+        assertTrue(forC.isEmpty())
+    }
+
+    @Test
+    fun visibleWatchHistoryForSourceLegacyFallbackAndBlankActiveSource() {
+        val legacyByHost = VodWatchProgress(
+            key = "legacy_host:1",
+            itemId = "1",
+            sourceId = "",
+            sourceName = "Tên cũ",
+            sourceBaseUrl = "https://www.caiji.example/provide/vod/",
+            title = "Phim legacy host",
+            positionMs = 60_000L,
+            durationMs = 600_000L,
+            updatedAtMs = 2000L
+        )
+        val legacyByName = VodWatchProgress(
+            key = "legacy_name:2",
+            itemId = "2",
+            sourceId = "",
+            sourceName = "Caiji",
+            sourceBaseUrl = "",
+            title = "Phim legacy name",
+            positionMs = 60_000L,
+            durationMs = 600_000L,
+            updatedAtMs = 1500L
+        )
+        val mismatchedHost = VodWatchProgress(
+            key = "legacy_other:3",
+            itemId = "3",
+            sourceId = "",
+            sourceName = "Caiji",
+            sourceBaseUrl = "https://completely-different.example/api",
+            title = "Phim khác host",
+            positionMs = 60_000L,
+            durationMs = 600_000L,
+            updatedAtMs = 2500L
+        )
+        val all = listOf(legacyByHost, legacyByName, mismatchedHost)
+
+        val matched = VodWatchProgressRules.visibleWatchHistoryForSource(
+            list = all,
+            allowAdultContent = true,
+            activeSourceId = "src_caiji",
+            activeSourceBaseUrl = "https://caiji.example/list",
+            activeSourceName = "Caiji"
+        )
+        assertEquals(listOf("1", "2"), matched.map { it.itemId })
+
+        val blankActive = VodWatchProgressRules.visibleWatchHistoryForSource(
+            list = all,
+            allowAdultContent = true,
+            activeSourceId = "",
+            activeSourceBaseUrl = "",
+            activeSourceName = ""
+        )
+        assertTrue(blankActive.isEmpty())
+    }
+
+    @Test
+    fun extractPortraitEntitiesWithoutFollowedModelsUsesOnlyCurrentSourceItems() {
+        val plainItems = listOf(
+            sampleItem("p1", "Phim không tag không diễn viên", category = "Phim lẻ")
+        )
+        assertTrue(VodTasteEngine.extractPortraitEntities(plainItems, emptyList(), limit = 12).isEmpty())
+
+        val sourceItems = listOf(
+            sampleItem("s1", "Phim nguồn hiện tại", actors = listOf("Châu Tinh Trì"), tags = listOf("Hài"))
+        )
+        val entities = VodTasteEngine.extractPortraitEntities(sourceItems, emptyList(), limit = 12)
+        assertTrue(entities.any { it.name == "Châu Tinh Trì" && it.kind == "actor" })
+        assertTrue(entities.any { it.name == "Hài" && it.kind == "tag" })
+        assertFalse(entities.any { it.kind == "model" })
+    }
 }

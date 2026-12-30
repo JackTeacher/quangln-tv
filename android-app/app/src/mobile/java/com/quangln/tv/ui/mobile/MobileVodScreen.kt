@@ -172,6 +172,21 @@ fun MobileVodScreen(
     val visibleWatchHistory = remember(activeProfile.vodWatchHistory, allowAdultVod) {
         VodWatchProgressRules.visibleWatchHistory(activeProfile.vodWatchHistory, allowAdultVod)
     }
+    val sourceWatchHistory = remember(
+        visibleWatchHistory,
+        allowAdultVod,
+        activeSource?.id,
+        activeSource?.baseUrl,
+        activeSource?.name
+    ) {
+        VodWatchProgressRules.visibleWatchHistoryForSource(
+            list = visibleWatchHistory,
+            allowAdultContent = allowAdultVod,
+            activeSourceId = activeSource?.id.orEmpty(),
+            activeSourceBaseUrl = activeSource?.baseUrl.orEmpty(),
+            activeSourceName = activeSource?.name.orEmpty()
+        )
+    }
     var pendingResumeWatch by remember { mutableStateOf<VodWatchProgress?>(null) }
     var upNextCountdownSec by remember { mutableStateOf<Int?>(null) }
     var upNextCancelledUrl by remember { mutableStateOf<String?>(null) }
@@ -180,6 +195,7 @@ fun MobileVodScreen(
     }
     val sourceFollowedModels = remember(
         visibleFollowedModels,
+        state.isHtmlNativeSource,
         state.stripchatFilter.enabled,
         state.pimpBunnyFilter.enabled,
         state.activeSourceId
@@ -187,7 +203,8 @@ fun MobileVodScreen(
         when {
             state.pimpBunnyFilter.enabled -> visibleFollowedModels.filterForPimpBunnySource(state.activeSourceId)
             state.stripchatFilter.enabled -> visibleFollowedModels.filterForStripchatSource(state.activeSourceId)
-            else -> visibleFollowedModels.filterForLiveCamRipsSource()
+            state.isHtmlNativeSource -> visibleFollowedModels.filterForLiveCamRipsSource()
+            else -> emptyList()
         }
     }
 
@@ -489,8 +506,8 @@ fun MobileVodScreen(
         return
     }
 
-    val displayItems = remember(state.items, state.capabilityFilter, visibleWatchHistory) {
-        VodTasteEngine.applyCapabilityFilter(state.items, state.capabilityFilter, visibleWatchHistory)
+    val displayItems = remember(state.items, state.capabilityFilter, sourceWatchHistory) {
+        VodTasteEngine.applyCapabilityFilter(state.items, state.capabilityFilter, sourceWatchHistory)
     }
     var useDetailedGrid by rememberSaveable { mutableStateOf(false) }
     val showHero = !favoritesOnly && !followingOnly && !state.isHtmlNativeSource && displayItems.isNotEmpty() && state.keyword.isBlank() && !showSearchBar && state.error == null
@@ -646,10 +663,10 @@ fun MobileVodScreen(
                     }
                 }
 
-                if (!favoritesOnly && !followingOnly && state.keyword.isBlank() && visibleWatchHistory.isNotEmpty()) {
+                if (!favoritesOnly && !followingOnly && state.keyword.isBlank() && sourceWatchHistory.isNotEmpty()) {
                     item(key = "vod_continue_watching") {
                         MobileContinueWatchingStrip(
-                            items = visibleWatchHistory,
+                            items = sourceWatchHistory,
                             accent = vodAccent,
                             onResume = { entry ->
                                 pendingResumeWatch = entry
@@ -787,7 +804,7 @@ fun MobileVodScreen(
                         catalog = displayItems,
                         categories = state.categories,
                         favorites = profileFavorites,
-                        watchHistory = visibleWatchHistory,
+                        watchHistory = sourceWatchHistory,
                         followedModels = sourceFollowedModels,
                         accent = vodAccent,
                         isFavorite = { profileFavorites.findMatchingFavorite(it) != null },

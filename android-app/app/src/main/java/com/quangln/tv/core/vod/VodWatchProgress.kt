@@ -1,6 +1,7 @@
 package com.quangln.tv.core.vod
 
 import kotlinx.serialization.Serializable
+import java.net.URI
 import java.util.Locale
 
 @Serializable
@@ -118,6 +119,52 @@ object VodWatchProgressRules {
     ): List<VodWatchProgress> =
         list.filter { it.isResumable && (allowAdultContent || !it.isAdultContent()) }
             .sortedByDescending { it.updatedAtMs }
+
+    private fun normalizeSourceHost(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        val host = runCatching { URI(withScheme).host }.getOrNull()?.trim().orEmpty()
+        return host.lowercase(Locale.US).removePrefix("www.")
+    }
+
+    fun matchesSource(
+        entry: VodWatchProgress,
+        activeSourceId: String,
+        activeSourceBaseUrl: String = "",
+        activeSourceName: String = ""
+    ): Boolean {
+        val cleanActiveId = activeSourceId.trim()
+        val cleanActiveBaseUrl = activeSourceBaseUrl.trim()
+        val cleanActiveName = activeSourceName.trim()
+        if (cleanActiveId.isEmpty() && cleanActiveBaseUrl.isEmpty() && cleanActiveName.isEmpty()) {
+            return false
+        }
+        val cleanEntryId = entry.sourceId.trim()
+        if (cleanActiveId.isNotEmpty() && cleanEntryId.isNotEmpty()) {
+            return cleanEntryId.equals(cleanActiveId, ignoreCase = true)
+        }
+        val entryHost = normalizeSourceHost(entry.sourceBaseUrl.ifBlank { entry.referer })
+        val activeHost = normalizeSourceHost(cleanActiveBaseUrl)
+        if (entryHost.isNotEmpty() && activeHost.isNotEmpty()) {
+            return entryHost == activeHost
+        }
+        val cleanEntryName = entry.sourceName.trim()
+        if (cleanEntryName.isNotEmpty() && cleanActiveName.isNotEmpty()) {
+            return cleanEntryName.equals(cleanActiveName, ignoreCase = true)
+        }
+        return false
+    }
+
+    fun visibleWatchHistoryForSource(
+        list: List<VodWatchProgress>,
+        allowAdultContent: Boolean,
+        activeSourceId: String,
+        activeSourceBaseUrl: String = "",
+        activeSourceName: String = ""
+    ): List<VodWatchProgress> =
+        visibleWatchHistory(list, allowAdultContent)
+            .filter { matchesSource(it, activeSourceId, activeSourceBaseUrl, activeSourceName) }
 
     /**
      * Returns the next episode `(index, VodEpisode)` for multi-episode series playback,

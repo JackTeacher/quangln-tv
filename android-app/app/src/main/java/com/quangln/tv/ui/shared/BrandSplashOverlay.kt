@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quangln.tv.R
+import com.quangln.tv.core.data.FestiveTheme
+import com.quangln.tv.core.data.FestiveThemeResolver
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -113,6 +115,8 @@ fun BrandSplashOverlay(
     }
 
     val noRipple = remember { MutableInteractionSource() }
+    val activeFestive = colors.festiveTheme
+    val hasFestive = activeFestive != FestiveTheme.NONE && activeFestive != FestiveTheme.AUTO
 
     Box(
         modifier = Modifier
@@ -136,6 +140,13 @@ fun BrandSplashOverlay(
             ),
         contentAlignment = Alignment.Center
     ) {
+        if (hasFestive) {
+            FestiveAmbientOverlay(
+                festiveTheme = activeFestive,
+                modifier = Modifier.fillMaxSize(),
+                isTv = isWideScreen
+            )
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -196,8 +207,11 @@ fun BrandSplashOverlay(
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.6.sp
                 )
+                if (hasFestive) {
+                    FestiveHeaderBadge(festiveTheme = activeFestive)
+                }
                 Text(
-                    text = "Xem mọi lúc, mọi nơi",
+                    text = FestiveThemeResolver.splashTagline(activeFestive),
                     color = colors.accent,
                     fontSize = if (isWideScreen) 14.5.sp else 13.sp,
                     fontWeight = FontWeight.SemiBold

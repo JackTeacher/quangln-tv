@@ -6,6 +6,9 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,17 +25,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.NoAdultContent
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -40,7 +51,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -437,24 +450,19 @@ internal fun MobileChannelSourceManagerCard(
                 }
             }
 
-            // Standalone custom channels list
+            // Standalone custom channels list (with multi-select, select all, bulk lock/18+/delete)
             if (standaloneChannels.isNotEmpty()) {
                 HorizontalDivider(color = colors.borderSubtle)
-                Text(
-                    text = "Kênh tự thêm lẻ (${standaloneChannels.size})",
-                    color = colors.textPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
+                StandaloneCustomChannelsSection(
+                    standaloneChannels = standaloneChannels,
+                    lockedChannelIds = settings.lockedChannelIds,
+                    onToggleLock = { id -> viewModel.toggleChannelLock(id) },
+                    onSetBulkLock = { ids, locked -> viewModel.setChannelsLocked(ids, locked) },
+                    onToggleAdult = { id -> viewModel.toggleCustomChannelAdult(id) },
+                    onSetBulkAdult = { ids, adult -> viewModel.setCustomChannelsAdult(ids, adult) },
+                    onDeleteSingle = { id -> viewModel.deleteCustomChannel(id) },
+                    onDeleteBulk = { ids -> viewModel.deleteCustomChannels(ids) }
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    standaloneChannels.forEach { ch ->
-                        StandaloneCustomChannelRow(
-                            channel = ch,
-                            onToggleAdult = { viewModel.toggleCustomChannelAdult(ch.id) },
-                            onDelete = { viewModel.deleteCustomChannel(ch.id) }
-                        )
-                    }
-                }
             }
         }
     }
@@ -649,25 +657,353 @@ private fun ManagedChannelSourceRow(
 }
 
 @Composable
+private fun StandaloneCustomChannelsSection(
+    standaloneChannels: List<Channel>,
+    lockedChannelIds: Set<String>,
+    onToggleLock: (String) -> Unit,
+    onSetBulkLock: (Set<String>, Boolean) -> Unit,
+    onToggleAdult: (String) -> Unit,
+    onSetBulkAdult: (Set<String>, Boolean) -> Unit,
+    onDeleteSingle: (String) -> Unit,
+    onDeleteBulk: (Set<String>) -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var filterQuery by remember { mutableStateOf("") }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(standaloneChannels) {
+        val validIds = standaloneChannels.mapTo(HashSet()) { it.id }
+        val pruned = selectedIds.filterTo(LinkedHashSet()) { it in validIds }
+        if (pruned.size != selectedIds.size) {
+            selectedIds = pruned
+        }
+    }
+
+    val filteredChannels = remember(standaloneChannels, filterQuery) {
+        val norm = M3uParser.normalizeVietnamese(filterQuery.trim())
+        if (norm.isBlank()) {
+            standaloneChannels
+        } else {
+            standaloneChannels.filter { ch ->
+                M3uParser.normalizeVietnamese(ch.name).contains(norm) ||
+                    M3uParser.normalizeVietnamese(ch.group).contains(norm)
+            }
+        }
+    }
+
+    val visibleIds = remember(filteredChannels) { filteredChannels.mapTo(LinkedHashSet()) { it.id } }
+    val allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds }
+
+    val selectedChannels = remember(standaloneChannels, selectedIds) {
+        standaloneChannels.filter { it.id in selectedIds }
+    }
+    val allSelectedLocked = selectedChannels.isNotEmpty() && selectedChannels.all { it.locked || it.id in lockedChannelIds }
+    val allSelectedAdult = selectedChannels.isNotEmpty() && selectedChannels.all { it.isAdult18Plus }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Section header + Select All pill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Kênh tự thêm lẻ (${standaloneChannels.size})",
+                    color = colors.textPrimary,
+                    fontSize = 12.8.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (selectedIds.isNotEmpty()) {
+                    Text(
+                        text = "Đã chọn ${selectedIds.size}/${standaloneChannels.size} kênh",
+                        color = colors.accent,
+                        fontSize = 10.8.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Surface(
+                onClick = {
+                    selectedIds = if (allVisibleSelected) selectedIds - visibleIds else selectedIds + visibleIds
+                },
+                color = if (allVisibleSelected) colors.accent else colors.surface800,
+                shape = RoundedCornerShape(9.dp),
+                border = BorderStroke(1.dp, if (allVisibleSelected) colors.accent else colors.borderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (allVisibleSelected) Icons.Rounded.Close else Icons.Rounded.SelectAll,
+                        contentDescription = null,
+                        tint = if (allVisibleSelected) colors.onAccent else colors.accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (allVisibleSelected) "Bỏ chọn" else "Chọn tất cả",
+                        color = if (allVisibleSelected) colors.onAccent else colors.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        // Quick filter search when list is large
+        if (standaloneChannels.size >= 8) {
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                placeholder = { Text("Tìm nhanh trong ${standaloneChannels.size} kênh lẻ...", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.accent, modifier = Modifier.size(17.dp)) },
+                trailingIcon = {
+                    if (filterQuery.isNotEmpty()) {
+                        IconButton(onClick = { filterQuery = "" }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                colors = channelFieldColors(colors),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Bulk Action Bar (visible when >= 1 channel selected)
+        if (selectedIds.isNotEmpty()) {
+            Surface(
+                color = colors.accent.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Thao tác với ${selectedIds.size} kênh đang chọn",
+                            color = colors.accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Bỏ chọn",
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clickable { selectedIds = emptySet() }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StandaloneBulkActionButton(
+                            icon = if (allSelectedLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                            label = if (allSelectedLocked) "Mở khóa" else "Khóa PIN",
+                            bgColor = colors.warning.copy(alpha = 0.18f),
+                            borderColor = colors.warning.copy(alpha = 0.6f),
+                            contentColor = colors.warning,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onSetBulkLock(selectedIds, !allSelectedLocked) }
+                        )
+                        StandaloneBulkActionButton(
+                            icon = Icons.Rounded.NoAdultContent,
+                            label = if (allSelectedAdult) "Gỡ 18+" else "Gắn 18+",
+                            bgColor = AdultCrimson.copy(alpha = 0.16f),
+                            borderColor = AdultCrimson.copy(alpha = 0.55f),
+                            contentColor = Color(0xFFFDA4AF),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onSetBulkAdult(selectedIds, !allSelectedAdult) }
+                        )
+                        StandaloneBulkActionButton(
+                            icon = Icons.Rounded.Delete,
+                            label = "Xóa (${selectedIds.size})",
+                            bgColor = AdultCrimson,
+                            borderColor = AdultCrimson,
+                            contentColor = Color.White,
+                            modifier = Modifier.weight(1f),
+                            onClick = { showBulkDeleteConfirm = true }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Rows
+        if (filteredChannels.isEmpty()) {
+            Text(
+                text = "Không tìm thấy kênh lẻ khớp \"$filterQuery\".",
+                color = colors.textSecondary,
+                fontSize = 11.5.sp,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                filteredChannels.forEach { ch ->
+                    val isLocked = ch.locked || ch.id in lockedChannelIds
+                    val isSelected = ch.id in selectedIds
+                    StandaloneCustomChannelRow(
+                        channel = ch,
+                        isSelected = isSelected,
+                        isLocked = isLocked,
+                        onToggleSelect = {
+                            selectedIds = if (isSelected) selectedIds - ch.id else selectedIds + ch.id
+                        },
+                        onToggleLock = { onToggleLock(ch.id) },
+                        onToggleAdult = { onToggleAdult(ch.id) },
+                        onDelete = { onDeleteSingle(ch.id) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showBulkDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirm = false },
+            containerColor = colors.surface900,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textSecondary,
+            title = { Text("Xóa ${selectedIds.size} kênh lẻ?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Toàn bộ ${selectedIds.size} kênh tự thêm lẻ đã chọn sẽ bị xóa khỏi danh sách và đồng bộ lên đám mây.",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val toDelete = selectedIds
+                        showBulkDeleteConfirm = false
+                        selectedIds = emptySet()
+                        onDeleteBulk(toDelete)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AdultCrimson, contentColor = Color.White)
+                ) {
+                    Text("Xóa ngay", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteConfirm = false }) {
+                    Text("Hủy", color = colors.textSecondary)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun StandaloneBulkActionButton(
+    icon: ImageVector,
+    label: String,
+    bgColor: Color,
+    borderColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        color = bgColor,
+        shape = RoundedCornerShape(9.dp),
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+        ) {
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(13.dp))
+            Text(
+                text = label,
+                color = contentColor,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun StandaloneCustomChannelRow(
     channel: Channel,
+    isSelected: Boolean,
+    isLocked: Boolean,
+    onToggleSelect: () -> Unit,
+    onToggleLock: () -> Unit,
     onToggleAdult: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = LocalQuanglnColors.current
     Surface(
-        color = colors.surface800.copy(alpha = 0.6f),
+        color = when {
+            isSelected -> colors.accent.copy(alpha = 0.14f)
+            else -> colors.surface800.copy(alpha = 0.6f)
+        },
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (channel.isAdult18Plus) AdultCrimson.copy(alpha = 0.45f) else colors.borderSubtle),
-        modifier = Modifier.fillMaxWidth()
+        border = BorderStroke(
+            width = if (isSelected) 1.3.dp else 1.dp,
+            color = when {
+                isSelected -> colors.accent
+                channel.isAdult18Plus -> AdultCrimson.copy(alpha = 0.45f)
+                isLocked -> colors.warning.copy(alpha = 0.45f)
+                else -> colors.borderSubtle
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggleSelect)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+            // Selection checkbox square
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(20.dp)
+                    .background(
+                        color = if (isSelected) colors.accent else Color.Transparent,
+                        shape = RoundedCornerShape(6.dp)
+                    )
+                    .border(
+                        width = 1.5.dp,
+                        color = if (isSelected) colors.accent else colors.borderSubtle,
+                        shape = RoundedCornerShape(6.dp)
+                    )
+            ) {
+                if (isSelected) {
+                    Icon(Icons.Rounded.Check, contentDescription = "Đã chọn", tint = colors.onAccent, modifier = Modifier.size(13.dp))
+                }
+            }
+
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = channel.name,
                         color = colors.textPrimary,
@@ -677,6 +1013,14 @@ private fun StandaloneCustomChannelRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (isLocked) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Đã khóa PIN",
+                            tint = colors.warning,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                     if (channel.isAdult18Plus) {
                         Surface(color = AdultCrimson, shape = RoundedCornerShape(4.dp)) {
                             Text(
@@ -696,22 +1040,42 @@ private fun StandaloneCustomChannelRow(
                     maxLines = 1
                 )
             }
+
+            // Per-row Lock/Unlock PIN
+            Surface(
+                onClick = onToggleLock,
+                color = if (isLocked) colors.warning.copy(alpha = 0.20f) else colors.surface900,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, if (isLocked) colors.warning.copy(alpha = 0.65f) else colors.borderSubtle),
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                        contentDescription = if (isLocked) "Mở khóa kênh" else "Khóa PIN kênh",
+                        tint = if (isLocked) colors.warning else colors.textSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
             OutlinedButton(
                 onClick = onToggleAdult,
                 border = BorderStroke(1.dp, if (channel.isAdult18Plus) AdultCrimson else colors.borderSubtle),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.height(30.dp)
             ) {
                 Text(
                     text = if (channel.isAdult18Plus) "Gỡ 18+" else "18+",
                     color = if (channel.isAdult18Plus) Color(0xFFFDA4AF) else colors.textPrimary,
-                    fontSize = 10.5.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false
                 )
             }
+
             Surface(
                 onClick = onDelete,
                 color = AdultCrimson.copy(alpha = 0.14f),

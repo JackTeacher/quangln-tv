@@ -82,9 +82,14 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface as TvSurface
 import com.quangln.tv.R
 import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.FestiveTheme
+import com.quangln.tv.core.data.FestiveThemeResolver
 import com.quangln.tv.ui.shared.ChannelLogoBadge
 import com.quangln.tv.ui.shared.ChannelQualityBadge
 import com.quangln.tv.ui.shared.EpgProgressBar
+import com.quangln.tv.ui.shared.FestiveAmbientOverlay
+import com.quangln.tv.ui.shared.FestiveHeaderBadge
+import com.quangln.tv.ui.shared.FestiveHeroBannerCard
 import com.quangln.tv.ui.shared.LunarCalendarUtil
 import com.quangln.tv.ui.shared.ProfileAvatarView
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -160,7 +165,7 @@ fun TvHomeOverlay(
             SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.startTimeMs))
         }.orEmpty()
     }
-    val greeting = remember {
+    val baseGreeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
             in 5..10 -> "Chào buổi sáng"
             in 11..13 -> "Chào buổi trưa"
@@ -168,6 +173,8 @@ fun TvHomeOverlay(
             else -> "Chào buổi tối"
         }
     }
+    val greeting = FestiveThemeResolver.greetingPrefix(colors.festiveTheme, baseGreeting)
+    val hasFestive = colors.festiveTheme != FestiveTheme.NONE && colors.festiveTheme != FestiveTheme.AUTO
     val popularChannels = remember(allChannels) {
         val preferred = listOf("vtv1", "vtv2", "vtv3", "vtv5", "htv7", "htv9", "thvl1", "hanoi1")
         val picked = preferred.mapNotNull { id -> allChannels.firstOrNull { it.id == id } }
@@ -259,6 +266,13 @@ fun TvHomeOverlay(
                 )
             )
     ) {
+        if (hasFestive) {
+            FestiveAmbientOverlay(
+                festiveTheme = colors.festiveTheme,
+                modifier = Modifier.fillMaxSize(),
+                isTv = true
+            )
+        }
         Column(modifier = Modifier.fillMaxSize()) {
             // 1. PINNED TOP TV HEADER (always visible regardless of scroll)
             TvHomeTopHeader(
@@ -305,6 +319,16 @@ fun TvHomeOverlay(
                     contentPadding = PaddingValues(start = 18.dp, end = 32.dp, top = 6.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+
+                    // SEASONAL FESTIVE BANNER (compact 10-foot style)
+                    if (hasFestive) {
+                        item(key = "tv_festive_banner") {
+                            FestiveHeroBannerCard(
+                                festiveTheme = colors.festiveTheme,
+                                compact = true
+                            )
+                        }
+                    }
 
                     // HERO CURRENTLY PLAYING COMPACT CARD
                     if (heroChannel != null) {
@@ -450,14 +474,22 @@ private fun TvHomeTopHeader(
                     .clip(RoundedCornerShape(11.dp))
             )
             Column {
-                Text(
-                    text = "QUANGLN TV • TRANG CHỦ",
-                    color = colors.textPrimary,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "QUANGLN TV • TRANG CHỦ",
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (colors.festiveTheme != FestiveTheme.NONE && colors.festiveTheme != FestiveTheme.AUTO) {
+                        FestiveHeaderBadge(festiveTheme = colors.festiveTheme)
+                    }
+                }
                 Text(
                     text = "$greeting, $profileName • $channelCount kênh trực tuyến",
                     color = colors.textSecondary,

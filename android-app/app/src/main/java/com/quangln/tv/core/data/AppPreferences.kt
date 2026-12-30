@@ -37,6 +37,7 @@ data class UserSettings(
     val sleepTimerMinutes: Int = 0,
     val accentTheme: AccentTheme = AccentTheme.CYAN,
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val festiveTheme: FestiveTheme = FestiveTheme.NONE,
     val parentalPin: String = "1234",
     val lockedChannelIds: Set<String> = emptySet(),
     val forceTvMode: Boolean = false,
@@ -167,6 +168,7 @@ class AppPreferences(private val context: Context) {
         val SLEEP_MINUTES = intPreferencesKey("sleep_timer_minutes")
         val ACCENT_THEME = stringPreferencesKey("accent_theme")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val FESTIVE_THEME = stringPreferencesKey("festive_theme")
         val PARENTAL_PIN = stringPreferencesKey("parental_pin")
         val LOCKED_CHANNELS = stringSetPreferencesKey("locked_channel_ids")
         val FORCE_TV_MODE = booleanPreferencesKey("force_tv_mode")
@@ -252,6 +254,7 @@ class AppPreferences(private val context: Context) {
                     sleepTimerMinutes = prefs[Keys.SLEEP_MINUTES] ?: 0,
                     accentTheme = AccentTheme.fromId(prefs[Keys.ACCENT_THEME] ?: "cyan"),
                     themeMode = ThemeMode.fromId(prefs[Keys.THEME_MODE] ?: "dark"),
+                    festiveTheme = FestiveTheme.fromId(prefs[Keys.FESTIVE_THEME] ?: "none"),
                     parentalPin = prefs[Keys.PARENTAL_PIN] ?: "1234",
                     lockedChannelIds = prefs[Keys.LOCKED_CHANNELS] ?: emptySet(),
                     forceTvMode = prefs[Keys.FORCE_TV_MODE] ?: false,
@@ -347,6 +350,12 @@ class AppPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setFestiveTheme(theme: FestiveTheme) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.FESTIVE_THEME] = theme.id
+        }
+    }
+
     suspend fun setParentalPin(pin: String) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.PARENTAL_PIN] = pin
@@ -357,6 +366,24 @@ class AppPreferences(private val context: Context) {
         context.quanglnDataStore.edit { prefs ->
             val current = prefs[Keys.LOCKED_CHANNELS] ?: emptySet()
             prefs[Keys.LOCKED_CHANNELS] = if (channelId in current) current - channelId else current + channelId
+        }
+    }
+
+    suspend fun setChannelsLocked(channelIds: Set<String>, locked: Boolean) {
+        if (channelIds.isEmpty()) return
+        context.quanglnDataStore.edit { prefs ->
+            val current = prefs[Keys.LOCKED_CHANNELS] ?: emptySet()
+            prefs[Keys.LOCKED_CHANNELS] = if (locked) current + channelIds else current - channelIds
+        }
+    }
+
+    suspend fun deleteCustomChannelsAndCleanup(remainingChannels: List<Channel>, removedIds: Set<String>) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(remainingChannels)
+            if (removedIds.isNotEmpty()) {
+                val currentLocked = prefs[Keys.LOCKED_CHANNELS] ?: emptySet()
+                prefs[Keys.LOCKED_CHANNELS] = currentLocked - removedIds
+            }
         }
     }
 

@@ -1,13 +1,28 @@
 {
-  "versionCode": 45,
-  "versionName": "4.7.0",
-  "releasedAt": "2026-12-29",
-  "mobileSizeBytes": 44380116,
-  "tvSizeBytes": 43648920,
-  "releaseNotes": "• v4.7.0 (Trang chủ G2-B Final, 6 bảng màu OLED, Cài đặt đa trang, 5 tab có Bóng đá & Trích xuất VOD trực tiếp): (1) Làm mới hoàn toàn Trang chủ Mobile G2-B Final với nút Tìm kiếm gọn cạnh Avatar, dải Thời tiết động + Lịch Dương/Âm, Hero chia 2 cột xem trước LIVE & cặp Bento Bóng đá / VOD; (2) Nâng cấp 6 bảng màu OLED đồng bộ (thêm Crimson & Violet cho cả Mobile và Android TV); (3) Tách Cài đặt đa trang, tích hợp Yêu thích & Tiện ích thành trang con riêng và đưa Bóng đá xuống thanh trượt nổi 5 tab phía dưới; (4) Thêm bộ trích xuất luồng trực tiếp ExoPlayer cho các host embed video (giải nén JS đóng gói & API stream) và khắc phục lỗi màn đen / mất nút Exo trên WebView.",
+  "versionCode": 46,
+  "versionName": "4.8.0",
+  "releasedAt": "2026-12-30",
+  "mobileSizeBytes": 44429508,
+  "tvSizeBytes": 43666976,
+  "releaseNotes": "• v4.8.0 (Giao diện Lễ hội 2027, Trung tâm Bóng đá F7, Chọn nhiều kênh lẻ, Cách ly nguồn VOD & Sửa cắt nút bộ lọc): (1) Bổ sung 3 giao diện lễ hội đồng bộ Tối OLED & Sáng — Happy New Year 2027 (pháo hoa Champagne Gold), Tết Cổ Truyền Việt Nam 2027 Đinh Mùi (hoa mai/hoa đào rơi & đèn lồng đỏ) và Giáng Sinh An Lành (tuyết rơi & dây đèn) kèm chế độ Tự động theo lịch lễ trên cả Mobile và Android TV; (2) Làm mới Trung tâm Bóng đá Mobile phong cách F7 Champions Night Poster; (3) Thêm chọn nhiều / chọn tất cả, tìm nhanh, khóa PIN, gắn 18+ và xóa hàng loạt kênh lẻ; (4) Cách ly tuyệt đối Xem tiếp và Gương mặt & Chủ đề nổi bật theo đúng nguồn VOD đang mở; (5) Sửa triệt để lỗi cắt hai nút Ghim kệ / Áp dụng bộ lọc dưới đáy màn hình edge-to-edge.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 46,
+      "versionName": "4.8.0",
+      "date": "2026-12-30",
+      "title": "Giao diện Lễ hội 2027, Bóng đá F7, Quản lý kênh lẻ hàng loạt & Cách ly nguồn VOD",
+      "category": "feature",
+      "highlights": [
+        "3 giao diện Lễ hội & chế độ Tự động theo lịch lễ (Mobile & Android TV): Happy New Year 2027 (pháo hoa 4 chùm, vàng Champagne), Tết Cổ Truyền Việt Nam 2027 Đinh Mùi (hoa mai & hoa đào 5 cánh rơi, đèn lồng đỏ, đếm ngược Tết âm lịch) và Giáng Sinh An Lành (tuyết rơi 6 cánh, dây đèn nhấp nháy) — tự tắt hiệu ứng động khi xem TV toàn màn hình.",
+        "Thiết kế lại Trung tâm Bóng đá Mobile (F7 • Champions Night Poster): poster trận tâm điểm, dải giải đấu ngang, lọc nhanh trạng thái, bảng xếp hạng, kênh bóng đá 24/7 và đệm cuộn đáy an toàn.",
+        "Quản lý Kênh tự thêm lẻ nâng cao: tích chọn từng kênh hoặc Chọn tất cả, tìm nhanh (khi >= 8 kênh), khóa/mở khóa PIN hàng loạt, gắn/gỡ 18+ hàng loạt và xóa hàng loạt kèm hộp thoại xác nhận.",
+        "Cách ly tuyệt đối theo nguồn VOD đang mở: mục Xem tiếp và Gương mặt & Chủ đề nổi bật trên cả Mobile và Android TV chỉ hiển thị dữ liệu thuộc đúng nguồn hiện tại, không rò rỉ chéo giữa các nguồn.",
+        "Sửa lỗi che/cắt hai nút Ghim kệ và Áp dụng bộ lọc ở đáy Bộ lọc chuyên sâu trên màn hình edge-to-edge (chuyển sang ModalBottomSheet co giãn theo màn hình) và bổ sung vùng an toàn cho 3 hộp thoại lọc VOD còn lại."
+      ],
+      "notes": "Bản phát hành v4.8.0: (1) Hệ thống giao diện lễ hội FestiveTheme (ChannelModels.kt, FestiveThemeEngine.kt, FestiveVisualComponents.kt, Theme.kt, BrandSplashOverlay.kt) gồm Happy New Year 2027, Tết Cổ Truyền 2027 Đinh Mùi, Giáng Sinh An Lành, Tự động theo lịch Dương/Âm và Mặc định, nối đồng bộ Mobile/TV & LAN/Cloud Sync; (2) Làm mới MobileFootballScreen.kt + MobileFootballComponents.kt (F7 Champions Night Poster); (3) Nâng cấp chọn nhiều/xóa/khóa PIN/18+ hàng loạt kênh lẻ (AppPreferences.kt, QuanglnViewModel.kt, MobileChannelSourceManager.kt); (4) Cách ly nguồn cho Xem tiếp & Gương mặt/Chủ đề nổi bật (VodWatchProgress.kt, MobileVodScreen.kt, TvVodOverlay.kt); (5) Chuyển MobileVodProFilterSheet sang ModalBottomSheet co giãn & sửa inset 3 modal lọc VOD (MobileVodSmartFilterSheet.kt, giảm đỉnh DEX Mobile Debug từ 215 xuống 199 regs); 120/120 unit test PASS, DEX Release 123 regs (< 235)."
+    },
     {
       "versionCode": 45,
       "versionName": "4.7.0",
@@ -362,8 +377,5 @@
       "versionName": "4.0.0",
       "notes": "GPU Video Upscaler, 565+ kênh, Đa Hồ sơ & PIN riêng, giao diện TV dọc + EPG, Trung tâm Bóng đá, Lịch + Thời tiết & Cast Mobile → TV."
     }
-  ],
-  "releasedAt": "2026-12-26",
-  "mobileSizeBytes": 44158028,
-  "tvSizeBytes": 43551116
+  ]
 }

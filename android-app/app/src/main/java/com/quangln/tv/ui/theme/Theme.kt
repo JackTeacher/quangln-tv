@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.quangln.tv.core.data.AccentTheme
+import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.ThemeMode
 
 val Slate950 = Color(0xFF020617)
@@ -49,15 +50,171 @@ data class QuanglnExtendedColors(
     val warning: Color = WarningAmber,
     val danger: Color = DangerRed,
     val textPrimary: Color = TextPrimary,
-    val textSecondary: Color = TextSecondary
+    val textSecondary: Color = TextSecondary,
+    val festiveTheme: FestiveTheme = FestiveTheme.NONE
 )
 
 val LocalQuanglnColors = staticCompositionLocalOf { QuanglnExtendedColors() }
+
+private fun buildFestiveExtendedColors(
+    festive: FestiveTheme,
+    isDark: Boolean
+): QuanglnExtendedColors = when (festive) {
+    FestiveTheme.NEW_YEAR_2027 -> if (isDark) {
+        QuanglnExtendedColors(
+            isDark = true,
+            background950 = Color(0xFF050714),
+            surface900 = Color(0xFF0D1226),
+            surface800 = Color(0xFF19213D),
+            surfaceCardAlt = Color(0xFF131932),
+            logoTileBg = Color(0xFF1A2342),
+            navBarBg = Color(0xF40D1226),
+            navActivePill = Color(0xFF273156),
+            navActiveContent = Color(0xFFFACC15),
+            selectedChipBg = Color(0xFFFACC15),
+            selectedChipText = Color(0xFF0A0D1A),
+            borderSubtle = Color(0x45FACC15),
+            accent = Color(0xFFFACC15),
+            accentSecondary = Color(0xFF38BDF8),
+            onAccent = Color(0xFF0A0D1A),
+            success = SuccessGreen,
+            warning = Color(0xFFF59E0B),
+            danger = DangerRed,
+            textPrimary = Color(0xFFF8FAFC),
+            textSecondary = Color(0xFFB4BED6),
+            festiveTheme = FestiveTheme.NEW_YEAR_2027
+        )
+    } else {
+        QuanglnExtendedColors(
+            isDark = false,
+            background950 = Color(0xFFFEFCE8),
+            surface900 = Color.White,
+            surface800 = Color(0xFFFEF08A).copy(alpha = 0.42f),
+            surfaceCardAlt = Color(0xFFFFFBEB),
+            logoTileBg = Color(0xFFFEF9C3),
+            navBarBg = Color(0xF7FFFFFF),
+            navActivePill = Color(0xFFCA8A04).copy(alpha = 0.16f),
+            navActiveContent = Color(0xFFA16207),
+            selectedChipBg = Color(0xFF0A0D1A),
+            selectedChipText = Color(0xFFFACC15),
+            borderSubtle = Color(0xFFEAB308).copy(alpha = 0.45f),
+            accent = Color(0xFFCA8A04),
+            accentSecondary = Color(0xFF2563EB),
+            onAccent = Color.White,
+            success = Color(0xFF059669),
+            warning = Color(0xFFD97706),
+            danger = Color(0xFFDC2626),
+            textPrimary = Color(0xFF0F172A),
+            textSecondary = Color(0xFF475569),
+            festiveTheme = FestiveTheme.NEW_YEAR_2027
+        )
+    }
+    FestiveTheme.TET_2027 -> if (isDark) {
+        QuanglnExtendedColors(
+            isDark = true,
+            background950 = Color(0xFF140406),
+            surface900 = Color(0xFF230A0D),
+            surface800 = Color(0xFF361217),
+            surfaceCardAlt = Color(0xFF2C0E12),
+            logoTileBg = Color(0xFF381318),
+            navBarBg = Color(0xF4230A0D),
+            navActivePill = Color(0xFF4F1B22),
+            navActiveContent = Color(0xFFFBBF24),
+            selectedChipBg = Color(0xFFFBBF24),
+            selectedChipText = Color(0xFF240608),
+            borderSubtle = Color(0x4DFBBF24),
+            accent = Color(0xFFFBBF24),
+            accentSecondary = Color(0xFFFB7185),
+            onAccent = Color(0xFF240608),
+            success = SuccessGreen,
+            warning = Color(0xFFF59E0B),
+            danger = Color(0xFFFF4D6D),
+            textPrimary = Color(0xFFFFF7ED),
+            textSecondary = Color(0xFFD6B5B0),
+            festiveTheme = FestiveTheme.TET_2027
+        )
+    } else {
+        QuanglnExtendedColors(
+            isDark = false,
+            background950 = Color(0xFFFFF5F5),
+            surface900 = Color.White,
+            surface800 = Color(0xFFFEE2E2),
+            surfaceCardAlt = Color(0xFFFFF1F2),
+            logoTileBg = Color(0xFFFECACA).copy(alpha = 0.55f),
+            navBarBg = Color(0xF7FFFFFF),
+            navActivePill = Color(0xFFB91C1C).copy(alpha = 0.14f),
+            navActiveContent = Color(0xFFB91C1C),
+            selectedChipBg = Color(0xFFB91C1C),
+            selectedChipText = Color(0xFFFEF08A),
+            borderSubtle = Color(0xFFD97706).copy(alpha = 0.35f),
+            accent = Color(0xFFB91C1C),
+            accentSecondary = Color(0xFFD97706),
+            onAccent = Color.White,
+            success = Color(0xFF059669),
+            warning = Color(0xFFD97706),
+            danger = Color(0xFFDC2626),
+            textPrimary = Color(0xFF2D0A0E),
+            textSecondary = Color(0xFF6B3C3F),
+            festiveTheme = FestiveTheme.TET_2027
+        )
+    }
+    FestiveTheme.CHRISTMAS -> if (isDark) {
+        QuanglnExtendedColors(
+            isDark = true,
+            background950 = Color(0xFF04110D),
+            surface900 = Color(0xFF0B1F18),
+            surface800 = Color(0xFF153227),
+            surfaceCardAlt = Color(0xFF102820),
+            logoTileBg = Color(0xFF153428),
+            navBarBg = Color(0xF40B1F18),
+            navActivePill = Color(0xFF214A3B),
+            navActiveContent = Color(0xFFFDE68A),
+            selectedChipBg = Color(0xFFEF4444),
+            selectedChipText = Color.White,
+            borderSubtle = Color(0x3CFDE68A),
+            accent = Color(0xFFEF4444),
+            accentSecondary = Color(0xFF34D399),
+            onAccent = Color.White,
+            success = Color(0xFF34D399),
+            warning = Color(0xFFFCD34D),
+            danger = DangerRed,
+            textPrimary = Color(0xFFF8FAFC),
+            textSecondary = Color(0xFFA7C4B8),
+            festiveTheme = FestiveTheme.CHRISTMAS
+        )
+    } else {
+        QuanglnExtendedColors(
+            isDark = false,
+            background950 = Color(0xFFF3FAF7),
+            surface900 = Color.White,
+            surface800 = Color(0xFFD1FAE5).copy(alpha = 0.7f),
+            surfaceCardAlt = Color(0xFFECFDF5),
+            logoTileBg = Color(0xFFD1FAE5),
+            navBarBg = Color(0xF7FFFFFF),
+            navActivePill = Color(0xFFDC2626).copy(alpha = 0.14f),
+            navActiveContent = Color(0xFFDC2626),
+            selectedChipBg = Color(0xFF065F46),
+            selectedChipText = Color.White,
+            borderSubtle = Color(0xFF059669).copy(alpha = 0.30f),
+            accent = Color(0xFFDC2626),
+            accentSecondary = Color(0xFF059669),
+            onAccent = Color.White,
+            success = Color(0xFF059669),
+            warning = Color(0xFFD97706),
+            danger = Color(0xFFDC2626),
+            textPrimary = Color(0xFF062119),
+            textSecondary = Color(0xFF3C5F53),
+            festiveTheme = FestiveTheme.CHRISTMAS
+        )
+    }
+    else -> QuanglnExtendedColors(isDark = isDark)
+}
 
 @Composable
 fun QuanglnTvTheme(
     accentTheme: AccentTheme = AccentTheme.CYAN,
     themeMode: ThemeMode = ThemeMode.DARK,
+    festiveTheme: FestiveTheme = FestiveTheme.NONE,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -67,7 +224,9 @@ fun QuanglnTvTheme(
         ThemeMode.SYSTEM -> systemDark
     }
 
-    val extended = if (isDark) {
+    val extended = if (festiveTheme != FestiveTheme.NONE && festiveTheme != FestiveTheme.AUTO) {
+        buildFestiveExtendedColors(festiveTheme, isDark)
+    } else if (isDark) {
         when (accentTheme) {
             AccentTheme.CYAN -> QuanglnExtendedColors(
                 isDark = true,

@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -334,12 +337,23 @@ internal fun MobileVodPimpBunnyFilterModal(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.80f).dp.coerceIn(360.dp, 680.dp)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
         Surface(
             color = colors.surface900,
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, colors.borderSubtle),
-            modifier = Modifier.fillMaxWidth(0.95f).heightIn(max = 720.dp)
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(vertical = 12.dp)
+                .heightIn(max = maxDialogHeight)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 MobilePbFilterHeader(onDismiss = onDismiss)
