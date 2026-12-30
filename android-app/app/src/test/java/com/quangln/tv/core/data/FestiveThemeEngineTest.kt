@@ -1,6 +1,8 @@
 package com.quangln.tv.core.data
 
+import com.quangln.tv.ui.shared.FESTIVE_AGSL_SHADER
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -84,5 +86,15 @@ class FestiveThemeEngineTest {
         assertTrue(FestiveThemeResolver.TET_LUCKY_WISHES.size >= 6)
         assertTrue(FestiveThemeResolver.TET_LUCKY_WISHES.all { it.badge.isNotBlank() && it.title.isNotBlank() && it.message.isNotBlank() })
         assertTrue(FestiveTheme.entries.all { it.badgeText.length <= 10 })
+    }
+
+    @Test
+    fun agslShaderUsesFloat4UniformsMatchingSetFloatUniform() {
+        assertTrue(FESTIVE_AGSL_SHADER.contains("uniform float4 uBaseColor;"))
+        assertTrue(FESTIVE_AGSL_SHADER.contains("uniform float4 uGlowA;"))
+        assertTrue(FESTIVE_AGSL_SHADER.contains("uniform float4 uGlowB;"))
+        assertTrue(FESTIVE_AGSL_SHADER.contains("uniform float4 uGlowC;"))
+        assertFalse(FESTIVE_AGSL_SHADER.contains("uniform half4 uBaseColor;"))
+        assertFalse(FESTIVE_AGSL_SHADER.contains("uniform half4 uGlow"))
     }
 }

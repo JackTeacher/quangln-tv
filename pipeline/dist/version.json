@@ -1,13 +1,26 @@
 {
-  "versionCode": 47,
-  "versionName": "4.8.1",
+  "versionCode": 48,
+  "versionName": "4.8.2",
   "releasedAt": "2026-12-30",
-  "mobileSizeBytes": 44765639,
-  "tvSizeBytes": 43942638,
-  "releaseNotes": "• v4.8.1 (Nâng cấp chuyên sâu 3 giao diện Lễ hội 2027 với 6 thư viện & khắc phục 6 lỗi hiển thị): (1) Tích hợp tranh nền độc quyền cho cả 3 mùa lễ, Lottie Compose 6.6.7, Konfetti Compose 2.0.5 (hạt vật lý 3D + rung phản hồi), kính mờ thời gian thực Haze 1.1.1 trên thanh trượt nổi 5 tab, shader AGSL Android 13+ và phông chữ Playfair Display; (2) Khắc phục toàn bộ 6 lỗi chồng chữ/cắt badge từ v4.8.0: dải trang trí tách hẳn dưới thanh trạng thái, huy hiệu header gọn (2027 / Đinh Mùi / Noel), thẻ Editorial rộng thoáng kèm đồng hồ đếm ngược trực tiếp NGÀY : GIỜ : PHÚT : GIÂY, nút Đổi tách riêng, dải Thời tiết đồng bộ tông màu & hộp thoại rút Bao Lì Xì Xuân Đinh Mùi 2027.",
+  "mobileSizeBytes": 44765939,
+  "tvSizeBytes": 43943282,
+  "releaseNotes": "• v4.8.2 (Bản vá khẩn sửa lỗi văng ứng dụng trên Android 13+ khi bật giao diện Lễ hội 2027): Khắc phục lỗi IllegalArgumentException (uBaseColor) trong AGSL RuntimeShader bằng uniform float4 khớp setFloatUniform và bổ sung cơ chế tự rơi về nền Gradient mượt mà nếu GPU/driver báo lỗi.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 48,
+      "versionName": "4.8.2",
+      "date": "2026-12-30",
+      "title": "Sửa lỗi văng ứng dụng trên Android 13+ khi bật giao diện Lễ hội",
+      "category": "fix",
+      "highlights": [
+        "Sửa triệt để lỗi IllegalArgumentException (attempting to set a color uniform using the non-color specific APIs: uBaseColor) trên Android 13+ khi bật bất kỳ giao diện lễ hội nào (Happy New Year 2027, Tết Đinh Mùi, Giáng Sinh).",
+        "Chuyển toàn bộ uniform màu của AGSL RuntimeShader sang float4 khớp setFloatUniform (không cấp phát object thừa mỗi khung hình).",
+        "Bọc an toàn toàn bộ khối vẽ shader GPU kèm cơ chế tự động rơi về nền Gradient mượt mà ngay trong khung hình nếu GPU/driver của thiết bị báo lỗi."
+      ],
+      "notes": "Hotfix v4.8.2: (1) Sửa FestiveAgslShaders.kt đổi 4 uniform màu từ half4 sang float4 và gọi setFloatUniform(r, g, b, 1f) thay vì setColorUniform thiếu layout(color); (2) Thêm shaderFailed + runCatching tự fallback Brush.radialGradient an toàn trên mọi thiết bị Android 13+; (3) Thêm unit test agslShaderUsesFloat4UniformsMatchingSetFloatUniform trong FestiveThemeEngineTest.kt; 122/122 unit test PASS, DEX Release 123 regs (< 235)."
+    },
     {
       "versionCode": 47,
       "versionName": "4.8.1",

@@ -12,7 +12,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -48,13 +50,13 @@ val FestiveDisplayFontFamily: FontFamily by lazy {
 }
 
 // AGSL ambient backdrop shaders (Android 13+ / API 33+). Calm, rich OLED depth strictly behind UI cards.
-private const val FESTIVE_AGSL_SHADER = """
+internal const val FESTIVE_AGSL_SHADER = """
     uniform float2 uResolution;
     uniform float uTime;
-    uniform half4 uBaseColor;
-    uniform half4 uGlowA;
-    uniform half4 uGlowB;
-    uniform half4 uGlowC;
+    uniform float4 uBaseColor;
+    uniform float4 uGlowA;
+    uniform float4 uGlowB;
+    uniform float4 uGlowC;
 
     half4 main(float2 fragCoord) {
         float2 uv = fragCoord / max(uResolution, float2(1.0));
@@ -73,11 +75,11 @@ private const val FESTIVE_AGSL_SHADER = """
         float gB = exp(-dB * 3.0);
         float gC = exp(-dC * 3.6);
 
-        half3 col = uBaseColor.rgb;
+        float3 col = uBaseColor.rgb;
         col = mix(col, col + uGlowA.rgb * 0.28, gA);
         col = mix(col, col + uGlowB.rgb * 0.24, gB);
         col = mix(col, col + uGlowC.rgb * 0.14, gC);
-        return half4(col, 1.0);
+        return half4(half3(col), 1.0);
     }
 """
 
@@ -154,6 +156,7 @@ fun FestiveBackdropLayer(
             null
         }
     }
+    var shaderFailed by remember(festiveTheme) { mutableStateOf(false) }
 
     val bokehDots = remember(festiveTheme, isTv) {
         val rnd = Random(festiveTheme.id.hashCode())
@@ -177,15 +180,22 @@ fun FestiveBackdropLayer(
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null && isDark) {
-            shader.setFloatUniform("uResolution", w, h)
-            shader.setFloatUniform("uTime", timeSec)
-            shader.setColorUniform("uBaseColor", android.graphics.Color.valueOf(colors.background950.red, colors.background950.green, colors.background950.blue, 1f))
-            shader.setColorUniform("uGlowA", android.graphics.Color.valueOf(glowA.red, glowA.green, glowA.blue, 1f))
-            shader.setColorUniform("uGlowB", android.graphics.Color.valueOf(glowB.red, glowB.green, glowB.blue, 1f))
-            shader.setColorUniform("uGlowC", android.graphics.Color.valueOf(glowC.red, glowC.green, glowC.blue, 1f))
-            drawRect(brush = ShaderBrush(shader), size = size)
+        val drewAgsl = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null && !shaderFailed && isDark) {
+            runCatching {
+                shader.setFloatUniform("uResolution", w, h)
+                shader.setFloatUniform("uTime", timeSec)
+                shader.setFloatUniform("uBaseColor", colors.background950.red, colors.background950.green, colors.background950.blue, 1f)
+                shader.setFloatUniform("uGlowA", glowA.red, glowA.green, glowA.blue, 1f)
+                shader.setFloatUniform("uGlowB", glowB.red, glowB.green, glowB.blue, 1f)
+                shader.setFloatUniform("uGlowC", glowC.red, glowC.green, glowC.blue, 1f)
+                drawRect(brush = ShaderBrush(shader), size = size)
+            }.onFailure {
+                shaderFailed = true
+            }.isSuccess
         } else {
+            false
+        }
+        if (!drewAgsl) {
             drawRect(color = colors.background950, size = size)
             drawCircle(
                 brush = Brush.radialGradient(

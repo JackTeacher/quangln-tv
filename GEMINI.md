@@ -10,13 +10,15 @@
 - **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
 - **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
 - **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
-- **Phiên bản đã phát hành trên GitHub**: **`v4.8.1`** (`versionCode = 47`, ngày `2026-12-30`).
-- **Thông số phát hành `v4.8.1`**:
-  - **APK Release**: Mobile **`42.69 MB`** (`44,765,639` bytes), TV **`41.91 MB`** (`43,942,638` bytes).
-  - **Cổng thanh ghi DEX (`< 235` regs, `0` vi phạm trên cả 4 APK)**: Release Mobile **`123` regs** (`7,648` methods), Release TV **`123` regs** (`7,621` methods), Debug Mobile **`199` regs** (`23,866` methods), Debug TV **`209` regs** (`18,744` methods).
-  - **Unit Test**: **`121/121` PASS** (`FestiveThemeEngineTest: 5`, `VodTasteAndFilterTest: 11`, `ChannelSourceManagerTest: 7`, `PlaybackAndDubbingFixTest: 12`, `ChannelsSeedIntegrityTest: 1`, `ArchitectureHealthTest: 4`, `SmartUpdateCheckerTest: 4`, `Stage1And2FeaturesTest: 6`, `ExpandedZeroApiVietsubTest: 21`, `Stage2AiVietsubTest: 7`, `ZeroApiVietsubMathTest: 12`, `DirectSourcesAdapterTest: 26`, `StremioAndPlaybackFixTest: 5`).
+- **Phiên bản đã phát hành trên GitHub**: **`v4.8.2`** (`versionCode = 48`, ngày `2026-12-30`).
+- **Thông số phát hành `v4.8.2`**:
+  - **APK Release**: Mobile **`42.69 MB`** (`44,765,939` bytes), TV **`41.91 MB`** (`43,943,282` bytes).
+  - **Cổng thanh ghi DEX (`< 235` regs, `0` vi phạm trên cả 4 APK)**: Release Mobile **`123` regs** (`7,648` methods), Release TV **`123` regs** (`7,621` methods), Debug Mobile **`199` regs** (`23,868` methods), Debug TV **`209` regs** (`18,746` methods).
+  - **Unit Test**: **`122/122` PASS** (`FestiveThemeEngineTest: 6`, `VodTasteAndFilterTest: 11`, `ChannelSourceManagerTest: 7`, `PlaybackAndDubbingFixTest: 12`, `ChannelsSeedIntegrityTest: 1`, `ArchitectureHealthTest: 4`, `SmartUpdateCheckerTest: 4`, `Stage1And2FeaturesTest: 6`, `ExpandedZeroApiVietsubTest: 21`, `Stage2AiVietsubTest: 7`, `ZeroApiVietsubMathTest: 12`, `DirectSourcesAdapterTest: 26`, `StremioAndPlaybackFixTest: 5`).
   - **Cloud Sync Backend (100% Free Tier)**: Cloudflare Worker `quangln-tv-sync` **`v1.1.0`** (`https://quangln-tv-sync.quangln1502.workers.dev` — `google: true`, `phone: true`, `email: true`) + D1 `quangln-tv-sync-db` (`323fbb81-7c86-40e5-aef7-e92fb2ce1225`).
-- **Thay đổi trong `v4.8.1` (đã phát hành trên GitHub)**:
+- **Thay đổi trong `v4.8.2` (đã phát hành trên GitHub)**:
+  1. **Hotfix crash Android 13+ AGSL `RuntimeShader` (`FestiveAgslShaders.kt`, `FestiveThemeEngineTest.kt`)**: đổi 4 uniform màu từ `half4` sang `float4` và dùng `setFloatUniform(r, g, b, 1f)` (khắc phục `IllegalArgumentException: attempting to set a color uniform using the non-color specific APIs: uBaseColor`), thêm cờ `shaderFailed` + `runCatching` tự fallback Gradient mượt nếu GPU/driver báo lỗi, thêm unit test khóa hợp đồng `float4`.
+- **Thay đổi trong `v4.8.1` (trước đó)**:
   1. **Tổ hợp 6 thư viện & asset chuyên sâu cho 3 giao diện Lễ hội 2027 (`build.gradle.kts`, `proguard-rules.pro`, `FestiveAgslShaders.kt`, `FestiveVisualComponents.kt`, `BrandSplashOverlay.kt`)**: 3 artwork độc quyền `960×420` JPEG (`157.3 KB` tổng trong `drawable-nodpi/`), `lottie-compose:6.6.7` + 3 Bodymovin JSON (`res/raw/`), `konfetti-compose:2.0.5` (hạt vật lý 3D + Haptics), `dev.chrisbanes.haze:haze:1.1.1` (kính mờ thực cho thanh nổi 5 tab Mobile), Android 13+ AGSL `RuntimeShader` (fallback Gradient + bokeh API 26–32), và Google Fonts `Playfair Display` (`font_certs.xml` từ `androidx`).
   2. **Khắc phục 6 lỗi hiển thị từ ảnh thực tế `v4.8.0` (`MobileHomeScreen.kt`, `MobileHomeComponents.kt`, `MobileRootScreen.kt`, `TvHomeOverlay.kt`, `ChannelModels.kt`, `FestiveThemeEngine.kt`)**: `FestiveTopCanopy` nằm dưới `statusBarsPadding()`; badge header gọn (`2027` / `Đinh Mùi` / `Noel`, `<= 10` ký tự); thẻ `FestiveEditorialStageCard` có đồng hồ đếm ngược 4 ô `NGÀY : GIỜ : PHÚT : GIÂY` + nút `Đổi` tách riêng + `FestiveTetLuckyEnvelopeDialog` (6 lời chúc); phân lớp Z-index `FestiveBackdropLayer` sau thẻ (nền `MobileHomeScreen` trong suốt khi bật lễ hội); đồng bộ màu `HomeAnimatedWeatherRibbon` theo từng mùa lễ.
 - **Thay đổi trong `v4.8.0` (trước đó)**:
