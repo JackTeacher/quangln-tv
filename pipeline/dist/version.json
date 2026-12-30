@@ -1,13 +1,26 @@
 {
-  "versionCode": 48,
-  "versionName": "4.8.2",
+  "versionCode": 49,
+  "versionName": "4.8.3",
   "releasedAt": "2026-12-30",
-  "mobileSizeBytes": 44765939,
-  "tvSizeBytes": 43943282,
-  "releaseNotes": "• v4.8.2 (Bản vá khẩn sửa lỗi văng ứng dụng trên Android 13+ khi bật giao diện Lễ hội 2027): Khắc phục lỗi IllegalArgumentException (uBaseColor) trong AGSL RuntimeShader bằng uniform float4 khớp setFloatUniform và bổ sung cơ chế tự rơi về nền Gradient mượt mà nếu GPU/driver báo lỗi.",
+  "mobileSizeBytes": 44765775,
+  "tvSizeBytes": 43943746,
+  "releaseNotes": "• v4.8.3 (Cải tiến màn khôi phục lỗi chống vòng lặp khởi động trên Mobile & Android TV): Tự nhận diện lỗi đồ họa/hiệu ứng lễ hội để bỏ qua tức thì ngay khung hình đầu và tắt giao diện lễ hội khi bấm Xóa lỗi & Vào lại; bổ sung nút Chế độ an toàn (Tắt lễ hội & GPU) và căn gọn lại các nút trên điện thoại.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 49,
+      "versionName": "4.8.3",
+      "date": "2026-12-30",
+      "title": "Khôi phục lỗi thông minh & Chế độ an toàn (Mobile & Android TV)",
+      "category": "fix",
+      "highlights": [
+        "Phá vòng lặp màn lỗi khi khởi động: khi bấm Xóa lỗi & Vào lại hoặc Sao chép mà phát hiện stack trace liên quan tới hiệu ứng đồ họa/lễ hội (RuntimeShader, Festive, Haze, Lottie, Konfetti, GoogleFont...), app tự bỏ qua tức thì trong cùng khung hình và đặt lại giao diện lễ hội về Mặc định.",
+        "Bổ sung nút Chế độ an toàn (Tắt lễ hội & GPU) trên cả Mobile và Android TV (hỗ trợ D-Pad), giúp tắt cả giao diện lễ hội lẫn GPU Upscale trước khi vào lại ứng dụng.",
+        "Căn chỉnh gọn lại hàng nút Xóa lỗi & Vào lại và Sao chép trên màn hình điện thoại thành 1 dòng rõ ràng, hết bị rớt dòng."
+      ],
+      "notes": "Cải tiến v4.8.3: (1) Thêm FestiveThemeResolver.isVisualEffectCrashTrace (FestiveThemeEngine.kt) nhận diện lỗi đồ họa/lễ hội; (2) Cập nhật màn khôi phục lỗi trên Mobile & TV MainActivity.kt (safeModeBypassFestive đồng bộ khung hình đầu, tự reset FestiveTheme.NONE khi bấm Xóa lỗi & Vào lại / Sao chép, thêm nút Chế độ an toàn tắt lễ hội & GPU Upscale, sửa nút Mobile 1 dòng gọn); (3) Thêm unit test trong FestiveThemeEngineTest.kt; 123/123 unit test PASS, DEX Release 123 regs (< 235)."
+    },
     {
       "versionCode": 48,
       "versionName": "4.8.2",

@@ -52,8 +52,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.FestiveThemeResolver
 import com.quangln.tv.core.data.ThemeMode
+import com.quangln.tv.core.data.UpscaleMode
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.mobile.MobileRootScreen
 import com.quangln.tv.ui.shared.BrandSplashOverlay
@@ -97,6 +99,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var crashText by remember { mutableStateOf(previousCrash) }
+            var safeModeBypassFestive by remember { mutableStateOf(false) }
             val trace = crashText
 
             if (trace != null) {
@@ -136,23 +139,59 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 Spacer(Modifier.height(16.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            if (FestiveThemeResolver.isVisualEffectCrashTrace(trace)) {
+                                                safeModeBypassFestive = true
+                                                viewModel.setFestiveTheme(FestiveTheme.NONE)
+                                            }
+                                            QuanglnApp.clearLastCrash(this@MainActivity)
+                                            crashText = null
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Xóa lỗi & Vào lại", maxLines = 1, softWrap = false, fontSize = 12.5.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            runCatching {
+                                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("crash_log", trace))
+                                            }
+                                            if (FestiveThemeResolver.isVisualEffectCrashTrace(trace)) {
+                                                safeModeBypassFestive = true
+                                                viewModel.setFestiveTheme(FestiveTheme.NONE)
+                                            }
+                                            QuanglnApp.clearLastCrash(this@MainActivity)
+                                            crashText = null
+                                        },
+                                        modifier = Modifier.weight(0.75f)
+                                    ) {
+                                        Text("Sao chép", color = colors.accent, maxLines = 1, softWrap = false, fontSize = 12.5.sp)
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        safeModeBypassFestive = true
+                                        viewModel.setFestiveTheme(FestiveTheme.NONE)
+                                        viewModel.setUpscaleMode(UpscaleMode.OFF)
                                         QuanglnApp.clearLastCrash(this@MainActivity)
                                         crashText = null
-                                    }) {
-                                        Text("Xóa lỗi & Vào lại")
-                                    }
-                                    OutlinedButton(onClick = {
-                                        runCatching {
-                                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("crash_log", trace))
-                                        }
-                                        QuanglnApp.clearLastCrash(this@MainActivity)
-                                        crashText = null
-                                    }) {
-                                        Text("Sao chép & Vào lại", color = colors.accent)
-                                    }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Chế độ an toàn (Tắt lễ hội & GPU)",
+                                        color = colors.warning,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
                         }
@@ -184,8 +223,8 @@ class MainActivity : ComponentActivity() {
                     applySystemBarAppearance(isDark = isDark, immersive = isImmersiveState)
                 }
 
-                val resolvedFestive = remember(settings.festiveTheme) {
-                    FestiveThemeResolver.resolveToday(settings.festiveTheme)
+                val resolvedFestive = remember(settings.festiveTheme, safeModeBypassFestive) {
+                    if (safeModeBypassFestive) FestiveTheme.NONE else FestiveThemeResolver.resolveToday(settings.festiveTheme)
                 }
                 QuanglnTvTheme(
                     accentTheme = settings.accentTheme,

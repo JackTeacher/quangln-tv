@@ -10,13 +10,15 @@
 - **Nền tảng**: 2 flavor **Android Mobile / Tablet** (`src/mobile`) và **Android TV / TV Box** (`src/tv`) dùng chung lõi (`src/main`).
 - **Workspace**: `D:\APP MOBILE\QUANGLN TV\` (Gradle root: `D:\APP MOBILE\QUANGLN TV\android-app\`).
 - **GitHub**: `https://github.com/JackTeacher/quangln-tv` (OTA qua GitHub Pages + GitHub Actions build Release APKs).
-- **Phiên bản đã phát hành trên GitHub**: **`v4.8.2`** (`versionCode = 48`, ngày `2026-12-30`).
-- **Thông số phát hành `v4.8.2`**:
-  - **APK Release**: Mobile **`42.69 MB`** (`44,765,939` bytes), TV **`41.91 MB`** (`43,943,282` bytes).
-  - **Cổng thanh ghi DEX (`< 235` regs, `0` vi phạm trên cả 4 APK)**: Release Mobile **`123` regs** (`7,648` methods), Release TV **`123` regs** (`7,621` methods), Debug Mobile **`199` regs** (`23,868` methods), Debug TV **`209` regs** (`18,746` methods).
-  - **Unit Test**: **`122/122` PASS** (`FestiveThemeEngineTest: 6`, `VodTasteAndFilterTest: 11`, `ChannelSourceManagerTest: 7`, `PlaybackAndDubbingFixTest: 12`, `ChannelsSeedIntegrityTest: 1`, `ArchitectureHealthTest: 4`, `SmartUpdateCheckerTest: 4`, `Stage1And2FeaturesTest: 6`, `ExpandedZeroApiVietsubTest: 21`, `Stage2AiVietsubTest: 7`, `ZeroApiVietsubMathTest: 12`, `DirectSourcesAdapterTest: 26`, `StremioAndPlaybackFixTest: 5`).
+- **Phiên bản đã phát hành trên GitHub**: **`v4.8.3`** (`versionCode = 49`, ngày `2026-12-30`).
+- **Thông số phát hành `v4.8.3`**:
+  - **APK Release**: Mobile **`42.69 MB`** (`44,765,775` bytes), TV **`41.91 MB`** (`43,943,746` bytes).
+  - **Cổng thanh ghi DEX (`< 235` regs, `0` vi phạm trên cả 4 APK)**: Release Mobile **`123` regs** (`7,649` methods), Release TV **`123` regs** (`7,622` methods), Debug Mobile **`199` regs** (`23,879` methods), Debug TV **`209` regs** (`18,757` methods).
+  - **Unit Test**: **`123/123` PASS** (`FestiveThemeEngineTest: 7`, `VodTasteAndFilterTest: 11`, `ChannelSourceManagerTest: 7`, `PlaybackAndDubbingFixTest: 12`, `ChannelsSeedIntegrityTest: 1`, `ArchitectureHealthTest: 4`, `SmartUpdateCheckerTest: 4`, `Stage1And2FeaturesTest: 6`, `ExpandedZeroApiVietsubTest: 21`, `Stage2AiVietsubTest: 7`, `ZeroApiVietsubMathTest: 12`, `DirectSourcesAdapterTest: 26`, `StremioAndPlaybackFixTest: 5`).
   - **Cloud Sync Backend (100% Free Tier)**: Cloudflare Worker `quangln-tv-sync` **`v1.1.0`** (`https://quangln-tv-sync.quangln1502.workers.dev` — `google: true`, `phone: true`, `email: true`) + D1 `quangln-tv-sync-db` (`323fbb81-7c86-40e5-aef7-e92fb2ce1225`).
-- **Thay đổi trong `v4.8.2` (đã phát hành trên GitHub)**:
+- **Thay đổi trong `v4.8.3` (đã phát hành trên GitHub)**:
+  1. **Màn khôi phục lỗi thông minh & Chế độ an toàn (`FestiveThemeEngine.kt`, Mobile & TV `MainActivity.kt`, `FestiveThemeEngineTest.kt`)**: thêm `isVisualEffectCrashTrace(trace)` tự bỏ qua ngay khung hình đầu (`safeModeBypassFestive = true`) và đặt lại `FestiveTheme.NONE` khi phát hiện lỗi đồ họa/lễ hội (`RuntimeShader`, `Festive`, `Haze`, `Lottie`, `Konfetti`, `ShaderBrush`, `RenderNode`, `GoogleFont`); thêm nút **Chế độ an toàn (Tắt lễ hội & GPU)** (hỗ trợ D-Pad trên TV); căn gọn nút `Xóa lỗi & Vào lại` và `Sao chép` trên Mobile thành 1 dòng.
+- **Thay đổi trong `v4.8.2` (trước đó)**:
   1. **Hotfix crash Android 13+ AGSL `RuntimeShader` (`FestiveAgslShaders.kt`, `FestiveThemeEngineTest.kt`)**: đổi 4 uniform màu từ `half4` sang `float4` và dùng `setFloatUniform(r, g, b, 1f)` (khắc phục `IllegalArgumentException: attempting to set a color uniform using the non-color specific APIs: uBaseColor`), thêm cờ `shaderFailed` + `runCatching` tự fallback Gradient mượt nếu GPU/driver báo lỗi, thêm unit test khóa hợp đồng `float4`.
 - **Thay đổi trong `v4.8.1` (trước đó)**:
   1. **Tổ hợp 6 thư viện & asset chuyên sâu cho 3 giao diện Lễ hội 2027 (`build.gradle.kts`, `proguard-rules.pro`, `FestiveAgslShaders.kt`, `FestiveVisualComponents.kt`, `BrandSplashOverlay.kt`)**: 3 artwork độc quyền `960×420` JPEG (`157.3 KB` tổng trong `drawable-nodpi/`), `lottie-compose:6.6.7` + 3 Bodymovin JSON (`res/raw/`), `konfetti-compose:2.0.5` (hạt vật lý 3D + Haptics), `dev.chrisbanes.haze:haze:1.1.1` (kính mờ thực cho thanh nổi 5 tab Mobile), Android 13+ AGSL `RuntimeShader` (fallback Gradient + bokeh API 26–32), và Google Fonts `Playfair Display` (`font_certs.xml` từ `androidx`).

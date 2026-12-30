@@ -97,4 +97,14 @@ class FestiveThemeEngineTest {
         assertFalse(FESTIVE_AGSL_SHADER.contains("uniform half4 uBaseColor;"))
         assertFalse(FESTIVE_AGSL_SHADER.contains("uniform half4 uGlow"))
     }
+
+    @Test
+    fun isVisualEffectCrashTraceDetectsAgslAndFestiveLibrariesOnly() {
+        val agslTrace = "Thread: main\njava.lang.IllegalArgumentException: attempting to set a color uniform using the non-color specific APIs: uBaseColor\nat android.graphics.RuntimeShader.nativeUpdateUniforms(Native Method)"
+        assertTrue(FestiveThemeResolver.isVisualEffectCrashTrace(agslTrace))
+        assertTrue(FestiveThemeResolver.isVisualEffectCrashTrace("com.airbnb.lottie.LottieAnimationKt"))
+        assertTrue(FestiveThemeResolver.isVisualEffectCrashTrace("dev.chrisbanes.haze.HazeChildNode"))
+        assertFalse(FestiveThemeResolver.isVisualEffectCrashTrace("java.net.SocketTimeoutException: failed to connect"))
+        assertFalse(FestiveThemeResolver.isVisualEffectCrashTrace(null))
+    }
 }

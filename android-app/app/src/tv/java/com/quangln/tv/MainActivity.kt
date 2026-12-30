@@ -53,7 +53,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.quangln.tv.core.data.FestiveTheme
 import com.quangln.tv.core.data.FestiveThemeResolver
+import com.quangln.tv.core.data.UpscaleMode
 import com.quangln.tv.core.vod.VodViewModel
 import com.quangln.tv.ui.shared.BrandSplashOverlay
 import com.quangln.tv.ui.shared.QuanglnViewModel
@@ -129,6 +131,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var crashText by remember { mutableStateOf(previousCrash) }
+            var safeModeBypassFestive by remember { mutableStateOf(false) }
             val trace = crashText
 
             LaunchedEffect(Unit) {
@@ -179,6 +182,10 @@ class MainActivity : ComponentActivity() {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Button(
                                         onClick = {
+                                            if (FestiveThemeResolver.isVisualEffectCrashTrace(trace)) {
+                                                safeModeBypassFestive = true
+                                                viewModel.setFestiveTheme(FestiveTheme.NONE)
+                                            }
                                             QuanglnApp.clearLastCrash(this@MainActivity)
                                             crashText = null
                                         },
@@ -191,11 +198,31 @@ class MainActivity : ComponentActivity() {
                                             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             cm?.setPrimaryClip(ClipData.newPlainText("crash_log", trace))
                                         }
+                                        if (FestiveThemeResolver.isVisualEffectCrashTrace(trace)) {
+                                            safeModeBypassFestive = true
+                                            viewModel.setFestiveTheme(FestiveTheme.NONE)
+                                        }
                                         QuanglnApp.clearLastCrash(this@MainActivity)
                                         crashText = null
                                     }) {
                                         Text("Sao chép nhật ký & Vào lại", color = colors.accent)
                                     }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        safeModeBypassFestive = true
+                                        viewModel.setFestiveTheme(FestiveTheme.NONE)
+                                        viewModel.setUpscaleMode(UpscaleMode.OFF)
+                                        QuanglnApp.clearLastCrash(this@MainActivity)
+                                        crashText = null
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Vào chế độ an toàn (Tắt hiệu ứng lễ hội & GPU)",
+                                        color = colors.warning
+                                    )
                                 }
                             }
                         }
@@ -205,8 +232,8 @@ class MainActivity : ComponentActivity() {
                 val settings by viewModel.settings.collectAsStateWithLifecycle()
                 val showLaunchSplash by viewModel.showLaunchSplash.collectAsStateWithLifecycle()
 
-                val resolvedFestive = remember(settings.festiveTheme) {
-                    FestiveThemeResolver.resolveToday(settings.festiveTheme)
+                val resolvedFestive = remember(settings.festiveTheme, safeModeBypassFestive) {
+                    if (safeModeBypassFestive) FestiveTheme.NONE else FestiveThemeResolver.resolveToday(settings.festiveTheme)
                 }
                 QuanglnTvTheme(
                     accentTheme = settings.accentTheme,

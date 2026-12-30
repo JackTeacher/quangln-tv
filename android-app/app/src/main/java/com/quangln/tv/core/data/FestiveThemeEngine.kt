@@ -104,6 +104,24 @@ object FestiveThemeResolver {
         else -> ""
     }
 
+    private val VISUAL_EFFECT_CRASH_MARKERS = listOf(
+        "RuntimeShader",
+        "Festive",
+        "Haze",
+        "Lottie",
+        "Konfetti",
+        "ShaderBrush",
+        "RenderNode",
+        "GoogleFont"
+    )
+
+    fun isVisualEffectCrashTrace(trace: String?): Boolean {
+        if (trace.isNullOrBlank()) return false
+        return VISUAL_EFFECT_CRASH_MARKERS.any { marker ->
+            trace.contains(marker, ignoreCase = true)
+        }
+    }
+
     fun resolve(
         selected: FestiveTheme,
         solarDay: Int,
