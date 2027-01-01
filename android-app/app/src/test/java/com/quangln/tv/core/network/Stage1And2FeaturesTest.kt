@@ -1,6 +1,13 @@
 package com.quangln.tv.core.network
 
+import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.CompanionSyncPayload
+import com.quangln.tv.core.data.CustomChannelSource
+import com.quangln.tv.core.data.FootballRepository
+import com.quangln.tv.core.data.StreamSource
 import com.quangln.tv.core.data.UserProfile
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import com.quangln.tv.core.vod.CustomVodProtocol
 import com.quangln.tv.core.vod.VodApiSource
 import com.quangln.tv.core.vod.VodEpisode
@@ -218,5 +225,161 @@ class Stage1And2FeaturesTest {
         )
         assertEquals(1, fallbackMerged.size)
         assertFalse(fallbackDeleted.contains("p_kid"))
+    }
+
+    @Test
+    fun cloudMergeCustomChannelDeletePreventsResurrectionAndClearsLastItem() {
+        val ch1 = Channel(id = "custom_1", name = "Kênh lẻ 1", streams = listOf(StreamSource(url = "https://ex/1.m3u8")))
+        val ch2 = Channel(id = "custom_2", name = "Kênh lẻ 2", streams = listOf(StreamSource(url = "https://ex/2.m3u8")))
+
+        // Local deleted custom_1, remote still has both
+        val (merged, deleted) = CloudSyncMergeUtils.mergeCustomChannels(
+            localChannels = listOf(ch2),
+            localDeletedChannelIds = setOf("custom_1"),
+            remoteChannels = listOf(ch1, ch2),
+            remoteDeletedChannelIds = emptySet(),
+            deletedSourceIds = emptySet()
+        )
+        assertEquals(listOf("custom_2"), merged.map { it.id })
+        assertTrue("custom_1" in deleted)
+
+        // Local deleted last remaining channel (custom_2)
+        val (emptyMerged, emptyDeleted) = CloudSyncMergeUtils.mergeCustomChannels(
+            localChannels = emptyList(),
+            localDeletedChannelIds = setOf("custom_1", "custom_2"),
+            remoteChannels = listOf(ch2),
+            remoteDeletedChannelIds = emptySet(),
+            deletedSourceIds = emptySet()
+        )
+        assertTrue(emptyMerged.isEmpty())
+        assertEquals(setOf("custom_1", "custom_2"), emptyDeleted)
+
+        // Device B receives remote tombstone and drops local ch1
+        val (deviceBMerged, deviceBDeleted) = CloudSyncMergeUtils.mergeCustomChannels(
+            localChannels = listOf(ch1, ch2),
+            localDeletedChannelIds = emptySet(),
+            remoteChannels = listOf(ch2),
+            remoteDeletedChannelIds = setOf("custom_1"),
+            deletedSourceIds = emptySet()
+        )
+        assertEquals(listOf("custom_2"), deviceBMerged.map { it.id })
+        assertTrue("custom_1" in deviceBDeleted)
+    }
+
+    @Test
+    fun cloudMergeDeletedSourceRemovesSourceAndAllItsChannels() {
+        val deletedSrcId = "csrc_1111222233334444"
+        val keptSrcId = "csrc_9999888877776666"
+        val srcDeleted = CustomChannelSource(id = deletedSrcId, name = "Nguồn đã xóa", updatedAtMs = 100L)
+        val srcKept = CustomChannelSource(id = keptSrcId, name = "Nguồn giữ lại", updatedAtMs = 200L)
+
+        val chFromDeletedBySourceId = Channel(id = "ch_del_1", name = "Del 1", sourceId = deletedSrcId)
+        val chFromDeletedByPrefix = Channel(id = "${deletedSrcId.take(16)}_ch2", name = "Del 2", sourceId = "")
+        val chFromKept = Channel(id = "ch_keep_1", name = "Keep 1", sourceId = keptSrcId)
+        val chStandalone = Channel(id = "custom_single", name = "Single", sourceId = "")
+
+        val (mergedSources, deletedSources) = CloudSyncMergeUtils.mergeCustomChannelSources(
+            localSources = listOf(srcKept),
+            localDeletedSourceIds = setOf(deletedSrcId),
+            remoteSources = listOf(srcDeleted, srcKept),
+            remoteDeletedSourceIds = emptySet()
+        )
+        assertEquals(listOf(keptSrcId), mergedSources.map { it.id })
+        assertEquals(setOf(deletedSrcId), deletedSources)
+
+        val (mergedChannels, _) = CloudSyncMergeUtils.mergeCustomChannels(
+            localChannels = listOf(chFromKept, chStandalone),
+            localDeletedChannelIds = emptySet(),
+            remoteChannels = listOf(chFromDeletedBySourceId, chFromDeletedByPrefix, chFromKept, chStandalone),
+            remoteDeletedChannelIds = emptySet(),
+            deletedSourceIds = deletedSources
+        )
+        assertEquals(setOf("ch_keep_1", "custom_single"), mergedChannels.map { it.id }.toSet())
+
+        // Deleting last source leaves empty source list and removes its channels
+        val (noSources, allDeletedSrc) = CloudSyncMergeUtils.mergeCustomChannelSources(
+            localSources = emptyList(),
+            localDeletedSourceIds = setOf(keptSrcId),
+            remoteSources = listOf(srcKept),
+            remoteDeletedSourceIds = setOf(deletedSrcId)
+        )
+        assertTrue(noSources.isEmpty())
+        assertEquals(setOf(deletedSrcId, keptSrcId), allDeletedSrc)
+
+        // Device B receiving remote deleted source removes local source + its channels
+        val (devBSources, devBDeletedSrc) = CloudSyncMergeUtils.mergeCustomChannelSources(
+            localSources = listOf(srcDeleted, srcKept),
+            localDeletedSourceIds = emptySet(),
+            remoteSources = listOf(srcKept),
+            remoteDeletedSourceIds = setOf(deletedSrcId)
+        )
+        assertEquals(listOf(keptSrcId), devBSources.map { it.id })
+        val (devBChannels, _) = CloudSyncMergeUtils.mergeCustomChannels(
+            localChannels = listOf(chFromDeletedBySourceId, chFromDeletedByPrefix, chFromKept, chStandalone),
+            localDeletedChannelIds = emptySet(),
+            remoteChannels = listOf(chFromKept, chStandalone),
+            remoteDeletedChannelIds = emptySet(),
+            deletedSourceIds = devBDeletedSrc
+        )
+        assertEquals(setOf("ch_keep_1", "custom_single"), devBChannels.map { it.id }.toSet())
+    }
+
+    @Test
+    fun cloudMergeReAddedChannelOrSourceSurvivesWhenTombstoneCleared() {
+        val ch = Channel(id = "custom_readd", name = "Re-added")
+        val src = CustomChannelSource(id = "csrc_readd", name = "Re-added Source", updatedAtMs = 500L)
+
+        // Tombstone cleared locally upon re-add, remote also does not carry tombstone
+        val (mergedSrc, deletedSrc) = CloudSyncMergeUtils.mergeCustomChannelSources(
+            localSources = listOf(src),
+            localDeletedSourceIds = emptySet(),
+            remoteSources = emptyList(),
+            remoteDeletedSourceIds = emptySet()
+        )
+        assertEquals(listOf("csrc_readd"), mergedSrc.map { it.id })
+        assertTrue(deletedSrc.isEmpty())
+
+        val (mergedCh, deletedCh) = CloudSyncMergeUtils.mergeCustomChannels(
+            localChannels = listOf(ch),
+            localDeletedChannelIds = emptySet(),
+            remoteChannels = emptyList(),
+            remoteDeletedChannelIds = emptySet(),
+            deletedSourceIds = deletedSrc
+        )
+        assertEquals(listOf("custom_readd"), mergedCh.map { it.id })
+        assertTrue(deletedCh.isEmpty())
+    }
+
+    @Test
+    fun companionSyncPayloadTombstoneJsonBackwardCompatible() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val payload = CompanionSyncPayload(
+            favoriteIds = listOf("vtv1"),
+            deletedCustomChannelIds = listOf("custom_1"),
+            deletedCustomChannelSourceIds = listOf("csrc_9")
+        )
+        val encoded = json.encodeToString(payload)
+        val decoded = json.decodeFromString<CompanionSyncPayload>(encoded)
+        assertEquals(listOf("custom_1"), decoded.deletedCustomChannelIds)
+        assertEquals(listOf("csrc_9"), decoded.deletedCustomChannelSourceIds)
+
+        val legacyJson = """{"favoriteIds":["vtv1"],"customChannels":[]}"""
+        val legacyDecoded = json.decodeFromString<CompanionSyncPayload>(legacyJson)
+        assertTrue(legacyDecoded.deletedCustomChannelIds.isEmpty())
+        assertTrue(legacyDecoded.deletedCustomChannelSourceIds.isEmpty())
+    }
+
+    @Test
+    fun footballLeaguesProvideOfficialEspnLogosAndSlugLookup() {
+        val leagues = FootballRepository.supportedLeagues
+        assertEquals(16, leagues.size)
+        val nonLive = leagues.filterNot { it.slug == "live" }
+        assertEquals(15, nonLive.size)
+        nonLive.forEach { lg ->
+            assertTrue("Missing logoUrl for ${lg.slug}", lg.logoUrl.startsWith("https://a.espncdn.com/i/leaguelogos/soccer/500/"))
+            assertTrue("Missing darkLogoUrl for ${lg.slug}", lg.darkLogoUrl.startsWith("https://a.espncdn.com/i/leaguelogos/soccer/500-dark/"))
+        }
+        assertEquals("EPL", FootballRepository.findLeagueBySlug("eng.1")?.badge)
+        assertTrue(FootballRepository.findLeagueBySlug("uefa.champions")?.logoUrl?.endsWith("/2.png") == true)
     }
 }

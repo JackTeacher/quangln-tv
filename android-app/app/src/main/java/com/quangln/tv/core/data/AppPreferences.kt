@@ -77,6 +77,8 @@ data class UserSettings(
     val secureDnsMode: SecureDnsMode = SecureDnsMode.OFF,
     val cloudSyncConfig: CloudSyncStateConfig = CloudSyncStateConfig(),
     val deletedProfileIds: Set<String> = emptySet(),
+    val deletedCustomChannelIds: Set<String> = emptySet(),
+    val deletedCustomChannelSourceIds: Set<String> = emptySet(),
     val lockedProfileId: String = ""
 ) {
     companion object {
@@ -208,6 +210,8 @@ class AppPreferences(private val context: Context) {
         val SECURE_DNS_MODE = stringPreferencesKey("secure_dns_mode")
         val CLOUD_SYNC_CONFIG_JSON = stringPreferencesKey("cloud_sync_config_json")
         val DELETED_PROFILE_IDS = stringSetPreferencesKey("deleted_profile_ids")
+        val DELETED_CUSTOM_CHANNEL_IDS = stringSetPreferencesKey("deleted_custom_channel_ids")
+        val DELETED_CUSTOM_CHANNEL_SOURCE_IDS = stringSetPreferencesKey("deleted_custom_channel_source_ids")
         val LOCKED_PROFILE_ID = stringPreferencesKey("locked_profile_id")
     }
 
@@ -302,6 +306,8 @@ class AppPreferences(private val context: Context) {
                         runCatching { json.decodeFromString<CloudSyncStateConfig>(raw) }.getOrNull()
                     } ?: CloudSyncStateConfig(),
                     deletedProfileIds = prefs[Keys.DELETED_PROFILE_IDS] ?: emptySet(),
+                    deletedCustomChannelIds = prefs[Keys.DELETED_CUSTOM_CHANNEL_IDS] ?: emptySet(),
+                    deletedCustomChannelSourceIds = prefs[Keys.DELETED_CUSTOM_CHANNEL_SOURCE_IDS] ?: emptySet(),
                     lockedProfileId = prefs[Keys.LOCKED_PROFILE_ID].orEmpty()
                 )
             }.getOrElse { UserSettings() }
@@ -377,12 +383,42 @@ class AppPreferences(private val context: Context) {
         }
     }
 
+    private fun normalizeTombstones(ids: Collection<String>, maxCount: Int): Set<String> {
+        val cleaned = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        return if (cleaned.size > maxCount) cleaned.takeLast(maxCount).toSet() else cleaned.toSet()
+    }
+
     suspend fun deleteCustomChannelsAndCleanup(remainingChannels: List<Channel>, removedIds: Set<String>) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(remainingChannels)
-            if (removedIds.isNotEmpty()) {
+            val cleanedRemoved = removedIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            if (cleanedRemoved.isNotEmpty()) {
                 val currentLocked = prefs[Keys.LOCKED_CHANNELS] ?: emptySet()
-                prefs[Keys.LOCKED_CHANNELS] = currentLocked - removedIds
+                prefs[Keys.LOCKED_CHANNELS] = currentLocked - cleanedRemoved
+                val currentDeleted = prefs[Keys.DELETED_CUSTOM_CHANNEL_IDS] ?: emptySet()
+                prefs[Keys.DELETED_CUSTOM_CHANNEL_IDS] = normalizeTombstones(currentDeleted + cleanedRemoved, 1000)
+            }
+        }
+    }
+
+    suspend fun deleteCustomChannelSourceAndCleanup(
+        remainingChannels: List<Channel>,
+        remainingSources: List<CustomChannelSource>,
+        removedSourceId: String,
+        removedChannelIds: Set<String>
+    ) {
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(remainingChannels)
+            prefs[Keys.CUSTOM_CHANNEL_SOURCES] = json.encodeToString(remainingSources)
+            val cleanedRemovedChannels = removedChannelIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            if (cleanedRemovedChannels.isNotEmpty()) {
+                val currentLocked = prefs[Keys.LOCKED_CHANNELS] ?: emptySet()
+                prefs[Keys.LOCKED_CHANNELS] = currentLocked - cleanedRemovedChannels
+            }
+            val cleanSourceId = removedSourceId.trim()
+            if (cleanSourceId.isNotEmpty()) {
+                val currentDeletedSources = prefs[Keys.DELETED_CUSTOM_CHANNEL_SOURCE_IDS] ?: emptySet()
+                prefs[Keys.DELETED_CUSTOM_CHANNEL_SOURCE_IDS] = normalizeTombstones(currentDeletedSources + cleanSourceId, 200)
             }
         }
     }
@@ -405,9 +441,17 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    suspend fun saveCustomChannels(channels: List<Channel>) {
+    suspend fun saveCustomChannels(
+        channels: List<Channel>,
+        restoredChannelIds: Set<String> = emptySet()
+    ) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(channels)
+            val restored = restoredChannelIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            if (restored.isNotEmpty()) {
+                val currentDeleted = prefs[Keys.DELETED_CUSTOM_CHANNEL_IDS] ?: emptySet()
+                prefs[Keys.DELETED_CUSTOM_CHANNEL_IDS] = currentDeleted - restored
+            }
         }
     }
 
@@ -417,10 +461,45 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    suspend fun saveCustomChannelsAndSources(channels: List<Channel>, sources: List<CustomChannelSource>) {
+    suspend fun saveCustomChannelsAndSources(
+        channels: List<Channel>,
+        sources: List<CustomChannelSource>,
+        restoredChannelIds: Set<String> = emptySet(),
+        restoredSourceIds: Set<String> = emptySet()
+    ) {
         context.quanglnDataStore.edit { prefs ->
             prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(channels)
             prefs[Keys.CUSTOM_CHANNEL_SOURCES] = json.encodeToString(sources)
+            val restoredCh = restoredChannelIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            if (restoredCh.isNotEmpty()) {
+                val currentDeleted = prefs[Keys.DELETED_CUSTOM_CHANNEL_IDS] ?: emptySet()
+                prefs[Keys.DELETED_CUSTOM_CHANNEL_IDS] = currentDeleted - restoredCh
+            }
+            val restoredSrc = restoredSourceIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            if (restoredSrc.isNotEmpty()) {
+                val currentDeletedSrc = prefs[Keys.DELETED_CUSTOM_CHANNEL_SOURCE_IDS] ?: emptySet()
+                prefs[Keys.DELETED_CUSTOM_CHANNEL_SOURCE_IDS] = currentDeletedSrc - restoredSrc
+            }
+        }
+    }
+
+    suspend fun applyMergedCustomChannelsAndSources(
+        channels: List<Channel>,
+        sources: List<CustomChannelSource>,
+        deletedChannelIds: Set<String>,
+        deletedSourceIds: Set<String>
+    ) {
+        val cleanDeletedCh = normalizeTombstones(deletedChannelIds, 1000)
+        val cleanDeletedSrc = normalizeTombstones(deletedSourceIds, 200)
+        context.quanglnDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_CHANNELS] = json.encodeToString(channels)
+            prefs[Keys.CUSTOM_CHANNEL_SOURCES] = json.encodeToString(sources)
+            prefs[Keys.DELETED_CUSTOM_CHANNEL_IDS] = cleanDeletedCh
+            prefs[Keys.DELETED_CUSTOM_CHANNEL_SOURCE_IDS] = cleanDeletedSrc
+            if (cleanDeletedCh.isNotEmpty()) {
+                val currentLocked = prefs[Keys.LOCKED_CHANNELS] ?: emptySet()
+                prefs[Keys.LOCKED_CHANNELS] = currentLocked - cleanDeletedCh
+            }
         }
     }
 

@@ -1,13 +1,26 @@
 {
-  "versionCode": 49,
-  "versionName": "4.8.3",
-  "releasedAt": "2026-12-30",
-  "mobileSizeBytes": 44765775,
-  "tvSizeBytes": 43943746,
-  "releaseNotes": "• v4.8.3 (Cải tiến màn khôi phục lỗi chống vòng lặp khởi động trên Mobile & Android TV): Tự nhận diện lỗi đồ họa/hiệu ứng lễ hội để bỏ qua tức thì ngay khung hình đầu và tắt giao diện lễ hội khi bấm Xóa lỗi & Vào lại; bổ sung nút Chế độ an toàn (Tắt lễ hội & GPU) và căn gọn lại các nút trên điện thoại.",
+  "versionCode": 50,
+  "versionName": "4.8.4",
+  "releasedAt": "2027-01-01",
+  "mobileSizeBytes": 44775071,
+  "tvSizeBytes": 43952026,
+  "releaseNotes": "• v4.8.4: Sửa triệt để lỗi đồng bộ đám mây E2EE & LAN hồi sinh kênh lẻ / nguồn kênh đã xoá; thiết kế lại màn khóa Kho Phim VOD P1 (Cinema Vault Spotlight, chỉ hiện gợi ý mật khẩu mặc định trong Cài đặt); bổ sung biểu tượng giải đấu chính thức S1 (15 giải từ ESPN) trên cả Mobile và Android TV.",
   "mobileApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-mobile-release.apk",
   "tvApkUrl": "https://github.com/JackTeacher/quangln-tv/releases/latest/download/app-tv-release.apk",
   "history": [
+    {
+      "versionCode": 50,
+      "versionName": "4.8.4",
+      "date": "2027-01-01",
+      "title": "Vá đồng bộ E2EE xoá kênh/nguồn, Màn khóa VOD P1 & Biểu tượng giải đấu S1",
+      "category": "feature",
+      "highlights": [
+        "Sửa triệt để lỗi đồng bộ đám mây E2EE và đồng bộ LAN làm hiện lại kênh lẻ hoặc nguồn kênh đã xoá sau khi thoát app vào lại (bổ sung dấu vết xoá tombstone bền vững trong DataStore, lưu được danh sách rỗng khi xoá mục cuối và khoá Mutex chống ghi đè khi đồng bộ).",
+        "Thiết kế lại màn nhập mật khẩu Kho Phim VOD (P1 • Cinema Vault Spotlight): nền ánh đèn chiếu rạp phim, vòng khoá quỹ đạo nét đứt, 6 hạt sáng có hiệu ứng rung & phản hồi Haptics khi sai mật khẩu, bàn phím tròn kính mờ kèm chữ ABC/DEF; đã bỏ gợi ý mật khẩu mặc định khỏi màn khóa Mobile & TV (chỉ hiển thị trong Cài đặt).",
+        "Hiển thị biểu tượng giải đấu chính thức (S1 • Đĩa sáng nổi màu chuẩn) cho 15 giải đấu thực trên cả Mobile (dải giải đấu mở rộng 68dp hết cắt chữ, tiêu đề trận tâm điểm, tiêu đề & lối tắt BXH) và Android TV (dải 16 giải D-Pad), tải & cache qua Coil kèm fallback huy hiệu chữ khi mất mạng."
+      ],
+      "notes": "Bản phát hành v4.8.4: (1) Vá lỗi hồi sinh kênh lẻ & nguồn kênh khi đồng bộ E2EE/LAN (ChannelModels.kt, AppPreferences.kt, CloudSyncEngine.kt, QuanglnViewModel.kt, Stage1And2FeaturesTest.kt): thêm deletedCustomChannelIds/deletedCustomChannelSourceIds, CloudSyncMergeUtils.mergeCustomChannelSources/mergeCustomChannels, applyMergedCustomChannelsAndSources (lưu cả danh sách rỗng), cloudSyncMutex + đọc lại DataStore sau pullBlob và xoá tombstone khi thêm/nhập lại; (2) Thiết kế lại MobileVodLockGate sang P1 Cinema Vault Spotlight (MobileVodScreen.kt) và bỏ dòng mặc định 000000 trên màn khóa Mobile & TV (TvVodOverlay.kt), giữ nguyên trong Cài đặt; (3) Thêm logo ESPN 500/500-dark cho 15 giải trong FootballRepository.kt, tạo FootballLeagueEmblem.kt (S1) nối MobileFootballComponents.kt, MobileFootballScreen.kt & TvFootballOverlay.kt; 128/128 unit test PASS, DEX Release 123 regs (< 235), Mobile 42.70 MB, TV 41.92 MB."
+    },
     {
       "versionCode": 49,
       "versionName": "4.8.3",

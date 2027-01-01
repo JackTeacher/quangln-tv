@@ -39,10 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.FootballRepository
+import com.quangln.tv.ui.shared.FootballLeagueEmblemBadge
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 
@@ -113,6 +116,10 @@ fun MobileFootballScreen(
     }
     val liveGroup = remember(filteredMatches) { filteredMatches.filter { it.isLive } }
     val otherGroup = remember(filteredMatches) { filteredMatches.filterNot { it.isLive } }
+    val standingsLeague = remember(selectedLeague) {
+        if (selectedLeague.hasStandings) selectedLeague
+        else FootballRepository.findLeagueBySlug("eng.1") ?: selectedLeague
+    }
 
     Box(
         modifier = Modifier
@@ -312,15 +319,28 @@ fun MobileFootballScreen(
                                         border = BorderStroke(1.dp, colors.borderSubtle),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("Bảng xếp hạng", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text(
-                                                text = if (selectedLeague.hasStandings) selectedLeague.displayName else "Ngoại hạng Anh",
-                                                color = colors.accent,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        ) {
+                                            FootballLeagueEmblemBadge(
+                                                league = standingsLeague,
+                                                outerSize = 28.dp,
+                                                selected = true,
+                                                ringWidth = 1.5.dp
                                             )
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                                                Text("Bảng xếp hạng", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                                Text(
+                                                    text = standingsLeague.displayName,
+                                                    color = colors.accent,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                     Surface(
@@ -350,11 +370,12 @@ fun MobileFootballScreen(
                 MobileFootballTab.STANDINGS -> {
                     item(key = "f7_standings") {
                         FootballStandingsSection(
-                            leagueTitle = if (selectedLeague.hasStandings) selectedLeague.displayName else "Ngoại hạng Anh",
+                            leagueTitle = standingsLeague.displayName,
                             standings = standings,
                             isLoading = isLoading,
                             onRetry = { viewModel.loadFootballLeague(selectedLeague, forceRefresh = true) },
-                            onBackToMatches = { activeTabName = MobileFootballTab.MATCHES.name }
+                            onBackToMatches = { activeTabName = MobileFootballTab.MATCHES.name },
+                            league = standingsLeague
                         )
                     }
                 }

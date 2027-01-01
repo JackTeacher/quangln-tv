@@ -66,15 +66,67 @@ import androidx.tv.material3.Surface as TvSurface
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.FootballLeague
 import com.quangln.tv.core.data.FootballMatch
 import com.quangln.tv.core.data.FootballRepository
 import com.quangln.tv.ui.shared.ChannelLogoBadge
 import com.quangln.tv.ui.shared.ChannelQualityBadge
+import com.quangln.tv.ui.shared.FootballLeagueEmblemBadge
 import com.quangln.tv.ui.shared.QuanglnViewModel
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlinx.coroutines.delay
 
 private enum class TvFootballTab { MATCHES, STANDINGS, CHANNELS }
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvFootballLeaguePill(
+    league: FootballLeague,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalQuanglnColors.current
+    TvSurface(
+        onClick = onClick,
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                BorderStroke(1.dp, if (selected) colors.accent else colors.borderSubtle),
+                shape = RoundedCornerShape(999.dp)
+            ),
+            focusedBorder = Border(
+                BorderStroke(2.5.dp, colors.accent),
+                shape = RoundedCornerShape(999.dp)
+            )
+        ),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) colors.accent else colors.surface900,
+            focusedContainerColor = if (selected) colors.accent else colors.surface800
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FootballLeagueEmblemBadge(
+                league = league,
+                outerSize = 24.dp,
+                selected = selected,
+                ringWidth = 1.5.dp
+            )
+            Text(
+                text = league.displayName,
+                color = if (selected) colors.onAccent else colors.textPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -207,8 +259,8 @@ fun TvFootballOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(FootballRepository.supportedLeagues, key = { it.slug }) { lg ->
-                        TvFocusButton(
-                            label = lg.displayName,
+                        TvFootballLeaguePill(
+                            league = lg,
                             selected = lg.slug == selectedLeague.slug,
                             onClick = { viewModel.loadFootballLeague(lg) }
                         )

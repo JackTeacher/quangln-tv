@@ -377,7 +377,7 @@ fun TvVodOverlay(
             TvPinModal(
                 channelName = "Kho Phim VOD",
                 titleOverride = "Mở khóa Kho Phim VOD",
-                subtitleOverride = "Nhập mật khẩu riêng gồm 6 chữ số (mặc định: 000000)",
+                subtitleOverride = "Nhập mã PIN 6 chữ số để mở khóa Kho Phim",
                 pinLength = 6,
                 accentOverride = vodAccent,
                 autoSubmitOnFull = true,

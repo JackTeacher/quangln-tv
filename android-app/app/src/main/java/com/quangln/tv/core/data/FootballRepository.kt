@@ -19,7 +19,9 @@ data class FootballLeague(
     val slug: String,
     val displayName: String,
     val badge: String,
-    val hasStandings: Boolean = true
+    val hasStandings: Boolean = true,
+    val logoUrl: String = "",
+    val darkLogoUrl: String = ""
 )
 
 data class FootballMatch(
@@ -74,24 +76,49 @@ object FootballRepository {
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
+    private fun espnLeagueLogo(id: Int, dark: Boolean = false): String =
+        if (dark) "https://a.espncdn.com/i/leaguelogos/soccer/500-dark/$id.png"
+        else "https://a.espncdn.com/i/leaguelogos/soccer/500/$id.png"
+
+    private fun leagueWithLogo(
+        slug: String,
+        displayName: String,
+        badge: String,
+        espnId: Int,
+        hasStandings: Boolean = true
+    ): FootballLeague = FootballLeague(
+        slug = slug,
+        displayName = displayName,
+        badge = badge,
+        hasStandings = hasStandings,
+        logoUrl = espnLeagueLogo(espnId, dark = false),
+        darkLogoUrl = espnLeagueLogo(espnId, dark = true)
+    )
+
     val supportedLeagues: List<FootballLeague> = listOf(
         FootballLeague("live", "Hôm nay & Hot", "LIVE", hasStandings = false),
-        FootballLeague("eng.1", "Ngoại hạng Anh", "EPL"),
-        FootballLeague("uefa.champions", "Cúp C1 (UCL)", "UCL"),
-        FootballLeague("esp.1", "La Liga", "ESP"),
-        FootballLeague("ita.1", "Serie A", "ITA"),
-        FootballLeague("ger.1", "Bundesliga", "GER"),
-        FootballLeague("fra.1", "Ligue 1", "FRA"),
-        FootballLeague("uefa.europa", "Cúp C2 (Europa)", "UEL"),
-        FootballLeague("uefa.europa.conf", "Cúp C3", "UECL"),
-        FootballLeague("aff.championship", "ASEAN / Tuyển VN", "VN"),
-        FootballLeague("afc.champions", "AFC C1 Châu Á", "ACL"),
-        FootballLeague("afc.asian.cup", "AFC Asian Cup", "AFC"),
-        FootballLeague("ksa.1", "Saudi Pro League", "KSA"),
-        FootballLeague("usa.1", "MLS (Mỹ)", "MLS"),
-        FootballLeague("eng.fa", "FA Cup", "FA", hasStandings = false),
-        FootballLeague("fifa.world", "World Cup", "WC")
+        leagueWithLogo("eng.1", "Ngoại hạng Anh", "EPL", 23),
+        leagueWithLogo("uefa.champions", "Cúp C1 (UCL)", "UCL", 2),
+        leagueWithLogo("esp.1", "La Liga", "ESP", 15),
+        leagueWithLogo("ita.1", "Serie A", "ITA", 12),
+        leagueWithLogo("ger.1", "Bundesliga", "GER", 10),
+        leagueWithLogo("fra.1", "Ligue 1", "FRA", 9),
+        leagueWithLogo("uefa.europa", "Cúp C2 (Europa)", "UEL", 2310),
+        leagueWithLogo("uefa.europa.conf", "Cúp C3", "UECL", 20296),
+        leagueWithLogo("aff.championship", "ASEAN / Tuyển VN", "VN", 2261),
+        leagueWithLogo("afc.champions", "AFC C1 Châu Á", "ACL", 2200),
+        leagueWithLogo("afc.asian.cup", "AFC Asian Cup", "AFC", 2243),
+        leagueWithLogo("ksa.1", "Saudi Pro League", "KSA", 2488),
+        leagueWithLogo("usa.1", "MLS (Mỹ)", "MLS", 19),
+        leagueWithLogo("eng.fa", "FA Cup", "FA", 40, hasStandings = false),
+        leagueWithLogo("fifa.world", "World Cup", "WC", 4)
     )
+
+    fun findLeagueBySlug(slug: String): FootballLeague? {
+        val clean = slug.trim()
+        if (clean.isEmpty()) return null
+        return supportedLeagues.firstOrNull { it.slug.equals(clean, ignoreCase = true) }
+    }
 
     private val multiLiveSlugs = listOf(
         "eng.1", "uefa.champions", "esp.1", "ita.1", "ger.1", "fra.1", "aff.championship"

@@ -72,6 +72,7 @@ import com.quangln.tv.core.data.FootballRepository
 import com.quangln.tv.core.data.FootballStandingRow
 import com.quangln.tv.ui.shared.ChannelLogoBadge
 import com.quangln.tv.ui.shared.ChannelQualityBadge
+import com.quangln.tv.ui.shared.FootballLeagueEmblemBadge
 import com.quangln.tv.ui.shared.LivePulseDot
 import com.quangln.tv.ui.theme.LocalQuanglnColors
 import kotlin.math.abs
@@ -155,6 +156,34 @@ internal fun footballShortLeagueLabel(league: FootballLeague): String = when (le
     "eng.fa" -> "FA Cup"
     "fifa.world" -> "World Cup"
     else -> league.displayName
+}
+
+@Composable
+private fun FootballHeroLeagueKicker(
+    leagueSlug: String,
+    leagueName: String
+) {
+    val league = remember(leagueSlug) { FootballRepository.findLeagueBySlug(leagueSlug) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FootballLeagueEmblemBadge(
+            league = league,
+            outerSize = 20.dp,
+            selected = true,
+            ringWidth = 1.5.dp
+        )
+        Text(
+            text = "TRẬN CẦU TÂM ĐIỂM • ${leagueName.uppercase()}",
+            color = Color(0xFF6EE7B7),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
@@ -359,15 +388,9 @@ internal fun FootballChampionsNightPoster(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "★ TRẬN CẦU TÂM ĐIỂM • ${heroMatch.leagueName.uppercase()}",
-                            color = Color(0xFF6EE7B7),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.9.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                        FootballHeroLeagueKicker(
+                            leagueSlug = heroMatch.leagueSlug,
+                            leagueName = heroMatch.leagueName
                         )
 
                         Row(
@@ -587,52 +610,28 @@ internal fun FootballLeagueStoryStrip(
     ) {
         items(FootballRepository.supportedLeagues, key = { it.slug }) { league ->
             val selected = league.slug == selectedSlug
-            val ringColors = remember(league.slug) { footballLeagueRingColors(league.slug) }
-            val innerBg = remember(league.slug) { footballLeagueCircleBg(league.slug) }
             val shortLabel = remember(league.slug) { footballShortLeagueLabel(league) }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .width(60.dp)
+                    .width(68.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onSelectLeague(league) }
                     .padding(vertical = 2.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) Brush.linearGradient(ringColors)
-                            else Brush.linearGradient(listOf(colors.borderSubtle, colors.borderSubtle))
-                        )
-                        .padding(2.5.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(47.dp)
-                            .clip(CircleShape)
-                            .background(innerBg)
-                            .border(2.dp, colors.background950, CircleShape)
-                    ) {
-                        Text(
-                            text = league.badge,
-                            color = if (league.slug == "aff.championship") Color(0xFFFEF08A) else Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
+                FootballLeagueEmblemBadge(
+                    league = league,
+                    outerSize = 52.dp,
+                    selected = selected,
+                    ringWidth = if (selected) 2.5.dp else 1.5.dp,
+                    borderBgColor = colors.background950
+                )
                 Text(
                     text = shortLabel,
                     color = if (selected) colors.accent else colors.textSecondary,
-                    fontSize = 10.5.sp,
+                    fontSize = 10.sp,
                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -926,7 +925,8 @@ internal fun FootballStandingsSection(
     standings: List<FootballStandingRow>,
     isLoading: Boolean,
     onRetry: () -> Unit,
-    onBackToMatches: () -> Unit
+    onBackToMatches: () -> Unit,
+    league: FootballLeague? = FootballRepository.findLeagueBySlug("eng.1")
 ) {
     val colors = LocalQuanglnColors.current
     Column(
@@ -940,15 +940,27 @@ internal fun FootballStandingsSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Bảng xếp hạng: $leagueTitle",
-                color = colors.textPrimary,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                FootballLeagueEmblemBadge(
+                    league = league,
+                    outerSize = 28.dp,
+                    selected = true,
+                    ringWidth = 1.5.dp
+                )
+                Text(
+                    text = "Bảng xếp hạng: $leagueTitle",
+                    color = colors.textPrimary,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Surface(
                 onClick = onBackToMatches,
                 color = colors.surface900,

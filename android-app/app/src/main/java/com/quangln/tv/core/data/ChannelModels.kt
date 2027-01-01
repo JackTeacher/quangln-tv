@@ -363,7 +363,9 @@ data class CompanionSyncPayload(
     val vodShowAdultContent: Boolean? = null,
     val liveTvVietsubConfig: com.quangln.tv.core.player.LiveTvVietsubConfig? = null,
     val secureDnsModeId: String? = null,
-    val deletedProfileIds: List<String> = emptyList()
+    val deletedProfileIds: List<String> = emptyList(),
+    val deletedCustomChannelIds: List<String> = emptyList(),
+    val deletedCustomChannelSourceIds: List<String> = emptyList()
 )
 
 @Serializable

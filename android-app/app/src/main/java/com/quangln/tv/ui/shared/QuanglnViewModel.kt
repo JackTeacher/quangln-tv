@@ -103,6 +103,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -265,6 +267,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
     private var tvCompanionServer: TvCompanionServer? = null
     private var pendingGoogleOAuthState: String = ""
     private var cloudAutoSyncJob: Job? = null
+    private val cloudSyncMutex = Mutex()
     @Volatile
     private var remoteMuted: Boolean = false
     private val firedReminderKeys = mutableSetOf<String>()
@@ -1790,15 +1793,31 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     if (payload.parentalPin.length == 4) {
                         preferences.setParentalPin(payload.parentalPin)
                     }
-                    if (payload.customChannels.isNotEmpty()) {
-                        val merged = (payload.customChannels + settings.value.customChannels).distinctBy { it.id }
-                        preferences.saveCustomChannels(merged)
-                    }
-                    if (payload.customChannelSources.isNotEmpty()) {
-                        val mergedSrc = (payload.customChannelSources + settings.value.customChannelSources)
-                            .sortedByDescending { it.updatedAtMs }
-                            .distinctBy { it.id }
-                        preferences.saveCustomChannelSources(mergedSrc)
+                    val hasChannelSync = payload.customChannels.isNotEmpty() ||
+                        payload.customChannelSources.isNotEmpty() ||
+                        payload.deletedCustomChannelIds.isNotEmpty() ||
+                        payload.deletedCustomChannelSourceIds.isNotEmpty()
+                    if (hasChannelSync) {
+                        val cur = preferences.settingsFlow.first()
+                        val (mergedSrc, mergedDeletedSrc) = CloudSyncMergeUtils.mergeCustomChannelSources(
+                            localSources = cur.customChannelSources,
+                            localDeletedSourceIds = cur.deletedCustomChannelSourceIds,
+                            remoteSources = payload.customChannelSources,
+                            remoteDeletedSourceIds = payload.deletedCustomChannelSourceIds.toSet()
+                        )
+                        val (mergedCh, mergedDeletedCh) = CloudSyncMergeUtils.mergeCustomChannels(
+                            localChannels = cur.customChannels,
+                            localDeletedChannelIds = cur.deletedCustomChannelIds,
+                            remoteChannels = payload.customChannels,
+                            remoteDeletedChannelIds = payload.deletedCustomChannelIds.toSet(),
+                            deletedSourceIds = mergedDeletedSrc
+                        )
+                        preferences.applyMergedCustomChannelsAndSources(
+                            channels = mergedCh,
+                            sources = mergedSrc,
+                            deletedChannelIds = mergedDeletedCh,
+                            deletedSourceIds = mergedDeletedSrc
+                        )
                     }
                     payload.seniorMode?.let { preferences.setSeniorMode(it) }
                     payload.themeModeId?.let { preferences.setThemeMode(ThemeMode.fromId(it)) }
@@ -1971,7 +1990,10 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             profiles = s.profiles,
             vodShowAdultContent = s.vodShowAdultContent,
             liveTvVietsubConfig = s.liveTvVietsubConfig,
-            secureDnsModeId = s.secureDnsMode.id
+            secureDnsModeId = s.secureDnsMode.id,
+            deletedProfileIds = s.deletedProfileIds.toList(),
+            deletedCustomChannelIds = s.deletedCustomChannelIds.toList(),
+            deletedCustomChannelSourceIds = s.deletedCustomChannelSourceIds.toList()
         )
         viewModelScope.launch {
             MobileCompanionClient.pushSyncPayload(savedUrl, payload, pin = pin)
@@ -2164,7 +2186,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val customCh = M3uParser.createSingleCustomChannel(name, url, group, referer, userAgent, ispTag, isAdult18Plus)
         viewModelScope.launch {
             val updated = listOf(customCh) + settings.value.customChannels
-            preferences.saveCustomChannels(updated)
+            preferences.saveCustomChannels(updated, restoredChannelIds = setOf(customCh.id))
+            scheduleCloudAutoSync()
             val hide18 = isAdult18Plus && !settings.value.vodShowAdultContent
             if (!hide18) {
                 selectChannel(customCh)
@@ -2222,7 +2245,12 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     updatedAtMs = System.currentTimeMillis()
                 )
                 val mergedSources = listOf(srcRecord) + curSources.filterNot { it.id == srcId }
-                preferences.saveCustomChannelsAndSources(mergedChannels, mergedSources)
+                preferences.saveCustomChannelsAndSources(
+                    channels = mergedChannels,
+                    sources = mergedSources,
+                    restoredChannelIds = parsed.map { it.id }.toSet(),
+                    restoredSourceIds = setOf(srcId)
+                )
                 scheduleCloudAutoSync()
                 coordinator.appendLog(LogLevel.OK, "[M3U Import] Đã nhập ${parsed.size} kênh từ $effectiveName${if (effectiveAdult) " [18+]" else ""}.")
                 val suffix = if (effectiveAdult && !settings.value.vodShowAdultContent) " [18+ • bật Chế độ 18+ để xem]" else if (effectiveAdult) " [18+]" else ""
@@ -2288,7 +2316,12 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                     updatedAtMs = System.currentTimeMillis()
                 )
                 val mergedSources = listOf(srcRecord) + curSources.filterNot { it.id == srcId }
-                preferences.saveCustomChannelsAndSources(mergedChannels, mergedSources)
+                preferences.saveCustomChannelsAndSources(
+                    channels = mergedChannels,
+                    sources = mergedSources,
+                    restoredChannelIds = parsed.map { it.id }.toSet(),
+                    restoredSourceIds = setOf(srcId)
+                )
                 scheduleCloudAutoSync()
                 coordinator.appendLog(LogLevel.OK, "[File Import] Đã nhập ${parsed.size} kênh từ $fileName${if (isAdult18Plus) " [18+]" else ""}.")
                 val suffix = if (isAdult18Plus && !settings.value.vodShowAdultContent) " [18+ • bật Chế độ 18+ để xem]" else if (isAdult18Plus) " [18+]" else ""
@@ -2387,9 +2420,19 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         val curSources = settings.value.customChannelSources
         val target = curSources.firstOrNull { it.id == sourceId } ?: return
         val updatedSources = curSources.filterNot { it.id == sourceId }
-        val updatedChannels = settings.value.customChannels.filterNot { M3uParser.belongsToChannelSource(it, sourceId) }
+        val curChannels = settings.value.customChannels
+        val removedChannelIds = curChannels
+            .filter { M3uParser.belongsToChannelSource(it, sourceId) }
+            .map { it.id }
+            .toSet()
+        val updatedChannels = curChannels.filterNot { M3uParser.belongsToChannelSource(it, sourceId) }
         viewModelScope.launch {
-            preferences.saveCustomChannelsAndSources(updatedChannels, updatedSources)
+            preferences.deleteCustomChannelSourceAndCleanup(
+                remainingChannels = updatedChannels,
+                remainingSources = updatedSources,
+                removedSourceId = sourceId,
+                removedChannelIds = removedChannelIds
+            )
             handleHiddenChannelsInPlayer { M3uParser.belongsToChannelSource(it, sourceId) }
             scheduleCloudAutoSync()
             showToast("Đã xóa nguồn \"${target.name}\"")
@@ -2405,6 +2448,7 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             preferences.saveCustomChannels(updated)
+            scheduleCloudAutoSync()
             showToast(if (nextAdult) "Đã gắn 18+ cho kênh \"${target.name}\"" else "Đã gỡ nhãn 18+ cho \"${target.name}\"")
         }
     }
@@ -2628,7 +2672,8 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         )
         viewModelScope.launch {
             val merged = (listOf(customCh) + settings.value.customChannels).distinctBy { it.id }
-            preferences.saveCustomChannels(merged)
+            preferences.saveCustomChannels(merged, restoredChannelIds = setOf(customCh.id))
+            scheduleCloudAutoSync()
         }
         selectChannel(customCh, 0)
         showToast("Đang phát: $cleanTitle")
@@ -3721,37 +3766,50 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
         }
         _cloudSyncUiState.update { it.copy(syncing = true, errorMessage = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val keyBytes = CloudSyncCrypto.decodeKey(cfg.e2eeKeyB64)
-                val remote = cloudSyncClient.pullBlob(cfg.serverUrl, cfg.token).getOrThrow()
-                var baseRev = remote.revision
-                val remotePayload = if (remote.exists && remote.ciphertextB64.isNotBlank() && remote.ivB64.isNotBlank()) {
-                    val plain = CloudSyncCrypto.decryptAesGcm(
-                        com.quangln.tv.core.network.EncryptedBlob(remote.ciphertextB64, remote.ivB64),
-                        keyBytes
-                    )
-                    cloudJson.decodeFromString<CompanionSyncPayload>(plain)
-                } else {
-                    null
-                }
-                val mergedPayload = mergeCloudPayloads(settings.value, remotePayload)
-                applyCloudPayloadLocally(mergedPayload)
-                val plainOut = cloudJson.encodeToString(mergedPayload)
-                val encBlob = CloudSyncCrypto.encryptAesGcm(plainOut, keyBytes)
-                val newRev = cloudSyncClient.pushBlob(cfg.serverUrl, cfg.token, baseRev, encBlob).getOrThrow()
-                val now = System.currentTimeMillis()
-                preferences.saveCloudSyncConfig(cfg.copy(revision = newRev, lastSyncedAtMs = now))
-                _cloudSyncUiState.update {
-                    it.copy(
-                        syncing = false,
-                        errorMessage = null,
-                        statusMessage = "Đồng bộ E2EE hoàn tất (v$newRev)"
-                    )
-                }
-                if (!silent) showToast("Đã đồng bộ đám mây E2EE (v$newRev)")
-            }.onFailure { err ->
-                _cloudSyncUiState.update {
-                    it.copy(syncing = false, errorMessage = if (silent) null else (err.message ?: "Lỗi đồng bộ đám mây"))
+            cloudSyncMutex.withLock {
+                runCatching {
+                    val startCfg = preferences.settingsFlow.first().cloudSyncConfig
+                    if (!startCfg.isLoggedIn) {
+                        _cloudSyncUiState.update { it.copy(syncing = false) }
+                        return@withLock
+                    }
+                    val keyBytes = CloudSyncCrypto.decodeKey(startCfg.e2eeKeyB64)
+                    val remote = cloudSyncClient.pullBlob(startCfg.serverUrl, startCfg.token).getOrThrow()
+                    val baseRev = remote.revision
+                    val remotePayload = if (remote.exists && remote.ciphertextB64.isNotBlank() && remote.ivB64.isNotBlank()) {
+                        val plain = CloudSyncCrypto.decryptAesGcm(
+                            com.quangln.tv.core.network.EncryptedBlob(remote.ciphertextB64, remote.ivB64),
+                            keyBytes
+                        )
+                        cloudJson.decodeFromString<CompanionSyncPayload>(plain)
+                    } else {
+                        null
+                    }
+                    val latestLocal = preferences.settingsFlow.first()
+                    val latestCfg = latestLocal.cloudSyncConfig
+                    if (!latestCfg.isLoggedIn) {
+                        _cloudSyncUiState.update { it.copy(syncing = false) }
+                        return@withLock
+                    }
+                    val mergedPayload = mergeCloudPayloads(latestLocal, remotePayload)
+                    applyCloudPayloadLocally(mergedPayload)
+                    val plainOut = cloudJson.encodeToString(mergedPayload)
+                    val encBlob = CloudSyncCrypto.encryptAesGcm(plainOut, keyBytes)
+                    val newRev = cloudSyncClient.pushBlob(latestCfg.serverUrl, latestCfg.token, baseRev, encBlob).getOrThrow()
+                    val now = System.currentTimeMillis()
+                    preferences.saveCloudSyncConfig(latestCfg.copy(revision = newRev, lastSyncedAtMs = now))
+                    _cloudSyncUiState.update {
+                        it.copy(
+                            syncing = false,
+                            errorMessage = null,
+                            statusMessage = "Đồng bộ E2EE hoàn tất (v$newRev)"
+                        )
+                    }
+                    if (!silent) showToast("Đã đồng bộ đám mây E2EE (v$newRev)")
+                }.onFailure { err ->
+                    _cloudSyncUiState.update {
+                        it.copy(syncing = false, errorMessage = if (silent) null else (err.message ?: "Lỗi đồng bộ đám mây"))
+                    }
                 }
             }
         }
@@ -3881,14 +3939,25 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
                 vodShowAdultContent = local.vodShowAdultContent,
                 liveTvVietsubConfig = local.liveTvVietsubConfig,
                 secureDnsModeId = local.secureDnsMode.id,
-                deletedProfileIds = local.deletedProfileIds.toList()
+                deletedProfileIds = local.deletedProfileIds.toList(),
+                deletedCustomChannelIds = local.deletedCustomChannelIds.toList(),
+                deletedCustomChannelSourceIds = local.deletedCustomChannelSourceIds.toList()
             )
         }
         val mergedFavs = (local.favoriteIds + remote.favoriteIds).toList()
-        val mergedCustom = (local.customChannels + remote.customChannels).distinctBy { it.id }
-        val mergedChannelSources = (local.customChannelSources + remote.customChannelSources)
-            .sortedByDescending { it.updatedAtMs }
-            .distinctBy { it.id }
+        val (mergedChannelSources, mergedDeletedSourceIds) = CloudSyncMergeUtils.mergeCustomChannelSources(
+            localSources = local.customChannelSources,
+            localDeletedSourceIds = local.deletedCustomChannelSourceIds,
+            remoteSources = remote.customChannelSources,
+            remoteDeletedSourceIds = remote.deletedCustomChannelSourceIds.toSet()
+        )
+        val (mergedCustom, mergedDeletedChannelIds) = CloudSyncMergeUtils.mergeCustomChannels(
+            localChannels = local.customChannels,
+            localDeletedChannelIds = local.deletedCustomChannelIds,
+            remoteChannels = remote.customChannels,
+            remoteDeletedChannelIds = remote.deletedCustomChannelIds.toSet(),
+            deletedSourceIds = mergedDeletedSourceIds
+        )
         val (mergedProfiles, mergedDeleted) = CloudSyncMergeUtils.mergeProfiles(
             localProfiles = local.profiles,
             localDeletedIds = local.deletedProfileIds,
@@ -3915,14 +3984,20 @@ class QuanglnViewModel(application: Application) : AndroidViewModel(application)
             vodShowAdultContent = local.vodShowAdultContent,
             liveTvVietsubConfig = local.liveTvVietsubConfig,
             secureDnsModeId = local.secureDnsMode.id,
-            deletedProfileIds = mergedDeleted.toList()
+            deletedProfileIds = mergedDeleted.toList(),
+            deletedCustomChannelIds = mergedDeletedChannelIds.toList(),
+            deletedCustomChannelSourceIds = mergedDeletedSourceIds.toList()
         )
     }
 
     private suspend fun applyCloudPayloadLocally(payload: CompanionSyncPayload) {
         if (payload.favoriteIds.isNotEmpty()) preferences.setFavorites(payload.favoriteIds.toSet())
-        if (payload.customChannels.isNotEmpty()) preferences.saveCustomChannels(payload.customChannels)
-        if (payload.customChannelSources.isNotEmpty()) preferences.saveCustomChannelSources(payload.customChannelSources)
+        preferences.applyMergedCustomChannelsAndSources(
+            channels = payload.customChannels,
+            sources = payload.customChannelSources,
+            deletedChannelIds = payload.deletedCustomChannelIds.toSet(),
+            deletedSourceIds = payload.deletedCustomChannelSourceIds.toSet()
+        )
         if (payload.profiles.isNotEmpty()) {
             preferences.saveProfiles(payload.profiles)
             val activeId = settings.value.activeProfileId

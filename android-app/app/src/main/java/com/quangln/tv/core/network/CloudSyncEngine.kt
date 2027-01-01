@@ -1,5 +1,8 @@
 package com.quangln.tv.core.network
 
+import com.quangln.tv.core.data.Channel
+import com.quangln.tv.core.data.CustomChannelSource
+import com.quangln.tv.core.data.M3uParser
 import com.quangln.tv.core.data.UserProfile
 import com.quangln.tv.core.vod.VodWatchProgressRules
 import kotlinx.serialization.Serializable
@@ -156,6 +159,49 @@ object CloudSyncMergeUtils {
             }
         }
         return merged to allDeleted
+    }
+
+    fun mergeCustomChannelSources(
+        localSources: List<CustomChannelSource>,
+        localDeletedSourceIds: Set<String>,
+        remoteSources: List<CustomChannelSource>,
+        remoteDeletedSourceIds: Set<String>
+    ): Pair<List<CustomChannelSource>, Set<String>> {
+        val cleaned = (localDeletedSourceIds + remoteDeletedSourceIds)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val allDeleted = if (cleaned.size > 200) cleaned.takeLast(200).toSet() else cleaned.toSet()
+        val merged = (localSources + remoteSources)
+            .sortedByDescending { it.updatedAtMs }
+            .distinctBy { it.id }
+            .filterNot { it.id.trim() in allDeleted }
+        return merged to allDeleted
+    }
+
+    fun mergeCustomChannels(
+        localChannels: List<Channel>,
+        localDeletedChannelIds: Set<String>,
+        remoteChannels: List<Channel>,
+        remoteDeletedChannelIds: Set<String>,
+        deletedSourceIds: Set<String>
+    ): Pair<List<Channel>, Set<String>> {
+        val cleaned = (localDeletedChannelIds + remoteDeletedChannelIds)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val allDeletedChannels = if (cleaned.size > 1000) cleaned.takeLast(1000).toSet() else cleaned.toSet()
+        val cleanDeletedSources = deletedSourceIds
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val merged = (localChannels + remoteChannels)
+            .distinctBy { it.id }
+            .filterNot { ch ->
+                ch.id.trim() in allDeletedChannels ||
+                    cleanDeletedSources.any { srcId -> M3uParser.belongsToChannelSource(ch, srcId) }
+            }
+        return merged to allDeletedChannels
     }
 }
 
